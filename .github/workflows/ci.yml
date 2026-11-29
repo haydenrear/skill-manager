@@ -72,12 +72,12 @@ on:
       - "infra/homebrew/**"
       - "infra/homebrew-skill-manager/**"
       - "*.md"
-  schedule:
-    # Nightly full sweep, 07:00 UTC. This is where the graphs that are not in
-    # the core set are actually run — they are deferred to a schedule, not
-    # dropped, and `graph-set` names every one of them in the job summary of
-    # every run so the deferral stays visible.
-    - cron: "0 7 * * *"
+  # NO `schedule:` (#461, at the owner's request). The 07:00 UTC nightly full
+  # sweep was removed: push and pull_request cover main, and the full graph set
+  # it ran is one dispatch away (`graph_set: full`). Release tags were
+  # considered and NOT used: release-please creates them with GITHUB_TOKEN, and
+  # a tag pushed by GITHUB_TOKEN triggers no workflow, so a `push: tags:`
+  # trigger here would be dead configuration that looks like coverage.
   workflow_dispatch:
     inputs:
       graph_set:
@@ -138,6 +138,8 @@ jobs:
   # because everything downstream `needs: graph-set`, and it is untouched on
   # `schedule` (07:00 UTC) and `workflow_dispatch`, which is where the graphs
   # keep running unattended. "For now" is why the triggers were not deleted.
+  # [#461 superseded this paragraph: the schedule is gone, and pull_request
+  # now runs its touched graphs. See the paragraph at the end of this block.]
   #
   # THE COST, stated rather than glossed: GOAL-validation-floor metric (a) is
   # "test_graph graphs executed per CI run", target >= 8, and it is met at 8
@@ -157,10 +159,20 @@ jobs:
   # "this run cannot tell you", and ARTI-16 (#117) exists precisely so the
   # count is READ rather than inferred. Recorded here so this file agrees with
   # the two documents that describe it.
+  #
+  # PULL REQUESTS RUN THE GRAPHS THEY TOUCH (#461). With the nightly schedule
+  # gone, the suspension above would have left NO automatic graph run at all,
+  # and `project-libs` had already shown what that costs: red on the nightly,
+  # unseen on every PR. So a pull_request now selects scope `touched` — the
+  # graphs whose node sources (followed through jbang `//SOURCES`) the PR edits
+  # — and nothing else. A PR that edits no graph source still runs no graph
+  # job and emits no `graphs-executed` artifact, exactly as before; a PR that
+  # edits one graph's node runs that graph; a PR that edits a file every graph
+  # compiles (EnvPrepared, SmEnv) runs every graph. `push` stays suspended.
   # ---------------------------------------------------------------------------
   graph-set:
     name: select graph set
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -172,13 +184,26 @@ jobs:
       gateway_graphs: ${{ steps.pick.outputs.gateway_graphs }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The base commit must be present to diff against it.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - name: List files this pull request changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+          echo "CHANGED_FILES=$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_ENV"
+          wc -l < "$RUNNER_TEMP/changed-files.txt"
 
       - name: Select graphs
         id: pick
         env:
-          # push / pull_request run the bounded core set. schedule runs
-          # everything. workflow_dispatch does what it was asked.
-          GRAPH_SCOPE: ${{ github.event_name == 'schedule' && 'full' || github.event.inputs.graph_set || 'core' }}
+          # pull_request runs the graphs it touches (#461). workflow_dispatch
+          # does what it was asked. push never reaches this job.
+          GRAPH_SCOPE: ${{ github.event_name == 'pull_request' && 'touched' || github.event.inputs.graph_set || 'core' }}
         run: python3 .github/scripts/select-graph-set.py
 
   unit-tests:
@@ -389,7 +414,8 @@ jobs:
   # it costly was not the mechanism but the size of the list: twelve graphs on
   # every push, several of which reach third-party services. So the gate is
   # gone and the list is bounded instead — the 8-graph core set on push and PR,
-  # the 23-graph full set nightly and on demand.
+  # the 23-graph full set nightly and on demand. (Since #461: touched graphs on
+  # pull_request, the full set on dispatch only; there is no nightly.)
   #
   # BUDGET, measured rather than assumed. Hosted minutes scale with the number
   # of graphs, so `max-parallel` buys wall clock, not budget. Per-graph wall
@@ -410,6 +436,8 @@ jobs:
   # ---------------------------------------------------------------------------
   test-graph:
     needs: graph-set
+    # A `touched` selection can be empty, and an empty matrix is an error.
+    if: ${{ needs.graph-set.outputs.count != '0' }}
     name: "test-graph: ${{ matrix.graph }}"
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -454,10 +482,17 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('test_graph/**/*.gradle*', 'test_graph/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      # `~/.m2/repository` is where jbang resolves //DEPS. It was not cached,
+      # so every graph job fetched the SDK's and the CLI's dependencies cold
+      # from Maven Central, and the probe below printed "(no ~/.m2/repository)"
+      # even on a JBang cache hit. That made each job a fresh draw against
+      # Central's per-IP rate limit (#461).
       - name: Cache JBang
         uses: actions/cache@v4
         with:
-          path: ~/.jbang
+          path: |
+            ~/.jbang
+            ~/.m2/repository
           key: jbang-${{ runner.os }}-${{ hashFiles('**/*.java') }}
           restore-keys: jbang-${{ runner.os }}-
 
@@ -797,6 +832,22 @@ jobs:
           git config --global credential."https://github.com".helper "$helper"
           echo "git credential helper configured for github.com (read); remote URLs stay clean"
 
+      # THE CAUSE OF THE NIGHTLY `project-libs` RED (#461). Run 46282232974:
+      # the probe above recorded Maven Central answering 429 to that one job
+      # (200 to the other 26, all green), and `:validationPlanGraph` then died
+      # with "describe failed for EnvPrepared.java (exit=1)", because the first
+      # node to compile could not resolve the SDK's //DEPS. smoke, plugin-smoke,
+      # cli-pin and project-resolve failed identically on earlier nights, each
+      # with a 429 in its probe. Which graph went red was which runner drew the
+      # throttled IP. This resolves the two dependency roots every graph uses
+      # (the SDK via EnvPrepared, the CLI via SkillManager.java) and waits out
+      # throttling with backoff. It only fetches; the graph runs unchanged.
+      - name: Resolve JBang dependencies (waits out Maven Central throttling)
+        run: |
+          bash .github/scripts/jbang-prefetch.sh \
+            test_graph/sources/common/EnvPrepared.java \
+            SkillManager.java
+
       - name: Plan graph
         run: |
           mkdir -p ci-logs
@@ -866,7 +917,7 @@ jobs:
   graph-count:
     name: graphs executed
     needs: [graph-set, test-graph]
-    if: ${{ !cancelled() && needs.graph-set.result == 'success' }}
+    if: ${{ !cancelled() && needs.graph-set.result == 'success' && needs.graph-set.outputs.count != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

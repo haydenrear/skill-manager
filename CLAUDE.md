@@ -136,36 +136,49 @@ Do not read the matrix out of `ci.yml` — it is computed, not typed.
 
 | event | graph set |
 | --- | --- |
-| `push` on `main`; `pull_request` into `main` or `epic/**` | **none** — suspended, see below |
-| `schedule` (07:00 UTC) | **full** — every registered graph bar the named exclusions |
+| `push` on `main` | **none** — suspended, see below |
+| `pull_request` into `main` or `epic/**` | **touched** — the graphs whose node sources the PR edits (#461) |
 | `workflow_dispatch` | `graph_set: core\|full` |
 
-**The graphs do not run on a push or a PR right now**, at the owner's
-instruction ("disable the graphs and just run them locally for now"). The
-`graph-set` job carries `if: github.event_name == 'schedule' ||
-github.event_name == 'workflow_dispatch'`, and every graph job `needs:
-graph-set`, so push and PR skip the lot — including `graph-count`, so those
-runs produce no `graphs-executed` artifact at all. `unit-tests` and the
-`virtual-mcp-gateway` pytest job are unaffected and still run on both.
+**There is no `schedule`.** The 07:00 UTC nightly full sweep was removed at the
+owner's request (#461); `full` now runs only on dispatch. (Release tags were not
+used instead: release-please pushes them with `GITHUB_TOKEN`, which triggers no
+workflow.)
 
-**So run them locally** — that is now the only pre-merge graph signal:
+**Push runs no graphs**, at the owner's instruction ("disable the graphs and
+just run them locally for now"). **A PR runs only the graphs it touches**: the
+selector's `touched` scope follows each graph's node files through jbang
+`//SOURCES`, so editing one graph's node runs that graph, editing a shared file
+(`EnvPrepared`, `SmEnv`) runs all of them, and a PR that edits no graph source
+runs no graph job and emits no `graphs-executed` artifact. A change to
+production code under `src/` selects nothing by itself. `unit-tests` and the
+`virtual-mcp-gateway` pytest job run on both events regardless.
+
+**So run them locally** — for anything a PR does not touch, that is the only
+pre-merge graph signal:
 
 ```
 python3 test_graph/run-graphs.py --only <graph>
 python3 .github/scripts/select-graph-set.py --scope core --print   # what the core set is
 ```
 
-Or on a runner, on demand, without waiting for 07:00 UTC:
+Or on a runner, on demand:
 
 ```
 gh workflow run ci.yml -R haydenrear/skill-manager --ref <branch> -f graph_set=core
 ```
 
 **This costs GOAL-validation-floor metric (a)** — graphs executed per CI
-run, target ≥ 8 — on the push/PR half: **8 nightly, 0 per push and per PR.**
-It is a suspension and not a removal, which is why the `schedule` and
-`workflow_dispatch` triggers were kept; the terminal evaluation ticket
-decides which number the goal is read against.
+run, target ≥ 8: it is now the touched count per PR (often 0) and 0 per push,
+with no nightly figure to read it against.
+
+**A cold Maven Central draw used to turn a random graph red** (#461): the graph
+jobs did not cache `~/.m2/repository`, so each resolved jbang `//DEPS` cold, and
+a runner Central answered 429 failed at `:validationPlanGraph` with `describe
+failed for EnvPrepared.java (exit=1)`. The job now caches `~/.m2/repository` and
+runs `.github/scripts/jbang-prefetch.sh`, which waits out throttling and, if it
+cannot, fails naming the 429. A bare describe failure is no longer expected;
+read the `Inspect JBang cache + Maven Central reachability` step first.
 
 There remains deliberately no `push: epic/**` trigger: every ticket lands as
 a PR into the epic branch, and promotion is serialized, so ticket N+1's PR

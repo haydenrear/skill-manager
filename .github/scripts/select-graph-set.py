@@ -18,8 +18,13 @@ So the graph set is computed, not typed:
 * ``CORE``     — the subset that runs on every push and pull request.
 * ``EXCLUDED`` — graphs deliberately kept out of *every* automatic set, each
                  with a reason and an issue number, printed on every run.
-* ``FULL``     — ``ALL - EXCLUDED``. Runs on ``schedule`` and on
-                 ``workflow_dispatch``.
+* ``FULL``     — ``ALL - EXCLUDED``. Runs on ``workflow_dispatch``
+                 (``graph_set: full``). The 07:00 UTC ``schedule`` that also
+                 ran it was removed at the owner's request (#461).
+* ``TOUCHED``  — the graphs in ``FULL`` whose node sources a pull request
+                 edits, followed through jbang ``//SOURCES`` (#461). Runs on
+                 ``pull_request``, so a graph cannot rot unseen while its own
+                 code changes.
 
 Every name in ``CORE`` and ``EXCLUDED`` must exist in ``ALL`` or this script
 exits non-zero. A graph renamed in the build file breaks the selector loudly
@@ -306,7 +311,53 @@ def gateway_graphs(repo_root: Path, selected: list[str]) -> list[str]:
     ]
 
 
-def select(scope: str, all_graphs: list[str]) -> tuple[list[str], list[str]]:
+_SOURCES_RE = re.compile(r"^//SOURCES\s+(.+)$", re.MULTILINE)
+
+
+def _source_closure(repo_root: Path, node_paths: list[str]) -> set[str]:
+    """Every repo-relative file a graph's nodes compile from.
+
+    The node files named in the graph's `testGraph` block, plus everything
+    reachable through jbang `//SOURCES` lines (support kits, `../lib/SmEnv.java`
+    and the like), followed transitively and with globs expanded. Paths that
+    leave the repository or do not exist -- the SDK, which `test_graph/sdk`
+    symlinks into the gitignored project home -- simply contribute nothing:
+    a PR cannot change them.
+    """
+    tg = repo_root / "test_graph"
+    seen: set[Path] = set()
+    todo = [tg / p for p in node_paths]
+    while todo:
+        f = todo.pop()
+        if f in seen or not f.is_file():
+            continue
+        seen.add(f)
+        for spec in _SOURCES_RE.findall(f.read_text(encoding="utf-8", errors="replace")):
+            for token in spec.split():
+                todo.extend(f.parent.glob(token) if any(c in token for c in "*?[") else [f.parent / token])
+    out: set[str] = set()
+    for f in seen:
+        rel = os.path.relpath(os.path.normpath(f), repo_root)
+        if not rel.startswith(".."):
+            out.add(rel.replace(os.sep, "/"))
+    return out
+
+
+def touched(repo_root: Path, candidates: list[str], changed: set[str]) -> list[str]:
+    """Graphs in `candidates` whose source closure intersects `changed`.
+
+    A graph rots unseen when the code it is made of changes and nothing runs
+    it (#461). Touching a file EVERY graph compiles (EnvPrepared, SmEnv)
+    therefore selects every graph, which is the honest answer, not a cost to
+    trim.
+    """
+    nodes = _graph_nodes(repo_root)
+    return [g for g in candidates if _source_closure(repo_root, nodes.get(g, [])) & changed]
+
+
+def select(scope: str, all_graphs: list[str],
+           changed: set[str] | None = None,
+           repo_root: Path | None = None) -> tuple[list[str], list[str]]:
     known = set(all_graphs)
 
     unknown_core = [g for g in CORE if g not in known]
@@ -330,6 +381,10 @@ def select(scope: str, all_graphs: list[str]) -> tuple[list[str], list[str]]:
             g for g in all_graphs
             if g not in EXCLUDED
         ]
+    elif scope == "touched":
+        if changed is None or repo_root is None:
+            sys.exit("select-graph-set: --scope touched needs --changed-files")
+        selected = touched(repo_root, [g for g in all_graphs if g not in EXCLUDED], changed)
     else:
         sys.exit(f"select-graph-set: unknown scope {scope!r}")
 
@@ -341,12 +396,20 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scope", default=os.environ.get("GRAPH_SCOPE", "core"))
     ap.add_argument("--repo-root", default=os.environ.get("GITHUB_WORKSPACE", "."))
+    ap.add_argument("--changed-files", default=os.environ.get("CHANGED_FILES"),
+                    help="file listing repo-relative changed paths, one per line (scope touched)")
     ap.add_argument("--print", action="store_true", help="human-readable dump only")
     args = ap.parse_args()
 
     repo_root = Path(args.repo_root).resolve()
     all_graphs = discover_all(repo_root)
-    selected, deferred = select(args.scope, all_graphs)
+    changed = None
+    if args.changed_files:
+        changed = {
+            ln.strip() for ln in Path(args.changed_files).read_text(encoding="utf-8").splitlines()
+            if ln.strip()
+        }
+    selected, deferred = select(args.scope, all_graphs, changed, repo_root)
     needs_gateway = gateway_graphs(repo_root, selected)
 
     lines = [
@@ -354,8 +417,16 @@ def main() -> int:
         "",
         f"- registered in `test_graph/build.gradle.kts`: **{len(all_graphs)}**",
         f"- selected for this run: **{len(selected)}** — "
-        + ", ".join(f"`{g}`" for g in selected),
+        + (", ".join(f"`{g}`" for g in selected) or "none"),
     ]
+    if args.scope == "touched":
+        lines.append(
+            f"- `touched`: the graphs whose node sources (followed through "
+            f"`//SOURCES`) this change edits; {len(changed or ())} changed file(s) "
+            "examined. No graph touched means no graph job — run "
+            "`python3 test_graph/run-graphs.py --only <graph>` locally, or "
+            "dispatch with `graph_set: full`."
+        )
     if deferred:
         lines.append(
             f"- not in this run ({len(deferred)}): "
