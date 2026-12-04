@@ -1,30 +1,47 @@
 # Ticket plan -- monorepo-cache.
 #
-# KICKOFF, schedule_revision 1, 2026-12-01. Owner decisions in the kickoff
-# conversation:
-#   - ONE EPIC for mono-repo, agentic-cache and TLA+ model currency. Owner:
-#     "build out an epic for mono-repo and agentic-cache together. And in this
-#     particular epic I'd also like to make sure our meta-model (tla+) is up to
-#     date. We'll be taking epic-sized steps and deferring full validation until
-#     the end."
-#   - MONO-REPO. Owner: "a skill-manager mono-repo that can contain all of this,
-#     and then agents that use it in skill-manager know it's a single git repo
-#     and they can evolve all of those things at the same time". Plugins were
-#     the previous container and are "a bit leaky".
-#   - AGENTIC-CACHE. Owner: "agents can configure their caching on each worktree,
-#     defaults in each project repo, and in each skill, plugin and mono-repo as
-#     well ... start with low-hanging fruit ... build on" the artifact DAG.
-#   - GOALS: the three below, accepted as proposed. The disk TARGET is set with
-#     the owner once MRC-3 has measured the baseline; no number was invented.
+# schedule_revision 2, 2026-12-03. NOTHING WAS DISPATCHED under revision 1 (no
+# issue, no assignment), so tickets were renumbered rather than retired.
+#
+# Owner decisions, kickoff (2026-12-01):
+#   - ONE EPIC for mono-repo, agentic-cache and TLA+ model currency, in
+#     epic-sized steps with full validation deferred to the end.
 #   - STEP: the whole epic. Tickets are written with repository unit tests only;
-#     graphs, TLC, spec closes, one review and the manual pass run once, at
-#     finalization.
+#     graphs, TLC, spec closes, one review and the manual pass run once.
 #   - DEFERMENT inline. Blocking findings escalate.
-#   - WORKTREES beside the repository, on the internal disk
-#     (/Users/hayde/IdeaProjects/skill-manager-worktrees/): /Volumes/dev was not
-#     mounted at kickoff. 38.8 GiB free at kickoff (df, 2026-12-01).
+#   - WORKTREES under /Users/hayde/IdeaProjects/skill-manager-worktrees/
+#     (/Volumes/dev was not mounted).
+#
+# Owner direction, 2026-12-03 (revision 2):
+#   - INTUITION: a mono-repo is the agent's environment / project: the place an
+#     agent tunes its workflows, build, caching and harness, and where "I should
+#     have a workflow for that" has somewhere to go.
+#   - ORDER: "the first [is] the cache description, which we can put in anything
+#     that can create a worktree or can use a cache. And I want to do the uv and
+#     node caches in this as well ... Then we'll fix all of that so we get the
+#     benefit. After that, we introduce the mono-repo", because a mono-repo
+#     groups things that share a cache, binaries and tools.
+#   - WORKTREE COST: "branching a worktree and create a ticket with skt new is so
+#     expensive also needs to be fixed in this epic ... the agent might choose a
+#     very cheap profile ... Or they'll use a symbolic reference to a heavy
+#     resource in the project directory".
+#   - HOOKS: "The hooks have been basically broken for some - we're also
+#     managing multiple versions of them ... I'd also like to get that fixed and
+#     cleaned up in this epic."
+#   - SUB-REPOS: "load other repositories as sub-repos so that they can pull in
+#     changes if they want to - but ... not fighting with git."
+#   - MONO-REPO SKILL: "skill-manager will add a new skill for that mono-repo
+#     that references all of the items in that monorepo, and contains script for
+#     interacting with it ... Or ... a single monorepo plugin".
+#   - DEFINE UP FRONT: caching, worktrees, collisions of skills/plugins, and how
+#     the agent knows where the sources are. See `definitions` below.
+#
+# NOT YET AGREED BY THE OWNER (proposed by the epic agent in revision 2):
+#   - GOAL-one-hook-per-session and clause (c) of GOAL-worktree-home-costs-less.
+#   - every entry under `definitions`.
+#   - link mode narrowing the model's shared-toolchain ban (see MRC-8).
 version: 1
-schedule_revision: 1
+schedule_revision: 2
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -32,34 +49,84 @@ base: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
 repository: haydenrear/skill-manager
 epic_issue: null
 ticket_prefix: MRC
-updated: "2026-12-01"
+updated: "2026-12-03"
 
 purpose: >
-  One git repository can hold built source and several skill-manager units and
-  be installed, edited, synced and published as one thing; a home's provisioned
-  trees stop being rebuilt privately in every home, under a cache policy an
-  agent can set per worktree with defaults from the project and from each unit;
-  and the TLA+ program model describes the product that is actually on main.
+  Every home, project, unit and worktree carries a cache description an agent
+  can read and change, and homes stop rebuilding and re-copying what another
+  home already has; creating a ticket worktree costs what its profile says; one
+  session gets one skt hook answer for the home it is in; a mono-repo then puts
+  built source, units, build steps, workflows and cache settings in one git
+  repository that is installed, edited, synced and published as one thing; and
+  the TLA+ program model describes the product that is actually on main.
 
 non_goals:
   - "Migrating tla-spec-dev, deploy-helm or any existing unit into a mono-repo."
   - "Removing the plugin kind, or changing how a plugin's contained skills are addressed."
-  - "Sharing a WRITABLE toolchain root between homes (External_regression_sharedtoolchain stays an expected violation)."
-  - "Cache eviction policy, remote caches, or sharing across machines."
+  - "UNDECLARED sharing of a writable toolchain root between homes (External_regression_sharedtoolchain stays an expected violation; a declared read-only link is in scope, MRC-8)."
+  - "Cache eviction beyond a manual prune of unreferenced store entries, remote caches, or sharing across machines."
   - "Linux block sharing beyond what HomeCopyEconomics already declares."
-  - "Fixing #454, #460 or other plugin-containment defects in place."
+  - "git submodules, or any sub-repo mechanism that keeps a second .git inside the mono-repo."
+  - "Fixing #454 or other plugin-containment defects in place (#460 IS in scope, MRC-4)."
+
+# The four hard layers, defined before any ticket is written. Proposed by the
+# epic agent; each is restated as model state in the desired model.
+definitions:
+  cache_description: >
+    A [cache] table. It may appear in a unit manifest (skill, plugin), a
+    mono-repo manifest, skill-project.toml, a home's home.policy.toml, and on
+    the command that creates a home or worktree (home clone, skt ticket new).
+    It maps a cache CLASS to a MODE and may name PROFILES (a named set of
+    class -> mode). Classes: skill-script (cache/skill-script-*), uv-tools
+    (venvs/), npm (npm/), tools (tools/), pm (bundled uv and node), units (the
+    unit store), repos (mono-repo checkouts), and any directory a manifest
+    declares with [[cache.dir]] (a build output, node_modules, a model file).
+    Modes: private (built in this home; today's behaviour), shared (built once
+    per fingerprint into a read-only per-user store, materialized into the home
+    copy-on-write), link (a symbolic reference to the parent home's or
+    project's copy; the linking home may not write through it), lazy (absent
+    until first use), none (never provisioned in this home). Precedence, most
+    specific first: creation-time choice, the home's own file, project,
+    mono-repo, owning unit, built-in default. The built-in default is the
+    profile `full`, which is today's behaviour; `cheap` is built in beside it.
+  worktrees: >
+    A worktree home is created by applying the effective description to its
+    parent home: each class is copied, materialized, linked, deferred or left
+    out as its mode says. When the project repository IS the mono-repo, a
+    worktree's members are loaded from the worktree's own checkout and the home
+    holds no second copy. Otherwise the worktree home's mono-repo checkout is a
+    git worktree of the parent home's checkout, sharing one object store.
+  collisions: >
+    Unit names stay unique in a home. A mono-repo member whose name is already
+    installed from another source is refused with both sources named;
+    `--adopt` moves the name to the mono-repo. Two mono-repos may not declare
+    the same member name. A unit is always found through one locator that knows
+    all three places (skills/<unit>, plugins/<plugin>/skills/<unit>, a
+    mono-repo member path), never a per-call-site lookup.
+  source_location: >
+    One checkout per mono-repo per home, at a path the home records. `repo
+    show <name>` prints the checkout path, the built-source paths, each member
+    and its path, build steps, workflows and the effective cache description.
+    The same content is generated into a skill for that mono-repo, which is
+    what a session loads; skt status names the mono-repos of the home.
 
 acceptance_scenario: >
-  A repository with a small built CLI and two units (a skill and a plugin)
-  declares itself a mono-repo. Installing it gives one checkout; both units are
-  loaded and neither carries NEEDS_GIT_MIGRATION. An agent edits the CLI source
-  and both units in a worktree home and publishes them as one commit on one
-  branch. In a second worktree home of the same project, with the project's
-  cache default in force, the units' skill-script environments are present
-  without having been rebuilt, and that home cost measurably less free space
-  than it does at the epic base. Setting the worktree's cache policy to private
-  restores today's behaviour. tla-spec-dev reads a manifest that names every
-  module in specs/program_model and every configuration behaves as declared.
+  In a project whose skill-project.toml sets a cache profile, `skt ticket new
+  --cache-profile cheap` creates a worktree home in which heavy classes are
+  links or absent, and it costs measurably less time and free space than at the
+  epic base; a second, fully built worktree home takes its skill-script, uv and
+  npm trees from the shared store without rebuilding them. `cache describe`
+  says which layer decided each class, and changing the description and running
+  `cache apply` reshapes the existing home. A new session in that worktree
+  prints one skt status, for that worktree's home. A repository with a small
+  built CLI, a skill and a plugin then declares itself a mono-repo with a build
+  step and a workflow. Installing it gives one checkout; both units load with no
+  NEEDS_GIT_MIGRATION, the generated skill names the source paths and the build
+  step, and the build output is cached under the mono-repo's description. An
+  agent edits the CLI source and both units and publishes them as one commit; a
+  sub-repo's upstream change is pulled in as an ordinary commit. tla-spec-dev
+  reads a manifest that names every module and every configuration behaves as
+  declared.
 
 status:
   workflow: monorepo-cache
@@ -77,7 +144,7 @@ planning_rules:
     desired/ and names each one in its PR body.
   validation_acceleration_rule: >
     step=epic: graphs, TLC, spec-unit, spec closes, review and the manual pass
-    run once, at the boundary after wave 5. Inside the step a ticket runs
+    run once, at the boundary after wave 7. Inside the step a ticket runs
     repository_unit only (validation.when: step). Every commit subject starts
     with its ticket id so a red at the boundary can be attributed.
   manifest_rule: >
@@ -85,6 +152,13 @@ planning_rules:
     desired_program_model/ with a workflow-shaped stub. MRC-1's desired manifest
     is the full manifest. Before any close, README.md, spec_manifest.yaml and
     case_adapters.toml are checked against the intended content, not the stub.
+  second_repository_rule: >
+    skt, its hooks and bootstrap-home.sh live in the tla-spec-dev plugin, not in
+    this repository. A ticket that changes them (MRC-4, MRC-8, MRC-14) edits the
+    plugin as a git checkout in its worktree home (skill-project.toml plus
+    project sync --checkout tla-spec-dev), publishes with unit publish, and
+    names the plugin PR in its own PR body. The epic PR does not carry that
+    change; the epic agent verifies the plugin PR at merge.
   semantic_model_rule: Do not add test graph nodes, pytest jobs or CI steps as TLA+ program state or actions.
 
 deferment_policy:
@@ -123,72 +197,96 @@ validation_standards: >
   is measured as a free-space delta (df -k), never with du.
 
 step_sizing:
-  review_capacity: "unknown; one review at finalization over 8 implementation tickets, about 14 scope items"
-  verification_capacity: "unknown; 27 local graphs, 99 TLC configs, no faithful instrument yet for mono-repo or cache"
-  batch: "whole epic (owner decision)"
+  review_capacity: "unknown; one review at finalization over 15 implementation tickets"
+  verification_capacity: "unknown; 27 local graphs, 99 TLC configs, three new graphs"
+  batch: "whole epic (owner decision 2026-12-01, taken when the epic had 9 tickets)"
   confidence: low
   cold_start_gaps:
     - "reviewer and verifier model: unknown in prior epics' records"
     - "no 'Next epic's starting estimate' exists in any merged epic PR"
     - "TLC and specs/program_model/tests status at the epic base: unmeasured"
   risk: >
-    Mono-repo relaxes about 35 repo-root checks and the cache changes where
-    provisioned trees come from; both meet in External.tla and in home clone.
-    Per-ticket commits and the mono-repo and agentic-cache graphs are the
-    attribution instruments. Cut the step at a ticket commit if the boundary
-    does not converge.
+    Revision 2 grew the epic from 9 tickets to 16 and from 5 waves to 7. The
+    mono-repo tickets (wave 4 on) are designed on the assumption that the cache
+    description and store work, and nothing checks that before they are written.
+    Epic agent's recommendation, not adopted: one extra boundary after wave 3,
+    where the cache benefit is measured and the disk target is set. Per-ticket
+    commits and the three new graphs are the attribution instruments; cut the
+    step at a ticket commit if the boundary does not converge.
 
 epic_goals:
   - id: GOAL-one-repo-one-commit
     kind: integration
     statement: >
-      One git repository holding built source and two or more units installs as
-      one checkout, and an edit spanning the source and several units is
-      published as one commit, with every member unit still syncable.
+      One git repository holding built source, build steps and two or more units
+      installs as one checkout an agent can find, and an edit spanning the
+      source and several units is published as one commit, with every member
+      unit still syncable.
     metric: "the mono-repo test graph passes end to end with no skipped node"
     harness: "python3 .skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/run.py mono-repo --continue"
     baseline:
       value: "no such graph exists; an in-tree unit installs as a LOCAL_DIR copy carrying NEEDS_GIT_MIGRATION and cannot be synced or published"
       measured_at: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
       evidence: results/epic-monorepo-cache/baseline/README.md
-    target: "mono-repo graph green: one checkout, members loaded with no error record, one publish commit covering source and two units, a second home syncs it"
-    evaluation_ticket: MRC-9
+    target: "mono-repo graph green: one checkout, members loaded with no error record, the generated skill names source paths and the build step, one publish commit covering source and two units, a second home syncs it, a sub-repo pull lands as one commit"
+    evaluation_ticket: MRC-16
     evidence_root: results/epic-monorepo-cache/goals/GOAL-one-repo-one-commit
 
   - id: GOAL-worktree-home-costs-less
     kind: perf
     statement: >
-      Standing up a fully built worktree home costs less real disk than it does
-      at the epic base, under a cache policy set per worktree with defaults from
-      the project and from each unit.
+      Standing up a worktree home costs less real disk and time than it does at
+      the epic base, under a cache description set per worktree with defaults
+      from the project, the mono-repo and each unit.
     metric: >
       (a) free-space delta (df -k) of cloning a project home into a worktree
       home and building every artifact the fixture units declare; (b) whether
-      each of the three policy layers (unit default, project default, worktree
-      override) decides the outcome when it is the most specific one set.
+      each layer of the description decides the outcome when it is the most
+      specific one set; (c) PROPOSED, not yet agreed: wall time and free-space
+      delta of `skt ticket new` under the cheap profile.
     harness: "the agentic-cache test graph (built by MRC-3), run on the integrated tip"
     baseline:
       value: unmeasured
       note: >
-        MRC-3 builds the harness and measures (a) at the epic base. Kickoff
-        observations, not comparable: cloning this project home into the epic
-        worktree moved free space by 446 MB (nothing built); du reports three
-        630 MB deploy-helm skill-script environments in each of the root and
-        project homes.
+        MRC-3 builds the harness and measures (a) and (c) at the epic base.
+        Kickoff observations, not comparable: cloning this project home into the
+        epic worktree moved free space by 446 MB (nothing built); du reports
+        three 630 MB deploy-helm skill-script environments in each of the root
+        and project homes.
       measured_at: null
       evidence: results/epic-monorepo-cache/baseline/
     target: >
-      (a) TO BE SET WITH THE OWNER after MRC-3 measures the baseline; no
-      threshold is recorded before a number exists. (b) all three layers decide
-      as declared, and policy private reproduces the baseline within noise.
-    evaluation_ticket: MRC-9
+      (a) and (c) TO BE SET WITH THE OWNER after MRC-3 measures the baseline; no
+      threshold is recorded before a number exists. (b) every layer decides as
+      declared, and the `full` profile reproduces the baseline within noise.
+    evaluation_ticket: MRC-16
     evidence_root: results/epic-monorepo-cache/goals/GOAL-worktree-home-costs-less
+
+  - id: GOAL-one-hook-per-session
+    kind: quality
+    statement: >
+      PROPOSED, not yet agreed. A session started in any home tier loads the skt
+      hooks once, from one copy, and is told about the home it is in.
+    metric: >
+      (a) SessionStart skt hook registrations a session loads in a root, a
+      project and a worktree checkout; (b) plugin enablements that name a plugin
+      its marketplace does not list; (c) whether the hook's status names the
+      home that owns the session's working directory.
+    harness: "the session-hooks test graph (built by MRC-4)"
+    baseline:
+      value: "(a) at least 2 in this checkout (tla-spec-dev enabled from the root and the project marketplace); (b) at least 2 (skt@skill-manager, skt@skill-manager-fd6e57d4) plus the Codex entries of #460; (c) the hook runs the root home's skt from PATH"
+      note: "read from settings files at revision 2, not from a harness; MRC-4 re-measures before changing anything."
+      measured_at: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
+      evidence: results/epic-monorepo-cache/baseline/README.md
+    target: "(a) 1 in each tier; (b) 0 after home refresh-plugins; (c) yes in each tier"
+    evaluation_ticket: MRC-16
+    evidence_root: results/epic-monorepo-cache/goals/GOAL-one-hook-per-session
 
   - id: GOAL-model-is-current
     kind: quality
     statement: >
       The accepted TLA+ program model describes the product on the epic tip:
-      no removed behaviour, every module declared, mono-repo and cache modelled.
+      no removed behaviour, every module declared, cache and mono-repo modelled.
     metric: >
       (a) modules in specs/program_model named by spec_manifest.yaml; (b) model
       actions and variables for behaviour removed from src/; (c) top-level CLI
@@ -205,20 +303,21 @@ epic_goals:
       note: "(a)-(c) read by hand at kickoff; MRC-1's harness re-measures all four at the epic base before changing the model."
       measured_at: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
       evidence: results/epic-monorepo-cache/baseline/README.md
-    target: "(a) 10 of 10 plus any module this epic adds; (b) 0; (c) 0; (d) every configuration as declared and the tests green"
-    evaluation_ticket: MRC-9
+    target: "(a) 10 of 10 plus any module this epic adds; (b) 0; (c) 0, counting the cache and repo families this epic adds; (d) every configuration as declared and the tests green"
+    evaluation_ticket: MRC-16
     evidence_root: results/epic-monorepo-cache/goals/GOAL-model-is-current
 
 tickets:
+  # ---------------------------------------------------------------- wave 1
   - id: MRC-1
     github_issue: null
     title: "The program model's catalog and manifest describe what is on main"
     status: planned
     role: implementation
-    schedule_revision: 1
+    schedule_revision: 2
     wave: 1
     depends_on: []
-    blocks: ["MRC-4", "MRC-5", "MRC-9"]
+    blocks: ["MRC-5", "MRC-6", "MRC-16"]
     promotion_order: 1
     promotion_predecessor: null
     feature_branch: null
@@ -263,10 +362,10 @@ tickets:
     title: "The program model covers the behaviour the last three epics shipped"
     status: planned
     role: implementation
-    schedule_revision: 1
+    schedule_revision: 2
     wave: 1
     depends_on: []
-    blocks: ["MRC-7", "MRC-8", "MRC-9"]
+    blocks: ["MRC-7", "MRC-12", "MRC-16"]
     promotion_order: 2
     promotion_predecessor: MRC-1
     feature_branch: null
@@ -311,31 +410,33 @@ tickets:
 
   - id: MRC-3
     github_issue: null
-    title: "A graph measures what a built worktree home really costs, and records it at the epic base"
+    title: "A graph measures what a worktree home costs to create and to build, and records it at the epic base"
     status: planned
     role: implementation
-    schedule_revision: 1
+    schedule_revision: 2
     wave: 1
     depends_on: []
-    blocks: ["MRC-5", "MRC-7", "MRC-9"]
+    blocks: ["MRC-5", "MRC-16"]
     promotion_order: 3
     promotion_predecessor: MRC-2
     feature_branch: null
     worktree: null
     objective: >
-      There is a reproducible instrument for the real disk cost of a built
-      worktree home, and its reading at the epic base is committed before any
-      behaviour changes.
+      There is a reproducible instrument for the real disk and time cost of a
+      worktree home, per cache class, and its reading at the epic base is
+      committed before any behaviour changes.
     slice: >
       A new agentic-cache test graph. Fixture: a project home with two units
-      that each declare a skill-script environment and one unit with an npm CLI
-      dependency. Nodes: clone the project home into a worktree home, build
-      every declared artifact, and record the free-space delta (df -k, with the
-      extent probe home-clone already uses, never du); repeat for a second
-      worktree home. Reading only at this ticket: no threshold is asserted until
-      MRC-7. Run it on the epic base and commit the reading. This is the one
-      ticket whose graph runs inside the step, because its reading is the
-      baseline.
+      that each declare a skill-script environment, one unit with a uv tool and
+      one with an npm CLI dependency. Nodes: (1) create a ticket worktree the
+      way skt ticket new does (home clone, policy, describe, sync,
+      refresh-plugins) and record wall time and the free-space delta; (2) build
+      every declared artifact and record the delta again, attributed per class
+      (cache/, venvs/, npm/, tools/, pm/, the unit store) with the extent probe
+      home-clone already uses, never du; (3) repeat for a second worktree home.
+      Reading only at this ticket: no threshold is asserted. Run it on the epic
+      base and commit the reading. This is one of two tickets whose graph runs
+      inside the step, because its reading is the baseline.
     desired_actions: []
     implementation_scope: ["test_graph/sources/agentic-cache", "test_graph/build.gradle.kts", "CLAUDE.md"]
     conflict_keys:
@@ -343,7 +444,7 @@ tickets:
       tla: []
       adapters: []
       test_graph: ["graph/agentic-cache", "build.gradle.kts/agentic-cache-registration"]
-      workflow: ["CLAUDE.md/graph-count"]
+      workflow: ["CLAUDE.md/graph-count-agentic-cache"]
     validation:
       when: step
       tlc: "N/A: no model change"
@@ -356,91 +457,107 @@ tickets:
     goals:
       - goal: GOAL-worktree-home-costs-less
         contribution: enabling
-        expected_effect: "none -- enabling only; produces the baseline for clause (a) and the instrument MRC-7 and MRC-9 use"
+        expected_effect: "none -- enabling only; produces the baseline for clauses (a) and (c) and the instrument later tickets use"
         local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
 
   - id: MRC-4
     github_issue: null
-    title: "A unit can be installed from a subdirectory of a git repository and keeps its git identity"
+    title: "A session loads the skt hooks once and is told about the home it is in"
     status: planned
     role: implementation
-    schedule_revision: 1
-    wave: 2
-    depends_on: ["MRC-1"]
-    blocks: ["MRC-6", "MRC-9"]
+    schedule_revision: 2
+    wave: 1
+    depends_on: []
+    blocks: ["MRC-8", "MRC-14", "MRC-16"]
     promotion_order: 4
     promotion_predecessor: MRC-3
     feature_branch: null
     worktree: null
     objective: >
-      A git coordinate may name a path inside the repository, and the installed
-      record says which repository and which path the unit came from.
+      However many homes and plugin copies exist on the machine, one session
+      fires one SessionStart and one PostToolUse skt hook, from the copy that
+      belongs to the home owning its working directory, in Claude and in Codex.
     slice: >
-      Coord.DirectGit gains an optional subpath with one spelling for github:
-      and git+ coordinates. InstalledUnit and units.lock.toml gain the repository
-      identity and the subpath. Fetcher.locateSkillRoot honours a stated subpath
-      instead of walking to depth 3, and a unit found below the repository root
-      is recorded as GIT with its subpath, not LOCAL_DIR. Records written before
-      this ticket read unchanged. No shared checkout yet: that is MRC-6.
-    desired_actions: ["InstallUnitFromRepoPath"]
-    implementation_scope: ["model/Coord", "source/InstalledUnit", "source/UnitStore", "store/Fetcher", "resolve/Resolver", "effects/SourceProvenanceRecorder", "lock/units.lock"]
+      Found at revision 2: every project and worktree home registers its own
+      marketplace (skill-manager-<hash>) and enables tla-spec-dev in the
+      checkout's .claude/settings.json IN ADDITION to the root home's user-scope
+      enablement, so a project session loads the hooks at least twice; stale
+      enablements (skt@skill-manager, skt@skill-manager-<hash>) name a plugin no
+      marketplace lists and are never removed; three old standalone skt versions
+      sit in the agent's plugin cache; the hook resolves skt from PATH, which is
+      the root home's. Fix: (1) home refresh-plugins makes the most specific
+      home's enablement the only one in force for a checkout and prunes
+      enablements whose plugin its marketplace no longer lists, for Claude and
+      Codex (#460); (2) the hook scripts resolve skt from the home that owns the
+      working directory and are idempotent per session, so a duplicate load
+      prints nothing; (3) a `home doctor`-style report lists every hook
+      registration and plugin copy a session in this directory would load. A new
+      session-hooks graph counts registrations in a root, project and worktree
+      fixture and asserts the status names the right home; it records the
+      reading on the epic base first. The hook scripts live in the tla-spec-dev
+      plugin (second_repository_rule).
+    desired_actions: ["RegisterHomePlugins (one enablement in force)", "PruneStaleEnablements"]
+    implementation_scope: ["plugins/PluginMarketplace", "plugins/HarnessPluginCli", "plugins/MarketplaceRegistrations", "commands/HomeCommand (refresh-plugins)", "tla-spec-dev plugin: hooks/skt-session-start.sh, hooks/skt-post-tool.sh, hooks/hooks.json", "test_graph/sources/session-hooks", "test_graph/build.gradle.kts", "CLAUDE.md"]
     conflict_keys:
-      production: ["model/coord-subpath", "source/installed-record-repo-fields", "store/fetcher-locate-root", "effects/source-provenance"]
-      tla: ["SkillManager.tla/unit-source"]
+      production: ["plugins/marketplace-registration", "commands/home-refresh-plugins", "tla-spec-dev/hooks"]
+      tla: ["External.tla/plugin-enablement"]
       adapters: []
-      test_graph: ["graph/source-tracking-node-subpath"]
-      workflow: []
+      test_graph: ["graph/session-hooks", "build.gradle.kts/session-hooks-registration"]
+      workflow: ["CLAUDE.md/graph-count-session-hooks"]
     validation:
       when: step
-      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg"
+      tlc: "bash specs/program_model/run_tlc.sh External.tla External.cfg"
       spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-4/desired"
       repository_unit: "jbang RunTests.java"
-      graphs: ["source-tracking", "git-latest-source-tracking", "smoke", "plugin-smoke", "onboarding"]
+      graphs: ["session-hooks", "plugin-smoke", "checkout-home", "ticket-lifecycle", "onboarding"]
       spec_graph: "N/A: this repository has no spec-conformance graph"
       toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
       evidence_root: results/epic-monorepo-cache/tickets/MRC-4/
     goals:
-      - goal: GOAL-one-repo-one-commit
-        contribution: enabling
-        expected_effect: "none -- enabling only; MRC-6 needs a record that can name a repository and a path"
-        local_signal: "jbang RunTests.java"
-      - goal: GOAL-model-is-current
-        contribution: guard
-        expected_effect: "the model gains the action this ticket ships; no count regresses"
-        local_signal: "python3 scripts/model_currency.py --counts"
+      - goal: GOAL-one-hook-per-session
+        contribution: direct
+        expected_effect: "(a) at least 2 -> 1 per tier; (b) at least 2 -> 0; (c) root skt -> the owning home's skt"
+        local_signal: "python3 test_graph/run-graphs.py --only session-hooks"
 
+  # ---------------------------------------------------------------- wave 2
   - id: MRC-5
     github_issue: null
-    title: "Cache policy is read from the unit, the project and the worktree, most specific first"
+    title: "Anything that can create a worktree or use a cache carries a cache description, and one command says what it resolves to"
     status: planned
     role: implementation
-    schedule_revision: 1
+    schedule_revision: 2
     wave: 2
     depends_on: ["MRC-1", "MRC-3"]
-    blocks: ["MRC-6", "MRC-7", "MRC-9"]
+    blocks: ["MRC-7", "MRC-8", "MRC-10", "MRC-16"]
     promotion_order: 5
     promotion_predecessor: MRC-4
     feature_branch: null
     worktree: null
     objective: >
-      One effective cache policy per provisioned tree, resolved from a unit's
-      manifest default, the project's skill-project.toml default and the
-      worktree home's own setting, and visible to an agent.
+      The cache description of `definitions.cache_description` exists as a
+      parsed, layered, reportable thing. This ticket describes and reports;
+      nothing acts on the description until MRC-7.
     slice: >
-      A [cache] table with one key, mode = shared | private, readable in
-      skill-manager.toml, skill-manager-plugin.toml, skill-project.toml and
-      home.policy.toml. Precedence: worktree home, then project, then the owning
-      unit, then the built-in default (private, today's behaviour). `home policy`
-      sets the worktree value; `home describe` and `artifacts show` print the
-      effective mode per provisioned tree and which layer decided it. This
-      ticket resolves and reports the policy; nothing acts on it until MRC-7.
-    desired_actions: ["SetHomeCachePolicy", "ResolveEffectiveCachePolicy"]
-    implementation_scope: ["policy/HomePolicy", "policy/CachePolicy (new)", "model/SkillParser", "model/PluginParser", "model/SkillProjectParser", "commands/HomeCommand (policy, describe)", "commands/ArtifactsCommand (show)"]
+      A [cache] table (class -> mode, [cache.profile.<name>], [[cache.dir]])
+      readable in skill-manager.toml, skill-manager-plugin.toml,
+      skill-project.toml and home.policy.toml, with the classes skill-script,
+      uv-tools, npm, tools, pm, units and repos and the modes private, shared,
+      link, lazy and none. Built-in profiles full (today's behaviour, the
+      default) and cheap. One resolver with the precedence the definition
+      states; the existing lazy_artifacts key keeps working and reads as mode
+      lazy. A new `cache` command family: `cache describe` prints, per class and
+      per declared directory, the effective mode, the layer that decided it and
+      what the class occupies in this home; `cache set <class> <mode>` and
+      `cache profile <name>` write the home's own layer. A mode a class cannot
+      honour (link on units, say) is refused where it is written, with the
+      reason. A unit manifest without the table reads as before.
+    desired_actions: ["SetHomeCacheDescription", "ResolveEffectiveCacheMode"]
+    implementation_scope: ["policy/HomePolicy", "policy/CacheDescription (new)", "model/SkillParser", "model/PluginParser", "model/SkillProjectParser", "commands/CacheCommand (new)", "commands/HomeCommand (describe)", "commands/ArtifactsCommand (show)"]
     conflict_keys:
-      production: ["policy/cache-policy", "model/manifest-cache-table", "commands/home-policy-describe", "commands/artifacts-show"]
-      tla: ["External.tla/cache-policy"]
-      adapters: []
-      test_graph: ["graph/agentic-cache-node-policy-layers"]
+      production: ["policy/cache-description", "model/manifest-cache-table", "commands/cache-command", "commands/home-describe", "commands/artifacts-show"]
+      tla: ["External.tla/cache-description"]
+      adapters: ["case_adapters/cli-help-catalog/cache"]
+      test_graph: ["graph/agentic-cache-node-description-layers"]
       workflow: []
     validation:
       when: step
@@ -454,99 +571,96 @@ tickets:
     goals:
       - goal: GOAL-worktree-home-costs-less
         contribution: direct
-        expected_effect: "clause (b): each of the three layers decides when it is the most specific one set; clause (a) unchanged"
+        expected_effect: "clause (b): each layer decides when it is the most specific one set; clauses (a) and (c) unchanged"
         local_signal: "jbang RunTests.java"
+      - goal: GOAL-model-is-current
+        contribution: guard
+        expected_effect: "the cache command family enters the catalog with the code; clause (c) stays 0"
+        local_signal: "python3 scripts/model_currency.py --counts"
 
   - id: MRC-6
     github_issue: null
-    title: "A mono-repo is one checkout whose member units are loaded from inside it"
+    title: "A unit can be installed from a subdirectory of a git repository and keeps its git identity"
     status: planned
     role: implementation
-    schedule_revision: 1
-    wave: 3
-    depends_on: ["MRC-4", "MRC-5"]
-    blocks: ["MRC-8", "MRC-9"]
+    schedule_revision: 2
+    wave: 2
+    depends_on: ["MRC-1"]
+    blocks: ["MRC-10", "MRC-16"]
     promotion_order: 6
     promotion_predecessor: MRC-5
     feature_branch: null
     worktree: null
     objective: >
-      A repository declares itself a mono-repo and names its member units and
-      its built source; installing it produces one checkout, and every member is
-      an installed unit that knows it lives in that checkout.
+      A git coordinate may name a path inside the repository, and the installed
+      record says which repository and which path the unit came from.
     slice: >
-      A root manifest (skill-manager-repo.toml) naming member units by path,
-      the built-source paths, and an optional [cache] default (MRC-5's table).
-      A new container kind for it. The home keeps ONE checkout of the repository
-      and each member's record names that checkout and its path; a member is
-      resolved through one locator, not a third lookup rung. A member unit is
-      loaded, projected and listed like any unit and carries no
-      NEEDS_GIT_MIGRATION. `list` and skt-facing JSON say which repository a
-      member belongs to. A new mono-repo graph with a fixture under examples/
-      covers install, load and a second home's clone. Sync and publish are
-      MRC-8's.
-    desired_actions: ["InstallMonoRepo", "LoadMemberUnit"]
-    implementation_scope: ["model/UnitKind", "model/AgentUnit", "model/MonoRepoParser (new)", "store/SkillStore", "store/Fetcher", "resolve/Resolver", "effects/LiveInterpreter (install, nested-repo refusal)", "bindings/ChildHomeMaterializer", "store/HomeCloner", "examples/hello-mono-repo", "test_graph/sources/mono-repo", "test_graph/build.gradle.kts", "CLAUDE.md"]
+      Coord.DirectGit gains an optional subpath with one spelling for github:
+      and git+ coordinates. InstalledUnit and units.lock.toml gain the repository
+      identity and the subpath. Fetcher.locateSkillRoot honours a stated subpath
+      instead of walking to depth 3, and a unit found below the repository root
+      is recorded as GIT with its subpath, not LOCAL_DIR. Records written before
+      this ticket read unchanged. No shared checkout yet: that is MRC-10.
+    desired_actions: ["InstallUnitFromRepoPath"]
+    implementation_scope: ["model/Coord", "source/InstalledUnit", "source/UnitStore", "store/Fetcher", "resolve/Resolver", "effects/SourceProvenanceRecorder", "lock/units.lock"]
     conflict_keys:
-      production: ["model/mono-repo-kind", "store/shared-checkout-layout", "store/member-locator", "effects/install-mono-repo", "bindings/child-home-members", "examples/hello-mono-repo"]
-      tla: ["SkillManager.tla/unit-containment", "Core.tla/store-body"]
+      production: ["model/coord-subpath", "source/installed-record-repo-fields", "store/fetcher-locate-root", "effects/source-provenance"]
+      tla: ["SkillManager.tla/unit-source"]
       adapters: []
-      test_graph: ["graph/mono-repo", "build.gradle.kts/mono-repo-registration"]
-      workflow: ["CLAUDE.md/graph-count-mono-repo"]
+      test_graph: ["graph/source-tracking-node-subpath"]
+      workflow: []
     validation:
       when: step
-      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg; bash specs/program_model/run_tlc.sh External.tla External.cfg"
+      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg"
       spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-6/desired"
       repository_unit: "jbang RunTests.java"
-      graphs: ["mono-repo", "smoke", "plugin-smoke", "project-resolve", "project-child-home", "checkout-home", "home-clone", "artifact-dag"]
+      graphs: ["source-tracking", "git-latest-source-tracking", "smoke", "plugin-smoke", "onboarding"]
       spec_graph: "N/A: this repository has no spec-conformance graph"
       toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
       evidence_root: results/epic-monorepo-cache/tickets/MRC-6/
     goals:
       - goal: GOAL-one-repo-one-commit
-        contribution: direct
-        expected_effect: "the install, load and second-home nodes of the mono-repo graph exist; one checkout, members loaded with no error record"
+        contribution: enabling
+        expected_effect: "none -- enabling only; MRC-10 needs a record that can name a repository and a path"
         local_signal: "jbang RunTests.java"
-      - goal: GOAL-model-is-current
-        contribution: guard
-        expected_effect: "the model gains the actions this ticket ships; no count regresses"
-        local_signal: "python3 scripts/model_currency.py --counts"
 
+  # ---------------------------------------------------------------- wave 3
   - id: MRC-7
     github_issue: null
-    title: "A home under shared cache policy takes its skill-script environments from one store instead of rebuilding them"
+    title: "A class in shared mode is built once into a read-only store and materialized into each home, starting with skill-script environments"
     status: planned
     role: implementation
-    schedule_revision: 1
+    schedule_revision: 2
     wave: 3
-    depends_on: ["MRC-2", "MRC-3", "MRC-5"]
-    blocks: ["MRC-9"]
+    depends_on: ["MRC-2", "MRC-5"]
+    blocks: ["MRC-9", "MRC-16"]
     promotion_order: 7
     promotion_predecessor: MRC-6
     feature_branch: null
     worktree: null
     objective: >
-      A provisioned tree whose effective policy is shared is built once per
-      install fingerprint and materialized into each home that needs it, with
-      no home ever writing into another home's tree.
+      The store exists, and the first class uses it: a skill-script environment
+      whose effective mode is shared is built once per install fingerprint and
+      materialized into each home that needs it, with no home ever writing into
+      another home's tree or into the store entry.
     slice: >
-      The low-hanging fruit: skill-script environments under cache/, which the
-      artifact DAG already fingerprints. A per-user store keyed by install
-      fingerprint, written once and read-only afterwards. A home whose effective
-      policy for that tree is shared materializes it from the store with the
-      copy-on-write path home clone already uses, re-anchoring paths the way a
-      clone does; a miss builds into the store, then materializes. Policy private
-      behaves exactly as today. The artifact DAG records the store entry as the
-      tree's input, so `artifacts stale` and `build` stay correct and a changed
-      fingerprint is a new entry, never an in-place edit. Install targets stay
-      per home: External_regression_sharedtoolchain remains an expected
-      violation, and a new configuration shows the materialized policy
-      satisfying NoOwnedSurfaceNamesAnotherHome. The agentic-cache graph gains
-      its assertions here. venvs/, tools/ and npm/ are out of this ticket.
-    desired_actions: ["BuildIntoSharedStore", "MaterializeFromSharedStore"]
-    implementation_scope: ["pm/PackageCaches", "pm/SkillScriptBackend", "store/ProvisionedTreeStore (new)", "store/HomeCloner", "artifacts/ArtifactBackfill", "artifacts/ArtifactBuild", "test_graph/sources/agentic-cache"]
+      A per-user store keyed by class and install fingerprint, written once and
+      read-only afterwards (cli-lock.toml already records the script tree's
+      SHA-256 as install_fingerprint; directories are keyed by name today). A
+      home whose effective mode for the tree is shared materializes it
+      copy-on-write, re-anchoring absolute paths the way a clone does; a miss
+      builds into the store, then materializes. The artifact DAG records the
+      store entry as the tree's input, so artifacts stale and build stay correct
+      and a changed fingerprint is a new entry, never an in-place edit. `cache
+      store list` and `cache store prune` (unreferenced entries only). Mode
+      private behaves exactly as today. Install targets stay per home:
+      External_regression_sharedtoolchain remains an expected violation, and a
+      new configuration shows materialization satisfying
+      NoOwnedSurfaceNamesAnotherHome. HomeCloner is not touched here (MRC-8).
+    desired_actions: ["BuildIntoSharedStore", "MaterializeFromSharedStore", "PruneSharedStore"]
+    implementation_scope: ["store/SharedStore (new)", "pm/SkillScriptBackend", "artifacts/ArtifactBackfill", "artifacts/ArtifactBuild", "commands/CacheCommand (store)", "test_graph/sources/agentic-cache"]
     conflict_keys:
-      production: ["store/provisioned-tree-store", "pm/skill-script-backend", "store/home-cloner-materialize", "artifacts/store-entry-input"]
+      production: ["store/shared-store", "pm/skill-script-backend", "artifacts/store-entry-input", "commands/cache-store"]
       tla: ["External.tla/toolchain-policy"]
       adapters: []
       test_graph: ["graph/agentic-cache-node-shared-store"]
@@ -556,14 +670,14 @@ tickets:
       tlc: "bash specs/program_model/run_tlc.sh External.tla External.cfg; bash specs/program_model/run_tlc.sh External.tla External_regression_sharedtoolchain.cfg"
       spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-7/desired"
       repository_unit: "jbang RunTests.java"
-      graphs: ["agentic-cache", "home-clone", "artifact-dag", "cheap-checks", "cli-pin", "home-sync", "ticket-lifecycle"]
+      graphs: ["agentic-cache", "artifact-dag", "cheap-checks", "cli-pin", "home-sync"]
       spec_graph: "N/A: this repository has no spec-conformance graph"
       toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
       evidence_root: results/epic-monorepo-cache/tickets/MRC-7/
     goals:
       - goal: GOAL-worktree-home-costs-less
         contribution: direct
-        expected_effect: "clause (a): the second worktree home's built cost falls by about the size of the fixture's skill-script environments; policy private unchanged"
+        expected_effect: "clause (a): the second worktree home's built cost falls by about the size of the fixture's skill-script environments; profile full unchanged"
         local_signal: "jbang RunTests.java"
       - goal: GOAL-model-is-current
         contribution: guard
@@ -572,15 +686,245 @@ tickets:
 
   - id: MRC-8
     github_issue: null
+    title: "Creating a worktree home applies a cache profile the agent chooses, including links and classes left out"
+    status: planned
+    role: implementation
+    schedule_revision: 2
+    wave: 3
+    depends_on: ["MRC-4", "MRC-5"]
+    blocks: ["MRC-10", "MRC-11", "MRC-16"]
+    promotion_order: 8
+    promotion_predecessor: MRC-7
+    feature_branch: null
+    worktree: null
+    objective: >
+      home clone and skt ticket new shape the new home from the effective cache
+      description, so an agent that knows a worktree will barely be used pays
+      almost nothing for it.
+    slice: >
+      home clone --cache-profile <name> (and --cache <class>=<mode>) records the
+      choice as the new home's own layer and then, per class: private copies as
+      today; link places a symbolic reference to the parent home's tree and the
+      home refuses to build, sync or prune through it; lazy and none leave the
+      class out, lazy with cold shims that provision on first use and none with
+      a refusal that names the class and the command to change it. skt ticket
+      new passes --cache-profile through bootstrap-home.sh and skips the
+      re-provisioning sync for classes that are linked, lazy or none; the
+      project default comes from skill-project.toml. The fixed list
+      HomeCloner.SKIPPED_DIRS becomes the description's answer for each class.
+      MODEL: today any home naming another home's surface is a violation. This
+      ticket narrows it: a DECLARED link the linking home cannot write through
+      is allowed; the undeclared share of External_regression_sharedtoolchain
+      still fails, and a new regression shows a write through a link refused.
+      Close-out and sweep treat a link as nothing to reconcile. skt and
+      bootstrap-home.sh live in the plugin (second_repository_rule).
+    desired_actions: ["CloneHomeWithCacheProfile", "LinkClassToParentHome", "RefuseWriteThroughLink"]
+    implementation_scope: ["store/HomeCloner", "commands/HomeCommand (clone, close-out)", "policy/CacheDescription", "tla-spec-dev plugin: skills/skt/src/skt/ticket.py, bootstrap-home.sh", "test_graph/sources/agentic-cache"]
+    conflict_keys:
+      production: ["store/home-cloner", "commands/home-clone-closeout", "tla-spec-dev/skt-ticket-new", "tla-spec-dev/bootstrap-home"]
+      tla: ["External.tla/home-clone-and-ownership"]
+      adapters: []
+      test_graph: ["graph/agentic-cache-node-clone-profile"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh External.tla External.cfg; bash specs/program_model/run_tlc.sh External.tla External_regression_sharedtoolchain.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-8/desired"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["agentic-cache", "home-clone", "ticket-lifecycle", "checkout-home", "home-sync", "home-verdicts"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-8/
+    goals:
+      - goal: GOAL-worktree-home-costs-less
+        contribution: direct
+        expected_effect: "clause (c): skt ticket new under the cheap profile costs less time and free space than the epic-base reading; profile full reproduces it"
+        local_signal: "jbang RunTests.java"
+      - goal: GOAL-model-is-current
+        contribution: guard
+        expected_effect: "the ownership invariant is restated for declared links; no count regresses"
+        local_signal: "python3 scripts/model_currency.py --counts"
+
+  # ---------------------------------------------------------------- wave 4
+  - id: MRC-9
+    github_issue: null
+    title: "uv tool environments and npm trees come from the shared store"
+    status: planned
+    role: implementation
+    schedule_revision: 2
+    wave: 4
+    depends_on: ["MRC-7"]
+    blocks: ["MRC-11", "MRC-13", "MRC-16"]
+    promotion_order: 9
+    promotion_predecessor: MRC-8
+    feature_branch: null
+    worktree: null
+    objective: >
+      The uv-tools, npm, tools and pm classes honour shared mode through
+      MRC-7's store, so the uv and node trees stop being installed once per
+      home.
+    slice: >
+      Found at revision 2: venvs/ is keyed by tool name (PipBackend sets
+      UV_TOOL_DIR per home), npm/ by skill name (npm install -g --prefix
+      npm/<skill>), tools/ is written by skill-script installers with no
+      fingerprint, pm/ holds the bundled uv and node by version and is copied by
+      every clone; only the DOWNLOAD caches are shared (PackageCaches). Give
+      each a store key: uv-tools from the declared spec plus the resolved
+      version, npm from the package spec plus the resolved version and platform,
+      pm from id, version and platform, tools from the owning script tree's
+      fingerprint. Materialize copy-on-write and repair what is path-bound (venv
+      interpreter paths and entry-point shebangs, npm bin links); a tree that
+      cannot be relocated safely is refused shared mode with the reason and
+      stays private. bin/cli entry points stay per home. The agentic-cache graph
+      asserts a second home takes both without an install.
+    desired_actions: ["MaterializeFromSharedStore (uv-tools, npm, tools, pm)"]
+    implementation_scope: ["pm/PipBackend", "pm/NpmBackend", "pm/PackageManagerRuntime", "pm/PackageCaches", "store/SharedStore", "lock/cli-lock", "test_graph/sources/agentic-cache"]
+    conflict_keys:
+      production: ["pm/pip-backend", "pm/npm-backend", "pm/package-manager-runtime", "store/shared-store-keys"]
+      tla: ["CliPinInternal.tla/provisioned-from-store"]
+      adapters: []
+      test_graph: ["graph/agentic-cache-node-uv-npm"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh CliPinInternal.tla <each of its configurations>; bash specs/program_model/run_tlc.sh External.tla External.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-9/desired"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["agentic-cache", "cli-pin", "cheap-checks", "honest-pins", "smoke", "home-clone"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-9/
+    goals:
+      - goal: GOAL-worktree-home-costs-less
+        contribution: direct
+        expected_effect: "clause (a): the second worktree home's built cost falls further by about the size of the fixture's uv and npm trees"
+        local_signal: "jbang RunTests.java"
+
+  - id: MRC-10
+    github_issue: null
+    title: "A mono-repo is one checkout an agent can find, whose member units are loaded from inside it"
+    status: planned
+    role: implementation
+    schedule_revision: 2
+    wave: 4
+    depends_on: ["MRC-5", "MRC-6", "MRC-8"]
+    blocks: ["MRC-12", "MRC-13", "MRC-14", "MRC-16"]
+    promotion_order: 10
+    promotion_predecessor: MRC-9
+    feature_branch: null
+    worktree: null
+    objective: >
+      A repository declares itself a mono-repo and names its member units and
+      its built source; installing it produces one checkout, every member is an
+      installed unit that knows it lives there, and `repo show` tells an agent
+      where everything is.
+    slice: >
+      A root manifest (skill-manager-repo.toml) naming member units by path, the
+      built-source paths and a [cache] description (MRC-5's table, the mono-repo
+      layer). A new container kind. Implements definitions.worktrees,
+      .collisions and .source_location: the home keeps ONE checkout and records
+      its path; each member's record names that checkout and its path; a member
+      is resolved through ONE locator shared with the two existing rungs, and
+      the both-rungs call sites move to it. When the project repository is the
+      mono-repo, members load from the project's (or the worktree's) own
+      checkout and the home holds no copy; otherwise a child home's checkout is
+      a git worktree of its parent's. A member name already installed from
+      another source is refused naming both; --adopt moves it. Members are
+      loaded, projected and listed like any unit, carry no NEEDS_GIT_MIGRATION,
+      and `list` and skt-facing JSON say which repository they belong to. A new
+      `repo` command family: `repo show`, `repo list`. A new mono-repo graph
+      with examples/hello-mono-repo covers install, load, `repo show`, the
+      collision refusal and a worktree home. Sync and publish are MRC-12's.
+    desired_actions: ["InstallMonoRepo", "LoadMemberUnit", "RefuseMemberNameCollision"]
+    implementation_scope: ["model/UnitKind", "model/AgentUnit", "model/MonoRepoParser (new)", "store/SkillStore", "store/UnitLocator (new)", "store/Fetcher", "resolve/Resolver", "effects/LiveInterpreter (install, nested-repo refusal)", "bindings/ChildHomeMaterializer", "store/HomeCloner (repos class)", "commands/RepoCommand (new)", "examples/hello-mono-repo", "test_graph/sources/mono-repo", "test_graph/build.gradle.kts", "CLAUDE.md"]
+    conflict_keys:
+      production: ["model/mono-repo-kind", "model/mono-repo-manifest", "store/shared-checkout-layout", "store/unit-locator", "effects/install-mono-repo", "bindings/child-home-members", "commands/repo-command", "examples/hello-mono-repo"]
+      tla: ["SkillManager.tla/unit-containment", "Core.tla/store-body"]
+      adapters: ["case_adapters/cli-help-catalog/repo"]
+      test_graph: ["graph/mono-repo", "build.gradle.kts/mono-repo-registration"]
+      workflow: ["CLAUDE.md/graph-count-mono-repo"]
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg; bash specs/program_model/run_tlc.sh External.tla External.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-10/desired"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["mono-repo", "smoke", "plugin-smoke", "project-resolve", "project-child-home", "checkout-home", "home-clone", "artifact-dag"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-10/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: direct
+        expected_effect: "the install, load, repo-show, collision and worktree-home nodes of the mono-repo graph exist; one checkout, members loaded with no error record"
+        local_signal: "jbang RunTests.java"
+      - goal: GOAL-model-is-current
+        contribution: guard
+        expected_effect: "the repo command family and the mono-repo actions enter the model with the code"
+        local_signal: "python3 scripts/model_currency.py --counts"
+
+  # ---------------------------------------------------------------- wave 5
+  - id: MRC-11
+    github_issue: null
+    title: "Changing a home's cache description reshapes the home, and a report says what each choice costs"
+    status: planned
+    role: implementation
+    schedule_revision: 2
+    wave: 5
+    depends_on: ["MRC-8", "MRC-9"]
+    blocks: ["MRC-16"]
+    promotion_order: 11
+    promotion_predecessor: MRC-10
+    feature_branch: null
+    worktree: null
+    objective: >
+      The description stays refinable for the life of a home: an agent can see
+      what each class costs here, change a mode, and have the home made to match
+      without recreating it.
+    slice: >
+      `cache apply` moves each class from the shape it has to the shape the
+      effective description asks for (private to shared reclaims the private
+      copy once the store entry is verified; shared or link to private makes a
+      real copy; to none removes the tree), prints the plan with --dry-run, and
+      refuses a move that would lose uncommitted or unpublished work, naming it.
+      `cache report` lists, per class and per declared directory, the bytes
+      that are this home's alone against the bytes shared with the store or a
+      parent (extent probe, not du), what last used the class, and the modes
+      that would be cheaper. skt check surfaces a one-line pointer when a home's
+      description and its shape disagree.
+    desired_actions: ["ApplyCacheDescription", "ReportCacheCost"]
+    implementation_scope: ["commands/CacheCommand (apply, report)", "policy/CacheReshaper (new)", "store/SharedStore", "test_graph/sources/agentic-cache"]
+    conflict_keys:
+      production: ["commands/cache-apply-report", "policy/cache-reshaper"]
+      tla: ["External.tla/cache-reshape"]
+      adapters: []
+      test_graph: ["graph/agentic-cache-node-apply"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh External.tla External.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-11/desired"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["agentic-cache", "home-verdicts", "artifact-dag", "home-sync"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-11/
+    goals:
+      - goal: GOAL-worktree-home-costs-less
+        contribution: direct
+        expected_effect: "clause (b) extends to an existing home: a changed layer changes the home's shape after cache apply; an already-built private home reclaims its duplicate trees"
+        local_signal: "jbang RunTests.java"
+
+  - id: MRC-12
+    github_issue: null
     title: "A mono-repo syncs once and publishes an edit across source and several units as one commit"
     status: planned
     role: implementation
-    schedule_revision: 1
-    wave: 4
-    depends_on: ["MRC-2", "MRC-6"]
-    blocks: ["MRC-9"]
-    promotion_order: 8
-    promotion_predecessor: MRC-7
+    schedule_revision: 2
+    wave: 5
+    depends_on: ["MRC-2", "MRC-10"]
+    blocks: ["MRC-15", "MRC-16"]
+    promotion_order: 12
+    promotion_predecessor: MRC-11
     feature_branch: null
     worktree: null
     objective: >
@@ -591,7 +935,7 @@ tickets:
       the call sites that mean the former use it. Sync and SyncGitPin move a
       mono-repo's checkout once and restate every member's record together; a
       member cannot be pinned apart from its repository. `unit publish` on a
-      member, or on the mono-repo, makes one branch and one commit covering the
+      member, or `repo publish`, makes one branch and one commit covering the
       built source and every edited member, staged by path rather than by
       `git add -A :/` over an unrelated tree. home sync and close-out treat the
       checkout as one unit of custody. Every refusal that exists for a
@@ -599,9 +943,9 @@ tickets:
       holds for a mono-repo. The mono-repo graph gains edit, publish and
       second-home sync nodes.
     desired_actions: ["SyncMonoRepo", "PublishMonoRepo"]
-    implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "effects/UnitTrunkPull", "project/UnitPublisher", "effects/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "test_graph/sources/mono-repo"]
+    implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "effects/UnitTrunkPull", "project/UnitPublisher", "effects/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "commands/RepoCommand (publish)", "test_graph/sources/mono-repo"]
     conflict_keys:
-      production: ["source/git-ops-inside-repo", "effects/sync-mono-repo", "project/unit-publisher-paths", "commands/home-sync-closeout-custody"]
+      production: ["source/git-ops-inside-repo", "effects/sync-mono-repo", "project/unit-publisher-paths", "commands/home-sync-closeout-custody", "commands/repo-publish"]
       tla: ["GitHistoryInternal.tla/publish-and-sync"]
       adapters: []
       test_graph: ["graph/mono-repo-node-publish"]
@@ -609,41 +953,204 @@ tickets:
     validation:
       when: step
       tlc: "bash specs/program_model/run_tlc.sh GitHistoryInternal.tla GitHistoryInternal.cfg"
-      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-8/desired"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-12/desired"
       repository_unit: "jbang RunTests.java"
       graphs: ["mono-repo", "home-sync", "sync-settles", "ticket-lifecycle", "checkout-home", "source-tracking", "git-latest-source-tracking", "honest-pins", "cheap-checks"]
       spec_graph: "N/A: this repository has no spec-conformance graph"
       toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
-      evidence_root: results/epic-monorepo-cache/tickets/MRC-8/
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-12/
     goals:
       - goal: GOAL-one-repo-one-commit
         contribution: direct
-        expected_effect: "the mono-repo graph goes green end to end: one publish commit covering source and two units, and a second home syncs it"
+        expected_effect: "the publish and second-home sync nodes go green: one publish commit covering source and two units"
         local_signal: "jbang RunTests.java"
-      - goal: GOAL-model-is-current
-        contribution: guard
-        expected_effect: "the model gains the actions this ticket ships; no count regresses"
-        local_signal: "python3 scripts/model_currency.py --counts"
 
-  - id: MRC-9
+  - id: MRC-13
     github_issue: null
-    title: "Evaluate the three goals on the integrated epic"
+    title: "A mono-repo declares how its source is built and which directories are caches"
+    status: planned
+    role: implementation
+    schedule_revision: 2
+    wave: 5
+    depends_on: ["MRC-9", "MRC-10"]
+    blocks: ["MRC-14", "MRC-16"]
+    promotion_order: 13
+    promotion_predecessor: MRC-12
+    feature_branch: null
+    worktree: null
+    objective: >
+      The built source in a mono-repo is something skill-manager can build,
+      cache and report on, configured by an agent in the repository's own
+      manifest.
+    slice: >
+      skill-manager-repo.toml gains [[build]] steps (name, command, working
+      directory, input paths, output paths, tools required) and [[cache.dir]]
+      entries for directories its builds fill (target/, node_modules, a Gradle
+      or uv cache). A build step is an artifact in the existing DAG, keyed by
+      its inputs' git identity and the tools it names, so `build` and
+      `artifacts stale` cover it; its outputs honour the cache description
+      (shared: taken from the store on a fingerprint hit instead of rebuilt;
+      link: referenced from the parent checkout; none: not built in this home).
+      Tools a build names are provisioned through the existing CLI backends, so
+      members and the source share one copy. `repo build [step]` runs them;
+      `repo show` lists them with their state.
+    desired_actions: ["DeclareRepoBuildStep", "BuildRepoStep"]
+    implementation_scope: ["model/MonoRepoParser", "artifacts/ArtifactKind", "artifacts/ArtifactGraph", "artifacts/ArtifactBuild", "artifacts/ArtifactFreshness", "commands/RepoCommand (build)", "commands/BuildCommand", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
+    conflict_keys:
+      production: ["model/mono-repo-manifest/build-table", "artifacts/repo-build-artifact", "commands/repo-build", "examples/hello-mono-repo/build"]
+      tla: ["External.tla/artifact-dag-repo-build"]
+      adapters: []
+      test_graph: ["graph/mono-repo-node-build"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh External.tla External.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-13/desired"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["mono-repo", "agentic-cache", "artifact-dag", "cheap-checks"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-13/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: direct
+        expected_effect: "the build node goes green: the fixture's CLI is built from a declared step and a second home takes its output from the store"
+        local_signal: "jbang RunTests.java"
+      - goal: GOAL-worktree-home-costs-less
+        contribution: guard
+        expected_effect: "declared build directories follow the description; clause (a) does not regress"
+        local_signal: "jbang RunTests.java"
+
+  # ---------------------------------------------------------------- wave 6
+  - id: MRC-14
+    github_issue: null
+    title: "Each mono-repo gets a generated skill that tells a session what is in it, and a place to keep workflows"
+    status: planned
+    role: implementation
+    schedule_revision: 2
+    wave: 6
+    depends_on: ["MRC-4", "MRC-10", "MRC-13"]
+    blocks: ["MRC-16"]
+    promotion_order: 14
+    promotion_predecessor: MRC-13
+    feature_branch: null
+    worktree: null
+    objective: >
+      An agent that opens a session in a home with a mono-repo knows, without
+      searching, what the repository contains, where its source is, how to build
+      it and which workflows it offers, and has an obvious place to add one.
+    slice: >
+      Installing a mono-repo derives a skill named for it (an artifact in the
+      DAG, regenerated when the manifest changes, never hand-edited, never
+      committed): the checkout path, built-source paths, members, build steps,
+      effective cache description and the commands to change each. The manifest
+      gains [[workflow]] entries (name, description, command or script path
+      under a conventional workflows/ directory); the generated skill lists them
+      and `repo run <workflow>` runs one with the repository's tools on PATH.
+      `repo workflow add` scaffolds the entry and the script, which is the place
+      "I should have a workflow for that" goes. The skt status line and the
+      session hook (MRC-4's single copy) name the home's mono-repos and point at
+      the generated skill. Chosen over a single generic monorepo plugin because
+      the content is per repository; recorded as the epic agent's proposal.
+    desired_actions: ["DeriveMonoRepoSkill", "RunRepoWorkflow"]
+    implementation_scope: ["model/MonoRepoParser", "artifacts/ArtifactKind (derived skill)", "repo/MonoRepoSkillGenerator (new)", "commands/RepoCommand (run, workflow add)", "tla-spec-dev plugin: skills/skt/src/skt (status)", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
+    conflict_keys:
+      production: ["model/mono-repo-manifest/workflow-table", "repo/derived-skill", "commands/repo-run-workflow", "tla-spec-dev/skt-status", "examples/hello-mono-repo/workflow"]
+      tla: ["SkillManager.tla/derived-repo-skill"]
+      adapters: []
+      test_graph: ["graph/mono-repo-node-derived-skill"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-14/desired"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["mono-repo", "session-hooks", "artifact-dag", "onboarding"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-14/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: direct
+        expected_effect: "the derived-skill node goes green: the generated skill names the source paths, members, build step and workflow of the fixture"
+        local_signal: "jbang RunTests.java"
+      - goal: GOAL-one-hook-per-session
+        contribution: guard
+        expected_effect: "the hook gains a mono-repo line without gaining a registration; clause (a) stays 1"
+        local_signal: "python3 test_graph/run-graphs.py --only session-hooks"
+
+  - id: MRC-15
+    github_issue: null
+    title: "A mono-repo can carry another repository as tracked files and pull its changes in as ordinary commits"
+    status: planned
+    role: implementation
+    schedule_revision: 2
+    wave: 6
+    depends_on: ["MRC-12"]
+    blocks: ["MRC-16"]
+    promotion_order: 15
+    promotion_predecessor: MRC-14
+    feature_branch: null
+    worktree: null
+    objective: >
+      An agent can bring another repository into a mono-repo and keep it current
+      without submodules, nested .git directories or hand-run merges.
+    slice: >
+      skill-manager-repo.toml gains [[sub-repo]] entries (path, upstream URL,
+      tracked ref, the upstream commit last taken). The sub-repo's files are
+      ordinary tracked files of the mono-repo, the convention the
+      git-integration-repo skill already uses. `repo sub add <url> <path>`
+      imports at a commit; `repo sub pull <path>` brings upstream changes since
+      the recorded commit in as ONE commit on the mono-repo, three-way against
+      local edits, stopping with the conflicting paths named instead of leaving
+      a half-merged tree; `repo sub status` says how far behind and which local
+      edits are not upstream; `repo sub push <path>` puts local edits on a
+      branch of the upstream repository. A sub-repo may itself be a unit or a
+      mono-repo member. The mono-repo graph gains add, pull and conflict nodes
+      against a local bare upstream.
+    desired_actions: ["AddSubRepo", "PullSubRepo", "PushSubRepo"]
+    implementation_scope: ["model/MonoRepoParser", "repo/SubRepo (new)", "source/GitOps (subtree import, three-way)", "commands/RepoCommand (sub)", "test_graph/sources/mono-repo"]
+    conflict_keys:
+      production: ["model/mono-repo-manifest/sub-repo-table", "repo/sub-repo", "source/git-ops-subtree", "commands/repo-sub"]
+      tla: ["GitHistoryInternal.tla/sub-repo"]
+      adapters: []
+      test_graph: ["graph/mono-repo-node-sub-repo"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh GitHistoryInternal.tla GitHistoryInternal.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-15/desired"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["mono-repo", "source-tracking", "home-sync"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-15/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: direct
+        expected_effect: "the sub-repo nodes go green: an upstream change lands as one commit and a conflicting one stops cleanly"
+        local_signal: "jbang RunTests.java"
+
+  # ---------------------------------------------------------------- wave 7
+  - id: MRC-16
+    github_issue: null
+    title: "Evaluate the four goals on the integrated epic"
     status: planned
     role: evaluation
-    owns_goals: ["GOAL-one-repo-one-commit", "GOAL-worktree-home-costs-less", "GOAL-model-is-current"]
-    schedule_revision: 1
-    wave: 5
-    depends_on: ["MRC-1", "MRC-2", "MRC-3", "MRC-4", "MRC-5", "MRC-6", "MRC-7", "MRC-8"]
+    owns_goals: ["GOAL-one-repo-one-commit", "GOAL-worktree-home-costs-less", "GOAL-one-hook-per-session", "GOAL-model-is-current"]
+    schedule_revision: 2
+    wave: 7
+    depends_on: ["MRC-1", "MRC-2", "MRC-3", "MRC-4", "MRC-5", "MRC-6", "MRC-7", "MRC-8", "MRC-9", "MRC-10", "MRC-11", "MRC-12", "MRC-13", "MRC-14", "MRC-15"]
     blocks: []
-    promotion_order: 9
-    promotion_predecessor: MRC-8
+    promotion_order: 16
+    promotion_predecessor: MRC-15
     feature_branch: null
     worktree: null
     objective: >
       Each goal is reported as baseline, measured, target and a verdict per
       clause, from a fresh run on the integrated epic tip.
     slice: >
-      Run the three harnesses on the reconciled epic tip and write the results
+      Run the four harnesses on the reconciled epic tip and write the results
       under each goal's evidence root. Report one verdict per clause. File
       shortfalls as findings; fix nothing. Never edit a target and never rerun
       selectively until a number passes.
@@ -655,22 +1162,26 @@ tickets:
       adapters: []
       test_graph: []
       workflow: ["results/epic-monorepo-cache/goals"]
-    eval_budget: "no billed run: three local harnesses, about 15 minutes of machine time"
+    eval_budget: "no billed run: four local harnesses, about 20 minutes of machine time"
     validation:
       when: step
       tlc: "python3 scripts/model_currency.py"
       spec_unit: "uv run --with pytest pytest specs/program_model/tests -q"
       repository_unit: "jbang RunTests.java"
-      graphs: ["mono-repo", "agentic-cache"]
+      graphs: ["mono-repo", "agentic-cache", "session-hooks"]
       spec_graph: "N/A: this repository has no spec-conformance graph"
       toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
-      evidence_root: results/epic-monorepo-cache/tickets/MRC-9/
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-16/
     goals:
       - goal: GOAL-one-repo-one-commit
         contribution: guard
         expected_effect: "decides the goal; adds no behavioral delta"
         local_signal: "N/A: this ticket is the measurement"
       - goal: GOAL-worktree-home-costs-less
+        contribution: guard
+        expected_effect: "decides the goal; adds no behavioral delta"
+        local_signal: "N/A: this ticket is the measurement"
+      - goal: GOAL-one-hook-per-session
         contribution: guard
         expected_effect: "decides the goal; adds no behavioral delta"
         local_signal: "N/A: this ticket is the measurement"

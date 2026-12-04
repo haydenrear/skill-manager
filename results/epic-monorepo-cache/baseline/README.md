@@ -36,3 +36,29 @@ at this base. Kickoff observations, not comparable with that reading:
 
 (a)-(c) were read by hand. MRC-1's harness re-measures all four at this base
 before it changes the model, and that reading supersedes this table.
+
+## Revision 2 readings (2026-12-03, read from files, not from a harness)
+
+Session hooks (GOAL-one-hook-per-session; MRC-4 re-measures with the session-hooks graph):
+
+- A session in the main checkout merges two enablements of `tla-spec-dev`: user
+  scope (`tla-spec-dev@skill-manager`, the root home's marketplace) and project
+  scope (`tla-spec-dev@skill-manager-fd6e57d4`, the project home's). Each copy's
+  `hooks/hooks.json` registers SessionStart and PostToolUse, so both fire at
+  least twice.
+- Stale enablements naming a plugin no marketplace lists: `skt@skill-manager`
+  (user scope) and `skt@skill-manager-fd6e57d4` (project scope). Codex carries
+  further entries (#460).
+- Plugin copies on this machine: 6 of `tla-spec-dev` 0.1.0 (root, a `pr-160`
+  worktree of it, project home, two worktree homes, the agent's plugin cache)
+  and 4 standalone `skt` cache copies (0.3.1 twice, 0.5.0, 0.6.0).
+- The hook resolves `skt` from `$SKILL_MANAGER_HOME/bin/cli`, then PATH, then
+  its own plugin root. With the variable unset, PATH gives the root home's.
+
+What `skt ticket new` does (GOAL-worktree-home-costs-less clause (c); unmeasured):
+`git worktree add`, then `home clone`, `home policy live`, `home describe
+--write`, `home drift --record`, `sync --skip-mcp`, `home refresh-plugins`,
+`exec --print-env`, then the project's `[worktree] provision` hook. The clone
+copies everything except `cache`, `tmp`, `logs`, `venvs`, `tools`, `npm`
+(clonefile on APFS) and the sync re-provisions those from `cli-lock.toml`.
+There is no profile mechanism; `--lazy-artifacts` is the only existing knob.
