@@ -28,8 +28,14 @@
 #   - HOOKS: "The hooks have been basically broken for some - we're also
 #     managing multiple versions of them ... I'd also like to get that fixed and
 #     cleaned up in this epic."
-#   - SUB-REPOS: "load other repositories as sub-repos so that they can pull in
-#     changes if they want to - but ... not fighting with git."
+#   - SUB-REPOS: proposed in revision 2 as a ticket, then DROPPED by the owner
+#     the same day ("I see this one as derailing everything. So let's just drop
+#     this one entirely."). Never dispatched, so the ticket was removed.
+#   - BUILD: "a wrapper around an existing build tool that does caching and
+#     dirty checking ... We don't want to build it ourselves and we need it to
+#     be polyglot with plugins ... it will still use Cargo, but we'll get
+#     polyglot caching of the monorepo from Bazel or some other tool". See
+#     MRC-13; the tool is the epic agent's recommendation, not yet agreed.
 #   - MONO-REPO SKILL: "skill-manager will add a new skill for that mono-repo
 #     that references all of the items in that monorepo, and contains script for
 #     interacting with it ... Or ... a single monorepo plugin".
@@ -66,7 +72,9 @@ non_goals:
   - "UNDECLARED sharing of a writable toolchain root between homes (External_regression_sharedtoolchain stays an expected violation; a declared read-only link is in scope, MRC-8)."
   - "Cache eviction beyond a manual prune of unreferenced store entries, remote caches, or sharing across machines."
   - "Linux block sharing beyond what HomeCopyEconomics already declares."
-  - "git submodules, or any sub-repo mechanism that keeps a second .git inside the mono-repo."
+  - "Sub-repos: carrying another repository inside a mono-repo and pulling its changes (dropped by the owner 2026-12-03)."
+  - "A build cache, dirty checker or task graph of our own: the mono-repo wraps an existing tool (MRC-13)."
+  - "Replacing a language's own build tool: Cargo, Gradle, uv and npm still do the building."
   - "Fixing #454 or other plugin-containment defects in place (#460 IS in scope, MRC-4)."
 
 # The four hard layers, defined before any ticket is written. Proposed by the
@@ -123,8 +131,8 @@ acceptance_scenario: >
   step and a workflow. Installing it gives one checkout; both units load with no
   NEEDS_GIT_MIGRATION, the generated skill names the source paths and the build
   step, and the build output is cached under the mono-repo's description. An
-  agent edits the CLI source and both units and publishes them as one commit; a
-  sub-repo's upstream change is pulled in as an ordinary commit. tla-spec-dev
+  agent edits the CLI source and both units and publishes them as one commit.
+  tla-spec-dev
   reads a manifest that names every module and every configuration behaves as
   declared.
 
@@ -197,7 +205,7 @@ validation_standards: >
   is measured as a free-space delta (df -k), never with du.
 
 step_sizing:
-  review_capacity: "unknown; one review at finalization over 15 implementation tickets"
+  review_capacity: "unknown; one review at finalization over 14 implementation tickets"
   verification_capacity: "unknown; 27 local graphs, 99 TLC configs, three new graphs"
   batch: "whole epic (owner decision 2026-12-01, taken when the epic had 9 tickets)"
   confidence: low
@@ -206,7 +214,7 @@ step_sizing:
     - "no 'Next epic's starting estimate' exists in any merged epic PR"
     - "TLC and specs/program_model/tests status at the epic base: unmeasured"
   risk: >
-    Revision 2 grew the epic from 9 tickets to 16 and from 5 waves to 7. The
+    Revision 2 grew the epic from 9 tickets to 15 and from 5 waves to 7. The
     mono-repo tickets (wave 4 on) are designed on the assumption that the cache
     description and store work, and nothing checks that before they are written.
     Epic agent's recommendation, not adopted: one extra boundary after wave 3,
@@ -228,8 +236,8 @@ epic_goals:
       value: "no such graph exists; an in-tree unit installs as a LOCAL_DIR copy carrying NEEDS_GIT_MIGRATION and cannot be synced or published"
       measured_at: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
       evidence: results/epic-monorepo-cache/baseline/README.md
-    target: "mono-repo graph green: one checkout, members loaded with no error record, the generated skill names source paths and the build step, one publish commit covering source and two units, a second home syncs it, a sub-repo pull lands as one commit"
-    evaluation_ticket: MRC-16
+    target: "mono-repo graph green: one checkout, members loaded with no error record, the generated skill names source paths and the build step, one publish commit covering source and two units, a second home syncs it"
+    evaluation_ticket: MRC-15
     evidence_root: results/epic-monorepo-cache/goals/GOAL-one-repo-one-commit
 
   - id: GOAL-worktree-home-costs-less
@@ -259,7 +267,7 @@ epic_goals:
       (a) and (c) TO BE SET WITH THE OWNER after MRC-3 measures the baseline; no
       threshold is recorded before a number exists. (b) every layer decides as
       declared, and the `full` profile reproduces the baseline within noise.
-    evaluation_ticket: MRC-16
+    evaluation_ticket: MRC-15
     evidence_root: results/epic-monorepo-cache/goals/GOAL-worktree-home-costs-less
 
   - id: GOAL-one-hook-per-session
@@ -279,7 +287,7 @@ epic_goals:
       measured_at: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
       evidence: results/epic-monorepo-cache/baseline/README.md
     target: "(a) 1 in each tier; (b) 0 after home refresh-plugins; (c) yes in each tier"
-    evaluation_ticket: MRC-16
+    evaluation_ticket: MRC-15
     evidence_root: results/epic-monorepo-cache/goals/GOAL-one-hook-per-session
 
   - id: GOAL-model-is-current
@@ -304,7 +312,7 @@ epic_goals:
       measured_at: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
       evidence: results/epic-monorepo-cache/baseline/README.md
     target: "(a) 10 of 10 plus any module this epic adds; (b) 0; (c) 0, counting the cache and repo families this epic adds; (d) every configuration as declared and the tests green"
-    evaluation_ticket: MRC-16
+    evaluation_ticket: MRC-15
     evidence_root: results/epic-monorepo-cache/goals/GOAL-model-is-current
 
 tickets:
@@ -317,7 +325,7 @@ tickets:
     schedule_revision: 2
     wave: 1
     depends_on: []
-    blocks: ["MRC-5", "MRC-6", "MRC-16"]
+    blocks: ["MRC-5", "MRC-6", "MRC-15"]
     promotion_order: 1
     promotion_predecessor: null
     feature_branch: null
@@ -365,7 +373,7 @@ tickets:
     schedule_revision: 2
     wave: 1
     depends_on: []
-    blocks: ["MRC-7", "MRC-12", "MRC-16"]
+    blocks: ["MRC-7", "MRC-12", "MRC-15"]
     promotion_order: 2
     promotion_predecessor: MRC-1
     feature_branch: null
@@ -416,7 +424,7 @@ tickets:
     schedule_revision: 2
     wave: 1
     depends_on: []
-    blocks: ["MRC-5", "MRC-16"]
+    blocks: ["MRC-5", "MRC-15"]
     promotion_order: 3
     promotion_predecessor: MRC-2
     feature_branch: null
@@ -468,7 +476,7 @@ tickets:
     schedule_revision: 2
     wave: 1
     depends_on: []
-    blocks: ["MRC-8", "MRC-14", "MRC-16"]
+    blocks: ["MRC-8", "MRC-14", "MRC-15"]
     promotion_order: 4
     promotion_predecessor: MRC-3
     feature_branch: null
@@ -528,7 +536,7 @@ tickets:
     schedule_revision: 2
     wave: 2
     depends_on: ["MRC-1", "MRC-3"]
-    blocks: ["MRC-7", "MRC-8", "MRC-10", "MRC-16"]
+    blocks: ["MRC-7", "MRC-8", "MRC-10", "MRC-15"]
     promotion_order: 5
     promotion_predecessor: MRC-4
     feature_branch: null
@@ -586,7 +594,7 @@ tickets:
     schedule_revision: 2
     wave: 2
     depends_on: ["MRC-1"]
-    blocks: ["MRC-10", "MRC-16"]
+    blocks: ["MRC-10", "MRC-15"]
     promotion_order: 6
     promotion_predecessor: MRC-5
     feature_branch: null
@@ -633,7 +641,7 @@ tickets:
     schedule_revision: 2
     wave: 3
     depends_on: ["MRC-2", "MRC-5"]
-    blocks: ["MRC-9", "MRC-16"]
+    blocks: ["MRC-9", "MRC-15"]
     promotion_order: 7
     promotion_predecessor: MRC-6
     feature_branch: null
@@ -692,7 +700,7 @@ tickets:
     schedule_revision: 2
     wave: 3
     depends_on: ["MRC-4", "MRC-5"]
-    blocks: ["MRC-10", "MRC-11", "MRC-16"]
+    blocks: ["MRC-10", "MRC-11", "MRC-15"]
     promotion_order: 8
     promotion_predecessor: MRC-7
     feature_branch: null
@@ -754,7 +762,7 @@ tickets:
     schedule_revision: 2
     wave: 4
     depends_on: ["MRC-7"]
-    blocks: ["MRC-11", "MRC-13", "MRC-16"]
+    blocks: ["MRC-11", "MRC-13", "MRC-15"]
     promotion_order: 9
     promotion_predecessor: MRC-8
     feature_branch: null
@@ -808,7 +816,7 @@ tickets:
     schedule_revision: 2
     wave: 4
     depends_on: ["MRC-5", "MRC-6", "MRC-8"]
-    blocks: ["MRC-12", "MRC-13", "MRC-14", "MRC-16"]
+    blocks: ["MRC-12", "MRC-13", "MRC-14", "MRC-15"]
     promotion_order: 10
     promotion_predecessor: MRC-9
     feature_branch: null
@@ -871,7 +879,7 @@ tickets:
     schedule_revision: 2
     wave: 5
     depends_on: ["MRC-8", "MRC-9"]
-    blocks: ["MRC-16"]
+    blocks: ["MRC-15"]
     promotion_order: 11
     promotion_predecessor: MRC-10
     feature_branch: null
@@ -922,7 +930,7 @@ tickets:
     schedule_revision: 2
     wave: 5
     depends_on: ["MRC-2", "MRC-10"]
-    blocks: ["MRC-15", "MRC-16"]
+    blocks: ["MRC-15"]
     promotion_order: 12
     promotion_predecessor: MRC-11
     feature_branch: null
@@ -967,37 +975,52 @@ tickets:
 
   - id: MRC-13
     github_issue: null
-    title: "A mono-repo declares how its source is built and which directories are caches"
+    title: "A mono-repo's builds run through an existing polyglot task runner, which does the caching and dirty checking"
     status: planned
     role: implementation
     schedule_revision: 2
     wave: 5
     depends_on: ["MRC-9", "MRC-10"]
-    blocks: ["MRC-14", "MRC-16"]
+    blocks: ["MRC-14", "MRC-15"]
     promotion_order: 13
     promotion_predecessor: MRC-12
     feature_branch: null
     worktree: null
     objective: >
-      The built source in a mono-repo is something skill-manager can build,
-      cache and report on, configured by an agent in the repository's own
-      manifest.
+      skill-manager shows an agent the build steps of a mono-repo and runs them,
+      while an existing tool decides what is dirty and caches the outputs. The
+      language's own build tool (Cargo, Gradle, uv, npm) still does the
+      building. skill-manager writes no build cache of its own.
     slice: >
-      skill-manager-repo.toml gains [[build]] steps (name, command, working
-      directory, input paths, output paths, tools required) and [[cache.dir]]
-      entries for directories its builds fill (target/, node_modules, a Gradle
-      or uv cache). A build step is an artifact in the existing DAG, keyed by
-      its inputs' git identity and the tools it names, so `build` and
-      `artifacts stale` cover it; its outputs honour the cache description
-      (shared: taken from the store on a fingerprint hit instead of rebuilt;
-      link: referenced from the parent checkout; none: not built in this home).
-      Tools a build names are provisioned through the existing CLI backends, so
-      members and the source share one copy. `repo build [step]` runs them;
-      `repo show` lists them with their state.
-    desired_actions: ["DeclareRepoBuildStep", "BuildRepoStep"]
-    implementation_scope: ["model/MonoRepoParser", "artifacts/ArtifactKind", "artifacts/ArtifactGraph", "artifacts/ArtifactBuild", "artifacts/ArtifactFreshness", "commands/RepoCommand (build)", "commands/BuildCommand", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
+      Owner direction 2026-12-03: wrap an existing tool, do not build one.
+      PROPOSED tool, not yet agreed: moon (moonrepo). A task is a command with
+      declared inputs and outputs, in any language; it hashes the inputs, skips
+      on a match and restores archived outputs; it is one binary with no
+      language runtime of its own and takes toolchain plugins. Bazel was
+      considered and not proposed: it caches well only when its own rules do
+      the compiling, and a Cargo or Gradle build wrapped as one opaque action
+      rebuilds whole on any change. skill-manager-repo.toml names the runner in
+      a [build] table and the tasks it exposes; the runner's own config files
+      stay the source of truth and are not translated. skill-manager (1)
+      provisions the runner as a pinned CLI through the existing backends, so
+      it comes from MRC-9's store; (2) reads the task list from the runner and
+      shows it in `repo show`, with `repo build [task]` running it; (3) records
+      each exposed task as ONE artifact in the DAG whose freshness is the
+      runner's answer, never a hash skill-manager computes; (4) declares the
+      runner's output cache as a cache class, so the description decides
+      whether worktree homes of one mono-repo share it (shared or link) or
+      keep their own. FIRST acceptance item, before anything else is built:
+      show on the fixture that a second worktree takes a task's outputs from
+      the first worktree's cache without rebuilding. moon keeps its cache in
+      the workspace and no source confirms it shares across git worktrees; if
+      it cannot be made to through the cache class or its remote-cache
+      protocol against a local store, stop and report, naming Nx (per-user
+      cache outside the workspace) as the alternative. A mono-repo with no
+      [build] table is unaffected.
+    desired_actions: ["DeclareRepoBuildRunner", "RunRepoBuildTask"]
+    implementation_scope: ["model/MonoRepoParser", "repo/BuildRunner (new)", "artifacts/ArtifactKind", "artifacts/ArtifactFreshness (delegated)", "policy/CacheDescription (runner cache class)", "commands/RepoCommand (build)", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
     conflict_keys:
-      production: ["model/mono-repo-manifest/build-table", "artifacts/repo-build-artifact", "commands/repo-build", "examples/hello-mono-repo/build"]
+      production: ["model/mono-repo-manifest/build-table", "repo/build-runner", "artifacts/repo-build-artifact", "commands/repo-build", "examples/hello-mono-repo/build"]
       tla: ["External.tla/artifact-dag-repo-build"]
       adapters: []
       test_graph: ["graph/mono-repo-node-build"]
@@ -1014,11 +1037,11 @@ tickets:
     goals:
       - goal: GOAL-one-repo-one-commit
         contribution: direct
-        expected_effect: "the build node goes green: the fixture's CLI is built from a declared step and a second home takes its output from the store"
+        expected_effect: "the build node goes green: the fixture's CLI is built by a runner task and a second worktree takes its output from the runner's cache without rebuilding"
         local_signal: "jbang RunTests.java"
       - goal: GOAL-worktree-home-costs-less
         contribution: guard
-        expected_effect: "declared build directories follow the description; clause (a) does not regress"
+        expected_effect: "the runner's cache follows the description; clause (a) does not regress"
         local_signal: "jbang RunTests.java"
 
   # ---------------------------------------------------------------- wave 6
@@ -1030,7 +1053,7 @@ tickets:
     schedule_revision: 2
     wave: 6
     depends_on: ["MRC-4", "MRC-10", "MRC-13"]
-    blocks: ["MRC-16"]
+    blocks: ["MRC-15"]
     promotion_order: 14
     promotion_predecessor: MRC-13
     feature_branch: null
@@ -1079,60 +1102,8 @@ tickets:
         expected_effect: "the hook gains a mono-repo line without gaining a registration; clause (a) stays 1"
         local_signal: "python3 test_graph/run-graphs.py --only session-hooks"
 
-  - id: MRC-15
-    github_issue: null
-    title: "A mono-repo can carry another repository as tracked files and pull its changes in as ordinary commits"
-    status: planned
-    role: implementation
-    schedule_revision: 2
-    wave: 6
-    depends_on: ["MRC-12"]
-    blocks: ["MRC-16"]
-    promotion_order: 15
-    promotion_predecessor: MRC-14
-    feature_branch: null
-    worktree: null
-    objective: >
-      An agent can bring another repository into a mono-repo and keep it current
-      without submodules, nested .git directories or hand-run merges.
-    slice: >
-      skill-manager-repo.toml gains [[sub-repo]] entries (path, upstream URL,
-      tracked ref, the upstream commit last taken). The sub-repo's files are
-      ordinary tracked files of the mono-repo, the convention the
-      git-integration-repo skill already uses. `repo sub add <url> <path>`
-      imports at a commit; `repo sub pull <path>` brings upstream changes since
-      the recorded commit in as ONE commit on the mono-repo, three-way against
-      local edits, stopping with the conflicting paths named instead of leaving
-      a half-merged tree; `repo sub status` says how far behind and which local
-      edits are not upstream; `repo sub push <path>` puts local edits on a
-      branch of the upstream repository. A sub-repo may itself be a unit or a
-      mono-repo member. The mono-repo graph gains add, pull and conflict nodes
-      against a local bare upstream.
-    desired_actions: ["AddSubRepo", "PullSubRepo", "PushSubRepo"]
-    implementation_scope: ["model/MonoRepoParser", "repo/SubRepo (new)", "source/GitOps (subtree import, three-way)", "commands/RepoCommand (sub)", "test_graph/sources/mono-repo"]
-    conflict_keys:
-      production: ["model/mono-repo-manifest/sub-repo-table", "repo/sub-repo", "source/git-ops-subtree", "commands/repo-sub"]
-      tla: ["GitHistoryInternal.tla/sub-repo"]
-      adapters: []
-      test_graph: ["graph/mono-repo-node-sub-repo"]
-      workflow: []
-    validation:
-      when: step
-      tlc: "bash specs/program_model/run_tlc.sh GitHistoryInternal.tla GitHistoryInternal.cfg"
-      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current; tla-spec-dev --spec-root specs run spec-unit-tests --target specs/tickets/MRC-15/desired"
-      repository_unit: "jbang RunTests.java"
-      graphs: ["mono-repo", "source-tracking", "home-sync"]
-      spec_graph: "N/A: this repository has no spec-conformance graph"
-      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
-      evidence_root: results/epic-monorepo-cache/tickets/MRC-15/
-    goals:
-      - goal: GOAL-one-repo-one-commit
-        contribution: direct
-        expected_effect: "the sub-repo nodes go green: an upstream change lands as one commit and a conflicting one stops cleanly"
-        local_signal: "jbang RunTests.java"
-
   # ---------------------------------------------------------------- wave 7
-  - id: MRC-16
+  - id: MRC-15
     github_issue: null
     title: "Evaluate the four goals on the integrated epic"
     status: planned
@@ -1140,10 +1111,10 @@ tickets:
     owns_goals: ["GOAL-one-repo-one-commit", "GOAL-worktree-home-costs-less", "GOAL-one-hook-per-session", "GOAL-model-is-current"]
     schedule_revision: 2
     wave: 7
-    depends_on: ["MRC-1", "MRC-2", "MRC-3", "MRC-4", "MRC-5", "MRC-6", "MRC-7", "MRC-8", "MRC-9", "MRC-10", "MRC-11", "MRC-12", "MRC-13", "MRC-14", "MRC-15"]
+    depends_on: ["MRC-1", "MRC-2", "MRC-3", "MRC-4", "MRC-5", "MRC-6", "MRC-7", "MRC-8", "MRC-9", "MRC-10", "MRC-11", "MRC-12", "MRC-13", "MRC-14"]
     blocks: []
-    promotion_order: 16
-    promotion_predecessor: MRC-15
+    promotion_order: 15
+    promotion_predecessor: MRC-14
     feature_branch: null
     worktree: null
     objective: >
@@ -1171,7 +1142,7 @@ tickets:
       graphs: ["mono-repo", "agentic-cache", "session-hooks"]
       spec_graph: "N/A: this repository has no spec-conformance graph"
       toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
-      evidence_root: results/epic-monorepo-cache/tickets/MRC-16/
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-15/
     goals:
       - goal: GOAL-one-repo-one-commit
         contribution: guard
