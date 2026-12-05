@@ -1029,9 +1029,15 @@ tickets:
       content-addressed output store and reflink copies turned on in the
       generated workspace config, so a restored output is a copy-on-write
       clone, not a second copy (moon 2.3 experiments.casOutputsCache, 2.4
-      reflinks; where that store lives and whether it tolerates several
-      worktrees writing at once is UNVERIFIED and is part of the first
-      acceptance item). (b) The native tools' own directories, which are larger
+      reflinks, cache.unstable_sharedWorktreeCache). MEASURED 2026-12-05 on
+      moon 2.6.8, results/epic-monorepo-cache/baseline/moon-preconditions.md: a
+      512 MiB output is stored once, a second and third git worktree restore
+      it in under 60 ms for about 6 MiB of free space and no rebuild, two
+      worktrees writing at once both succeed, and the store works behind a
+      symlink to a directory outside the repository. The store is shared
+      between WORKTREES of one repository, which is the layout
+      definitions.worktrees already requires; two separate clones do not
+      share). (b) The native tools' own directories, which are larger
       than the outputs and which moon does not manage: [[cache.dir]] entries
       for target/, build/, node_modules and .venv, with the env a task needs to
       use a linked or shared one (CARGO_TARGET_DIR, the Gradle build cache, a
