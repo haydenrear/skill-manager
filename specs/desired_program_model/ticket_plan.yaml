@@ -74,6 +74,7 @@ non_goals:
   - "Linux block sharing beyond what HomeCopyEconomics already declares."
   - "Sub-repos: carrying another repository inside a mono-repo and pulling its changes (dropped by the owner 2026-12-03)."
   - "A build cache, dirty checker or task graph of our own: the mono-repo wraps an existing tool (MRC-13)."
+  - "Integrating with commit-diff-context or agent-court: this epic ships the machine-readable description and the task wrapper they would use, and nothing in those repositories."
   - "Replacing a language's own build tool: Cargo, Gradle, uv and npm still do the building."
   - "Fixing #454 or other plugin-containment defects in place (#460 IS in scope, MRC-4)."
 
@@ -837,7 +838,11 @@ tickets:
       mono-repo, members load from the project's (or the worktree's) own
       checkout and the home holds no copy; otherwise a child home's checkout is
       a git worktree of its parent's. A member name already installed from
-      another source is refused naming both; --adopt moves it. Members are
+      another source is refused naming both; --adopt moves it. `repo show --json`
+      is a stable, versioned description (checkout path, commit, source roots
+      per language, members and their paths, shared-store paths of provisioned
+      dependencies by fingerprint) meant for an indexer to read, so an index
+      can key a dependency by the same fingerprint the cache does. Members are
       loaded, projected and listed like any unit, carry no NEEDS_GIT_MIGRATION,
       and `list` and skt-facing JSON say which repository they belong to. A new
       `repo` command family: `repo show`, `repo list`. A new mono-repo graph
@@ -993,7 +998,7 @@ tickets:
       building. skill-manager writes no build cache of its own.
     slice: >
       Owner direction 2026-12-03: wrap an existing tool, do not build one.
-      PROPOSED tool, not yet agreed: moon (moonrepo). A task is a command with
+      Tool: moon (moonrepo), agreed by the owner 2026-12-05. A task is a command with
       declared inputs and outputs, in any language; it hashes the inputs, skips
       on a match and restores archived outputs; it is one binary with no
       language runtime of its own and takes toolchain plugins. Bazel was
@@ -1017,6 +1022,27 @@ tickets:
       protocol against a local store, stop and report, naming Nx (per-user
       cache outside the workspace) as the alternative. A mono-repo with no
       [build] table is unaffected.
+      DISK (owner 2026-12-05: sharing the cache across worktrees, configurably,
+      is a primary reason for the epic). Sharing the runner's cache shares
+      build WORK; three things share BYTES. (a) One runner cache per mono-repo
+      for all its worktrees, placed by the cache description, with moon's
+      content-addressed output store and reflink copies turned on in the
+      generated workspace config, so a restored output is a copy-on-write
+      clone, not a second copy (moon 2.3 experiments.casOutputsCache, 2.4
+      reflinks; where that store lives and whether it tolerates several
+      worktrees writing at once is UNVERIFIED and is part of the first
+      acceptance item). (b) The native tools' own directories, which are larger
+      than the outputs and which moon does not manage: [[cache.dir]] entries
+      for target/, build/, node_modules and .venv, with the env a task needs to
+      use a linked or shared one (CARGO_TARGET_DIR, the Gradle build cache, a
+      package store). (c) Mode none: a worktree that will not build holds
+      nothing. The agentic-cache graph measures a second mono-repo worktree's
+      build as a free-space delta under each.
+      SEAMS for indexing and capture, no integration in this epic: [build]
+      wrap = "<command prefix>" runs every task and workflow under a wrapper
+      (a trace recorder such as agent-court's court-capture), and each run
+      appends one record (task, input hash, cache hit or miss, the hash's
+      origin, exit code) to a log `repo show --json` points at.
     desired_actions: ["DeclareRepoBuildRunner", "RunRepoBuildTask"]
     implementation_scope: ["model/MonoRepoParser", "repo/BuildRunner (new)", "artifacts/ArtifactKind", "artifacts/ArtifactFreshness (delegated)", "policy/CacheDescription (runner cache class)", "commands/RepoCommand (build)", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
     conflict_keys:
