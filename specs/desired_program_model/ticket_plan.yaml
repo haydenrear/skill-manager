@@ -42,12 +42,23 @@
 #   - DEFINE UP FRONT: caching, worktrees, collisions of skills/plugins, and how
 #     the agent knows where the sources are. See `definitions` below.
 #
-# NOT YET AGREED BY THE OWNER (proposed by the epic agent in revision 2):
-#   - GOAL-one-hook-per-session and clause (c) of GOAL-worktree-home-costs-less.
-#   - every entry under `definitions`.
-#   - link mode narrowing the model's shared-toolchain ban (see MRC-8).
+# ADOPTED 2026-12-07. The owner was shown GOAL-one-hook-per-session, clause (c)
+# of GOAL-worktree-home-costs-less, the `definitions` and link mode narrowing
+# the shared-toolchain ban, was told that going ahead adopts them as written,
+# and said to proceed ("do multiple waves at a time ... you can get a lot done
+# very quickly if we get out of your way"). The (a) and (c) disk targets are
+# still to be set with the owner after MRC-3's baseline.
+#
+# schedule_revision 3, 2026-12-07: scope lists of MRC-10, MRC-13 and MRC-14
+# brought into line with their REVISED slices; source paths corrected; desired
+# model for new behaviour lives in NEW slice modules (CacheInternal,
+# PluginEnablementInternal, MonoRepoInternal, MonoRepoSyncInternal,
+# MonoRepoBuildInternal), not in SkillManager.tla or External.tla. The epic
+# agent dispatches ticket agents itself and hands graph regression to skt
+# regress (owner direction 2026-12-07). MRC-1 and MRC-2 author their own model
+# change by delegation.
 version: 1
-schedule_revision: 2
+schedule_revision: 3
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -55,7 +66,7 @@ base: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
 repository: haydenrear/skill-manager
 epic_issue: https://github.com/haydenrear/skill-manager/issues/463
 ticket_prefix: MRC
-updated: "2026-12-03"
+updated: "2026-12-07"
 
 purpose: >
   Every home, project, unit and worktree carries a cache description an agent
@@ -165,8 +176,8 @@ acceptance_scenario: >
   prints one skt status, for that worktree's home. A repository with a small
   built CLI, a skill and a plugin then declares itself a mono-repo with a build
   step and a workflow. Installing it gives one checkout; both units load with no
-  NEEDS_GIT_MIGRATION, the generated skill names the source paths and the build
-  step, and the build output is cached under the mono-repo's description. An
+  NEEDS_GIT_MIGRATION, skt status names the source paths and the moon targets,
+  and the build output is cached under the mono-repo's description. An
   agent edits the CLI source and both units and publishes them as one commit.
   tla-spec-dev
   reads a manifest that names every module and every configuration behaves as
@@ -198,7 +209,8 @@ planning_rules:
     case_adapters.toml are checked against the intended content, not the stub.
   second_repository_rule: >
     skt, its hooks and bootstrap-home.sh live in the tla-spec-dev plugin, not in
-    this repository. A ticket that changes them (MRC-4, MRC-8, MRC-14) edits the
+    this repository. A ticket that changes them (MRC-4, MRC-8, MRC-11, MRC-13,
+    MRC-14) edits the
     plugin as a git checkout in its worktree home (skill-project.toml plus
     project sync --checkout tla-spec-dev), publishes with unit publish, and
     names the plugin PR in its own PR body. The epic PR does not carry that
@@ -272,7 +284,7 @@ epic_goals:
       value: "no such graph exists; an in-tree unit installs as a LOCAL_DIR copy carrying NEEDS_GIT_MIGRATION and cannot be synced or published"
       measured_at: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
       evidence: results/epic-monorepo-cache/baseline/README.md
-    target: "mono-repo graph green: one checkout, members loaded with no error record, the generated skill names source paths and the build step, one publish commit covering source and two units, a second home syncs it"
+    target: "mono-repo graph green: one checkout, members loaded with no error record, the derived data and skt status name source paths and targets, one publish commit covering source and two units, a second home syncs it"
     evaluation_ticket: MRC-15
     evidence_root: results/epic-monorepo-cache/goals/GOAL-one-repo-one-commit
 
@@ -541,7 +553,7 @@ tickets:
       reading on the epic base first. The hook scripts live in the tla-spec-dev
       plugin (second_repository_rule).
     desired_actions: ["RegisterHomePlugins (one enablement in force)", "PruneStaleEnablements"]
-    implementation_scope: ["plugins/PluginMarketplace", "plugins/HarnessPluginCli", "plugins/MarketplaceRegistrations", "commands/HomeCommand (refresh-plugins)", "tla-spec-dev plugin: hooks/skt-session-start.sh, hooks/skt-post-tool.sh, hooks/hooks.json", "test_graph/sources/session-hooks", "test_graph/build.gradle.kts", "CLAUDE.md"]
+    implementation_scope: ["project/PluginMarketplace", "project/HarnessPluginCli", "project/MarketplaceRegistrations", "commands/HomeCommand (refresh-plugins)", "tla-spec-dev plugin: hooks/skt-session-start.sh, hooks/skt-post-tool.sh, hooks/hooks.json", "test_graph/sources/session-hooks", "test_graph/build.gradle.kts", "CLAUDE.md"]
     conflict_keys:
       production: ["plugins/marketplace-registration", "commands/home-refresh-plugins", "tla-spec-dev/hooks"]
       tla: ["External.tla/plugin-enablement"]
@@ -702,7 +714,7 @@ tickets:
       new configuration shows materialization satisfying
       NoOwnedSurfaceNamesAnotherHome. HomeCloner is not touched here (MRC-8).
     desired_actions: ["BuildIntoSharedStore", "MaterializeFromSharedStore", "PruneSharedStore"]
-    implementation_scope: ["store/SharedStore (new)", "pm/SkillScriptBackend", "artifacts/ArtifactBackfill", "artifacts/ArtifactBuild", "commands/CacheCommand (store)", "test_graph/sources/agentic-cache"]
+    implementation_scope: ["store/SharedStore (new)", "cli/installer/SkillScriptBackend", "artifacts/ArtifactBackfill", "artifacts/ArtifactBuild", "commands/CacheCommand (store)", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["store/shared-store", "pm/skill-script-backend", "artifacts/store-entry-input", "commands/cache-store"]
       tla: ["External.tla/toolchain-policy"]
@@ -822,7 +834,7 @@ tickets:
       stays private. bin/cli entry points stay per home. The agentic-cache graph
       asserts a second home takes both without an install.
     desired_actions: ["MaterializeFromSharedStore (uv-tools, npm, tools, pm)"]
-    implementation_scope: ["pm/PipBackend", "pm/NpmBackend", "pm/PackageManagerRuntime", "pm/PackageCaches", "store/SharedStore", "lock/cli-lock", "test_graph/sources/agentic-cache"]
+    implementation_scope: ["cli/installer/PipBackend", "cli/installer/NpmBackend", "pm/PackageManagerRuntime", "pm/PackageCaches", "store/SharedStore", "lock/cli-lock", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["pm/pip-backend", "pm/npm-backend", "pm/package-manager-runtime", "store/shared-store-keys"]
       tla: ["CliPinInternal.tla/provisioned-from-store"]
@@ -889,7 +901,7 @@ tickets:
       when unambiguous, and --adopt is not needed; an installed mono-repo is a
       primary clone in the root home and a detached git worktree of it in each
       project and worktree home.
-    desired_actions: ["InstallMonoRepo", "LoadMemberUnit", "RefuseMemberNameCollision"]
+    desired_actions: ["InstallMonoRepo", "LoadMemberUnit", "ResolveBareName", "ProvisionHomeCheckout"]
     implementation_scope: ["model/UnitKind", "model/AgentUnit", "model/MonoRepoParser (new)", "store/SkillStore", "store/UnitLocator (new)", "store/Fetcher", "resolve/Resolver", "effects/LiveInterpreter (install, nested-repo refusal)", "bindings/ChildHomeMaterializer", "store/HomeCloner (repos class)", "commands/RepoCommand (new)", "examples/hello-mono-repo", "test_graph/sources/mono-repo", "test_graph/build.gradle.kts", "CLAUDE.md"]
     conflict_keys:
       production: ["model/mono-repo-kind", "model/mono-repo-manifest", "store/shared-checkout-layout", "store/unit-locator", "effects/install-mono-repo", "bindings/child-home-members", "commands/repo-command", "examples/hello-mono-repo"]
@@ -946,7 +958,7 @@ tickets:
       that would be cheaper. skt check surfaces a one-line pointer when a home's
       description and its shape disagree.
     desired_actions: ["ApplyCacheDescription", "ReportCacheCost"]
-    implementation_scope: ["commands/CacheCommand (apply, report)", "policy/CacheReshaper (new)", "store/SharedStore", "test_graph/sources/agentic-cache"]
+    implementation_scope: ["commands/CacheCommand (apply, report)", "policy/CacheReshaper (new)", "store/SharedStore", "tla-spec-dev plugin: skills/skt/src/skt (check)", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["commands/cache-apply-report", "policy/cache-reshaper"]
       tla: ["External.tla/cache-reshape"]
@@ -1004,7 +1016,7 @@ tickets:
       worktree; the root's primary clone cannot be removed while a worktree of
       it exists.
     desired_actions: ["SyncMonoRepo", "PublishMonoRepo"]
-    implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "effects/UnitTrunkPull", "project/UnitPublisher", "effects/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "commands/RepoCommand (publish)", "test_graph/sources/mono-repo"]
+    implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "project/UnitTrunkPull", "project/UnitPublisher", "source/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "commands/RepoCommand (publish)", "test_graph/sources/mono-repo"]
     conflict_keys:
       production: ["source/git-ops-inside-repo", "effects/sync-mono-repo", "project/unit-publisher-paths", "commands/home-sync-closeout-custody", "commands/repo-publish"]
       tla: ["GitHistoryInternal.tla/publish-and-sync"]
@@ -1105,12 +1117,12 @@ tickets:
       target is moon's <project>:<task>. skt lives in the plugin
       (second_repository_rule).
     desired_actions: ["DeclareRepoBuildRunner", "RunRepoBuildTask"]
-    implementation_scope: ["model/MonoRepoParser", "repo/BuildRunner (new)", "artifacts/ArtifactKind", "artifacts/ArtifactFreshness (delegated)", "policy/CacheDescription (runner cache class)", "commands/RepoCommand (build)", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
+    implementation_scope: ["model/MonoRepoParser", "repo/BuildRunner (new)", "artifacts/ArtifactKind", "artifacts/ArtifactFreshness (delegated)", "policy/CacheDescription (runner cache class)", "tla-spec-dev plugin: skills/skt/src/skt (moon pass-through)", "examples/hello-mono-repo", "test_graph/sources/mono-repo", "test_graph/sources/agentic-cache"]
     conflict_keys:
-      production: ["model/mono-repo-manifest/build-table", "repo/build-runner", "artifacts/repo-build-artifact", "commands/repo-build", "examples/hello-mono-repo/build"]
+      production: ["model/mono-repo-manifest/build-table", "repo/build-runner", "artifacts/repo-build-artifact", "tla-spec-dev/skt-moon", "examples/hello-mono-repo/build"]
       tla: ["External.tla/artifact-dag-repo-build"]
       adapters: []
-      test_graph: ["graph/mono-repo-node-build"]
+      test_graph: ["graph/mono-repo-node-build", "graph/agentic-cache-node-mono-repo-build"]
       workflow: []
     validation:
       when: step
@@ -1176,10 +1188,10 @@ tickets:
       place for "I should have a workflow for that" is a task run with
       `skt moon run workflows:<name>`; `repo run` and `repo workflow add` are
       dropped.
-    desired_actions: ["DeriveMonoRepoSkill", "RunRepoWorkflow"]
-    implementation_scope: ["model/MonoRepoParser", "artifacts/ArtifactKind (derived skill)", "repo/MonoRepoSkillGenerator (new)", "commands/RepoCommand (run, workflow add)", "tla-spec-dev plugin: skills/skt/src/skt (status)", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
+    desired_actions: ["DeriveMonoRepoData"]
+    implementation_scope: ["model/MonoRepoParser", "artifacts/ArtifactKind (derived skill)", "repo/MonoRepoDataGenerator (new)", "tla-spec-dev plugin: skills/mono-repo (new static skill), skills/skt/src/skt (status), hooks/skt-session-start.sh", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
     conflict_keys:
-      production: ["model/mono-repo-manifest/workflow-table", "repo/derived-skill", "commands/repo-run-workflow", "tla-spec-dev/skt-status", "examples/hello-mono-repo/workflow"]
+      production: ["model/mono-repo-manifest/agent-table", "repo/derived-data", "tla-spec-dev/mono-repo-skill", "tla-spec-dev/skt-status", "examples/hello-mono-repo/workflow"]
       tla: ["SkillManager.tla/derived-repo-skill"]
       adapters: []
       test_graph: ["graph/mono-repo-node-derived-skill"]
@@ -1196,7 +1208,7 @@ tickets:
     goals:
       - goal: GOAL-one-repo-one-commit
         contribution: direct
-        expected_effect: "the derived-skill node goes green: the generated skill names the source paths, members, build step and workflow of the fixture"
+        expected_effect: "the derived-data node goes green: the derived data and skt status name the source paths, members and targets of the fixture, including a workflows task"
         local_signal: "jbang RunTests.java"
       - goal: GOAL-one-hook-per-session
         contribution: guard
