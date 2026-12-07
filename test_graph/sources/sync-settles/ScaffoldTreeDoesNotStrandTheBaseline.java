@@ -372,9 +372,28 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
             failures.add("the printed remedy destroyed the agent's edit it was supposed to merge");
         }
 
-        return failures.isEmpty()
+        // One named assertion per check above, each read from the failure that check recorded.
+        NodeResult result = failures.isEmpty()
                 ? NodeResult.pass(SPEC.id())
                 : NodeResult.fail(SPEC.id(), String.join(" | ", failures));
+        String[][] checks = {
+                {"sync_exits_zero", "sync exited"},
+                {"installed_baseline_not_stranded", "installed baseline was stranded"},
+                {"installed_record_carries_a_gitHash", "carries no gitHash"},
+                {"store_head_matches_installed_record", "the store's HEAD"},
+                {"no_merge_conflict_recorded", "MERGE_CONFLICT"},
+                {"no_stash_left_behind", "sync left a stash"},
+                {"scaffold_tree_and_open_link_stay_real", "symlink again"},
+                {"scaffold_tree_and_open_link_not_destroyed", "destroyed by the sync"},
+                {"second_sync_settles", "second sync with nothing changed"},
+                {"agent_edit_refused_by_sync", "ran straight over an agent's edit"},
+                {"agent_edit_survives_refusal", "the agent's edit is gone"},
+                {"printed_remedy_exits_zero", "the printed remedy (`sync --merge`) exited"},
+                {"printed_remedy_keeps_agent_edit", "the printed remedy destroyed"}};
+        for (String[] check : checks) {
+            result = result.assertion(check[0], failures.stream().noneMatch(f -> f.contains(check[1])));
+        }
+        return result;
     }
 
     // ----------------------------------------------------------- the fixture
