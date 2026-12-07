@@ -1,0 +1,229 @@
+--- [<scratch>/root-a/.skill-manager] skill-manager install git+file://<scratch>/remote.git --yes
+→ cloning file://<scratch>/remote.git
+✓ mono-repo hello-mono-repo@0.1.0: primary at <scratch>/root-a/.skill-manager/repos/hello-mono-repo, 2 member(s)
+! agents: claude: this home's config is the user-scope <scratch>/agents/.claude/settings.json — no disabling entry written there
+! agents: codex: this home's config is the user-scope <scratch>/agents/.codex/config.toml — no disabling entry written there
+✓ units.lock.toml: wrote 2 unit(s) → <scratch>/root-a/.skill-manager/units.lock.toml
+✓ agents: 1 unit(s) linked into claude, codex, gemini
+  ADDED    claude (<scratch>/agents/.claude/.claude.json)  → http://127.0.0.1:51717/mcp
+  ADDED    codex (<scratch>/agents/.codex/config.toml)  → http://127.0.0.1:51717/mcp
+  ADDED    gemini (<scratch>/agents/.gemini/settings.json)  → http://127.0.0.1:51717/mcp
+agent MCP configs: ADDED 3, UPDATED 0 → http://127.0.0.1:51717/mcp
+ACTION_REQUIRED: restart Claude / Codex for the virtual-mcp-gateway entry to take effect — without a restart the agent will not see any MCP tools.
+  log: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-manager/logs/install-20261207-150643-f228.log
+rc=0
+--- [<scratch>/root-a/.skill-manager] skill-manager home clone --from <scratch>/root-a/.skill-manager --to <scratch>/ticket/.skill-manager
+clone: plugin marketplace re-derived — expected identity skill-manager-9be0d1bd, found skill-manager-38691dd0 in the manifest
+! clone: left the git index of repos/hello-mono-repo as copied (its git directory is outside the checkout) — git status there will be slower
+  copied:      13 dirs, 9 files, 1 links (7012 bytes; cache, logs, npm, tmp, tools, venvs skipped)
+  cache:       repos        private (default) — one checkout per mono-repo; hello-mono-repo: worktree (shared)
+  re-anchored: 0 links relativized, 0 records, 0 provisioned files
+  cost:        block-sharing copy on darwin-arm64/apfs — the copy is backed by the source's own blocks, so 6.8 KB apparent costs almost nothing
+✓ cloned home to <scratch>/ticket/.skill-manager — checked: nothing in it resolves back to <scratch>/root-a/.skill-manager EXCEPT the 1 mono-repo checkout(s) it holds as a git worktree of, or a link to, that home's clone (hello-mono-repo (worktree)); no LINK in it reaches another Skill Manager home and no script under bin/cli or bin/mcp NAMES one; no record or link in it names another home's agent directories (.claude, .codex, .gemini); no binding, child-home record or registration in it claims a path outside this home. NOT checked: mentions inside unit content, and anything reached by a path this copy does not record — toolchains, caches, anything else on this machine.
+  gateway:     attached to http://127.0.0.1:51717 (the source home owns it; pass --own-gateway to claim it instead)
+  drift:       baselined against this copy's own content (2 unit(s)); a clone is not drifted
+  log: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-manager/logs/home-clone-20261207-150647-6942.log
+rc=0
+--- [<scratch>/ticket/.skill-manager] skill-manager repo publish hello-mono-repo --ticket T-12 --no-pr --dry-run --json
+{"unit":"hello-mono-repo","kind":"repo","repo":"<scratch>/ticket/.skill-manager/repos/hello-mono-repo","branch":"skill/t-12-hello-mono-repo","base":"main","remote":"origin","commit":"719e10f2ffed0fc9b6e0973779026a606a8e97f0","status":"planned","pullRequest":"","detail":"would make ONE commit of 3 path(s) on home/ticket-27923e7a and push it to origin/skill/t-12-hello-mono-repo, then open a pull request against main; 1 changed path(s) outside the built source and the members are NOT in it: outside-every-root.txt","paths":["cli/hello_mono/__main__.py","plugins/hello-mono-plugin/skills/hello-mono-contained/SKILL.md","skills/hello-mono-skill/SKILL.md"]}
+rc=0
+--- [<scratch>/ticket/.skill-manager] skill-manager repo publish hello-mono-repo --ticket T-12 --no-pr --json
+{"unit":"hello-mono-repo","kind":"repo","repo":"<scratch>/ticket/.skill-manager/repos/hello-mono-repo","branch":"skill/t-12-hello-mono-repo","base":"main","remote":"origin","commit":"e9a79049a626583911d10de158dc544f35dba2aa","status":"pushed_no_pr","pullRequest":"","detail":"pushed skill/t-12-hello-mono-repo to origin; open a pull request against main to land it; 1 changed path(s) outside the built source and the members are NOT in it: outside-every-root.txt","paths":["cli/hello_mono/__main__.py","plugins/hello-mono-plugin/skills/hello-mono-contained/SKILL.md","skills/hello-mono-skill/SKILL.md"]}
+rc=0
+remote count: 1
+cli/hello_mono/__main__.py
+plugins/hello-mono-plugin/skills/hello-mono-contained/SKILL.md
+skills/hello-mono-skill/SKILL.md
+--- [<scratch>/root-b/.skill-manager] skill-manager install git+file://<scratch>/remote.git --yes
+→ cloning file://<scratch>/remote.git
+✓ mono-repo hello-mono-repo@0.1.0: primary at <scratch>/root-b/.skill-manager/repos/hello-mono-repo, 2 member(s)
+! agents: claude: this home's config is the user-scope <scratch>/agents/.claude/settings.json — no disabling entry written there
+! agents: codex: this home's config is the user-scope <scratch>/agents/.codex/config.toml — no disabling entry written there
+✓ units.lock.toml: wrote 2 unit(s) → <scratch>/root-b/.skill-manager/units.lock.toml
+✓ agents: 1 unit(s) linked into claude, codex, gemini
+  log: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-manager/logs/install-20261207-150658-ffba.log
+rc=0
+--- [<scratch>/root-b/.skill-manager] skill-manager sync hello-mono-repo --skip-mcp
+agents: pruned codex:hello-mono-plugin@skill-manager-ed1298b1 — skill-manager-ed1298b1 no longer lists that plugin
+! agents: claude: this home's config is the user-scope <scratch>/agents/.claude/settings.json — no disabling entry written there
+! agents: codex: this home's config is the user-scope <scratch>/agents/.codex/config.toml — no disabling entry written there
+✓ units.lock.toml: wrote 1 unit(s) → <scratch>/root-b/.skill-manager/units.lock.toml
+✓ hello-mono-repo: 719e10f2ff -> af87bf40e2; 2 member(s): 1 added, 1 removed, 1 changed
+  + hello-mono-repo/hello-mono-added
+  - hello-mono-repo/hello-mono-plugin
+  ~ hello-mono-repo/hello-mono-skill
+✓ resolve: 0 unit(s)
+! agents: claude: this home's config is the user-scope <scratch>/agents/.claude/settings.json — no disabling entry written there
+! agents: codex: this home's config is the user-scope <scratch>/agents/.codex/config.toml — no disabling entry written there
+✓ units.lock.toml: wrote 2 unit(s) → <scratch>/root-b/.skill-manager/units.lock.toml
+✓ synced 1 unit(s) — 1 merged
+✓ agents: 2 unit(s) linked into claude, codex, gemini
+  log: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-manager/logs/sync-20261207-150704-3890.log
+rc=0
+B head af87bf40e20e710fd88c40d2e96fb8e9a63c24ea trunk af87bf40e20e710fd88c40d2e96fb8e9a63c24ea
+hello-mono-added.json
+hello-mono-added.projections.json
+hello-mono-skill.json
+hello-mono-skill.projections.json
+<scratch>/root-b/.skill-manager/installed/hello-mono-repo/hello-mono-added.json:"gitHash" : "af87bf40e20e710fd88c40d2e96fb8e9a63c24ea"
+<scratch>/root-b/.skill-manager/installed/hello-mono-repo/hello-mono-skill.json:"gitHash" : "af87bf40e20e710fd88c40d2e96fb8e9a63c24ea"
+<scratch>/root-b/.skill-manager/installed/hello-mono-repo.json:"gitHash" : "af87bf40e20e710fd88c40d2e96fb8e9a63c24ea"
+--- [<scratch>/root-b/.skill-manager] skill-manager show hello-mono-repo/hello-mono-added --json
+{
+  "name" : "hello-mono-repo/hello-mono-added",
+  "kind" : "skill",
+  "version" : "0.1.0",
+  "description" : "added",
+  "path" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo/skills/hello-mono-added",
+  "sha" : "af87bf40e20e710fd88c40d2e96fb8e9a63c24ea",
+  "shortSha" : "af87bf4",
+  "source" : "git",
+  "repository" : "hello-mono-repo",
+  "repositoryPath" : "skills/hello-mono-added",
+  "plugin" : null,
+  "cliDependencies" : [ ],
+  "mcpDependencies" : [ ]
+}
+rc=0
+--- [<scratch>/root-b/.skill-manager] skill-manager show hello-mono-repo/hello-mono-plugin --json
+unit not found: hello-mono-repo/hello-mono-plugin
+{"error":"failed","message":"the command failed and said nothing","exitCode":1}
+rc=1
+--- [<scratch>/root-b/.skill-manager] skill-manager repo show hello-mono-repo --json
+{
+  "schema" : 1,
+  "name" : "hello-mono-repo",
+  "version" : "0.1.0",
+  "description" : "Example mono-repo: a small built CLI, one skill and one plugin with a contained skill.",
+  "home" : "<scratch>/root-b/.skill-manager",
+  "holding" : "primary",
+  "checkout" : {
+    "path" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo",
+    "writable" : true,
+    "commit" : "af87bf40e20e710fd88c40d2e96fb8e9a63c24ea",
+    "branch" : "main",
+    "detached" : false,
+    "recorded_commit" : "af87bf40e20e710fd88c40d2e96fb8e9a63c24ea",
+    "origin" : "file://<scratch>/remote.git",
+    "repository" : "file://<scratch>/remote",
+    "object_store" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo"
+  },
+  "manifest" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo/skill-manager-repo.toml",
+  "source_roots" : [ {
+    "name" : "cli",
+    "path" : "cli",
+    "language" : "python",
+    "absolute_path" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo/cli",
+    "present" : true
+  } ],
+  "members" : [ {
+    "name" : "hello-mono-repo/hello-mono-added",
+    "unit" : "hello-mono-added",
+    "kind" : "skill",
+    "path" : "skills/hello-mono-added",
+    "absolute_path" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo/skills/hello-mono-added",
+    "listed" : true,
+    "recorded" : true,
+    "present" : true,
+    "holds_flat_name" : true,
+    "unit_version" : "0.1.0",
+    "description" : "added",
+    "skills" : [ ]
+  }, {
+    "name" : "hello-mono-repo/hello-mono-skill",
+    "unit" : "hello-mono-skill",
+    "kind" : "skill",
+    "path" : "skills/hello-mono-skill",
+    "absolute_path" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo/skills/hello-mono-skill",
+    "listed" : true,
+    "recorded" : true,
+    "present" : true,
+    "holds_flat_name" : true,
+    "unit_version" : "0.1.0",
+    "description" : "Example skill that is a member of the hello-mono-repo mono-repo. Use as a template for a skill that documents code living in the same repository.",
+    "skills" : [ ]
+  } ],
+  "cache" : {
+    "classes" : [ {
+      "class" : "skill-script",
+      "mode" : "private",
+      "layer" : "default",
+      "source" : "built-in profile full",
+      "declared_by_repo" : null
+    }, {
+      "class" : "uv-tools",
+      "mode" : "private",
+      "layer" : "default",
+      "source" : "built-in profile full",
+      "declared_by_repo" : null
+    }, {
+      "class" : "npm",
+      "mode" : "private",
+      "layer" : "default",
+      "source" : "built-in profile full",
+      "declared_by_repo" : null
+    }, {
+      "class" : "tools",
+      "mode" : "private",
+      "layer" : "default",
+      "source" : "built-in profile full",
+      "declared_by_repo" : null
+    }, {
+      "class" : "pm",
+      "mode" : "private",
+      "layer" : "default",
+      "source" : "built-in profile full",
+      "declared_by_repo" : null
+    }, {
+      "class" : "units",
+      "mode" : "private",
+      "layer" : "default",
+      "source" : "built-in profile full",
+      "declared_by_repo" : null
+    }, {
+      "class" : "repos",
+      "mode" : "shared",
+      "layer" : "monorepo",
+      "source" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo/skill-manager-repo.toml [cache] repos",
+      "declared_by_repo" : null
+    } ],
+    "dirs" : [ {
+      "name" : "cli-build",
+      "path" : "cli/build",
+      "absolute_path" : "<scratch>/root-b/.skill-manager/repos/hello-mono-repo/cli/build",
+      "mode" : "private",
+      "layer" : "default",
+      "declared_by" : "monorepo",
+      "env" : { }
+    } ]
+  },
+  "dependencies" : [ ],
+  "tables" : [ "repo", "cache" ],
+  "problems" : [ ]
+}
+rc=0
+--- [<scratch>/ticket/.skill-manager] skill-manager home close-out --home <scratch>/ticket/.skill-manager --into <scratch>/root-a/.skill-manager --json
+{"home":"<scratch>/ticket/.skill-manager","into":"<scratch>/root-a/.skill-manager","safe":false,"exitCode":1,"blockers":[],"selfObtainable":[],"repos":[{"repo":"hello-mono-repo","holding":"worktree","checkout":"<scratch>/ticket/.skill-manager/repos/hello-mono-repo","target":"<scratch>/root-a/.skill-manager/repos/hello-mono-repo","branch":"home/ticket-27923e7a","blocked":true,"dirty":["outside-every-root.txt"],"ahead":["e9a7904"],"detail":"1 uncommitted path(s) (outside-every-root.txt); 1 commit(s) on home/ticket-27923e7a that <scratch>/root-a/.skill-manager/repos/hello-mono-repo lacks (e9a7904)","remedy":"<worktree>/skill-manager repo publish hello-mono-repo --ticket <ticket> --home <scratch>/ticket/.skill-manager  (or commit the edits in <scratch>/ticket/.skill-manager/repos/hello-mono-repo), then home sync"}],"units":[]}
+rc=1
+--- [<scratch>/root-a/.skill-manager] skill-manager uninstall hello-mono-repo
+✗ the primary clone of mono-repo 'hello-mono-repo' at <scratch>/root-a/.skill-manager/repos/hello-mono-repo cannot be removed: 1 git worktree(s) of it exist and would lose their object store: <scratch>/ticket/.skill-manager/repos/hello-mono-repo. Remove each from its own home first (`skill-manager repo release hello-mono-repo --home <that home>`). Nothing was changed.
+rc=1
+--- [<scratch>/ticket/.skill-manager] skill-manager home sync --from <scratch>/ticket/.skill-manager --to <scratch>/root-a/.skill-manager --json
+{"from":"<scratch>/ticket/.skill-manager","to":"<scratch>/root-a/.skill-manager","merge":false,"dryRun":false,"destinationFrozen":false,"unit":null,"clean":true,"driftPending":false,"recordFailures":[],"units":[],"repos":[{"repo":"hello-mono-repo","status":"merged","from":"<scratch>/ticket/.skill-manager/repos/hello-mono-repo","target":"<scratch>/root-a/.skill-manager/repos/hello-mono-repo","branch":"home/ticket-27923e7a","commits":["e9a7904"],"detail":"merged 1 commit(s) from home/ticket-27923e7a into <scratch>/root-a/.skill-manager/repos/hello-mono-repo; 1 uncommitted path(s) stay in <scratch>/ticket/.skill-manager/repos/hello-mono-repo (a merge carries commits)"}]}
+rc=0
+A head e9a79049a626583911d10de158dc544f35dba2aa pub e9a79049a626583911d10de158dc544f35dba2aa
+--- [<scratch>/ticket/.skill-manager] skill-manager home close-out --home <scratch>/ticket/.skill-manager --into <scratch>/root-a/.skill-manager --json
+{"home":"<scratch>/ticket/.skill-manager","into":"<scratch>/root-a/.skill-manager","safe":false,"exitCode":1,"blockers":[],"selfObtainable":[],"repos":[{"repo":"hello-mono-repo","holding":"worktree","checkout":"<scratch>/ticket/.skill-manager/repos/hello-mono-repo","target":"<scratch>/root-a/.skill-manager/repos/hello-mono-repo","branch":"home/ticket-27923e7a","blocked":true,"dirty":["outside-every-root.txt"],"ahead":[],"detail":"1 uncommitted path(s) (outside-every-root.txt)","remedy":"<worktree>/skill-manager repo publish hello-mono-repo --ticket <ticket> --home <scratch>/ticket/.skill-manager  (or commit the edits in <scratch>/ticket/.skill-manager/repos/hello-mono-repo), then home sync"}],"units":[]}
+rc=1
+--- [<scratch>/ticket/.skill-manager] skill-manager repo release hello-mono-repo --home <scratch>/ticket/.skill-manager
+✗ mono-repo 'hello-mono-repo' cannot leave <scratch>/ticket/.skill-manager: its checkout holds 1 uncommitted path(s) (outside-every-root.txt). Run: <worktree>/skill-manager repo publish hello-mono-repo --ticket <ticket> --home <scratch>/ticket/.skill-manager  (or commit the edits in <scratch>/ticket/.skill-manager/repos/hello-mono-repo), then home sync. Nothing was changed.
+rc=1
+worktree <scratch>/root-a/.skill-manager/repos/hello-mono-repo
+HEAD e9a79049a626583911d10de158dc544f35dba2aa
+branch refs/heads/main
+
+worktree <scratch>/ticket/.skill-manager/repos/hello-mono-repo
+HEAD e9a79049a626583911d10de158dc544f35dba2aa
+branch refs/heads/home/ticket-27923e7a
+
+hello-mono-repo
