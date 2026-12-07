@@ -53,8 +53,12 @@ public class MonoRepoInstalled {
             // Control: nothing is installed yet.
             ProcessRecord before = MonoRepoSupport.sm(ctx, "list-before", home, "repo", "list", "--json");
             JsonNode beforeDoc = MonoRepoSupport.json(ctx, "list-before");
-            boolean controlNoRepoListed = before.exitCode() == 0 && beforeDoc != null
+            boolean listedNothing = before.exitCode() == 0 && beforeDoc != null
                     && beforeDoc.path("repos").isArray() && beforeDoc.path("repos").size() == 0;
+            // A directory that is not yet a home refuses 'repo list' with not_a_home: that is no mono-repo listed.
+            boolean refusedNotAHome = before.exitCode() != 0 && beforeDoc != null
+                    && "not_a_home".equals(beforeDoc.path("error").asText());
+            boolean controlNoRepoListed = listedNothing || refusedNotAHome;
             boolean controlNoCheckout = MonoRepoSupport.gitEntries(repos).isEmpty();
 
             ProcessRecord install = MonoRepoSupport.sm(ctx, "install", home,
@@ -77,7 +81,10 @@ public class MonoRepoInstalled {
                     installed.resolve(MonoRepoSupport.REPO).resolve(MonoRepoSupport.PLUGIN + ".json"));
             boolean repoRecorded = repoRecord != null && "REPO".equals(repoRecord.path("unitKind").asText())
                     && head.equals(repoRecord.path("gitHash").asText());
-            boolean memberRecordsOnly = MonoRepoSupport.children(installed.resolve(MonoRepoSupport.REPO))
+            // *.projections.json is the projection record (OHV-2), not a member record.
+            boolean memberRecordsOnly = MonoRepoSupport.children(installed.resolve(MonoRepoSupport.REPO)).stream()
+                    .filter(name -> !name.endsWith(".projections.json"))
+                    .toList()
                     .equals(List.of(MonoRepoSupport.PLUGIN + ".json", MonoRepoSupport.SKILL + ".json"));
             boolean skillNamesRepositoryAndPath = skillRecord != null && repoRecord != null
                     && (MonoRepoSupport.REPO + "/" + MonoRepoSupport.SKILL).equals(skillRecord.path("name").asText())
