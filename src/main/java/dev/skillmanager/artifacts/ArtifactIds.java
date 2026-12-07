@@ -191,6 +191,11 @@ public final class ArtifactIds {
         return of(ArtifactKind.DOC_IMPORT, docUnitName);
     }
 
+    /** One build target of a mono-repo: {@code repo-build-target:<repo>/<project>:<task>} (MRC-13). */
+    public static String repoBuildTarget(String repo, String target) {
+        return of(ArtifactKind.REPO_BUILD_TARGET, repo + "/" + target);
+    }
+
     public static String unitDigest(String unitName) {
         return of(ArtifactKind.UNIT_DIGEST, unitName);
     }

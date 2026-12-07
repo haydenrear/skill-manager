@@ -124,6 +124,10 @@ public final class CliClaimants {
                         .putIfAbsent(unit.name(), CliPin.claim(dep));
             }
         }
+        // MRC-13 (#476): a mono-repo's [build] table claims its pinned runner.
+        dev.skillmanager.repo.BuildRunner.declared(store).forEach((repo, dep) ->
+                out.computeIfAbsent(dep.backend() + ":" + RequestedVersion.of(dep).tool(),
+                        k -> new LinkedHashMap<>()).putIfAbsent(repo, CliPin.claim(dep)));
         return out;
     }
 }

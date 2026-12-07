@@ -449,6 +449,12 @@ public final class ArtifactPrune {
                 || artifact.origin() != Artifact.Origin.LEDGER)) {
             return null;
         }
+        // MRC-13 (#476): a build target the home derives from its mono-repo's
+        // runner is live, and it has no bytes of this home's to delete.
+        if (artifact.kind() == ArtifactKind.REPO_BUILD_TARGET
+                && artifact.origin() != Artifact.Origin.LEDGER) {
+            return null;
+        }
         String owner = artifact.owner();
         if (owner == null) {
             // Not an orphan — unattributed. The shared package-manager roots
