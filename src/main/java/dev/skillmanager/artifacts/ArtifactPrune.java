@@ -744,6 +744,15 @@ public final class ArtifactPrune {
      * one.
      */
     static String whyUndeletable(Path target, Path home, String relative) {
+        // MRC-8 (#471). A path at or under a cache-class tree that is a link
+        // to the parent home: what is behind it is the parent's, and the link
+        // itself is the shape the description declares. First, so the refusal
+        // names the class and the command that changes it rather than only
+        // "not inside this home".
+        dev.skillmanager.policy.CacheGuard.Refused linked =
+                dev.skillmanager.policy.CacheGuard.refusalForPath(
+                        new SkillStore(home), target, "artifacts prune of " + relative);
+        if (linked != null) return linked.getMessage();
         Path resolved = withResolvedParents(target);
         Path root = Fs.realOrNormalized(home);
         if (!resolved.startsWith(root) || resolved.equals(root)) {

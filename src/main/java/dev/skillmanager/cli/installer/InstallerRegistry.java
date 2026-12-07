@@ -226,6 +226,17 @@ public final class InstallerRegistry {
             Log.warn("cli: backend %s not available on this host; skipping %s", id, dep.name());
             return InstallOutcome.SKIPPED;
         }
+        // MRC-8 (#471): a caller standing a home up may ask bulk provisioning
+        // to leave whole classes alone (bootstrap-home.sh, for the classes the
+        // description resolves to link, lazy or none). An install somebody
+        // forced is not bulk provisioning and ignores it.
+        dev.skillmanager.policy.CacheDescription.CacheClass cacheClass =
+                dev.skillmanager.policy.CacheGuard.classOfBackend(id);
+        if (!force && dev.skillmanager.policy.CacheGuard.deferredByCaller(cacheClass)) {
+            Log.detail("cli: %s left alone — %s is deferred for this pass (%s)", dep.name(),
+                    cacheClass.wire(), dev.skillmanager.policy.CacheGuard.DEFER_ENV);
+            return InstallOutcome.SKIPPED;
+        }
         // #404: a pin this home installed from an OLDER declaration is not
         // "already present", whatever bin/cli holds. Folded into `force`, which
         // already means "this home has a reason to (re)produce the artifact":
@@ -255,6 +266,14 @@ public final class InstallerRegistry {
             inherited = force ? takeOwnershipOfShim(dep, store) : null;
             try {
                 outcome = backend.install(dep, store, skillName, force);
+            } catch (dev.skillmanager.policy.CacheGuard.Refused refused) {
+                // MRC-8 (#471): a refusal, not a failed download. Same type as
+                // the pin refusals so every caller reports it the same way.
+                throw new CliRefusedException(
+                        refused.mode() == dev.skillmanager.policy.CacheDescription.Mode.NONE
+                                ? CliRefusedException.Kind.CACHE_CLASS_NONE
+                                : CliRefusedException.Kind.CACHE_CLASS_LINKED,
+                        skillName, dep.name(), "cli: " + refused.getMessage());
             } finally {
                 if (inherited != null) restoreForeignShim(dep, store, inherited);
             }

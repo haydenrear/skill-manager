@@ -1881,6 +1881,13 @@ validationGraph {
      *                         own, each layer of the cache description is set in
      *                         turn and `cache describe --json` is asked which
      *                         one decided (asserted)
+     *   clone.profile         MRC-8 (#471): a home cloned under profile `cheap`
+     *                         (create cost recorded; every class the project
+     *                         holds is a link; a forced build through a link is
+     *                         refused; `home verify` accepts the links), one
+     *                         under `full` (the plain clone's shape), and a
+     *                         plain clone beside a skill-project.toml [cache]
+     *                         table (the project layer decides) (asserted)
      *   reading.recorded      one reading.json / reading.md per run, and the
      *                         list of field names later tickets may assert on
      *   torn.down             stops the fixture's gateway; on a dedicated
@@ -1922,6 +1929,7 @@ validationGraph {
         node("sources/agentic-cache/AgenticCacheWorktreeBCreated.java")
         node("sources/agentic-cache/AgenticCacheWorktreeBBuilt.java")
         node("sources/agentic-cache/AgenticCacheDescriptionLayers.java")
+        node("sources/agentic-cache/AgenticCacheCloneProfile.java")
         node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
         node("sources/agentic-cache/AgenticCacheTornDown.java")
     }

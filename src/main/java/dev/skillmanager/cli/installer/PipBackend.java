@@ -46,6 +46,10 @@ public final class PipBackend implements InstallerBackend {
     public InstallOutcome install(CliDependency dep, SkillStore store, String skillName,
                                   boolean force) throws IOException {
         if (!force && alreadyProvided(dep, store)) return InstallOutcome.ALREADY_PRESENT;
+        // MRC-8 (#471): venvs/ linked to the parent home, or left out, is not
+        // written. Asked here, past the presence check, so a tool the link
+        // already provides is a state and only a real write is refused.
+        dev.skillmanager.policy.CacheGuard.requireWritable(store, "pip install of " + dep.name(), dev.skillmanager.policy.CacheDescription.CacheClass.UV_TOOLS);
         String pkg = dep.packageRef();
         if (pkg == null || pkg.isBlank()) throw new IOException("pip: spec missing package name (pip:<package>)");
         Fs.ensureDir(store.cliBinDir());

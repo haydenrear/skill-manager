@@ -262,6 +262,26 @@ public enum HomePolicy {
         writeFile(store, current, lazy, tablesOf(store));
     }
 
+    /**
+     * Declare {@code lazy} for {@code store}, or with null remove the key so
+     * the home declares nothing. Keeps the live/frozen policy and the tables.
+     *
+     * <p>MRC-8 (#471, MRC-5-DF-01): {@code home clone} uses the null form. The
+     * key is a statement in the home's own layer of the cache description
+     * ({@link CacheResolver}), so a clone that was not told a value must not
+     * write the tier default as though it had been chosen, and must not carry
+     * its parent's line either.
+     */
+    public static void declareLazyArtifacts(SkillStore store, Boolean lazy) throws IOException {
+        HomePolicy current;
+        try {
+            current = load(store);
+        } catch (IOException e) {
+            current = LIVE;
+        }
+        writeFile(store, current, lazy, tablesOf(store));
+    }
+
     private static void writeFile(SkillStore store, HomePolicy policy, Boolean lazy, String tables)
             throws IOException {
         Fs.ensureDir(store.root());
