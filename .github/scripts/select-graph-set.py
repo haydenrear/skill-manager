@@ -104,6 +104,16 @@ CORE: list[str] = [
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
+# mono-repo (MRC-10, #473) is NOT IN CORE and not in EXCLUDED: it is in `full`
+# and in the local run set. It needs nothing a runner lacks (local bare git
+# repositories, scratch homes, no docker, no network). It is out of CORE
+# because its author wrote it and did not run it (the monorepo-cache epic runs
+# only touched graphs per ticket, and MRC-10's validation was the unit suite).
+# TO PROMOTE IT: after its first green reading on the epic tip, add
+# "mono-repo" to CORE with a node count.
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
 # sync-settles is NOT IN CORE either, and for a DIFFERENT reason than
 # artifact-dag's. It is green.
 #
