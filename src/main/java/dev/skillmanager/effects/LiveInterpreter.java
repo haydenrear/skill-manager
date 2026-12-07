@@ -1289,7 +1289,20 @@ public final class LiveInterpreter implements ProgramInterpreter {
         UnitKind unitKind = ctx.source(e.unitName())
                 .map(InstalledUnit::unitKind)
                 .orElse(UnitKind.SKILL);
+        // The unit's repository, which for a unit installed from a repository
+        // subdirectory (MRC-6) is its kept checkout and not its directory:
+        // asked of the directory, every probe below reads "not git-tracked"
+        // and NEEDS_GIT_MIGRATION could never clear.
+        InstalledUnit recorded = ctx.source(e.unitName()).orElse(null);
         Path dir = ctx.store().unitDir(e.unitName(), unitKind);
+        if (recorded != null && recorded.isSubpathInstall()) {
+            try {
+                dir = dev.skillmanager.source.UnitRepo.ensure(ctx.store(), recorded);
+            } catch (IOException unreachable) {
+                dir = dev.skillmanager.source.UnitRepo.checkoutDir(ctx.store(), e.unitName(), unitKind);
+            }
+        }
+        boolean below = recorded != null && recorded.isSubpathInstall();
         // Exhaustive switch EXPRESSION, no default: a newly added
         // ErrorKind fails to compile here until someone decides whether
         // it gets a cheap self-heal probe — a kind can never again be
@@ -1307,7 +1320,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
             // this change would keep appending an outstanding error to every
             // command until someone uninstalled it.
             case NEEDS_GIT_MIGRATION -> clearIf(ctx, e.unitName(), e.kind(),
-                    GitOps.isGitRepo(dir)
+                    below || GitOps.isGitRepo(dir)
                             || ctx.source(e.unitName())
                                     .map(InstalledUnit::installSource)
                                     .filter(InstalledUnit.InstallSource.LOCAL_FILE::equals)
@@ -2392,6 +2405,11 @@ public final class LiveInterpreter implements ProgramInterpreter {
             Path dir = ctx.store().unitDir(e.unitName(), e.kind());
             if (!java.nio.file.Files.exists(dir)) return EffectReceipt.skipped(e, "not in store");
             dev.skillmanager.shared.util.Fs.deleteRecursive(dir);
+            // The checkout kept for a unit installed from a repository
+            // subdirectory (MRC-6) goes with it. Never fatal: it is a cache.
+            try {
+                dev.skillmanager.source.UnitRepo.discard(ctx.store(), e.unitName(), e.kind());
+            } catch (Exception ignored) {}
             try { ctx.sourceStore().delete(e.unitName()); } catch (Exception ignored) {}
             ctx.invalidate();
             return EffectReceipt.ok(e, new ContextFact.SkillRemovedFromStore(e.unitName()));

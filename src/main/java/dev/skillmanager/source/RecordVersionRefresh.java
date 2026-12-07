@@ -33,7 +33,11 @@ public final class RecordVersionRefresh {
         String hash = record.gitHash();
         if (hash == null || hash.isBlank()) return Optional.empty();
         try {
-            Path dir = store.unitDir(record.name(), record.unitKind());
+            // The unit's repository: its checkout when it was installed from a
+            // repository subdirectory (MRC-6), else its own directory.
+            Path dir = record.isSubpathInstall()
+                    ? UnitRepo.checkoutDir(store, record.name(), record.unitKind())
+                    : store.unitDir(record.name(), record.unitKind());
             if (dir == null || !GitOps.isGitRepo(dir)) return Optional.empty();
             if (!hash.equals(GitOps.headHash(dir))) return Optional.empty();
             Optional<AgentUnit> unit = store.loadUnit(record.name());

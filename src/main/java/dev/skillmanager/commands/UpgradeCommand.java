@@ -127,7 +127,11 @@ public final class UpgradeCommand implements Callable<Integer> {
                 Log.error(message);
                 return 5;
             }
-            if (!GitOps.isGitRepo(store.unitDir(u.name(), u.kind())) || !GitOps.isAvailable()) {
+            // A unit installed from a repository subdirectory (MRC-6) is
+            // git-tracked through its checkout, not through its directory.
+            boolean below = new dev.skillmanager.source.UnitStore(store).read(u.name())
+                    .map(dev.skillmanager.source.InstalledUnit::isSubpathInstall).orElse(false);
+            if ((!below && !GitOps.isGitRepo(store.unitDir(u.name(), u.kind()))) || !GitOps.isAvailable()) {
                 if (all) {
                     skipped.add(u.name() + ": not git-tracked");
                     continue;

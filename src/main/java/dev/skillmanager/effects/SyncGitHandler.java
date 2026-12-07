@@ -42,6 +42,25 @@ public final class SyncGitHandler {
         Path storeDir = store.unitDir(skillName, e.kind());
         InstalledUnit src = ctx.source(skillName).orElse(null);
 
+        if (src != null && src.isSubpathInstall()) {
+            // MRC-6: the unit directory is a copy of a repository
+            // subdirectory, so the git half of this sync runs in the unit's
+            // checkout of that repository.
+            return SubpathSync.run(e, ctx, src, storeDir, repo -> inRepository(e, ctx, src, repo));
+        }
+        return inRepository(e, ctx, src, storeDir);
+    }
+
+    /**
+     * The sync itself, in the directory that is the unit's repository: the
+     * unit directory for every unit that is its repository's root, the kept
+     * checkout for one installed from a repository subdirectory.
+     */
+    private static EffectReceipt inRepository(SkillEffect.SyncGit e, EffectContext ctx,
+                                              InstalledUnit src, Path storeDir) throws IOException {
+        SkillStore store = ctx.store();
+        String skillName = e.unitName();
+
         if (e.pin() != null) {
             // HP-2: a requested immutable target never falls through to the
             // ordinary "follow the recorded ref" path below — that is how

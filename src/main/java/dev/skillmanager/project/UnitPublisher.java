@@ -149,7 +149,7 @@ public final class UnitPublisher {
         HomePolicy.requireLive(store, "unit publish");
 
         Located located = locate(unitName, opts.childHome());
-        Path repo = located.repo();
+        Path repo = repositoryOf(located, unitName);
         UnitKind kind = located.kind();
         String branch = branchFor(ticket, unitName);
 
@@ -241,6 +241,35 @@ public final class UnitPublisher {
             if (Files.isDirectory(childUnit)) return new Located(childUnit, kind);
         }
         return new Located(store.unitDir(unitName, kind).toAbsolutePath().normalize(), kind);
+    }
+
+    /**
+     * The repository to commit in. For a unit that is its repository's root
+     * that is where its edits are. For one installed from a repository
+     * SUBDIRECTORY (MRC-6) the edits are in a unit directory with no git of
+     * its own, so they are mirrored into the unit's kept checkout of the
+     * repository and the commit, the branch and the push happen there: the
+     * change lands at the unit's path in its repository, which is the only
+     * place a reviewer could merge it.
+     *
+     * <p>Only for the home's own copy. A child-home copy is still refused
+     * below with the message that says how to get a checkout.
+     */
+    private Path repositoryOf(Located located, String unitName) throws IOException {
+        Path unitDir = store.unitDir(unitName, located.kind()).toAbsolutePath().normalize();
+        if (!located.repo().equals(unitDir)) return located.repo();
+        Optional<InstalledUnit> record = new UnitStore(store).read(unitName);
+        if (record.isEmpty() || !record.get().isSubpathInstall() || !GitOps.isAvailable()) {
+            return located.repo();
+        }
+        Path checkout = dev.skillmanager.source.UnitRepo.ensure(store, record.get());
+        var loc = dev.skillmanager.source.UnitRepo.of(store, record.get()).orElseThrow();
+        if (!Files.isDirectory(loc.unitDir())) {
+            throw new IOException(unitName + ": its repository holds no directory '" + loc.subpath()
+                    + "' at the installed commit, so there is nowhere to publish its edits to");
+        }
+        dev.skillmanager.source.UnitRepo.mirrorIn(unitDir, loc);
+        return checkout;
     }
 
     private UnitKind kindOf(String unitName) throws IOException {

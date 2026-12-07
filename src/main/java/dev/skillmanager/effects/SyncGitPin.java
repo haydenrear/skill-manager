@@ -160,7 +160,9 @@ public final class SyncGitPin {
         if (same && !moved) return null;
         try {
             InstalledUnit next = new InstalledUnit(src.name(), src.version(), src.kind(), src.installSource(),
-                    origin, sha, ref, UnitStore.nowIso(), src.errors(), src.unitKind());
+                    origin, sha, ref, UnitStore.nowIso(), src.errors(), src.unitKind(),
+                    src.subpath() == null ? null : dev.skillmanager.source.UnitRepo.identity(origin),
+                    src.subpath());
             ctx.writeSource(RecordVersionRefresh.orSame(ctx.store(), next));
         } catch (IOException | RuntimeException ex) {
             return (moved ? "moved to pin " + shortSha(sha) + " but " : "at pin " + shortSha(sha) + " but ")
@@ -186,7 +188,9 @@ public final class SyncGitPin {
         List<String> off = new java.util.ArrayList<>();
         InstalledUnit rec = new UnitStore(store).read(name).orElse(null);
         dev.skillmanager.model.UnitKind kind = rec != null ? rec.unitKind() : dev.skillmanager.model.UnitKind.SKILL;
-        String head = GitOps.headHash(store.unitDir(name, kind));
+        // The unit's repository: its own directory, or the checkout of a
+        // unit installed from a repository subdirectory (MRC-6).
+        String head = GitOps.headHash(dev.skillmanager.source.UnitRepo.gitRoot(store, name, kind));
         if (head == null) {
             off.add("no HEAD");
             return off;

@@ -181,7 +181,7 @@ final class ResolveGraphHandlers {
                 String coord = referenceToCoord(ref, store, s.name());
                 String installedName = ref.name();
                 if (installedName == null && ref.isDirectGit()) {
-                    installedName = installedUnits.findInstalledNameByOrigin(ref.gitUrl()).orElse(null);
+                    installedName = installedUnits.findInstalledNameByOrigin(ref.gitUrl(), ref.gitSubpath()).orElse(null);
                 } else if (installedName == null) {
                     installedName = guessName(coord);
                 }
@@ -269,7 +269,7 @@ final class ResolveGraphHandlers {
             String coord = referenceToCoord(ref, store, parentName);
             String installedName = ref.name();
             if (installedName == null && ref.isDirectGit()) {
-                installedName = installedUnits.findInstalledNameByOrigin(ref.gitUrl()).orElse(null);
+                installedName = installedUnits.findInstalledNameByOrigin(ref.gitUrl(), ref.gitSubpath()).orElse(null);
             } else if (installedName == null) {
                 installedName = guessName(coord);
             }
@@ -374,7 +374,7 @@ final class ResolveGraphHandlers {
             if (rel.isAbsolute()) return rel.toString();
             return store.skillDir(parentSkillName).resolve(rel).normalize().toString();
         }
-        if (ref.isDirectGit()) return "git+" + ref.gitUrl();
+        if (ref.isDirectGit()) return ref.gitSource();
         return ref.version() != null && !ref.version().isBlank()
                 ? ref.name() + "@" + ref.version()
                 : ref.name();

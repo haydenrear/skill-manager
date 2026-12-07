@@ -178,7 +178,8 @@ public final class ChildHomeHarnessInstaller {
             childUnits.write(new InstalledUnit(
                     record.name(), record.version(), record.kind(), record.installSource(),
                     record.origin(), null, record.gitRef(), record.installedAt(),
-                    record.errors(), record.unitKind()));
+                    record.errors(), record.unitKind(),
+                    record.repository(), record.subpath()));
         }
         return outcome;
     }
