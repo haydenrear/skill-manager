@@ -458,9 +458,19 @@ final class OnboardingSupport {
         return out;
     }
 
-    /** Every symlink under the three agent directories whose target escapes {@code root}. */
+    /**
+     * Every symlink under the three agent directories whose target escapes {@code root}.
+     *
+     * <p>Decided on the PHYSICAL location, with a lexical fallback for a link
+     * that does not resolve. The checkout is under the system temp directory,
+     * which on macOS has two spellings ({@code /var/folders/…} and
+     * {@code /private/var/folders/…}); a link the bootstrap wrote from the
+     * resolved spelling points inside the checkout and used to be reported as
+     * escaping because the node held the other spelling (MRC-16, #493).
+     */
     static List<String> escapingLinks(Path agentRoot) {
         List<String> out = new ArrayList<>();
+        Path realRoot = realOrNormalized(agentRoot);
         for (String agent : AGENTS) {
             Path dir = agentRoot.resolve(agent);
             if (!Files.isDirectory(dir)) continue;
@@ -470,9 +480,9 @@ final class OnboardingSupport {
                         Path target = Files.readSymbolicLink(p);
                         Path resolved = target.isAbsolute()
                                 ? target : p.getParent().resolve(target);
-                        if (!resolved.normalize().startsWith(agentRoot.normalize())) {
-                            out.add(p + " -> " + target);
-                        }
+                        boolean inside = resolved.normalize().startsWith(agentRoot.normalize())
+                                || realOrNormalized(resolved).startsWith(realRoot);
+                        if (!inside) out.add(p + " -> " + target);
                     } catch (IOException ignored) {
                         // an unreadable link is reported by servable(), not here
                     }
@@ -482,6 +492,15 @@ final class OnboardingSupport {
             }
         }
         return out;
+    }
+
+    /** The real path of {@code p}, links followed; its normalized form when it does not resolve. */
+    private static Path realOrNormalized(Path p) {
+        try {
+            return p.toRealPath();
+        } catch (IOException doesNotResolve) {
+            return p.toAbsolutePath().normalize();
+        }
     }
 
     // --------------------------------------------------- the polluted source
