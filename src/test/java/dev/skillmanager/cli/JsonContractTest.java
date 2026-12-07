@@ -587,6 +587,7 @@ public final class JsonContractTest {
         // on having written something first.
         expect("skill-manager home repair", Mode.FAILS,
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        expect("skill-manager repo show", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
         expect("skill-manager show", Mode.FAILS, "no such unit is installed", "no-such-unit");
         expect("skill-manager artifacts show", Mode.FAILS, "no such artifact", "no-such-unit");
         expect("skill-manager bindings show", Mode.FAILS, "no such binding", "no-such-unit");
@@ -639,6 +640,7 @@ public final class JsonContractTest {
         expect("skill-manager artifacts prune", Mode.SUCCEEDS, "nothing to prune, in JSON");
         expect("skill-manager artifacts record", Mode.SUCCEEDS, "records nothing, in JSON");
         expect("skill-manager bindings list", Mode.SUCCEEDS, "no bindings, in JSON");
+        expect("skill-manager repo list", Mode.SUCCEEDS, "no mono-repos, in JSON");
         expect("skill-manager harness list", Mode.SUCCEEDS, "no templates, in JSON");
         expect("skill-manager lock status", Mode.SUCCEEDS, "an empty lock, in JSON");
         expect("skill-manager home shims", Mode.FAILS,

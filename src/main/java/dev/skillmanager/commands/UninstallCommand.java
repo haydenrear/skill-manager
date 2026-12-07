@@ -75,6 +75,13 @@ public final class UninstallCommand implements Callable<Integer> {
         store.init();
         // Kind-agnostic existence check — uninstall has to work for plugins
         // too, and plugins live under plugins/<name>, not skills/<name>.
+        // MRC-10: a member's directory is a path inside its mono-repo's one
+        // checkout. Removing it alone would delete part of a repository.
+        var apart = dev.skillmanager.store.MonoRepos.apartRefusal(store, name, "uninstall");
+        if (apart.isPresent()) {
+            Log.error("%s", apart.get());
+            return 1;
+        }
         if (!store.containsUnit(name)) {
             Log.warn("unit not found: %s", name);
             return 1;

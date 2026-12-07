@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -362,7 +363,10 @@ public final class HomeCloner {
      * held to the stricter standard — see {@link #classify}.
      */
     private static final Set<String> CONTENT_ROOTS = Set.of(
-            "skills", "plugins", "docs", "harnesses");
+            "skills", "plugins", "docs", "harnesses",
+            // MRC-10: a mono-repo checkout is a repository authored elsewhere,
+            // and holds units and source exactly as the four above hold units.
+            "repos");
 
     /**
      * Generated subtrees that sit inside a content root.
@@ -900,6 +904,14 @@ public final class HomeCloner {
         // rebaselineDrift too, so the baseline describes the bytes the home
         // holds rather than reporting this record as the home's own drift.
         HomeProvenance.recordDescent(src, dst);
+        // MRC-10 (#473). The `repos` class: each mono-repo the source holds is
+        // given to the copy as the class says FOR THAT REPOSITORY, never
+        // copied. After the description and the descent are written, because
+        // the mode is resolved through the copy's own layers and its parent;
+        // before the baseline and the verification, so both describe the home
+        // as it ends up.
+        List<ProvisionHomeCheckout.Outcome> repos =
+                ProvisionHomeCheckout.provisionForClone(new SkillStore(src), copy, portable);
         declareArtifacts(src, dst, deferredTrees);
         List<String> coldShims = writeColdShims(dst);
         // #289, at the moment the home is made rather than the moment somebody
@@ -935,7 +947,36 @@ public final class HomeCloner {
                 danglingReferences, droppedRegistrations,
                 sorted(droppedBindings), sorted(droppedChildHomes),
                 sorted(deferredTrees), sorted(coldShims), lazyArtifacts,
-                classShapes(src, decisions, shapes, placed, portable));
+                withRepos(classShapes(src, decisions, shapes, placed, portable), repos));
+    }
+
+    /**
+     * The {@code repos} row of the class shapes, with what was done for each
+     * mono-repo: the home-level mode is one answer and each repository's is
+     * its own, since its manifest is a layer of the description.
+     */
+    private static List<ClassShape> withRepos(List<ClassShape> shapes,
+                                              List<ProvisionHomeCheckout.Outcome> repos) {
+        if (repos.isEmpty()) return shapes;
+        List<String> lines = new ArrayList<>();
+        for (ProvisionHomeCheckout.Outcome outcome : repos) {
+            StringBuilder line = new StringBuilder(outcome.repo()).append(": ")
+                    .append(outcome.holding().wire());
+            if (outcome.mode() != null) line.append(" (").append(outcome.mode().wire()).append(')');
+            for (String note : outcome.notes()) line.append("; ").append(note);
+            lines.add(line.toString());
+        }
+        List<ClassShape> out = new ArrayList<>();
+        for (ClassShape shape : shapes) {
+            if (shape.cls() != CacheClass.REPOS) {
+                out.add(shape);
+                continue;
+            }
+            String note = String.join(" | ", lines);
+            out.add(new ClassShape(shape.cls(), shape.mode(), shape.layer(), shape.shape(), shape.links(),
+                    shape.note() == null ? note : shape.note() + " | " + note));
+        }
+        return out;
     }
 
     /**
@@ -957,6 +998,9 @@ public final class HomeCloner {
         Map<CacheClass, List<String>> placed = new java.util.EnumMap<>(CacheClass.class);
         for (Map.Entry<CacheClass, CacheShape.CloneShape> entry : shapes.entrySet()) {
             if (entry.getValue() != CacheShape.CloneShape.LINKED) continue;
+            // repos is never a symbolic link (MRC-10): a linked mono-repo is a
+            // record that reads the parent's checkout, placed by provisionRepos.
+            if (entry.getKey() == CacheClass.REPOS) continue;
             List<String> links = new ArrayList<>();
             for (String rel : CacheShape.trees(src, entry.getKey())) {
                 Path link = dst.resolve(rel);
@@ -2507,6 +2551,22 @@ public final class HomeCloner {
             boolean namesAgentHome = false;
             for (byte[] agentNeedle : agentNeedles) {
                 if (containsBytes(file, agentNeedle)) { namesAgentHome = true; break; }
+            }
+            // MRC-10 (#473). A home that holds a mono-repo as a git WORKTREE
+            // has one file that names its parent on purpose: repos/<name>/.git,
+            // whose `gitdir:` line is the primary clone's worktree entry. It is
+            // the `repos = shared` shape, declared like a class link, and it is
+            // reported with them. Only that file, only when this home's record
+            // says worktree, and only when the line names an ancestor home's
+            // clone of the same repository; anything else goes on to the rules
+            // below unchanged. Asked before the needle test, so a verification
+            // with no source home to compare against lists it too.
+            if (!namesAgentHome) {
+                Optional<Path> gitDir = MonoRepos.declaredWorktreeGitDir(new SkillStore(dstRoot), rel);
+                if (gitDir.isPresent()) {
+                    declaredLinks.add(rel + " -> " + gitDir.get() + " (git worktree of a parent home's clone)");
+                    return;
+                }
             }
             if (!namesStore && !namesAgentHome) return;
             if (surface == Surface.CONTENT) {

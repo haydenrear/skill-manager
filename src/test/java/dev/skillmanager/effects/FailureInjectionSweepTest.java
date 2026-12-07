@@ -60,6 +60,12 @@ public final class FailureInjectionSweepTest {
         Tests.Suite suite = Tests.suite("FailureInjectionSweepTest");
 
         for (UnitKind kind : UnitKind.values()) {
+
+            // A mono-repo (MRC-10) is a container of units, not a unit an effect
+
+            // installs: its members pass through these effects as the kinds they are.
+
+            if (kind == UnitKind.REPO) continue;
             // Rollback-on-failure is a SKILL × PLUGIN parity contract.
             // DOC and HARNESS fixtures don't fit buildEquivalent's deps
             // shape; their rollback semantics are covered by

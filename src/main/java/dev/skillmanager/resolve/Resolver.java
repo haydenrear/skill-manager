@@ -207,6 +207,19 @@ public final class Resolver {
             // The plugin probe must come first so plugins with contained
             // skills under skills/<name>/ don't get descended into and
             // installed as standalone skill units (ticket-15 fix).
+            // A mono-repo root is not a unit (MRC-10). It is installed as a
+            // repository, by `install <coord>`, which gives the home ONE
+            // checkout and a record per member; resolving it as a unit would
+            // have to pick one member, and nothing here may pick.
+            if (dev.skillmanager.model.MonoRepoParser.looksLikeMonoRepo(fetched.dir())) {
+                Fs.deleteRecursive(staging);
+                failures.add(new ResolveFailure(coord, p.version, p.requestedBy, new IOException(
+                        "'" + coord + "' is a mono-repo ("
+                                + dev.skillmanager.model.MonoRepoParser.FILENAME
+                                + "), not a unit: install it with `skill-manager install " + coord
+                                + "` and name a member as <repo>/<unit>")));
+                continue;
+            }
             dev.skillmanager.model.AgentUnit unit;
             if (dev.skillmanager.model.PluginParser.looksLikePlugin(fetched.dir())) {
                 unit = dev.skillmanager.model.PluginParser.load(fetched.dir());

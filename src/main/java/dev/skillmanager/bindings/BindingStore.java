@@ -83,7 +83,8 @@ public final class BindingStore {
     }
 
     public void write(ProjectionLedger ledger) throws IOException {
-        Fs.ensureDir(store.installedDir());
+        // A mono-repo member's ledger is one level down (MRC-10).
+        Fs.ensureDir(file(ledger.unitName()).getParent());
         // Empty ledger → drop the file to keep installed/ tidy.
         if (ledger.bindings().isEmpty()) {
             delete(ledger.unitName());

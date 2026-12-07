@@ -1,0 +1,8 @@
+# skill-manager-plugin.toml — tooling metadata for hello-mono-plugin, a member
+# of the hello-mono-repo mono-repo. It must agree with
+# .claude-plugin/plugin.json on name and version.
+
+[plugin]
+name = "hello-mono-plugin"
+version = "0.1.0"
+description = "Example plugin that is a member of the hello-mono-repo mono-repo."

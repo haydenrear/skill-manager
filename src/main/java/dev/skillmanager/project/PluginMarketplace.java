@@ -188,10 +188,27 @@ public final class PluginMarketplace {
         Fs.ensureDir(pluginsLinkDir());
 
         List<String> names = new ArrayList<>();
+        // The marketplace is flat and a harness CLI installs `<name>@<marketplace>`,
+        // so a plugin that is a mono-repo member (`<repo>/<plugin>`, MRC-10) is
+        // listed under the name its own plugin.json gives it. `sources` maps
+        // that name back to the unit. Two plugins that would be one entry are
+        // not both listed: the one installed first keeps the entry
+        // (UnitLocator.flatNameHolder) and the other is named in a warning,
+        // never silently replaced.
+        Map<String, String> sources = new LinkedHashMap<>();
         var listed = store.listInstalledUnits();
+        var locator = new dev.skillmanager.store.UnitLocator(store);
         for (AgentUnit u : listed.units()) {
             if (u.kind() != UnitKind.PLUGIN) continue;
-            names.add(u.name());
+            String entry = dev.skillmanager.store.UnitLocator.leaf(u.name());
+            if (!locator.holdsFlatName(u.name(), UnitKind.PLUGIN)) {
+                dev.skillmanager.util.Log.warn(
+                        "marketplace: %s is not listed: another installed plugin named %s was "
+                                + "installed first and keeps that entry", u.name(), entry);
+                continue;
+            }
+            if (sources.putIfAbsent(entry, u.name()) != null) continue;
+            names.add(entry);
         }
         names.sort(String::compareToIgnoreCase);
 
@@ -214,7 +231,7 @@ public final class PluginMarketplace {
         Map<String, String> storedTargets = new LinkedHashMap<>();
         for (String name : names) {
             Path link = pluginsLinkDir().resolve(name);
-            Path target = store.unitDir(name, UnitKind.PLUGIN);
+            Path target = store.unitDir(sources.get(name), UnitKind.PLUGIN);
             if (Files.exists(link, LinkOption.NOFOLLOW_LINKS)
                     || Files.isSymbolicLink(link)) {
                 Fs.deleteRecursive(link);
@@ -267,7 +284,7 @@ public final class PluginMarketplace {
             String target = storedTargets.get(name);
             inputs.add(MarketplaceInputs.Entry.of(name, source, target,
                     MarketplaceInputs.fingerprintOf(name, source, target,
-                            store.unitDir(name, UnitKind.PLUGIN))));
+                            store.unitDir(sources.get(name), UnitKind.PLUGIN))));
         }
         manifest.put("plugins", plugins);
         Files.writeString(manifestPath(), json.writeValueAsString(manifest) + "\n");

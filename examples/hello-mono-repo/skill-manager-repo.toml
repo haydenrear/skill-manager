@@ -1,0 +1,38 @@
+# skill-manager-repo.toml — this repository declares itself a MONO-REPO.
+#
+# One git repository holding built source and several units. Installing it
+# gives a home ONE checkout and one installed unit per member:
+#
+#   hello-mono-repo/hello-mono-skill
+#   hello-mono-repo/hello-mono-plugin
+#   hello-mono-repo/hello-mono-plugin:hello-mono-contained   (a skill the plugin contains)
+#
+# `skill-manager repo show hello-mono-repo` says where each of them is.
+
+[repo]
+name = "hello-mono-repo"
+# The repository has ONE version. Members do not version or pin apart from it.
+version = "0.1.0"
+description = "Example mono-repo: a small built CLI, one skill and one plugin with a contained skill."
+
+# Members are LISTED: paths, or one-level globs. A directory matched by a glob
+# is a member when it holds a unit manifest (SKILL.md, .claude-plugin/plugin.json,
+# harness.toml or a doc-repo skill-manager.toml). Nothing searches the tree:
+# fixtures/not-a-member/ holds a SKILL.md and is NOT a member, because nothing
+# here lists it.
+members = ["skills/*", "plugins/*"]
+
+# Built source. `repo show` reports each root so an agent, and an indexer,
+# know where the code the units are about lives.
+[[source]]
+path = "cli"
+language = "python"
+
+# The mono-repo layer of the cache description (see docs/cache-description.md).
+# The built CLI's output directory is cache: never copied into a worktree home.
+[[cache.dir]]
+name = "cli-build"
+path = "cli/build"
+
+# [build] (build steps) and [agent] (what skt prints) are read by later
+# tickets of the mono-repo epic; this manifest leaves them out.

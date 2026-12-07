@@ -224,6 +224,18 @@ public final class SyncCommand implements Callable<Integer> {
         // distinct from the empty-store case (no targets, exit 0 with a
         // warning). Kind-agnostic check — sync handles both skills and
         // plugins.
+        // MRC-10 (#473): the repository is the unit of sync. A member is
+        // never synced apart from its mono-repo, and syncing the mono-repo
+        // itself is MRC-12's: both are refused here, naming the repository,
+        // rather than left to run a single-unit sync inside a shared checkout.
+        if (name != null && !name.isBlank()) {
+            var apart = dev.skillmanager.store.MonoRepos.apartRefusal(store, name, "sync");
+            if (apart.isPresent()) {
+                Log.error("%s", apart.get());
+                return 1;
+            }
+        }
+
         if (name != null && !name.isBlank() && !store.containsUnit(name)) {
             // A retired unit is not "not installed" to the operator who was
             // told to sync it: its carrier serves the name now. Saying "not
@@ -387,7 +399,12 @@ public final class SyncCommand implements Callable<Integer> {
                     out.add(new SyncUseCase.Target.DocRepo(u.name(), force));
                 }
                 case HARNESS -> out.addAll(harnessInstanceTargets(store, u.name()));
+                // A mono-repo member (MRC-10) is a target like any unit, so the
+                // tail still installs its dependencies and projects it. Its
+                // git step is skipped by SyncGitHandler: it moves with its
+                // repository, which is MRC-12's.
                 case SKILL, PLUGIN -> out.add(new SyncUseCase.Target.Git(u.name()));
+                case REPO -> { }  // a container, never listed as a unit (MRC-10)
             }
         }
         return new ResolvedTargets(out, listed.problems());

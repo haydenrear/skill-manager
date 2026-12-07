@@ -127,12 +127,13 @@ CliRootCommand == "skill-manager"
 \* path of the picocli tree; scripts/model_currency.py clause (c) counts the
 \* difference, and the hidden `publish` tombstone is not a command.
 \* MRC-5 (#468): the `cache` family (describe, set, profile) enters with its code.
+\* MRC-10 (#473): the `repo` family (list, show) enters with its code.
 
 CliTopLevelCommands ==
   {"artifacts", "bind", "bindings", "build", "cache", "cli", "create", "deps",
    "env", "exec", "gateway", "harness", "home", "install", "list", "lock",
    "onboard", "pm", "policy", "project", "rebind",
-   "remove", "sandbox", "show", "sync", "unbind",
+   "remove", "repo", "sandbox", "show", "sync", "unbind",
    "uninstall", "unit", "upgrade"}
 
 CliSubcommands ==
@@ -154,6 +155,7 @@ CliSubcommands ==
    "policy show", "policy init", "policy path",
    "project register", "project resolve", "project sync", "project remove",
    "project show", "project list", "project profiles", "project profiles list",
+   "repo list", "repo show",
    "sandbox status",
    "unit publish", "unit validate"}
 
@@ -1463,6 +1465,17 @@ RenderCacheCommandHelp ==
   /\ project_model' = project_model
   /\ UNCHANGED state_vars
 
+\* MRC-10 (#473): the repo family, added with its two subcommands.
+\* @command RenderRepoCommandHelp
+\* @result CliDisclosureResult
+\* @port SkillManagerCli.render_command_help
+RenderRepoCommandHelp ==
+  /\ "repo" \in project_model.cli_command_catalog
+  /\ "repo" \in project_model.cli_command_help_topics
+  /\ result' = Ok
+  /\ project_model' = project_model
+  /\ UNCHANGED state_vars
+
 \* The two subcommands an already-catalogued family gained.
 \* @command RenderGatewayAttachDetachHelp
 \* @result CliDisclosureResult
@@ -1575,6 +1588,7 @@ CliDisclosureNext ==
   \/ RenderHomeCommandHelp
   \/ RenderSandboxCommandHelp
   \/ RenderCacheCommandHelp
+  \/ RenderRepoCommandHelp
   \/ RenderGatewayAttachDetachHelp
   \/ ExposeInstallLocalUnitWorkflowDocs
   \/ ExposeSkillScriptsWorkflowDocs

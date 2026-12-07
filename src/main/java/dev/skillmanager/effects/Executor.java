@@ -603,6 +603,10 @@ public final class Executor {
         List<Compensation> out = new ArrayList<>();
         for (var resolved : graph.resolved()) {
             UnitKind kind = resolved.unit().kind();
+            // MRC-10: nothing is moved aside for a mono-repo member. The
+            // commit refuses it, so there is no overwrite to keep a pre-image of,
+            // and its directory is tracked content of a shared checkout.
+            if (dev.skillmanager.store.UnitLocator.isMemberName(resolved.name())) continue;
             Path dst = ctx.store().unitDir(resolved.name(), kind);
             // The SAME predicate the commit handler guards its delete with
             // (`if (Files.exists(dst)) deleteRecursive(dst)`), deliberately.
@@ -868,7 +872,8 @@ public final class Executor {
         switch (c) {
             case Compensation.DeleteUnitDir d -> {
                 Path dir = ctx.store().unitDir(d.unitName(), d.kind());
-                if (Files.exists(dir)) {
+                // MRC-10: never a mono-repo member's directory (see above).
+                if (!dev.skillmanager.store.UnitLocator.isMemberName(d.unitName()) && Files.exists(dir)) {
                     dev.skillmanager.shared.util.Fs.deleteRecursive(dir);
                 }
             }
@@ -960,7 +965,7 @@ public final class Executor {
                     name, null, name,
                     java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(),
                     java.util.Map.of(), java.util.List.of(), null);
-            case DOC, HARNESS -> throw new IllegalStateException(
+            case DOC, HARNESS, REPO -> throw new IllegalStateException(
                     "doc-repos and harness templates do not project into agent dirs — "
                             + "no UnprojectIfOrphan path");
         };

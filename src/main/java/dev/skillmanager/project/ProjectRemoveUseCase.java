@@ -260,7 +260,7 @@ public final class ProjectRemoveUseCase {
                     new Projection(bindingId, source,
                             layout.claudeHome().resolve("plugins").resolve(name),
                             ProjectionKind.SYMLINK, null));
-            case DOC, HARNESS -> List.of();
+            case DOC, HARNESS, REPO -> List.of();
         };
     }
 

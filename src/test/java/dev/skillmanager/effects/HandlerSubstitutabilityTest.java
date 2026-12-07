@@ -25,6 +25,12 @@ public final class HandlerSubstitutabilityTest {
         Tests.Suite suite = Tests.suite("HandlerSubstitutabilityTest");
 
         for (UnitKind kind : UnitKind.values()) {
+
+            // A mono-repo (MRC-10) is a container of units, not a unit an effect
+
+            // installs: its members pass through these effects as the kinds they are.
+
+            if (kind == UnitKind.REPO) continue;
             // Handler substitutability is a SKILL × PLUGIN parity contract.
             // DOC and HARNESS fixtures use different scaffold paths (no
             // deps) so the shared sweep doesn't apply. Their handler

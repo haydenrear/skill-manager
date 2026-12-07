@@ -4,6 +4,7 @@ import dev.skillmanager.commands.ArtifactsCommand;
 import dev.skillmanager.commands.BindCommand;
 import dev.skillmanager.commands.BuildCommand;
 import dev.skillmanager.commands.CacheCommand;
+import dev.skillmanager.commands.RepoCommand;
 import dev.skillmanager.commands.BindingsCommand;
 import dev.skillmanager.commands.CliCommand;
 import dev.skillmanager.commands.HarnessCommand;
@@ -55,6 +56,7 @@ import picocli.CommandLine.Option;
                 ArtifactsCommand.class,
                 BuildCommand.class,
                 CacheCommand.class,
+                RepoCommand.class,
                 LockCommand.class,
                 InstallCommand.class,
                 UninstallCommand.class,

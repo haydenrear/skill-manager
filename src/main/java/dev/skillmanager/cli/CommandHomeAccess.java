@@ -248,6 +248,10 @@ public final class CommandHomeAccess {
         m.put("pm list", READ);
         m.put("pm which", READ);
         m.put("policy", READ);
+        // MRC-10 (#473): both subcommands describe what is installed.
+        m.put("repo", READ);
+        m.put("repo list", READ);
+        m.put("repo show", READ);
         m.put("policy show", READ);
         m.put("policy path", READ);
         m.put("project", READ);

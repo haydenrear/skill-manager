@@ -269,9 +269,9 @@ public final class RemoveUseCase {
         // selections referenced by name but don't claim them as their
         // own deps. The MCP server lifetime follows the referenced
         // skills/plugins, not the harness template.
-        if (kind == UnitKind.DOC || kind == UnitKind.HARNESS) return List.of();
+        if (kind == UnitKind.DOC || kind == UnitKind.HARNESS || kind == UnitKind.REPO) return List.of();
         return switch (kind) {
-            case DOC, HARNESS -> List.of();   // unreachable (guarded above) but exhaustive
+            case DOC, HARNESS, REPO -> List.of();   // unreachable (guarded above) but exhaustive
             case SKILL -> {
                 try {
                     yield store.load(unitName).map(Skill::mcpDependencies).orElse(List.of());
@@ -298,9 +298,9 @@ public final class RemoveUseCase {
      * so plugin-level deps and contained-skill deps are both considered.
      */
     static List<CliDependency> recoverEffectiveCliDeps(SkillStore store, String unitName, UnitKind kind) {
-        if (kind == UnitKind.DOC || kind == UnitKind.HARNESS) return List.of();
+        if (kind == UnitKind.DOC || kind == UnitKind.HARNESS || kind == UnitKind.REPO) return List.of();
         return switch (kind) {
-            case DOC, HARNESS -> List.of();
+            case DOC, HARNESS, REPO -> List.of();
             case SKILL -> {
                 try {
                     yield store.load(unitName).map(Skill::cliDependencies).orElse(List.of());
