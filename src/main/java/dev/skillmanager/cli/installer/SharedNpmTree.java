@@ -190,7 +190,14 @@ final class SharedNpmTree {
         Path prefix = staging.resolve(SharedToolTree.homeRelative(store, store.npmDir().resolve(unit)));
         Files.createDirectories(prefix);
         Log.step("cli: building shared store entry for npm %s", pkg);
-        Shell.mustWithEnv(List.of(npm, "install", "-g", "--prefix", prefix.toString(), pkg), env);
+        try {
+            Shell.mustWithEnv(List.of(npm, "install", "-g", "--prefix", prefix.toString(), pkg), env);
+        } catch (IOException failed) {
+            // The private install is still to be tried, and it is what reports
+            // a package that cannot be installed at all.
+            throw new SharedToolTree.Refused("building the shared entry failed ("
+                    + failed.getMessage() + ")");
+        }
 
         Path packageDir = packageDir(prefix, name);
         if (Files.isSymbolicLink(packageDir)) {

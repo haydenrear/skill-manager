@@ -278,6 +278,20 @@ public final class SharedUvNpmStoreTest {
                     "the private install wrote this home's own venvs/");
         });
 
+        suite.test("uv-tools shared: a failed shared build is not a failed install", () -> {
+            if (skipWithout("python", PYTHON)) return;
+            Scene scene = Scene.create();
+            // Fails wherever it is told to build into the store, and nowhere else.
+            scene.uvExtra = "case \"$UV_TOOL_DIR\" in */staging/*) exit 3 ;; esac";
+            SkillStore home = scene.home("fails", "shared", "private");
+            String log = captureErr(() -> assertEquals(InstallOutcome.INSTALLED, install(home, "pip"),
+                    "the private install succeeded"));
+            assertContains(log, "building the shared entry with", "said");
+            assertContains(log, "exited 3", "with what the installer returned");
+            assertEquals(0, scene.store().list().size(), "nothing was published");
+            assertTrue(Files.isExecutable(home.cliBinDir().resolve(PIP_TOOL)), "the tool is there");
+        });
+
         suite.test("uv-tools shared: a copy that does not run is removed and the home installs its own", () -> {
             if (skipWithout("python", PYTHON)) return;
             Scene scene = Scene.create();

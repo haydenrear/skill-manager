@@ -222,8 +222,15 @@ final class SharedUvTool {
         // cache's own file with it.
         if ("hardlink".equals(buildEnv.get("UV_LINK_MODE"))) buildEnv.put("UV_LINK_MODE", "copy");
         Log.step("cli: building shared store entry for %s (%s)", pkg, python.version());
-        Shell.mustWithEnv(List.of(uv, "tool", "install", "--force", "--python",
-                python.path().toString(), pkg), buildEnv);
+        try {
+            Shell.mustWithEnv(List.of(uv, "tool", "install", "--force", "--python",
+                    python.path().toString(), pkg), buildEnv);
+        } catch (IOException failed) {
+            // The shared build names its interpreter; a private install lets
+            // uv choose one. So a failure here is not yet a failed install.
+            throw new SharedToolTree.Refused("building the shared entry with "
+                    + python.version() + " failed (" + failed.getMessage() + ")");
+        }
 
         Path venv = venvs.resolve(dist);
         if (!Files.isDirectory(venv)) {

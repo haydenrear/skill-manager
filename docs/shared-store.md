@@ -332,7 +332,10 @@ file named, and installed privately instead:
 
 - a compiled file other than `.pyc` that spells the build directory;
 - a text file over 8 MiB that spells it (the store does not rewrite those);
-- a built version that is not the keyed one.
+- a built version that is not the keyed one;
+- a build that fails. The shared build names its interpreter and a private
+  install lets uv choose, so the private install is still tried and is what
+  reports a package that cannot be installed.
 
 **After the copy** (`SharedUvTool.repair`, then `verify`):
 
@@ -375,7 +378,7 @@ two npm packages holds two entries side by side.
 **Refused before publishing**, and installed privately instead: a package npm
 installed as a link (a local directory spec); a relative link that leaves the
 package; a compiled file that spells the build directory (a native addon); a
-built version that is not the keyed one.
+built version that is not the keyed one; a build that fails.
 
 **After the copy:**
 
