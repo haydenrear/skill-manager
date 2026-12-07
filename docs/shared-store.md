@@ -4,7 +4,7 @@ MRC-7 (#470) of epic `monorepo-cache` (#463). A cache class whose effective mode
 is `shared` is built once per fingerprint into a per-user store and
 materialized into each home that needs it. This ticket ships the store and its
 first user, the `skill-script` class. MRC-9 (#472) adds `uv-tools`, `npm` and
-`tools`, and decides `pm` (below). MRC-11 reshapes homes with it.
+`tools`, and decides `pm` (below). `cache apply` (MRC-11, see cache-description.md) reshapes homes with it.
 
 Model: `specs/desired_program_model/CacheInternal.tla`, actions
 `BuildIntoSharedStore`, `MaterializeFromSharedStore`, `PruneSharedStore`;
@@ -203,7 +203,10 @@ It refuses with `NotRelocatableException`, placing nothing, when:
 
 - a rewritten `#!` line would exceed what the kernel reads (512 bytes on macOS
   and BSD, 256 elsewhere);
-- a binary file names the home that built the entry, and this is another home.
+- a binary file names the home that built the entry, and this is another home;
+- a file over 8 MiB, which is never rewritten, is text naming any anchor, or a
+  binary naming the home that built the entry (MRC-11; such a file used to be
+  copied unread).
 
 A staging path left in a binary file (a `.pyc` holds its source path) is left:
 it names a directory that no longer exists.

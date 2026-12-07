@@ -42,7 +42,8 @@ public class AgenticCacheReadingRecorded {
             .kind(NodeSpec.Kind.REPORT)
             .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers",
                     "agentic.cache.shared.store", "agentic.cache.shared.uv.npm",
-                    "agentic.cache.clone.profile", "agentic.cache.mono.repo.build")
+                    "agentic.cache.clone.profile", "agentic.cache.apply.report",
+                    "agentic.cache.mono.repo.build")
             .tags("agentic-cache", "report")
             .timeout("120s")
             .output("reading", "string");
@@ -207,6 +208,31 @@ public class AgenticCacheReadingRecorded {
                 "clone_profiles.project_decides.lazy_artifacts_declared",
                 "summary.cheap_create_wall_ms",
                 "summary.cheap_create_df_delta_kib"));
+        // MRC-11 (#474): an existing home moved with `cache apply`, read with `cache report`.
+        out.addAll(List.of(
+                "apply_report.summary.measured",
+                "apply_report.summary.instrument",
+                "apply_report.summary.skill_script_private_bytes_full",
+                "apply_report.summary.skill_script_private_bytes_cheap",
+                "apply_report.summary.skill_script_private_bytes_shared",
+                "apply_report.summary.home_would_free_bytes_full",
+                "apply_report.summary.home_would_free_bytes_cheap",
+                "apply_report.summary.home_would_free_bytes_shared",
+                "apply_report.summary.dry_run_equals_real_run",
+                "apply_report.summary.apply_twice_changes_nothing",
+                "apply_report.summary.differing_tree_kept",
+                "apply_report.summary.prune_reclaimed_after_removal",
+                "apply_report.agreement_with_probe.judged",
+                "apply_report.agreement_with_probe.within_tolerance",
+                "apply_report.agreement_with_probe.tolerance_bytes",
+                "apply_report.full.classes",
+                "apply_report.cheap.classes",
+                "apply_report.shared.classes",
+                "apply_report.cheap_apply",
+                "apply_report.shared_apply",
+                "apply_report.refused_classes",
+                "apply_report.removal.entries_after_prune",
+                "apply_report.removal.project_home_untouched"));
         // MRC-13 (#476): the second mono-repo worktree's build of one target,
         // with the runner's store shared and with it private. Every value is
         // null when the node skipped (mono_repo_build.skipped says so).
@@ -257,6 +283,8 @@ public class AgenticCacheReadingRecorded {
                     AgenticCacheSupport.readFragment(ctx, "shared-uv-npm");
             if (sharedUvNpm == null) missingFragments.add("shared-uv-npm");
             if (cloneProfiles == null) missingFragments.add("clone-profiles");
+            Map<String, Object> applyReport = AgenticCacheSupport.readFragment(ctx, "apply-report");
+            if (applyReport == null) missingFragments.add("apply-report");
             Map<String, Object> monoRepoBuild =
                     AgenticCacheSupport.readFragment(ctx, "mono-repo-build");
             if (monoRepoBuild == null) missingFragments.add("mono-repo-build");
@@ -411,6 +439,7 @@ public class AgenticCacheReadingRecorded {
             reading.put("shared_store", sharedStore);
             reading.put("shared_uv_npm", sharedUvNpm);
             reading.put("clone_profiles", cloneProfiles);
+            reading.put("apply_report", applyReport);
             reading.put("mono_repo_build", monoRepoBuild);
 
             List<String> missingFields = new ArrayList<>();
@@ -611,6 +640,33 @@ public class AgenticCacheReadingRecorded {
                         "clone_profiles.project_decides.project_layer_decides"},
                 {"`lazy_artifacts` a fresh clone declares",
                         "clone_profiles.project_decides.lazy_artifacts_declared"}}) {
+            md.append("| ").append(row[0]).append(" | `").append(at(reading, row[1])).append("` |\n");
+        }
+
+        md.append("\n## An existing home moved with `cache apply` (MRC-11)\n\n");
+        md.append("| Reading | Value |\n| --- | --- |\n");
+        for (String[] row : new String[][] {
+                {"`cache report` measures private bytes", "apply_report.summary.measured"},
+                {"skill-script private bytes, `full` and built",
+                        "apply_report.summary.skill_script_private_bytes_full"},
+                {"skill-script private bytes, after `cache apply` to `cheap`",
+                        "apply_report.summary.skill_script_private_bytes_cheap"},
+                {"skill-script private bytes, after `cache apply` to shared",
+                        "apply_report.summary.skill_script_private_bytes_shared"},
+                {"Removing the home would free (bytes), `full`",
+                        "apply_report.summary.home_would_free_bytes_full"},
+                {"Removing the home would free (bytes), `cheap`",
+                        "apply_report.summary.home_would_free_bytes_cheap"},
+                {"Removing the home would free (bytes), shared",
+                        "apply_report.summary.home_would_free_bytes_shared"},
+                {"Report agrees with the extent probe", "apply_report.agreement_with_probe.within_tolerance"},
+                {"Tolerance of that comparison (bytes)", "apply_report.agreement_with_probe.tolerance_bytes"},
+                {"Dry run lists the real run's steps", "apply_report.summary.dry_run_equals_real_run"},
+                {"A second apply changes nothing", "apply_report.summary.apply_twice_changes_nothing"},
+                {"A tree that differs from its entry is kept", "apply_report.summary.differing_tree_kept"},
+                {"Classes `cache apply` refused, with the reason", "apply_report.refused_classes"},
+                {"Store entries left after the home was deleted and the store pruned",
+                        "apply_report.removal.entries_after_prune"}}) {
             md.append("| ").append(row[0]).append(" | `").append(at(reading, row[1])).append("` |\n");
         }
 

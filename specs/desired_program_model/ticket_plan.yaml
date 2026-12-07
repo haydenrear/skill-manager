@@ -945,7 +945,7 @@ tickets:
   - id: MRC-11
     github_issue: https://github.com/haydenrear/skill-manager/issues/474
     title: "Changing a home's cache description reshapes the home, and a report says what each choice costs"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 5

@@ -141,6 +141,7 @@ CliSubcommands ==
    "artifacts prune",
    "bindings list", "bindings show",
    "cache describe", "cache set", "cache profile",
+   "cache apply", "cache report",
    "cache store", "cache store list", "cache store prune",
    "cli list", "cli show", "cli path",
    "env sync", "env run",

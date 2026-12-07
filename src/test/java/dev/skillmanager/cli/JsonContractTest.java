@@ -571,6 +571,10 @@ public final class JsonContractTest {
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
         expect("skill-manager cache describe", Mode.FAILS,
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        expect("skill-manager cache apply", Mode.FAILS,
+                "the named path is not a home", "--home", "/nonexistent/sm-guard/x", "--dry-run");
+        expect("skill-manager cache report", Mode.FAILS,
+                "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
         // MRC-7 (#470). A store nobody has written is an empty list and an
         // empty prune, not a failure; named explicitly so the user's own store
         // is never opened by this guard.

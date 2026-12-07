@@ -233,7 +233,11 @@ public final class HomeCloneTest {
 
             HomeCloner.cloneHome(source, dest);
 
-            assertFalse(Files.exists(dest.resolve("cache")), "cache skipped");
+            // MRC-11: the copy's cache/ holds its own shape record and nothing of the source's.
+            try (var entries = Files.list(dest.resolve("cache"))) {
+                assertEquals(List.of("applied-shape.json"),
+                        entries.map(p -> p.getFileName().toString()).toList(), "cache skipped");
+            }
             assertTrue(Files.exists(dest.resolve("skills/alpha")), "skills copied");
         });
 

@@ -897,6 +897,11 @@ public final class HomeCloner {
         // cannot read (it always did), and leaves one the table write can.
         HomePolicy.declareLazyArtifacts(copy, options.lazyArtifacts());
         new CacheDescription.HomeFile(options.creation(), own).write(copy);
+        // MRC-11 (#474): the model's `shaped`, written down. The copy records
+        // the mode each class was shaped to and the links placed for it, so a
+        // declared link is told from a leak by this record, and `cache
+        // describe` can show the description beside the applied shape.
+        recordAppliedShape(src, copy, decisions, shapes, placed);
         // HIS-10. BEFORE verifyRoots, and for the same reason the two lines
         // below it are: the copy's own clone verdict must be produced by the
         // evidence every LATER reader will use, or `home clone` and
@@ -1012,6 +1017,35 @@ public final class HomeCloner {
             placed.put(entry.getKey(), links);
         }
         return placed;
+    }
+
+    /** Write the copy's {@code CacheShapeRecord}: what this clone shaped each class to. */
+    private static void recordAppliedShape(Path src, SkillStore copy,
+                                           Map<CacheClass, CacheResolver.Decision> decisions,
+                                           Map<CacheClass, CacheShape.CloneShape> shapes,
+                                           Map<CacheClass, List<String>> placed) {
+        try {
+            dev.skillmanager.policy.CacheShapeRecord record =
+                    dev.skillmanager.policy.CacheShapeRecord.empty();
+            for (CacheClass cls : CacheClass.values()) {
+                CacheResolver.Decision decision = decisions.get(cls);
+                dev.skillmanager.policy.CacheShapeRecord.Applied applied =
+                        dev.skillmanager.policy.CacheShapeRecord.Applied.of(
+                                decision.mode(), decision.layer().wire(), "home clone");
+                if (decision.mode() == Mode.LINK && cls != CacheClass.REPOS) {
+                    List<String> links = placed.getOrDefault(cls, List.of()).stream().sorted().toList();
+                    List<String> absent = links.isEmpty()
+                            && shapes.get(cls) == CacheShape.CloneShape.LINKED
+                            ? List.copyOf(cls.paths()) : List.of();
+                    applied = applied.withLinks(links, absent);
+                }
+                record.with(cls, applied);
+            }
+            record.write(copy);
+        } catch (IOException | RuntimeException failed) {
+            Log.warn("clone: could not record the applied cache shape in %s (%s) — `cache "
+                    + "describe` falls back to what the disk shows", copy.root(), failed.getMessage());
+        }
     }
 
     private static List<ClassShape> classShapes(Path src,

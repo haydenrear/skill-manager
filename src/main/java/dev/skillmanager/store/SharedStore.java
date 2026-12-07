@@ -98,7 +98,11 @@ public final class SharedStore {
 
     private static final String LAYOUT = "v1";
 
-    /** A file larger than this is copied and not scanned for anchors. */
+    /**
+     * A file larger than this is never rewritten. It is still read: one that
+     * names an anchor the copy must not keep refuses the materialization
+     * ({@link #scanLarge}).
+     */
     private static final int REANCHOR_FILE_LIMIT = 8 * 1024 * 1024;
 
     private static final ObjectMapper JSON =
@@ -635,7 +639,27 @@ public final class SharedStore {
                 }
                 if (!attrs.isRegularFile()) return FileVisitResult.CONTINUE;
                 makeWritable(file);
-                if (needles.isEmpty() || attrs.size() > REANCHOR_FILE_LIMIT) {
+                if (needles.isEmpty()) return FileVisitResult.CONTINUE;
+                if (attrs.size() > REANCHOR_FILE_LIMIT) {
+                    // MRC-9-DF-03: a file too large to rewrite used to be
+                    // copied unread, anchors and all. It is read now, and one
+                    // that names a place the copy must not name is refused.
+                    String large = output + (file.equals(top) ? "" : "/" + top.relativize(file));
+                    LargeScan scan = scanLarge(file, needles, foreign);
+                    if (scan.binary()) {
+                        if (scan.foreign() != null) {
+                            throw new NotRelocatableException("shared store: " + large
+                                    + " is a binary file naming the home that built entry "
+                                    + entry.key() + " (" + scan.foreign()
+                                    + "), so the entry cannot be used from " + home);
+                        }
+                    } else if (scan.mentions()) {
+                        throw new NotRelocatableException("shared store: " + large + " is a "
+                                + attrs.size() + "-byte text file naming the directory entry "
+                                + entry.key() + " was built in, and the store rewrites files of "
+                                + "at most " + REANCHOR_FILE_LIMIT / (1024 * 1024) + " MiB, so the "
+                                + "copy would still name that directory");
+                    }
                     return FileVisitResult.CONTINUE;
                 }
                 byte[] content = Files.readAllBytes(file);
@@ -675,6 +699,46 @@ public final class SharedStore {
             }
         });
         return rewritten[0];
+    }
+
+    /**
+     * What a file too large to rewrite says about the anchors.
+     *
+     * @param mentions whether any anchor occurs in it
+     * @param foreign  the spelling of the building home it holds, or null
+     * @param binary   whether it holds a NUL byte
+     */
+    private record LargeScan(boolean mentions, String foreign, boolean binary) {}
+
+    /** Read {@code file} in pieces, looking for every needle across piece boundaries. */
+    private static LargeScan scanLarge(Path file, List<byte[]> needles, List<byte[]> foreign)
+            throws IOException {
+        int longest = 1;
+        for (byte[] needle : needles) longest = Math.max(longest, needle.length);
+        byte[] buffer = new byte[(1 << 20) + longest];
+        boolean mentions = false;
+        boolean binary = false;
+        String foreignSpelling = null;
+        int kept = 0;
+        try (java.io.InputStream in = Files.newInputStream(file)) {
+            while (true) {
+                int read = in.read(buffer, kept, buffer.length - kept);
+                if (read < 0) break;
+                int filled = kept + read;
+                for (int i = kept; i < filled && !binary; i++) binary = buffer[i] == 0;
+                byte[] window = java.util.Arrays.copyOf(buffer, filled);
+                for (byte[] needle : needles) mentions |= indexOf(window, needle) >= 0;
+                for (byte[] needle : foreign) {
+                    if (foreignSpelling == null && indexOf(window, needle) >= 0) {
+                        foreignSpelling = new String(needle, StandardCharsets.UTF_8);
+                    }
+                }
+                // Keep the tail a needle could straddle.
+                kept = Math.min(longest - 1, filled);
+                System.arraycopy(buffer, filled - kept, buffer, 0, kept);
+            }
+        }
+        return new LargeScan(mentions, foreignSpelling, binary);
     }
 
     private static List<String> longestFirst(List<String> anchors, Set<String> skip) {

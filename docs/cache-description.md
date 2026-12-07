@@ -191,6 +191,8 @@ tools = "lazy"
 skill-manager cache describe [--home <dir>] [--json]
 skill-manager cache set <class> <mode|unset> [--home <dir>]
 skill-manager cache profile <name> [--home <dir>]
+skill-manager cache apply [--home <dir>] [--class <class>]... [--dry-run] [--json]
+skill-manager cache report [--home <dir>] [--store] [--json]
 ```
 
 - `set` writes the home's own layer and clears that class's creation-time
@@ -256,7 +258,14 @@ present when the home or one of its units says `shared` for it and null
 otherwise. For `pm` it says that `shared` has no effect and why; for `tools`,
 that it follows the unit's `skill-script` class.
 `kind` is `absent`, `directory`, `link` or `file`. `occupies` reports paths and
-entry counts, not bytes; bytes are `cache report` (MRC-11). On failure with
+entry counts, not bytes; bytes are `cache report`.
+
+MRC-11 fields. Per class: `applied` (the shape record's row, or null),
+`observed` (`absent`, `private`, `shared`, `link` or `mixed`, read from the
+disk) and `in_sync`. Top level: `apply_needed` (classes whose description and
+shape differ), `apply_command` (null when none) and `defers_unbuilt` (whether
+a declared, unbuilt artifact is normal here; a class no layer names then reads
+`private (default)` and is still built on demand). On failure with
 `--json` the document is `{"error": "<code>", "message": "..."}`.
 
 ## Clone under a description
@@ -326,8 +335,11 @@ a path that resolves through one. Every other link at a class tree is reported
 as it always was (`FOREIGN_HOME` or `SYMLINK_TARGET`), with the reason it is
 not declared.
 
-A link whose class was changed with `cache set` is undeclared until the link is
-removed (`cache apply`, MRC-11).
+Since MRC-11 the home's shape record answers first: a link is declared when
+`cache/applied-shape.json` lists it among the links placed for a class shaped
+`link` and it names that path in the home's parent. So a link stays declared after `cache set <class> private`, until
+`cache apply` removes it. The three-part rule above is the fallback for a home
+with no record.
 
 ### Refusals
 
@@ -369,3 +381,79 @@ not built normal in this home": true when any of the five provisioned classes
 resolves to `lazy` or `none`, else the declared `lazy_artifacts`, else the tier
 default (on for every home but the operator root). `home verify` and
 `home repair` use it in place of `HomePolicy.lazyArtifacts`.
+
+## Applying a description to an existing home (MRC-11)
+
+`cache apply` (`policy/CacheReshaper`) moves each class from the shape it has
+to the mode it resolves to. It plans from the disk every time and runs the
+plan's own steps, so `--dry-run` prints what a real run does and a second run
+has nothing to do.
+
+| to | from a tree this home holds | from a link | from nothing |
+| --- | --- | --- | --- |
+| `private` | stays; a shared-store reference is released | link removed; tools installed by their backend, `tools/` and `pm/` copied from the parent and re-anchored | tools installed by their backend, unless the home defers unbuilt artifacts and no layer names the class |
+| `shared` | published as the store entry when none exists, or replaced by the entry when the contents match; a tree that differs from the entry is kept private, with the reason | link removed; tools installed by their backend, which takes the store | same as `private` |
+| `link` | removed once proven, then linked to the parent's | kept, or re-pointed | linked where the parent holds the tree, declared-but-absent where it does not |
+| `lazy` | removed once proven; entry points become cold shims. A tree in a class last shaped `lazy`, or never shaped, stays: it is what first use built | link removed; cold shims | nothing |
+| `none` | removed once proven, with its `bin/cli` entries | link and entries removed | nothing |
+
+**Proof before delete.** A tree is removed only when the parent home holds the
+same tree (each home's own path read as "the home", `__pycache__` aside), or
+every tool in it has a `cli-lock.toml` row whose install fingerprint is the one
+its inputs hash to now and nothing in the tree is unaccounted for, or it is an
+unchanged copy of a store entry the store still holds. Otherwise the whole
+class is refused, naming the path and the reason, and exit code is 1.
+
+**Atomic per class.** Trees are renamed aside, not deleted, until every step of
+the class succeeded; `bin/cli` and `cli-lock.toml` are snapshotted before a
+backend runs. A failure puts the class back. The moves are journalled in
+`cache/reshape-journal.json` first, so an apply that was killed is undone by
+the next one before it plans (`recovered` in the JSON).
+
+**Not reshaped.** `units`; `[[cache.dir]]` directories; and `repos`, which is
+skipped in a whole-home apply and refused with `--class repos`: a checkout is
+moved by the repository and home sync verbs.
+
+`cache apply --json` is `cache-apply/v1`: `home`, `parent_home`, `dry_run`,
+`recovered`, `changes`, `bytes_freed`, `bytes_needed`, `problems`, and per
+class `from`, `to`, `layer`, `source`, `outcome` (`applied`, `unchanged`,
+`planned`, `refused`, `skipped`, `failed`), `refusal`, `skipped`, `error`,
+`bytes_freed`, `bytes_freed_measured`, `bytes_needed`, `bytes_needed_known`,
+`notes` and `steps[]` (`action`, `path`, `target`, `detail`, `tool`,
+`store_key`, `bytes_freed`, `bytes_needed`). Exit 0, 1 on a refusal or
+failure, 2 for an unknown class or not a home. A frozen home is refused.
+
+### The shape record
+
+`cache/applied-shape.json` (`policy/CacheShapeRecord`) is the model's `shaped`:
+per class the mode it was last made to match, the deciding layer, who wrote it
+(`home clone` or `cache apply`), and for `link` the links placed and the trees
+declared but absent; for `shared`, the trees kept private. It holds no
+absolute path: the parent is the one `home.provenance.json` names. A home with
+no record is read from the disk.
+
+## `cache report` (MRC-11)
+
+Per class: `mode`, `layer`, `source`, `applied`, `observed`, `in_sync`,
+`apparent_bytes` (file lengths), `private_bytes` (blocks this home alone
+holds), `measured`, `measure_note`, `files`, `symlinks`,
+`files_sharing_blocks`, `hard_linked_files`, `unmeasured_files`,
+`shared_store` (`bytes`, `entries[]` with `key`, `slot`, `outputs`, `bytes`,
+`store`, `entry_present`), `links` (`bytes` reachable through links,
+`links[]`, `declared_absent`), `would_free_bytes`, `kept_private`,
+`cheaper_modes` and `trees[]`. Top level: `schema` (`cache-report/v1`), `home`,
+`parent_home`, `instrument` (`name`, `measured`, `reason`,
+`private_bytes_means`), `dirs`, `class_totals`, `home_totals` (the whole home,
+which is what removing it frees), `apply_needed`, `apply_command`, `problems`
+and `store` (null without `--store`; else `root`, `entries`, `bytes`,
+`private_bytes`, `references`, `stale_references`, `unreferenced_entries`,
+`unreferenced_bytes`, `reclaim_command`).
+
+Private bytes are measured, never estimated (`store/DiskProbe`): on macOS,
+`getattrlist(2)` with `ATTR_CMNEXT_PRIVATESIZE` per regular file, called
+through `java.lang.foreign`. A copy-on-write clone answers 0; a hard-linked
+file is counted once and only when every one of its links is inside the tree.
+Links are counted and never followed. Where the call is not available (Linux,
+a volume that does not answer it) `private_bytes` is null, `measured` is false
+and `instrument.reason` says why; apparent bytes and the link and store counts
+are still reported.
