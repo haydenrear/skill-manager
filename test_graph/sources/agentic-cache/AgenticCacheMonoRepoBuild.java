@@ -85,7 +85,8 @@ public class AgenticCacheMonoRepoBuild {
     static final NodeSpec SPEC = NodeSpec.of("agentic.cache.mono.repo.build")
             .kind(NodeSpec.Kind.ASSERTION)
             // After both: free space is read around one command at a time.
-            .dependsOn("agentic.cache.shared.store", "agentic.cache.clone.profile")
+            .dependsOn("agentic.cache.shared.store", "agentic.cache.shared.uv.npm",
+                    "agentic.cache.clone.profile")
             .tags("agentic-cache", "mono-repo", "build")
             .sideEffects("fs:tmp", "net:external")
             .timeout("900s")

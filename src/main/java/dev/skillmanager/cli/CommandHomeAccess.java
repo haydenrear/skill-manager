@@ -364,6 +364,8 @@ public final class CommandHomeAccess {
         m.put("unbind", WRITE);
         m.put("uninstall", WRITE);
         m.put("unit publish", WRITE);
+        m.put("repo publish", WRITE);       // MRC-12: commits, restates the member records
+        m.put("repo release", WRITE);       // MRC-12: removes a checkout and its records
         m.put("upgrade", WRITE);
 
         return Map.copyOf(m);

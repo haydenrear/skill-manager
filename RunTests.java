@@ -277,6 +277,7 @@ public class RunTests {
         failures += dev.skillmanager.commands.CacheCommandTest.run();
         failures += dev.skillmanager.store.SharedStoreTest.run();
         failures += dev.skillmanager.cli.installer.SkillScriptSharedStoreTest.run();
+        failures += dev.skillmanager.cli.installer.SharedUvNpmStoreTest.run();
         failures += HomeVerifyDiagnosticTextTest.run();
         failures += dev.skillmanager.commands.HomeUnresolvedGateTest.run();
         failures += dev.skillmanager.store.ChildHomeShimIsolationTest.run();
@@ -292,6 +293,7 @@ public class RunTests {
         failures += dev.skillmanager.monorepo.MonoRepoInstallTest.run();
         // MRC-13 (#476): [build], the pinned runner, its store per cache mode, target artifacts, the run log.
         failures += dev.skillmanager.monorepo.MonoRepoBuildTest.run();
+        failures += dev.skillmanager.monorepo.MonoRepoSyncPublishTest.run();
         failures += dev.skillmanager.cli.installer.CliShimPrunerTest.run();
         // HIS-9 (#226): the write-confinement guard, its two DEF-007 delete
         // call sites, and the producer boundary.

@@ -44,12 +44,28 @@ public final class SyncGitHandler {
         // shares, so a single-unit sync there would move them all, or reset
         // work that is not this unit's. Whatever built this effect, it stops.
         if (dev.skillmanager.store.UnitLocator.isMemberName(skillName)) {
-            return EffectReceipt.skipped(e, skillName + " is a member of mono-repo "
-                    + dev.skillmanager.store.UnitLocator.repoOf(skillName)
+            String repo = dev.skillmanager.store.UnitLocator.repoOf(skillName);
+            if (e.pin() != null) {
+                // MRC-12: a member is not pinned apart from its repository
+                // (NoMemberIsApartFromItsRepository). A pin is a promise
+                // about where this unit lands, so it is refused by name
+                // rather than skipped.
+                String why = skillName + " is a member of mono-repo " + repo + " and cannot be "
+                        + "pinned to " + e.pin().label() + " apart from it: pin the repository "
+                        + "(`skill-manager sync " + repo + " --to <revision>`)";
+                return EffectReceipt.partial(e, why, new ContextFact.SyncGitFailed(skillName, why));
+            }
+            return EffectReceipt.skipped(e, skillName + " is a member of mono-repo " + repo
                     + " and syncs with it, not alone");
         }
-        Path storeDir = store.unitDir(skillName, e.kind());
         InstalledUnit src = ctx.source(skillName).orElse(null);
+        if (src != null && src.unitKind() == UnitKind.REPO) {
+            // MRC-12: the repository is the unit of sync. One move of its
+            // checkout by the rules below, then every member's record
+            // restated from it in the same step.
+            return MonoRepoSync.run(e, ctx, src);
+        }
+        Path storeDir = store.unitDir(skillName, e.kind());
 
         if (src != null && src.isSubpathInstall()) {
             // MRC-6: the unit directory is a copy of a repository
@@ -65,7 +81,7 @@ public final class SyncGitHandler {
      * unit directory for every unit that is its repository's root, the kept
      * checkout for one installed from a repository subdirectory.
      */
-    private static EffectReceipt inRepository(SkillEffect.SyncGit e, EffectContext ctx,
+    static EffectReceipt inRepository(SkillEffect.SyncGit e, EffectContext ctx,
                                               InstalledUnit src, Path storeDir) throws IOException {
         SkillStore store = ctx.store();
         String skillName = e.unitName();

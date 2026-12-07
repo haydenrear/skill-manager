@@ -58,7 +58,8 @@
 # regress (owner direction 2026-12-07). Promotion order of MRC-7 and MRC-8
 # swapped 2026-12-07 (MRC-8 was ready first and MRC-10, dispatched early,
 # needs it); MRC-7 reconciles against MRC-8. Likewise MRC-10 promoted ahead
-# of MRC-9 (ready first; MRC-12 and MRC-13 need it). MRC-1 and MRC-2 author their own model
+# of MRC-9 (ready first; MRC-12 and MRC-13 need it), and MRC-12 ahead of
+# MRC-11 (ready first; disjoint slices). MRC-1 and MRC-2 author their own model
 # change by delegation.
 version: 1
 schedule_revision: 3
@@ -817,7 +818,7 @@ tickets:
   - id: MRC-9
     github_issue: https://github.com/haydenrear/skill-manager/issues/472
     title: "uv tool environments and npm trees come from the shared store"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 4
@@ -950,8 +951,8 @@ tickets:
     wave: 5
     depends_on: ["MRC-8", "MRC-9"]
     blocks: ["MRC-15"]
-    promotion_order: 11
-    promotion_predecessor: MRC-9
+    promotion_order: 12
+    promotion_predecessor: MRC-12
     feature_branch: feature/mrc-11-cache-apply-report
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-11
     objective: >
@@ -995,14 +996,14 @@ tickets:
   - id: MRC-12
     github_issue: https://github.com/haydenrear/skill-manager/issues/475
     title: "A mono-repo syncs once and publishes an edit across source and several units as one commit"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 5
     depends_on: ["MRC-2", "MRC-10"]
     blocks: ["MRC-15"]
-    promotion_order: 12
-    promotion_predecessor: MRC-11
+    promotion_order: 11
+    promotion_predecessor: MRC-9
     feature_branch: feature/mrc-12-mono-repo-sync-publish
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-12
     objective: >
@@ -1066,7 +1067,7 @@ tickets:
     depends_on: ["MRC-9", "MRC-10"]
     blocks: ["MRC-14", "MRC-15"]
     promotion_order: 13
-    promotion_predecessor: MRC-12
+    promotion_predecessor: MRC-11
     feature_branch: feature/mrc-13-mono-repo-moon-build
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-13
     objective: >

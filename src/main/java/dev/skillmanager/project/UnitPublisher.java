@@ -100,7 +100,12 @@ public final class UnitPublisher {
         /** Git-tracked but with no remote configured. */
         NO_REMOTE,
         /** The push was rejected. */
-        PUSH_REJECTED
+        PUSH_REJECTED,
+        /**
+         * The home may not write the checkout the publish would commit in: it
+         * holds its mono-repo as a link, or holds no checkout (MRC-12).
+         */
+        REFUSED
     }
 
     public record Result(
@@ -113,8 +118,27 @@ public final class UnitPublisher {
             String commit,
             Status status,
             String pullRequestUrl,
-            String detail
+            String detail,
+            /**
+             * MRC-12: the repository-relative paths of the ONE commit a
+             * mono-repo publish made, or under {@code --dry-run} would make.
+             * The two are computed the same way, so a dry run promises
+             * exactly what the publish commits. Empty for a unit that is its
+             * own repository, where the commit is the whole tree's changes.
+             */
+            List<String> paths
     ) {
+        public Result {
+            paths = paths == null ? List.of() : List.copyOf(paths);
+        }
+
+        public Result(String unitName, UnitKind unitKind, Path repo, String branch, String baseBranch,
+                      String remote, String commit, Status status, String pullRequestUrl,
+                      String detail) {
+            this(unitName, unitKind, repo, branch, baseBranch, remote, commit, status, pullRequestUrl,
+                    detail, List.of());
+        }
+
         public boolean ok() {
             return status == Status.PUBLISHED || status == Status.PUSHED_NO_PR
                     || status == Status.PUSHED_DIRECT || status == Status.NOTHING_TO_PUBLISH
@@ -147,6 +171,15 @@ public final class UnitPublisher {
         // Committing into the home's checkout is an in-place mutation of the
         // home, so the same gate that stops `sync` stops this.
         HomePolicy.requireLive(store, "unit publish");
+
+        // MRC-12 (#475): a mono-repo, or any member of one, publishes as the
+        // REPOSITORY: one branch and one commit covering the built source and
+        // every edited member, staged by path. A member has no repository of
+        // its own to commit in.
+        Optional<String> monoRepo = monoRepoOf(unitName, opts.childHome());
+        if (monoRepo.isPresent()) {
+            return new MonoRepoPublisher(store, opener).publish(monoRepo.get(), opts, ticket, List.of());
+        }
 
         Located located = locate(unitName, opts.childHome());
         Path repo = repositoryOf(located, unitName);
@@ -218,6 +251,29 @@ public final class UnitPublisher {
 
     // ------------------------------------------------------------- internals
 
+    /**
+     * The mono-repo {@code name} is, or is a member of, in this home or in
+     * {@code childHome}; empty for an ordinary unit. A bare name several
+     * installed units have is refused, listing them.
+     */
+    private Optional<String> monoRepoOf(String name, Path childHome) throws IOException {
+        List<SkillStore> homes = new java.util.ArrayList<>();
+        if (childHome != null) homes.add(new SkillStore(childHome.toAbsolutePath().normalize()));
+        homes.add(store);
+        for (SkillStore home : homes) {
+            if (dev.skillmanager.store.MonoRepos.isInstalled(home, name)) return Optional.of(name);
+            dev.skillmanager.store.UnitLocator.Result located =
+                    new dev.skillmanager.store.UnitLocator(home).locate(name);
+            if (located instanceof dev.skillmanager.store.UnitLocator.Ambiguous ambiguous) {
+                throw new IOException(ambiguous.message());
+            }
+            Optional<dev.skillmanager.store.UnitLocator.Found> found = located.found();
+            if (found.isPresent() && found.get().repo() != null) return Optional.of(found.get().repo());
+            if (found.isPresent()) return Optional.empty();
+        }
+        return Optional.empty();
+    }
+
     private record Located(Path repo, UnitKind kind) {}
 
     /**
@@ -288,7 +344,7 @@ public final class UnitPublisher {
      * True when the branch holds commits the base does not, so a second publish
      * with no new edits still pushes work that was committed by an earlier one.
      */
-    private static boolean hasCommitsBeyondBase(Path repo, String remoteUrl, String baseBranch,
+    static boolean hasCommitsBeyondBase(Path repo, String remoteUrl, String baseBranch,
                                                 String head) {
         if (head == null) return false;
         String baseHash = GitOps.remoteBranchHash(repo, remoteUrl, baseBranch);

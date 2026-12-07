@@ -134,6 +134,11 @@ public final class ProjectDependencyResolver {
         SkillProjectRegistration registration = new SkillProjectRegistry(store).register(project);
         SkillProjectLockStore lockStore = new SkillProjectLockStore(store);
         SkillProjectLock previousLock = lockStore.read(project.registryName()).orElse(null);
+        // MRC-12 (#475, DEF-MRC10-002): a project's mono-repos come first,
+        // so a unit section that names one of their members finds it there.
+        // The project's own checkout is recorded when it IS a mono-repo, and
+        // each declared `repos` entry is installed or put on its revision.
+        ProjectMonoRepos.resolve(store, gateway, project, opts.reconcilePins());
         InstalledProjectUnits installed = installMissing(project, opts);
         if (opts.reconcilePins()) reconcilePins(installed.pins());
         List<SkillProjectLock.ResolvedUnit> resolvedUnits =

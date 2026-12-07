@@ -120,6 +120,8 @@ public final class CliMetadata {
             command("repo env"),
             command("repo list"),
             command("repo provision"),
+            command("repo publish"),
+            command("repo release"),
             command("repo show"),
             command("sandbox"),
             command("sandbox status"),

@@ -9,3 +9,23 @@ findings: []
 # - id: DEF-EPIC-002
 #   observed: MRC-1: MC_program_promotion.cfg gives TLC no verdict in 1800 s on the accepted or desired model.
 #   disposition: needs a follow-up ticket to bound the configuration before MRC-15 reads clause (d)
+# - id: DEF-EPIC-003
+#   observed: 2026-12-07, skt regress early-w3 @e5845e66 (report-only, 18 graphs: 15 passed, 3 failed).
+#     onboarding.bootstrapped fails `the_clone_carried_every_unit_the_source_home_held` (storeUnits=7/6): the 7th
+#     unit is the fixture's manifest-declared acme-lint, installed by bootstrap-home.sh's `project resolve` after
+#     its projection sync (plugin 1ff6a32e, #290). Node source identical to main; not caused by this epic.
+#   origin: instrument (graph did not follow an intended plugin change)   effect: false red; 16 nodes skipped behind it
+#   fix: OnboardingBootstrapped.java:83-85 — clone holds every source unit, extras only manifest-declared; later
+#     nodes that assume acme-lint arrives later may need the same. For the boundary `skt regress --fix` run.
+#   aside: the clone logged "could not re-anchor ... BindingSource PROJECT: not one of [HARNESS, PROFILE, EXPLICIT,
+#     DEFAULT_AGENT]" for two ledgers; uninvestigated.
+# - id: DEF-EPIC-004
+#   observed: same run. sync.settles.scaffold.tree.does.not.strand.baseline: "assertion node recorded no
+#     observations". The product behaved as the node expects; the node returns a bare pass and the SDK now fails
+#     an assertion node with no recorded assertions (plugin 3cb94ec4). Identical on main.
+#   origin: instrument   effect: false red
+#   fix: ScaffoldTreeDoesNotStrandTheBaseline.java:375-377 — record named assertions. For the boundary run.
+# - id: DEF-EPIC-005
+#   observed: same run. ticket.lifecycle.global.home.untouched: a skill directory under the real
+#     ~/.claude/skills/synced moved to .trash during the run; the graph's sandbox was clean. Origin unknown
+#     (another session on the host is the likely writer). Rerun at the boundary with nothing else syncing.

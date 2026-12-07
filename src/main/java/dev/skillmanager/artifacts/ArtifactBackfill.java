@@ -238,8 +238,11 @@ public final class ArtifactBackfill {
             Artifact.Agreement agreement;
             if (recordedHash == null || recordedHash.isBlank()) {
                 agreement = Artifact.Agreement.UNRECORDED;
-            } else if (GitOps.isGitRepo(dir)) {
-                actualHash = GitOps.headHash(dir);
+            } else if (GitOps.isGitRepo(gitRoot(name, unit))) {
+                // MRC-12 (DEF-MRC10-003): a member's record carries its
+                // REPOSITORY's commit, so it is compared in the checkout the
+                // member lives inside and not in the member's own directory.
+                actualHash = GitOps.headHash(gitRoot(name, unit));
                 agreement = actualHash == null ? Artifact.Agreement.UNVERIFIABLE
                         : (actualHash.equals(recordedHash) ? Artifact.Agreement.AGREES
                                                            : Artifact.Agreement.DISAGREES);
@@ -348,8 +351,10 @@ public final class ArtifactBackfill {
             if (binary == null && nameIsTheArtifact) binary = entry.tool();
             // MRC-7: a shim this home took from the shared store was derived
             // from that entry, so the entry is one of its inputs.
-            SharedStore.HomeSlot fromStore =
-                    binary == null ? null : materialized.get("bin/cli/" + binary);
+            // MRC-9: a uv or npm entry holds the tree and not the link, which
+            // each home makes; such a shim is named by the tree it leads into.
+            SharedStore.HomeSlot fromStore = binary == null ? null
+                    : materializedBehind(materialized, store.cliBinDir().resolve(binary));
             if (fromStore != null) inputs.add(storeEntryInput(fromStore));
 
             List<Artifact.Output> outputs;
@@ -409,6 +414,28 @@ public final class ArtifactBackfill {
             for (String output : slot.outputs()) out.put(output, slot);
         }
         return out;
+    }
+
+    /**
+     * The materialization {@code shim} came from: the one that placed the shim
+     * itself, or, for a link, the one that placed the tree the link ends in.
+     */
+    private SharedStore.HomeSlot materializedBehind(Map<String, SharedStore.HomeSlot> materialized,
+                                                    Path shim) {
+        if (materialized.isEmpty()) return null;
+        String own = ArtifactIds.homeRelative(root, shim);
+        if (own != null && materialized.containsKey(own)) return materialized.get(own);
+        if (!Files.isSymbolicLink(shim)) return null;
+        String ends;
+        try {
+            ends = root.toRealPath().relativize(shim.toRealPath()).toString().replace('\\', '/');
+        } catch (IOException | IllegalArgumentException dangling) {
+            return null;
+        }
+        for (Map.Entry<String, SharedStore.HomeSlot> placed : materialized.entrySet()) {
+            if (ends.startsWith(placed.getKey() + "/")) return placed.getValue();
+        }
+        return null;
     }
 
     private static String storeEntryInput(SharedStore.HomeSlot slot) {
@@ -646,6 +673,17 @@ public final class ArtifactBackfill {
             // that runs out of it: the record names the tree directly.
             SharedStore.HomeSlot fromStore = materialized.get(treePath);
             if (fromStore != null) inputs.add(storeEntryInput(fromStore));
+            // MRC-9: an npm entry is one package inside the tree (npm/<unit>
+            // holds every package the unit declares), so the tree names each
+            // entry materialized beneath it.
+            if (fromStore == null) {
+                for (Map.Entry<String, SharedStore.HomeSlot> under : materialized.entrySet()) {
+                    String input = storeEntryInput(under.getValue());
+                    if (under.getKey().startsWith(treePath + "/") && !inputs.contains(input)) {
+                        inputs.add(input);
+                    }
+                }
+            }
             out.add(new Artifact(id, ArtifactKind.PROVISIONED_TREE, owner, inputs,
                     List.of(Artifact.Output.inHome(treePath, presenceOf(directories.get(treePath)))),
                     source, recorded, actual, agreement, Artifact.Origin.HOME));
@@ -1529,6 +1567,12 @@ public final class ArtifactBackfill {
     }
 
     /** Where {@code unit}'s bytes live in this home, or its skill path by default. */
+    /** Where git answers for {@code unit}: its directory, or the checkout it lives inside. */
+    private Path gitRoot(String name, InstalledUnit unit) {
+        return dev.skillmanager.source.UnitRepo.gitRoot(store, name,
+                unit.unitKind() == null ? UnitKind.SKILL : unit.unitKind());
+    }
+
     private String unitStorePath(String unit) {
         for (UnitKind kind : UnitKind.values()) {
             Path candidate = store.unitDir(unit, kind);

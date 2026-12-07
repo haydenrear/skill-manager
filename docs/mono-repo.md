@@ -102,8 +102,9 @@ says so, and `repo show --json` reports it as `holds_flat_name: false`.
 each belongs to (`repository` and `path` in `--json`).
 
 `sync`, `upgrade`, `uninstall` and `remove` of a member are refused with a
-message naming its repository. The same verbs on the repository itself are
-not built yet.
+message naming its repository. `sync`, `uninstall` and `remove` act on the
+repository itself (below); `upgrade <repo>` is refused and names
+`sync <repo> --git-latest`.
 
 ## The two layouts
 
@@ -139,6 +140,158 @@ or creation-time layer that names `repos` wins as for any class. A home below
 a private clone may link or clone but not take a worktree, since its parent's
 commits are not in the primary clone's object store; `shared` there is carried
 out as `private`, with a note.
+
+## Syncing: `sync <repo>`
+
+```
+skill-manager sync <repo>                 # fetch, move the one checkout, restate the members
+skill-manager sync <repo> --merge         # ... folding in local edits
+skill-manager sync <repo> --to <rev>      # hold the WHOLE repository at a revision
+skill-manager sync                        # every unit, and every mono-repo once
+```
+
+The repository is the unit of sync. There is one fetch and one checkout move,
+made under the rules a single unit syncs by: a checkout with uncommitted edits
+or unpushed commits is not moved without `--merge`, a conflict leaves the
+merge open for you and records `MERGE_CONFLICT`, and a failed move is rolled
+back.
+
+Then, in the same step, every member record is restated from the manifest as
+it is at the new commit: a member added upstream gets a record, a member
+removed upstream loses its record and is unprojected from the agents, and
+every record names the repository's one commit. A move that did not happen
+restates nothing, so no member is ever recorded at a commit its checkout is
+not at. If the manifest at the new commit cannot be read, the sync fails, the
+records stay as they were, and a checkout that held no local edits is put
+back where it was.
+
+Installers and agent projection then run for the members whose content
+changed, and for no others.
+
+`sync <repo>/<unit>` is refused, and so is `--to` on a member: a member does
+not move or pin apart from its repository. A bare `sync` moves each mono-repo
+once, before the units. The exception is a repository that is the project's
+own checkout: bare `sync` re-reads its member list and does not move it,
+because that working tree is yours; `sync <repo>` moves it when you ask by
+name.
+
+A home that holds the repository as a `link` has no checkout to move: its
+records are restated from its parent's checkout, and `--to` is refused.
+
+## Publishing: `repo publish`
+
+```
+skill-manager repo publish <repo> --ticket <id> [--dry-run] [--path <rel>]... [--no-pr] [--direct]
+skill-manager unit publish <repo>/<unit> --ticket <id>     # the same publish
+```
+
+An edit across the built source and several members goes out as **one
+commit**, on **one branch**, pushed once.
+
+- What is committed is staged **by path**: the manifest, each `[[source]]`
+  path and each member path (the ones the manifest lists now, and the ones
+  this home has a record for, so a member you deleted is committed as a
+  deletion). A changed path anywhere else is left uncommitted and listed;
+  `--path <rel>` adds one. Nothing is ever staged with `git add -A`.
+- Generated content (`__pycache__`, `*.pyc` and the like) is never
+  committed.
+- `--dry-run` prints the branch and exactly the paths the commit would hold,
+  computed the same way the commit is.
+- The commit is pushed to `skill/<ticket>-<repo>` and a pull request is
+  opened against `--base` (default `main`); `--no-pr` only pushes, `--direct`
+  pushes to the base branch.
+- Every member record in the publishing home then names the new commit.
+
+In a child home the commit is made on the branch named for the home (next
+section) and that branch's tip is what is pushed. `--child-home <dir>`
+publishes from a child home's checkout while standing in its parent.
+
+## Between homes
+
+A child home's worktree starts **detached** at the commit its parent is at.
+The first commit made in it (by `repo publish`, or by you) is made on a
+branch named for the home, `home/<directory>-<hash>`
+(`MonoRepos.homeBranch`).
+
+**`home sync --from <child> --to <parent>`** is, for a mono-repo, a git merge
+of that branch into the nearest ancestor home that *holds a checkout* (a home
+that only links is skipped, and its records are restated). A parent that is
+itself a detached child home goes onto its own branch when it receives the
+merge. A conflict aborts the merge and leaves the parent as it was. The
+parent's member records move with its checkout. `--dry-run` reports the
+commits and merges nothing. Nothing travels the other way: a child reaches the
+trunk with its own `sync <repo>`.
+
+**`home close-out`** treats each mono-repo as one unit of custody. It is
+refused while the checkout holds
+
+- uncommitted edits (generated content does not count), or
+- commits its parent's checkout lacks.
+
+**A pushed branch does not clear the second**: pushed is not merged, and the
+parent's checkout is what the next home is cloned from. The remedy printed is
+the `home sync` above. In `--json` the verdict carries `repos: [{repo,
+holding, checkout, target, branch, blocked, dirty, ahead, detail, remedy}]`.
+
+## Removing
+
+```
+skill-manager uninstall <repo>            # or: remove <repo>
+skill-manager repo release <repo> --home <home>     # the same, for a named home
+skill-manager repo release --all --home <home>      # before deleting a home's directory
+```
+
+The repository leaves whole: every member is unprojected and every record is
+dropped. What happens to the checkout depends on what the home holds:
+
+| the home holds | removal |
+| --- | --- |
+| a git worktree | `git worktree remove`, then `git worktree prune`, run in the primary clone; the home's merged branch is deleted. **The primary clone is never touched.** |
+| a private clone | the clone is deleted |
+| a link, or the project's own checkout | records only |
+| the primary clone | the clone is deleted, unless refused (below) |
+
+A worktree or a private clone is not removed while it holds uncommitted edits
+or commits its parent lacks (the close-out rule).
+
+**The primary clone outlives its worktrees.** Removing it is refused while
+
+- any git worktree of it exists,
+- any home links to it, or
+- it holds uncommitted edits, or commits no remote has (remotes are fetched
+  once before deciding; an unreachable remote reads as "unpushed").
+
+Run `repo release --all --home <home>` before deleting a child home's
+directory, so the primary is not left naming a worktree that is gone.
+`--dry-run` says what would be removed, or why not. Exit codes: `0`; `1`
+refused, nothing changed; `2` no mono-repo of that name; `4` the removal
+started and did not finish.
+
+## In a skill project
+
+`skill-project.toml` declares a mono-repo in a `repos` section, in the two
+shapes every unit section takes:
+
+```toml
+repos = ["github:owner/mono"]            # coordinates
+
+[repos.mono]                             # or a keyed table
+source = "github:owner/mono"
+revision = "<sha>"                       # optional: holds the WHOLE repository there
+install = true                           # optional
+```
+
+`project resolve` installs each declared mono-repo the home does not hold
+(exactly as `install` would: the primary clone in a root home, a worktree
+below a home that holds it), before the unit sections are resolved. A sha
+`revision` pins the repository's one checkout and every member with it; there
+is no per-member revision.
+
+A project that **is** a mono-repo declares nothing. When the project checkout
+holds `skill-manager-repo.toml` and the home being resolved is that
+checkout's own `.skill-manager`, `project resolve` records it as the
+project-is-the-mono-repo layout: no copy, every member read from the project
+tree. Resolved into a home somewhere else, nothing is recorded, with a note.
 
 ## `repo list`, `repo show`
 
@@ -385,6 +538,14 @@ change; adding a field does not move it.
 | its manifest as checked out | `MonoRepos.manifest(store, repo)` |
 | its member records | `MonoRepos.memberRecords(store, repo)` |
 | re-read the member list and restate the records | `MonoRepos.restate(store, manifest, checkout, place, origin, installSource)` |
+| the same, from the checkout a home holds, with what changed | `MonoRepos.restateFromCheckout(store, repo)` → `Reconciled(added, removed, changed, …)` |
+| **regenerate data derived from the checkout** | `MonoRepoDerivedData.afterCheckoutMove(store, repo, checkout)`: called by `MonoRepos.restate` after every move of a checkout (install, `sync <repo>`, pin, publish, a `home sync` merge, provisioning a child home). `afterRemoval(store, repo)` is called when the repository leaves a home. Both are empty; put regeneration there and no caller changes. |
+| is this directory inside a repository (a member is; it is not a root) | `GitOps.isInsideRepo(dir)`, `GitOps.repoRoot(dir)`, `GitOps.pathInRepo(dir)`; `GitOps.isGitRepo(dir)` still means "is the root" |
+| a member's cheap content identity | `GitOps.cleanSubtree(dir)` (its git tree, when its subtree is exactly what HEAD holds) |
+| what a home would lose of a mono-repo | `MonoRepoCustody.inspect(home, repo)` |
+| merge a child home's branch into its parent | `MonoRepoCustody.syncToParent(child, parent, dryRun)` |
+| take a mono-repo out of a home | `MonoRepoRemover.remove(store, gateway, repo, dryRun)` |
+| publish a mono-repo as one commit | `new MonoRepoPublisher(store, opener).publish(repo, options, ticket, extraPaths)` |
 | find any unit by name | `new UnitLocator(store).locate(name)` → `Resolved`, `Ambiguous`, `NotFound` |
 | a mono-repo's members, located | `new UnitLocator(store).members(repo)` |
 | a mono-repo's `[build]` table | `RepoBuild.of(manifest)` |

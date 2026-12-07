@@ -59,7 +59,9 @@ import java.util.concurrent.Callable;
                 RepoCommand.ListCmd.class,
                 RepoCommand.ShowCmd.class,
                 RepoCommand.ProvisionCmd.class,
-                RepoCommand.EnvCmd.class
+                RepoCommand.EnvCmd.class,
+                RepoCommand.PublishCmd.class,
+                RepoCommand.ReleaseCmd.class
         })
 public final class RepoCommand implements Callable<Integer> {
 
@@ -136,6 +138,186 @@ public final class RepoCommand implements Callable<Integer> {
     }
 
     // ------------------------------------------------------------------- show
+
+    /**
+     * {@code repo publish <name>}: the built source and every edited member
+     * as ONE commit on one branch, pushed (MRC-12, #475). {@code unit publish
+     * <repo>/<unit>} is the same publish; this is its name for the
+     * repository.
+     */
+    @Command(name = "publish",
+            description = "Commit this home's edits to a mono-repo, built source and every "
+                    + "edited member, as ONE commit staged by path; push it to "
+                    + "skill/<ticket>-<repo> and open a pull request. --dry-run lists exactly "
+                    + "the paths the commit would hold.")
+    public static final class PublishCmd implements Callable<Integer> {
+
+        @Parameters(index = "0", description = "Installed mono-repo name.")
+        String name;
+
+        @Option(names = "--ticket",
+                description = "Ticket this work belongs to; becomes part of the branch name. "
+                        + "Defaults to $" + dev.skillmanager.project.UnitPublisher.TICKET_ENV + ".")
+        String ticket;
+
+        @Option(names = "--message", description = "Commit message. Defaults to a generated one.")
+        String message;
+
+        @Option(names = "--base", description = "Branch to propose against. Defaults to main.")
+        String base;
+
+        @Option(names = "--remote", description = "Remote to push to. Defaults to origin.")
+        String remote;
+
+        @Option(names = "--path",
+                description = "Also commit changes under this repository-relative path. By "
+                        + "default the commit holds the manifest, the built-source paths and "
+                        + "the member paths; anything else is left uncommitted and listed.")
+        List<String> paths;
+
+        @Option(names = "--child-home",
+                description = "Publish from this child home's checkout instead of this home's.")
+        Path childHome;
+
+        @Option(names = "--direct",
+                description = "Push straight to the base branch instead of opening a pull request.")
+        boolean direct;
+
+        @Option(names = "--no-pr", description = "Push the branch but do not open a pull request.")
+        boolean noPr;
+
+        @Option(names = "--dry-run",
+                description = "Report the branch and the exact paths the one commit would hold; "
+                        + "change nothing.")
+        boolean dryRun;
+
+        @Option(names = "--home", description = "Skill Manager home. Defaults to $SKILL_MANAGER_HOME.")
+        Path home;
+
+        @Option(names = "--json", description = "Emit machine-readable JSON.")
+        boolean json;
+
+        private final SkillStore injectedStore;
+        private final dev.skillmanager.project.PullRequestOpener injectedOpener;
+
+        public PublishCmd() { this(null, null); }
+
+        public PublishCmd(SkillStore injectedStore,
+                          dev.skillmanager.project.PullRequestOpener injectedOpener) {
+            this.injectedStore = injectedStore;
+            this.injectedOpener = injectedOpener;
+        }
+
+        @Override
+        public Integer call() throws Exception {
+            SkillStore store = injectedStore != null ? injectedStore
+                    : home != null ? new SkillStore(home.toAbsolutePath().normalize())
+                    : SkillStore.defaultStore();
+            if (injectedStore == null) {
+                try {
+                    NotAHomeException.require(store.root(), "repo publish --home");
+                } catch (NotAHomeException notAHome) {
+                    if (json) JsonOutput.print(error("not_a_home", notAHome.getMessage()));
+                    Log.error("%s", notAHome.getMessage());
+                    return NotAHomeException.EXIT_CODE;
+                }
+            }
+            if (!MonoRepos.isInstalled(store, name)
+                    && (childHome == null || !MonoRepos.isInstalled(
+                            new SkillStore(childHome.toAbsolutePath().normalize()), name))) {
+                if (json) JsonOutput.print(error("unknown_repo", "no mono-repo named '" + name
+                        + "' is installed in " + store.root()));
+                Log.error("no mono-repo named '%s' is installed in %s", name, store.root());
+                return UNKNOWN_NAME_EXIT_CODE;
+            }
+            String forTicket = ticket == null || ticket.isBlank()
+                    ? System.getenv(dev.skillmanager.project.UnitPublisher.TICKET_ENV) : ticket;
+            if (forTicket == null || forTicket.isBlank()) {
+                if (json) JsonOutput.print(error("ticket_required", "pass --ticket <id> or set "
+                        + dev.skillmanager.project.UnitPublisher.TICKET_ENV));
+                Log.error("a ticket is required to publish a mono-repo: pass --ticket <id> or set %s",
+                        dev.skillmanager.project.UnitPublisher.TICKET_ENV);
+                return 2;
+            }
+            dev.skillmanager.project.PullRequestOpener opener = injectedOpener != null ? injectedOpener
+                    : noPr ? dev.skillmanager.project.PullRequestOpener.none()
+                    : dev.skillmanager.project.PullRequestOpener.gh();
+            dev.skillmanager.project.UnitPublisher.Result result;
+            try {
+                result = new dev.skillmanager.project.MonoRepoPublisher(store, opener).publish(name,
+                        new dev.skillmanager.project.UnitPublisher.Options(forTicket, message, base,
+                                remote, direct, dryRun, childHome),
+                        forTicket, paths == null ? List.of() : paths);
+            } catch (IOException refused) {
+                if (json) JsonOutput.print(error("refused", String.valueOf(refused.getMessage())));
+                Log.error("%s", refused.getMessage());
+                return 1;
+            }
+            return UnitCommand.report(result, json);
+        }
+    }
+
+    /**
+     * {@code repo release <name>}: take a mono-repo out of ONE home (MRC-12).
+     * What a worktree teardown runs before the home's directory goes, so the
+     * primary clone is not left naming a git worktree that no longer exists.
+     */
+    @Command(name = "release",
+            description = "Remove what this home holds of a mono-repo: a git worktree is removed "
+                    + "from the primary clone (git worktree remove, then prune) and the primary "
+                    + "is never touched. Refused while the checkout holds uncommitted edits or "
+                    + "commits its parent lacks; for the primary clone, while any worktree of it "
+                    + "exists, a home links to it, or it holds unpushed commits. Same as "
+                    + "`uninstall <name>` with an explicit home.")
+    public static final class ReleaseCmd implements Callable<Integer> {
+
+        @Parameters(index = "0", arity = "0..1", description = "Installed mono-repo name.")
+        String name;
+
+        @Option(names = "--all", description = "Every mono-repo this home holds.")
+        boolean all;
+
+        @Option(names = "--home", description = "Skill Manager home. Defaults to $SKILL_MANAGER_HOME.")
+        Path home;
+
+        @Option(names = "--dry-run", description = "Say what would be removed, or why not; change nothing.")
+        boolean dryRun;
+
+        private final SkillStore injectedStore;
+
+        public ReleaseCmd() { this(null); }
+
+        public ReleaseCmd(SkillStore injectedStore) { this.injectedStore = injectedStore; }
+
+        @Override
+        public Integer call() throws Exception {
+            SkillStore store = injectedStore != null ? injectedStore
+                    : home != null ? new SkillStore(home.toAbsolutePath().normalize())
+                    : SkillStore.defaultStore();
+            if (injectedStore == null) {
+                try {
+                    NotAHomeException.require(store.root(), "repo release --home");
+                } catch (NotAHomeException notAHome) {
+                    Log.error("%s", notAHome.getMessage());
+                    return NotAHomeException.EXIT_CODE;
+                }
+            }
+            if (all == (name != null && !name.isBlank())) {
+                Log.error("name one mono-repo, or pass --all");
+                return 2;
+            }
+            List<String> repos = all ? MonoRepos.names(store) : List.of(name);
+            int worst = 0;
+            for (String repo : repos) {
+                var removed = dev.skillmanager.effects.MonoRepoRemover.remove(store,
+                        dev.skillmanager.mcp.GatewayConfig.resolve(store, null), repo, dryRun);
+                if (removed.exitCode() == 0) Log.ok("%s: %s", repo, removed.detail());
+                else Log.error("%s", removed.detail());
+                worst = Math.max(worst, removed.exitCode());
+            }
+            return worst;
+        }
+    }
 
     @Command(name = "show",
             description = "Show one installed mono-repo: its checkout path and commit, the "
