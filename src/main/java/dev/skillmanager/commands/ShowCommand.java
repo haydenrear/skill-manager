@@ -66,6 +66,24 @@ public final class ShowCommand implements Callable<Integer> {
     public Integer call() throws Exception {
         store.init();
         UnitStore sources = new UnitStore(store);
+
+        // MRC-10 (#473): one locator. A mono-repo is described by `repo show`;
+        // a member is found inside its repository's checkout; and a bare name
+        // several installed units have is refused, never resolved by whichever
+        // directory is read first.
+        if (dev.skillmanager.store.MonoRepos.isInstalled(store, name)) {
+            RepoCommand.ShowCmd repo = new RepoCommand.ShowCmd(store, name);
+            repo.json = json;
+            return repo.call();
+        }
+        var located = new dev.skillmanager.store.UnitLocator(store).locate(name);
+        if (located instanceof dev.skillmanager.store.UnitLocator.Ambiguous ambiguous) {
+            System.err.println(ambiguous.message());
+            return 1;
+        }
+        var member = located.found().filter(f -> f.repo() != null);
+        if (member.isPresent()) return showMember(member.get(), sources);
+
         InstalledUnit rec = sources.read(name).orElse(null);
 
         if (json) {
@@ -95,6 +113,61 @@ public final class ShowCommand implements Callable<Integer> {
         return showSkill(s);
     }
 
+    /**
+     * A unit that lives inside a mono-repo's checkout: a member, or a skill a
+     * member plugin contains. It says which repository it belongs to and where
+     * in it.
+     */
+    private Integer showMember(dev.skillmanager.store.UnitLocator.Found found, UnitStore sources)
+            throws IOException {
+        dev.skillmanager.model.AgentUnit unit = dev.skillmanager.store.UnitLocator.load(found);
+        InstalledUnit rec = sources.read(found.name()).orElse(null);
+        Path checkout = dev.skillmanager.store.MonoRepos.checkout(store, found.repo()).orElse(null);
+        String inRepo = checkout == null ? null
+                : checkout.toAbsolutePath().normalize()
+                        .relativize(found.dir().toAbsolutePath().normalize()).toString();
+        if (json) {
+            Map<String, Object> out = baseJson(found.kind().name().toLowerCase(), found.name(),
+                    unit.version(), unit.description(), found.dir(), rec);
+            out.put("repository", found.repo());
+            out.put("repositoryPath", inRepo);
+            out.put("plugin", found.plugin());
+            out.put("cliDependencies", unit.cliDependencies().stream()
+                    .map(dev.skillmanager.model.CliDependency::name).toList());
+            out.put("mcpDependencies", unit.mcpDependencies().stream()
+                    .map(dev.skillmanager.model.McpDependency::name).toList());
+            if (unit instanceof PluginUnit plugin) {
+                out.put("containedSkills",
+                        plugin.containedSkills().stream().map(ContainedSkill::name).toList());
+            }
+            return JsonOutput.print(out) ? 0 : 2;
+        }
+        System.out.println("name:        " + found.name());
+        System.out.println("kind:        " + found.kind().name().toLowerCase());
+        System.out.println("version:     " + unit.version());
+        System.out.println("description: " + unit.description());
+        System.out.println("repository:  " + found.repo() + " (skill-manager repo show " + found.repo() + ")");
+        if (found.plugin() != null) System.out.println("plugin:      " + found.plugin());
+        System.out.println("path:        " + inRepo);
+        System.out.println("directory:   " + found.dir());
+        if (rec != null && rec.gitHash() != null) System.out.println("commit:      " + rec.gitHash());
+        if (unit instanceof PluginUnit plugin && !plugin.containedSkills().isEmpty()) {
+            System.out.println("contained skills:");
+            for (ContainedSkill cs : plugin.containedSkills()) {
+                System.out.println("  " + found.name() + ":" + cs.name());
+            }
+        }
+        if (!unit.cliDependencies().isEmpty()) {
+            System.out.println("cli dependencies:");
+            for (var dep : unit.cliDependencies()) System.out.println("  " + dep.name());
+        }
+        if (!unit.mcpDependencies().isEmpty()) {
+            System.out.println("mcp dependencies:");
+            for (var dep : unit.mcpDependencies()) System.out.println("  " + dep.name());
+        }
+        return 0;
+    }
+
     private Map<String, Object> showJson(SkillStore store, InstalledUnit rec) throws IOException {
         if (rec != null) {
             Map<String, Object> row = showRecordedKindJson(store, rec.unitKind(), rec);
@@ -113,6 +186,7 @@ public final class ShowCommand implements Callable<Integer> {
         return switch (kind) {
             case PLUGIN -> store.containsPlugin(name) ? pluginJson(store, rec) : null;
             case HARNESS -> store.containsHarness(name) ? harnessJson(store, rec) : null;
+            case REPO -> null;  // `repo show <name>` describes a mono-repo (MRC-10)
             case DOC -> store.containsDocRepo(name) ? docRepoJson(store, rec) : null;
             case SKILL -> {
                 Skill s = store.load(name).orElse(null);
@@ -231,6 +305,7 @@ public final class ShowCommand implements Callable<Integer> {
         return switch (kind) {
             case PLUGIN -> store.containsPlugin(name) ? showPlugin(store) : null;
             case HARNESS -> store.containsHarness(name) ? showHarness(store) : null;
+            case REPO -> null;  // `repo show <name>` describes a mono-repo (MRC-10)
             case DOC -> store.containsDocRepo(name) ? showDocRepo(store) : null;
             case SKILL -> {
                 Skill s = store.load(name).orElse(null);

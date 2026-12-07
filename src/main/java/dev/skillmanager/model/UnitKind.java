@@ -31,5 +31,17 @@ public enum UnitKind {
      * templates do not project into agent dirs themselves — they're
      * metadata for the instantiator.
      */
-    HARNESS
+    HARNESS,
+    /**
+     * A mono-repo (MRC-10, #473): a CONTAINER one level above a plugin. One
+     * git repository holding built source and several member units, declared
+     * by a root {@code skill-manager-repo.toml}. A home keeps ONE checkout of
+     * it and one installed record per member; a member is addressed
+     * {@code <repo>/<unit>} and keeps its own kind (skill, plugin, doc-repo or
+     * harness). The repository itself carries this kind on its own installed
+     * record and is never projected into an agent: its members are. It is not
+     * an {@link AgentUnit}, so it appears in {@code repo list}, not among the
+     * units {@code SkillStore.listInstalledUnits} returns.
+     */
+    REPO
 }

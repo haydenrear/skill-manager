@@ -308,6 +308,11 @@ actions:
     result: CliDisclosureResult
     adapter: specs.program_model.production_adapters:CliHelpAdapter
     description: cache family help transition (MRC-5).
+  RenderRepoCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: repo family help transition (MRC-10).
   RenderGatewayAttachDetachHelp:
     port: SkillManagerCli.render_command_help
     result: CliDisclosureResult

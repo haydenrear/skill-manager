@@ -39,6 +39,15 @@ public final class SyncGitHandler {
     public static EffectReceipt run(SkillEffect.SyncGit e, EffectContext ctx) throws IOException {
         SkillStore store = ctx.store();
         String skillName = e.unitName();
+        // MRC-10: a mono-repo member has no repository of its own to move.
+        // Its directory is a path inside a checkout every other member
+        // shares, so a single-unit sync there would move them all, or reset
+        // work that is not this unit's. Whatever built this effect, it stops.
+        if (dev.skillmanager.store.UnitLocator.isMemberName(skillName)) {
+            return EffectReceipt.skipped(e, skillName + " is a member of mono-repo "
+                    + dev.skillmanager.store.UnitLocator.repoOf(skillName)
+                    + " and syncs with it, not alone");
+        }
         Path storeDir = store.unitDir(skillName, e.kind());
         InstalledUnit src = ctx.source(skillName).orElse(null);
 

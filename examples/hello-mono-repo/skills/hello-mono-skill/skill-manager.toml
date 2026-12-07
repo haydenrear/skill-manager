@@ -1,0 +1,7 @@
+# skill-manager metadata for hello-mono-skill. It has no version of its own to
+# pin: a mono-repo member is at its repository's version and commit.
+skill_references = []
+
+[skill]
+name = "hello-mono-skill"
+version = "0.1.0"

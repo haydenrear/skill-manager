@@ -48,7 +48,8 @@ MRC-1 (#464) made the module describe what is on main:
   the `artifacts`, `build`, `exec`, `home` and `sandbox` families and
   `gateway attach` / `gateway detach`, each with a `Render...Help` action and a
   `CliHelpAdapter` row. MRC-5 (#468) added the `cache` family (`describe`,
-  `set`, `profile`) the same way.
+  `set`, `profile`) the same way, and MRC-10 (#473) the `repo` family (`list`,
+  `show`).
 
 ## Child-home materialization, claimant refresh and home integrity
 

@@ -975,6 +975,49 @@ public final class GitOps {
                 || headHash(dest) != null;
     }
 
+    /**
+     * Add a git worktree of {@code repo} at {@code dest}, DETACHED at
+     * {@code commit} (MRC-10, #473). The worktree shares {@code repo}'s
+     * object store; it is on no branch until something puts it on one.
+     *
+     * @return null on success, otherwise what git said
+     */
+    public static String worktreeAddDetached(Path repo, Path dest, String commit) {
+        if (repo == null || dest == null) return "no repository or destination";
+        java.util.ArrayList<String> argv = new java.util.ArrayList<>(List.of(
+                "git", "worktree", "add", "--quiet", "--detach", dest.toString()));
+        if (commit != null && !commit.isBlank()) argv.add(commit);
+        Result r = run(repo, argv);
+        return r.exit == 0 ? null : (r.stdout.isBlank() ? r.stderr : r.stdout).strip();
+    }
+
+    /** True iff {@code dir} is a linked git worktree: its {@code .git} is a file, not a directory. */
+    public static boolean isLinkedWorktree(Path dir) {
+        return dir != null && Files.isRegularFile(dir.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                && isGitRepo(dir);
+    }
+
+    /** {@code git checkout --detach <commit>} in {@code dir}. */
+    public static boolean checkoutDetached(Path dir, String commit) {
+        if (dir == null || commit == null || commit.isBlank()) return false;
+        return run(dir, List.of("git", "checkout", "--quiet", "--detach", commit)).exit == 0;
+    }
+
+    /**
+     * The working trees of the repository {@code dir} belongs to, as git lists
+     * them: the main one first. Empty when {@code dir} is not a repository.
+     */
+    public static List<Path> worktrees(Path dir) {
+        if (!isGitRepo(dir)) return List.of();
+        Result r = run(dir, List.of("git", "worktree", "list", "--porcelain"));
+        if (r.exit != 0) return List.of();
+        List<Path> out = new java.util.ArrayList<>();
+        for (String line : r.stdout.split("\n")) {
+            if (line.startsWith("worktree ")) out.add(Path.of(line.substring("worktree ".length()).strip()));
+        }
+        return out;
+    }
+
     record Result(int exit, String stdout, String stderr) {}
 
     /**

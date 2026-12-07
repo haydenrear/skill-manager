@@ -285,6 +285,9 @@ public class RunTests {
         failures += dev.skillmanager.project.SyncReportsDriftOnceTest.run();
         failures += dev.skillmanager.store.ProvenanceRecordExemptionTest.run();
         failures += dev.skillmanager.source.SubpathInstallTest.run();
+        // MRC-10 (#473): the mono-repo manifest, install, the one locator, both layouts, `repo show`.
+        failures += dev.skillmanager.monorepo.MonoRepoManifestTest.run();
+        failures += dev.skillmanager.monorepo.MonoRepoInstallTest.run();
         failures += dev.skillmanager.cli.installer.CliShimPrunerTest.run();
         // HIS-9 (#226): the write-confinement guard, its two DEF-007 delete
         // call sites, and the producer boundary.

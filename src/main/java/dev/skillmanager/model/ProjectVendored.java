@@ -177,6 +177,23 @@ public record ProjectVendored(
             // an ordinary shape, not a problem to report: the standalone rung
             // is still in the list and still answers.
         }
+        // The third place (MRC-10): a mono-repo member named from_unit, or a
+        // skill of that name inside a member plugin. Asked of the one locator,
+        // which knows where each mono-repo's checkout is; the two rungs above
+        // stay first, so precedence is unchanged where they answer.
+        try {
+            var locator = new dev.skillmanager.store.UnitLocator(
+                    new dev.skillmanager.store.SkillStore(homeRoot));
+            List<dev.skillmanager.store.UnitLocator.Found> inRepos = new java.util.ArrayList<>(
+                    locator.installedUnits(fromUnit));
+            inRepos.addAll(locator.containedSkills(fromUnit));
+            for (var found : inRepos) {
+                if (found.repo() == null) continue;
+                rungs.add(fromSubpath == null ? found.dir() : found.dir().resolve(fromSubpath));
+            }
+        } catch (RuntimeException unreadableHome) {
+            // A home whose records cannot be read has no third rung to offer.
+        }
         return List.copyOf(rungs);
     }
 

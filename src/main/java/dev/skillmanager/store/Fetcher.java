@@ -96,6 +96,38 @@ public final class Fetcher {
     }
 
     /**
+     * Whether the repository at {@code url} holds {@code relPath} at
+     * {@code ref}: a commits-only look, the same one that reads a unit's
+     * install exclusions. Used to learn that a coordinate names a mono-repo
+     * before anything is cloned for real (MRC-10). False when it cannot be
+     * read, including when there is no {@code git} on PATH.
+     */
+    public static boolean remoteHolds(String url, String ref, Path workspace, String relPath) {
+        if (!gitOnPath()) return false;
+        Path probe = workspace.resolve("probe-" + Long.toHexString(System.nanoTime()));
+        boolean hasRef = ref != null && !ref.isBlank();
+        try {
+            Fs.ensureDir(workspace);
+            List<String> shallow = new java.util.ArrayList<>(List.of("git", "clone", "--quiet", "--no-checkout",
+                    "--filter=blob:none", "--depth=1"));
+            if (hasRef) shallow.addAll(List.of("--branch", ref));
+            shallow.addAll(List.of("--", url, probe.toString()));
+            if (runGit(null, shallow).exit != 0) {
+                Fs.deleteRecursive(probe);
+                if (runGit(null, List.of("git", "clone", "--quiet", "--no-checkout", "--filter=blob:none",
+                        "--", url, probe.toString())).exit != 0) return false;
+            }
+            String commit = probeCommit(probe, ref);
+            if (commit == null) return false;
+            return runGit(probe, List.of("git", "cat-file", "-e", commit + ":" + relPath)).exit == 0;
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        } finally {
+            try { Fs.deleteRecursive(probe); } catch (IOException ignored) {}
+        }
+    }
+
+    /**
      * The message for a coordinate that is neither a git source nor a local
      * directory. Such a name used to be looked up in the skill-manager
      * registry; the registry server and its client were removed (#427), so a
@@ -389,6 +421,10 @@ public final class Fetcher {
     }
 
     private static Path locateSkillRoot(Path dir) throws IOException {
+        // A mono-repo root (MRC-10) is the answer as it stands. Its members are
+        // the directories its manifest LISTS; walking it for a manifest would
+        // return whichever member, fixture or example the walk met first.
+        if (dev.skillmanager.model.MonoRepoParser.looksLikeMonoRepo(dir)) return dir;
         // Plugin first — a plugin's bundle has .claude-plugin/plugin.json at
         // the unit root plus a skills/<contained>/SKILL.md inside. Without
         // the plugin probe we'd descend into the contained skill and
