@@ -2,13 +2,15 @@
 
 Ticket MRC-10 (#473) of epic `monorepo-cache` (#463), branch
 `feature/mrc-10-mono-repo-checkout`, read after merging
-`origin/epic/monorepo-cache` at `5b69f484` (merge commit `f35c4c00`), with
-MRC-5, MRC-6 and MRC-8 in the tree.
+`origin/epic/monorepo-cache` twice: at `5b69f484` (merge commit `f35c4c00`,
+which brought MRC-8) and, after the tip moved, at `e5845e66` (merge commit
+`3559ec97`, which brought MRC-7). Every file here was read on `3559ec97`,
+with MRC-5, MRC-6, MRC-7 and MRC-8 in the tree.
 
 | File | Command | Result |
 | --- | --- | --- |
-| `unit-suite.txt` | `jbang RunTests.java` (CLAUDE_HOME, CLAUDE_CONFIG_DIR, GEMINI_HOME and SKILL_MANAGER_HOME not exported) | ALL PASSED: 183 suites, 1872 cases, 0 failed, exit 0. New: `MonoRepoManifestTest` 8, `MonoRepoInstallTest` 20 |
-| `model-currency-counts.txt` | `python3 scripts/model_currency.py --counts --model-dir specs/desired_program_model --check` | clause (c): 0 of 30 families, 0 of 86 command paths; exit 0 |
+| `unit-suite.txt` | `jbang RunTests.java` (CLAUDE_HOME, CLAUDE_CONFIG_DIR, GEMINI_HOME and SKILL_MANAGER_HOME not exported) | ALL PASSED: 185 suites, 1907 cases, 0 failed, exit 0. New: `MonoRepoManifestTest` 8, `MonoRepoInstallTest` 20 |
+| `model-currency-counts.txt` | `python3 scripts/model_currency.py --counts --model-dir specs/desired_program_model --check` | clause (c): 0 of 30 families, 0 of 89 command paths; exit 0 |
 | `model-currency-counts-accepted-model.txt` | `python3 scripts/model_currency.py --counts` (the accepted model, `specs/program_model`) | clause (c): 8 of 30; it was 7 of 29 before this ticket |
 
 One path in `unit-suite.txt` that held the operator's home directory is
@@ -27,7 +29,7 @@ written `$HOME`. Nothing else in the file was changed.
   goal's metric (the graph green) has no reading from this ticket.
 - **GOAL-model-is-current, `python3 scripts/model_currency.py --counts`**: on
   the desired model clause (c) stays 0 with the `repo` family counted (29 to
-  30 families, 83 to 86 command paths). On the accepted model the bare command
+  30 families; 89 command paths with MRC-7's three counted). On the accepted model the bare command
   reads 8 of 30, one more than before, because `specs/program_model` does not
   hold the family until the epic agent promotes the desired model.
 
