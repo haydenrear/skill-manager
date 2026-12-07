@@ -33,6 +33,11 @@ import java.util.List;
  *
  * <p>The control arm reads the same things before the sync, so a pass cannot
  * be a home that was already there.
+ *
+ * <p>MRC-14 (#477, {@code DerivedDataIsNeverStale}): the derived data file
+ * ({@code cache/mono-repos/<repo>.json}) is read from disk before the sync and
+ * immediately after it, and the next {@code repo show --json} must report it
+ * current. Nothing regenerates it in between.
  */
 public class MonoRepoSyncRestatesMembers {
     static final String ID = "mono.repo.sync.restates.members";
@@ -101,8 +106,27 @@ public class MonoRepoSyncRestatesMembers {
             boolean trunkMoved = merge.exitCode() == 0 && commit.exitCode() == 0 && push.exitCode() == 0
                     && trunk.length() == 40 && !trunk.equals(installedHead);
 
+            // MRC-14 (#477): the derived data moves in the SAME command. Control
+            // first: before the sync the file names the members of the installed
+            // commit.
+            Path derivedFile = home.resolve("cache").resolve("mono-repos").resolve(MonoRepoSupport.REPO + ".json");
+            JsonNode derivedBefore = MonoRepoSupport.readJson(derivedFile);
+            boolean controlDerivedBefore = derivedBefore != null
+                    && installedHead.equals(derivedBefore.path("derived").path("commit").asText())
+                    && !MonoRepoSupport.byName(derivedBefore.path("members"), removed).isMissingNode()
+                    && MonoRepoSupport.byName(derivedBefore.path("members"), added).isMissingNode();
+
             ProcessRecord sync = MonoRepoSupport.sm(ctx, "sync", home.toString(),
                     "sync", MonoRepoSupport.REPO, "--skip-mcp");
+
+            // Read before anything else runs against this home: no window in
+            // which the checkout is at the trunk and the file is not.
+            JsonNode derivedAfter = MonoRepoSupport.readJson(derivedFile);
+            boolean derivedMovedWithTheSync = derivedAfter != null
+                    && trunk.equals(derivedAfter.path("derived").path("commit").asText())
+                    && derivedAfter.path("members").size() == 2
+                    && !MonoRepoSupport.byName(derivedAfter.path("members"), added).isMissingNode()
+                    && MonoRepoSupport.byName(derivedAfter.path("members"), removed).isMissingNode();
 
             MonoRepoSupport.git(ctx, "head-after", checkout, "rev-parse", "HEAD");
             boolean checkoutAtTheTrunk = trunk.equals(MonoRepoSupport.log(ctx, "head-after").strip());
@@ -130,11 +154,18 @@ public class MonoRepoSyncRestatesMembers {
                     && doc.path("members").size() == 2
                     && !MonoRepoSupport.byName(doc.path("members"), added).isMissingNode()
                     && MonoRepoSupport.byName(doc.path("members"), removed).isMissingNode();
+            // The first `repo show` after the sync says the file is current,
+            // with no `repo derive` between them.
+            boolean derivedCurrentImmediately = doc != null
+                    && doc.path("derived").path("current").asBoolean(false)
+                    && trunk.equals(doc.path("derived").path("commit").asText())
+                    && !doc.path("problems").toString().contains("derived data");
 
             boolean pass = controlAtTheInstalledCommit && controlMembersBefore && trunkMoved && sync.exitCode() == 0
                     && checkoutAtTheTrunk && holdsThePublishedEdit && addedMemberHasARecord
                     && removedMemberHasNoRecord && everyRecordNamesTheOneCommit && oneCheckout
-                    && showAdded.exitCode() == 0 && showRemoved.exitCode() != 0 && repoShowListsTheNewMembers;
+                    && showAdded.exitCode() == 0 && showRemoved.exitCode() != 0 && repoShowListsTheNewMembers
+                    && controlDerivedBefore && derivedMovedWithTheSync && derivedCurrentImmediately;
             return (pass ? NodeResult.pass(ID)
                     : NodeResult.fail(ID, "sync rc=" + sync.exitCode() + " records="
                             + MonoRepoSupport.children(records) + " members=" + (doc == null ? null : doc.path("members"))))
@@ -151,7 +182,10 @@ public class MonoRepoSyncRestatesMembers {
                     .assertion("home_still_holds_one_checkout", oneCheckout)
                     .assertion("added_member_is_shown", showAdded.exitCode() == 0)
                     .assertion("removed_member_is_not_shown", showRemoved.exitCode() != 0)
-                    .assertion("repo_show_lists_the_members_of_the_new_commit", repoShowListsTheNewMembers);
+                    .assertion("repo_show_lists_the_members_of_the_new_commit", repoShowListsTheNewMembers)
+                    .assertion("control_derived_data_named_the_installed_members", controlDerivedBefore)
+                    .assertion("derived_data_rewritten_by_the_same_sync", derivedMovedWithTheSync)
+                    .assertion("repo_show_reports_derived_data_current_immediately", derivedCurrentImmediately);
         });
     }
 }

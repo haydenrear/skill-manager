@@ -2601,6 +2601,21 @@ public final class HomeCloner {
                     declaredLinks.add(rel + " -> " + gitDir.get() + " (git worktree of a parent home's clone)");
                     return;
                 }
+                // MRC-14 (#477). The derived data of a mono-repo this home
+                // holds as a worktree or a link names the parent's clone on
+                // purpose (checkout.object_store, build.cache.primary_checkout):
+                // it is the description of that same declared shape. Only
+                // cache/mono-repos/<name>.json, only for such a holding, and
+                // only when the file describes THIS home.
+                Optional<String> derivedFor = dev.skillmanager.repo.MonoRepoDataGenerator
+                        .declaredParentReference(new SkillStore(dstRoot), rel);
+                if (derivedFor.isPresent()) {
+                    if (namesStore) {
+                        declaredLinks.add(rel + " (derived data of mono-repo " + derivedFor.get()
+                                + ", which this home holds from a parent home's clone)");
+                    }
+                    return;
+                }
             }
             if (!namesStore && !namesAgentHome) return;
             if (surface == Surface.CONTENT) {

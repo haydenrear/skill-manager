@@ -119,6 +119,7 @@ public final class CliMetadata {
             command("rebind"),
             command("remove", "rm"),
             command("repo"),
+            command("repo derive"),
             command("repo env"),
             command("repo list"),
             command("repo provision"),

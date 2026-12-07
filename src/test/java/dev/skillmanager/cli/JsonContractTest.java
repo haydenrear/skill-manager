@@ -594,6 +594,7 @@ public final class JsonContractTest {
         expect("skill-manager repo show", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
         expect("skill-manager repo env", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
         expect("skill-manager repo provision", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
+        expect("skill-manager repo derive", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
         expect("skill-manager repo publish", Mode.FAILS, "no such mono-repo is installed",
                 "no-such-repo", "--ticket", "T-1", "--no-pr");
         expect("skill-manager show", Mode.FAILS, "no such unit is installed", "no-such-unit");
