@@ -547,6 +547,44 @@ slice_models:
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_percommit.cfg,        expectation: "regression-fails:APublishIsExactlyOneCommit"}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_removeprimary.cfg,    expectation: "regression-fails:ThePrimaryCloneOutlivesItsWorktrees"}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_unmergedcloseout.cfg, expectation: "regression-fails:CloseOutNeverStrandsBranchCommits"}
+  # Added by the epic agent 2026-12-07: MRC-2's configurations and the cache
+  # and plugin-enablement slice modules.
+  - {module: CacheInternal, cfg: CacheInternal.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_chain.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_full.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_layers.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_regression_ignorehomelayer.cfg, expectation: "regression-fails:EffectiveModeIsTheMostSpecificLayerSet"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_inplacestore.cfg, expectation: "regression-fails:StoreEntryIsNeverModifiedInPlace"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_prunereferenced.cfg, expectation: "regression-fails:PruneRemovesOnlyUnreferencedEntries"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_undeclaredshare.cfg, expectation: "regression-fails:NoTreeNamesAnotherHomeUnlessDeclaredLink"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink.cfg, expectation: "regression-fails:AWriteAttemptOnALinkIsRefused"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink_reach.cfg, expectation: "regression-fails:NoHomeWritesAnotherHomesTree"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal.cfg, expectation: pass}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_probe_reach.cfg, expectation: "probe-7-violations"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_bytewalk.cfg, expectation: "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_exclusionignored.cfg, expectation: "regression-fails:AnExcludedPathIsAbsentAfterInstall"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_indexascopied.cfg, expectation: "regression-fails:AClonedCheckoutIsNotRehashedByACheck"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_pairbytes.cfg, expectation: "regression-fails:ACleanPairAtOneCommitIsDecidedWithoutReadingEitherTree"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_scriptbytes.cfg, expectation: "regression-fails:CommittedUnchangedScriptsAreJudgedWithoutReadingThem"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_sparseneverclean.cfg, expectation: "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_wholehomecli.cfg, expectation: "regression-fails:ASyncOfOneUnitRunsNoOtherUnitsInstaller"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_wholehomeprojection.cfg, expectation: "regression-fails:ASyncOfOneUnitReprojectsNoOtherPlugin"}
+  - {module: CliPinInternal, cfg: CliPinInternal_probe_shared.cfg, expectation: "probe-4-violations"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedexitzero.cfg, expectation: "regression-fails:ARefusalExitsNonZero"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedfloor.cfg, expectation: "regression-fails:AUnitThatDidNotMoveItsPinIsNeverRefused"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedsinglepath.cfg, expectation: "regression-fails:ABumpNeverStrandsALiveClaimant"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedstalerequester.cfg, expectation: "regression-fails:AStaleRequesterNeverBlocksABump"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedunreadable.cfg, expectation: "regression-fails:AnUnreadableManifestIsNotAStaleRequester"}
+  - {module: CliPinInternal, cfg: CliPinInternal_shared.cfg, expectation: pass}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_finding_publishdryrun.cfg, expectation: "finding-fails:ADryRunPromisesOnlyWhatAPublishWouldCommit"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_finding_publishtrackedbytecode.cfg, expectation: "finding-fails:APublishLeavesNoTrackedFileDiverged"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_probe_publish.cfg, expectation: "probe-3-violations"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_publish.cfg, expectation: pass}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_regression_publishaddall.cfg, expectation: "regression-fails:GeneratedBytecodeIsNeverPublished"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal.cfg, expectation: pass}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_additive.cfg, expectation: "regression-fails:OneHookRegistrationPerRefreshedSession"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_rootskt.cfg, expectation: "regression-fails:HookReportsTheHomeOwningTheWorkingDirectory"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_stalekept.cfg, expectation: "regression-fails:NoEnablementNamesAnUnlistedPluginAfterPrune"}
 
 validation:
   harness: python3 scripts/model_currency.py --model-dir specs/desired_program_model
