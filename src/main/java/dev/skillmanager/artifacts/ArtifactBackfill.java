@@ -165,8 +165,11 @@ public final class ArtifactBackfill {
             Artifact.Agreement agreement;
             if (recordedHash == null || recordedHash.isBlank()) {
                 agreement = Artifact.Agreement.UNRECORDED;
-            } else if (GitOps.isGitRepo(dir)) {
-                actualHash = GitOps.headHash(dir);
+            } else if (GitOps.isGitRepo(gitRoot(name, unit))) {
+                // MRC-12 (DEF-MRC10-003): a member's record carries its
+                // REPOSITORY's commit, so it is compared in the checkout the
+                // member lives inside and not in the member's own directory.
+                actualHash = GitOps.headHash(gitRoot(name, unit));
                 agreement = actualHash == null ? Artifact.Agreement.UNVERIFIABLE
                         : (actualHash.equals(recordedHash) ? Artifact.Agreement.AGREES
                                                            : Artifact.Agreement.DISAGREES);
@@ -1456,6 +1459,12 @@ public final class ArtifactBackfill {
     }
 
     /** Where {@code unit}'s bytes live in this home, or its skill path by default. */
+    /** Where git answers for {@code unit}: its directory, or the checkout it lives inside. */
+    private Path gitRoot(String name, InstalledUnit unit) {
+        return dev.skillmanager.source.UnitRepo.gitRoot(store, name,
+                unit.unitKind() == null ? UnitKind.SKILL : unit.unitKind());
+    }
+
     private String unitStorePath(String unit) {
         for (UnitKind kind : UnitKind.values()) {
             Path candidate = store.unitDir(unit, kind);

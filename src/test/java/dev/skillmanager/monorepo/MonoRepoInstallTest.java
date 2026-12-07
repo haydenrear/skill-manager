@@ -239,8 +239,15 @@ public final class MonoRepoInstallTest {
                                     verb + " is refused by bare name too");
                             assertTrue(MonoRepos.apartRefusal(f.root, "acme/beta:inner", verb).isPresent(),
                                     verb + " is refused for a member plugin's skill");
-                            assertContains(MonoRepos.apartRefusal(f.root, "acme", verb).orElseThrow(), "is a mono-repo",
-                                    verb + " on the repository says what it is");
+                            // MRC-12: the repository itself is the unit sync, uninstall
+                            // and remove act on. Only `upgrade` has no repository form.
+                            if ("upgrade".equals(verb)) {
+                                assertContains(MonoRepos.apartRefusal(f.root, "acme", verb).orElseThrow(),
+                                        "sync acme --git-latest", "upgrade on the repository names the sync that moves it");
+                            } else {
+                                assertTrue(MonoRepos.apartRefusal(f.root, "acme", verb).isEmpty(),
+                                        verb + " on the repository is not refused");
+                            }
                         }
                         UnitFixtures.scaffoldSkill(f.root.skillsDir(), "solo", DepSpec.empty());
                         assertTrue(MonoRepos.apartRefusal(f.root, "solo", "sync").isEmpty(), "a unit of its own is not refused");

@@ -169,6 +169,17 @@ public final class UnitTrunkPull {
     private UnitPull pullOne(SkillProjectLock.ResolvedUnit unit, UnitStore sources,
                              SkillStore childStore, ChildHomeMaterializer materializer,
                              EffectContext ctx, Options opts) throws IOException {
+        // MRC-12: a member has no trunk of its own. Its repository's one
+        // checkout is moved by `sync <repo>`, once, with every member; pulling
+        // it here per member would move the checkout under the other members.
+        if (dev.skillmanager.store.UnitLocator.isMemberName(unit.name())) {
+            String monoRepo = dev.skillmanager.store.UnitLocator.repoOf(unit.name());
+            Path checkout = dev.skillmanager.store.MonoRepos.checkout(store, monoRepo).orElse(null);
+            return new UnitPull(unit.name(), unit.kind(), Status.UP_TO_DATE, checkout, null,
+                    opts.trunkOr(), checkout == null ? null : GitOps.headHash(checkout), List.of(),
+                    "a member of mono-repo " + monoRepo + ": not pulled apart from it (run `sync "
+                            + monoRepo + "`)");
+        }
         Path repo = pullTarget(unit, childStore, materializer);
         if (!GitOps.isGitRepo(repo)) {
             return new UnitPull(unit.name(), unit.kind(), Status.NOT_GIT_TRACKED, repo, null,

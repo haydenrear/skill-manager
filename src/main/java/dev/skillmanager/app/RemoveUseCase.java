@@ -263,6 +263,45 @@ public final class RemoveUseCase {
      * the unit claimed at the moment of uninstall" — that's whatever its
      * on-disk manifests say, after any sync that may have changed them.
      */
+    /**
+     * What is undone for a mono-repo MEMBER that is leaving its repository's
+     * member list, or leaving with the repository (MRC-12, #475): its
+     * bindings and agent projection, its plugin registration and its lock
+     * row. Deliberately NOT {@link SkillEffect.RemoveUnitFromStore}: a
+     * member's directory is a path inside a checkout other members share, and
+     * its record is dropped by the reconcile ({@code MonoRepos.restate} or
+     * {@code forget}) in one step with the others.
+     *
+     * @param holdsFlatName whether the member is the unit projected under its
+     *                      bare name. When another unit holds that name, the
+     *                      agents' entry is that unit's and is left alone.
+     */
+    public static Program<Report> buildMemberLeaveProgram(SkillStore store, GatewayConfig gw,
+                                                          String member, UnitKind kind,
+                                                          boolean holdsFlatName) throws IOException {
+        List<SkillEffect> effects = new ArrayList<>();
+        ProjectionLedger ledger = new BindingStore(store).read(member);
+        if (!ledger.bindings().isEmpty()) {
+            for (Binding b : ledger.bindings()) {
+                List<Projection> reversed = new ArrayList<>(b.projections());
+                java.util.Collections.reverse(reversed);
+                for (Projection p : reversed) effects.add(new SkillEffect.UnmaterializeProjection(p));
+                effects.add(new SkillEffect.RemoveBinding(member, b.bindingId()));
+            }
+        } else if (holdsFlatName && (kind == UnitKind.SKILL || kind == UnitKind.PLUGIN)) {
+            for (Agent agent : Agent.all()) {
+                effects.add(new SkillEffect.UnlinkAgentUnit(agent.id(), member, kind));
+            }
+        }
+        if (kind == UnitKind.PLUGIN && holdsFlatName) {
+            effects.add(SkillEffect.RefreshHarnessPlugins.removing(member));
+        }
+        java.nio.file.Path lockPath = dev.skillmanager.lock.UnitsLockReader.defaultPath(store);
+        dev.skillmanager.lock.UnitsLock current = dev.skillmanager.lock.UnitsLockReader.read(lockPath);
+        effects.add(new SkillEffect.UpdateUnitsLock(current.withoutUnit(member), lockPath));
+        return new Program<>("member-leave-" + UUID.randomUUID(), effects, RemoveUseCase::decode);
+    }
+
     static List<McpDependency> recoverEffectiveMcpDeps(SkillStore store, String unitName, UnitKind kind) {
         // Doc-repos and harness templates don't carry MCP deps directly
         // — doc-repos are content, and harness templates carry tool

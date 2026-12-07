@@ -42,6 +42,18 @@ public final class RemoveCommand implements Callable<Integer> {
             Log.error("%s", apart.get());
             return 1;
         }
+        // MRC-12 (#475): a mono-repo leaves whole. Its members are
+        // unprojected, its checkout goes by what this home holds (a git
+        // worktree is removed and pruned, never the primary clone it belongs
+        // to), and the primary itself is refused while a worktree of it
+        // exists, a home links to it, or it holds commits no remote has.
+        if (dev.skillmanager.store.MonoRepos.isInstalled(store, name)) {
+            var removed = dev.skillmanager.effects.MonoRepoRemover.remove(
+                    store, GatewayConfig.resolve(store, null), name, dryRun);
+            if (removed.exitCode() == 0) Log.ok("%s: %s", name, removed.detail());
+            else Log.error("%s", removed.detail());
+            return removed.exitCode();
+        }
         if (!store.containsUnit(name)) {
             Log.warn("unit not found: %s", name);
             return 1;

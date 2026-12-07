@@ -118,6 +118,8 @@ public final class CliMetadata {
             command("remove", "rm"),
             command("repo"),
             command("repo list"),
+            command("repo publish"),
+            command("repo release"),
             command("repo show"),
             command("sandbox"),
             command("sandbox status"),

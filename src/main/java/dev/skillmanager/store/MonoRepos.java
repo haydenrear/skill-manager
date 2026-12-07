@@ -265,7 +265,190 @@ public final class MonoRepos {
             String unit = UnitLocator.leaf(stale.name());
             if (!listed.contains(unit)) units.delete(stale.name());
         }
+        // Whatever is derived from this checkout is rewritten in the step
+        // that restated it (DerivedDataIsNeverStale; MRC-14 fills this in).
+        MonoRepoDerivedData.afterCheckoutMove(store, repo, checkout);
         return members;
+    }
+
+    /**
+     * What one {@link #restateFromCheckout} changed.
+     *
+     * @param before  the commit the records named before
+     * @param after   the commit the checkout is at, which they name now
+     * @param added   members listed now that had no record, qualified
+     * @param removed members that had a record and are no longer listed, qualified
+     * @param changed members listed before and now whose content, kind or
+     *                path differs between the two commits, qualified
+     * @param members every member recorded now, qualified
+     */
+    public record Reconciled(String repo, String before, String after, List<String> added,
+                             List<String> removed, List<String> changed, List<String> members) {
+        public Reconciled {
+            added = List.copyOf(added);
+            removed = List.copyOf(removed);
+            changed = List.copyOf(changed);
+            members = List.copyOf(members);
+        }
+
+        public boolean moved() { return before == null ? after != null : !before.equals(after); }
+
+        /** Members whose installers and projection have work to do: new ones and changed ones. */
+        public List<String> touched() {
+            List<String> out = new ArrayList<>(added);
+            out.addAll(changed);
+            return out;
+        }
+    }
+
+    /**
+     * {@code sync <repo>}'s record half (MRC-12, #475; {@code MonoRepoInternal}
+     * {@code SyncMonoRepo}): re-read the member list from the checkout as it
+     * is NOW and restate every record from it in one step, saying which
+     * members were added, removed and changed since the commit the records
+     * named. The checkout itself is not moved here; whoever moved it calls
+     * this in the same step.
+     *
+     * <p>The manifest is read before any record is written, so a checkout
+     * whose manifest cannot be read (a listed directory holding no unit)
+     * throws with every record as it was.
+     *
+     * @throws IOException when this home records no such repository, has no
+     *     checkout to read, or the manifest there is refused
+     */
+    public static Reconciled restateFromCheckout(SkillStore store, String repo) throws IOException {
+        return restateFromCheckout(store, repo, null);
+    }
+
+    /**
+     * {@link #restateFromCheckout(SkillStore, String)} for a caller that knows
+     * which commit the member records described before it moved the checkout
+     * (the repository's own record may already have been advanced by the move).
+     *
+     * @param since the commit the records were stated from, or null to read
+     *              it from the repository's record
+     */
+    public static Reconciled restateFromCheckout(SkillStore store, String repo, String since)
+            throws IOException {
+        Reconciled plan = planReconcile(store, repo, since);
+        InstalledUnit record = record(store, repo).orElseThrow();
+        Path checkout = checkout(store, repo).orElseThrow();
+        restate(store, MonoRepoParser.load(checkout), checkout, record.checkout(), record.origin(),
+                record.installSource());
+        return plan;
+    }
+
+    /**
+     * What {@link #restateFromCheckout} would change, writing nothing: the
+     * member list read from the checkout as it is now, against the records.
+     * For a caller that has work to do for a member that is leaving while its
+     * record is still there to read.
+     */
+    public static Reconciled planReconcile(SkillStore store, String repo, String since)
+            throws IOException {
+        InstalledUnit record = record(store, repo).orElseThrow(() -> new IOException(
+                "'" + repo + "' is not an installed mono-repo of " + store.root()));
+        Path checkout = checkout(store, repo).orElseThrow(() -> new IOException(
+                store.root() + " has no checkout of mono-repo '" + repo + "' to read"));
+        MonoRepoManifest manifest = MonoRepoParser.load(checkout);
+        if (!repo.equals(manifest.name())) {
+            throw new IOException(checkout + " is mono-repo '" + manifest.name() + "' now, not '" + repo
+                    + "': a repository does not change its name under an installed checkout");
+        }
+        List<Member> listed = MonoRepoParser.members(manifest, checkout);
+        String before = since != null && !since.isBlank() ? since : record.gitHash();
+        String after = GitOps.headHash(checkout);
+        java.util.Map<String, InstalledUnit> earlier = new java.util.LinkedHashMap<>();
+        for (InstalledUnit m : memberRecords(store, repo)) earlier.put(UnitLocator.leaf(m.name()), m);
+
+        List<String> added = new ArrayList<>();
+        List<String> changed = new ArrayList<>();
+        List<String> all = new ArrayList<>();
+        Set<String> now = new LinkedHashSet<>();
+        for (Member m : listed) {
+            String name = qualified(repo, m.name());
+            all.add(name);
+            now.add(m.name());
+            InstalledUnit was = earlier.get(m.name());
+            if (was == null) {
+                added.add(name);
+            } else if (was.unitKind() != m.kind() || !m.path().equals(was.subpath())
+                    || contentDiffers(checkout, before, was.subpath(), after, m.path())) {
+                changed.add(name);
+            }
+        }
+        List<String> removed = new ArrayList<>();
+        for (String unit : earlier.keySet()) if (!now.contains(unit)) removed.add(qualified(repo, unit));
+        return new Reconciled(repo, before, after, added, removed, changed, all);
+    }
+
+    /** Whether a member's tree differs between two commits. Unknown reads as differs. */
+    private static boolean contentDiffers(Path checkout, String before, String pathBefore,
+                                          String after, String pathAfter) {
+        if (before == null || after == null) return true;
+        if (before.equals(after) && java.util.Objects.equals(pathBefore, pathAfter)) return false;
+        String a = GitOps.objectAt(checkout, before, pathBefore);
+        String b = GitOps.objectAt(checkout, after, pathAfter);
+        return a == null || !a.equals(b);
+    }
+
+    /**
+     * The branch a home's checkout of a mono-repo goes onto when something is
+     * edited in it: named for the home ({@code definitions.worktrees}; {@code
+     * MonoRepoSyncInternal}'s {@code branch[h]}). Until then a git worktree
+     * is detached at the recorded commit.
+     *
+     * <p>{@code home/<directory holding the home>-<8 hex of the home's path>}:
+     * readable in {@code git branch}, and two homes whose projects share a
+     * directory name still get two branches in the one object store.
+     */
+    public static String homeBranch(SkillStore store) {
+        Path root = store.root().toAbsolutePath().normalize();
+        Path holder = root.getParent();
+        String label = holder == null || holder.getFileName() == null
+                ? "root" : holder.getFileName().toString();
+        String slug = label.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("(^-+)|(-+$)", "");
+        if (slug.isBlank()) slug = "home";
+        String hex = Integer.toHexString(root.toString().hashCode());
+        hex = "00000000".substring(Math.min(8, hex.length())) + hex;
+        return "home/" + slug + "-" + hex;
+    }
+
+    /**
+     * The nearest ANCESTOR home that holds a checkout of {@code repo} of its
+     * own: where a child home's branch is merged ({@code MergeTarget}). A
+     * link home has no checkout and is passed over; so is a home that holds
+     * nothing. Empty for a home with no such ancestor.
+     */
+    public static Optional<SkillStore> mergeTarget(SkillStore store, String repo) {
+        SkillStore at = store;
+        for (int i = 0; i < MAX_ANCESTORS; i++) {
+            Path parent = CacheResolver.parentHome(at);
+            if (parent == null) return Optional.empty();
+            at = new SkillStore(parent);
+            if (holding(at, repo).hasCheckout() && checkout(at, repo).isPresent()) return Optional.of(at);
+        }
+        return Optional.empty();
+    }
+
+    /** True iff {@code ancestor} is {@code store} or a home {@code store} was cloned down from. */
+    public static boolean isAncestorHome(SkillStore ancestor, SkillStore store) {
+        SkillStore at = store;
+        for (int i = 0; i <= MAX_ANCESTORS && at != null; i++) {
+            if (sameDir(at.root(), ancestor.root())) return true;
+            Path parent = CacheResolver.parentHome(at);
+            at = parent == null ? null : new SkillStore(parent);
+        }
+        return false;
+    }
+
+    private static boolean sameDir(Path a, Path b) {
+        try {
+            return Files.isSameFile(a, b);
+        } catch (IOException e) {
+            return a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize());
+        }
     }
 
     /**
@@ -276,16 +459,19 @@ public final class MonoRepos {
      * move, pin or leave apart from it ({@code NoMemberIsApartFromItsRepository}).
      * Refused for a member however it was named: qualified, or by a bare name
      * that resolves to it. A bare name several installed units have is refused
-     * as ambiguous, listing them. A mono-repo's own name is refused too, with
-     * the reason: moving and removing a repository are MRC-12's.
+     * as ambiguous, listing them. A mono-repo's own name is not refused: it
+     * is the unit these verbs act on (MRC-12), except {@code upgrade}, which
+     * names the sync that moves it.
      */
     public static Optional<String> apartRefusal(SkillStore store, String name, String verb) {
         if (name == null || name.isBlank()) return Optional.empty();
         if (isInstalled(store, name)) {
-            return Optional.of("'" + name + "' is a mono-repo. `" + verb + " " + name + "` is not "
-                    + "available yet: moving or removing a mono-repo's one checkout, with every "
-                    + "member's record in the same step, is not built (MRC-12). Its checkout is at "
-                    + checkout(store, name).map(Path::toString).orElse("(none in this home)") + ".");
+            // The repository itself is the unit: sync, uninstall and remove
+            // act on it whole (MRC-12). Only `upgrade` has no repository form.
+            if (!"upgrade".equals(verb)) return Optional.empty();
+            return Optional.of("'" + name + "' is a mono-repo, and `upgrade` moves one unit to a "
+                    + "newer version. A mono-repo moves whole: `skill-manager sync " + name
+                    + " --git-latest`.");
         }
         UnitLocator.Result located = new UnitLocator(store).locate(name);
         if (located instanceof UnitLocator.Ambiguous ambiguous) return Optional.of(ambiguous.message());
@@ -294,8 +480,9 @@ public final class MonoRepos {
         String repo = found.get().repo();
         return Optional.of("'" + found.get().name() + "' is a member of mono-repo '" + repo
                 + "' and cannot " + verb + " apart from it: the repository is the unit, and its "
-                + "members share its one checkout and commit. Use `skill-manager " + verb + " " + repo
-                + "` (not available until MRC-12), or see `skill-manager repo show " + repo + "`.");
+                + "members share its one checkout and commit. Use `skill-manager "
+                + ("upgrade".equals(verb) ? "sync" : verb) + " " + repo
+                + "`, or see `skill-manager repo show " + repo + "`.");
     }
 
     /**
@@ -374,5 +561,6 @@ public final class MonoRepos {
         Path memberDir = store.installedDir().resolve(repo);
         if (Files.isDirectory(memberDir)) Fs.deleteRecursive(memberDir);
         units.delete(repo);
+        MonoRepoDerivedData.afterRemoval(store, repo);
     }
 }
