@@ -1,0 +1,64 @@
+findings:
+  - id: DEF-MRC6-001
+    severity: low
+    kind: defect
+    owner: MRC-6
+    disposition: fixed-inline
+    summary: "`install github:owner/repo#ref` put the fragment into the clone URL."
+    detail: >
+      Coord.parse has always read `#ref` on github: and git+ coordinates, but Fetcher.fetch took the raw source and
+      built `https://github.com/owner/repo#ref.git`, so a ref spelled in the coordinate (rather than passed with
+      --ref) never reached `git checkout`. The install help advertised a third spelling, `github:user/repo[@ref]`,
+      that no code read. Inside conflict keys model/coord-subpath and store/fetcher-locate-root: the fetcher now asks
+      Coord.gitSource for the URL, the ref and the subpath, and the help names `#ref`.
+    reproduction: >
+      Read from the code at 15476a04, not run (it needs github): Fetcher.fetch's github: branch builds
+      "https://github.com/" + body + ".git" from a body that still holds `#<branch>`.
+    action: None. Covered by SubpathInstallTest "a stated subpath is honoured exactly" (git+<bare>#main:plugins/packed).
+  - id: DEF-MRC6-002
+    severity: medium
+    kind: scope-boundary
+    owner: MRC-10
+    disposition: recorded
+    summary: A subpath-installed unit reaches a child home as a plain copy; CHECKOUT materialization and `unit publish --child-home` refuse it.
+    detail: >
+      ChildHomeMaterializer asks GitOps.isGitRepo of the parent's unit directory, which for a subpath install is a
+      plain copy by design (its repository is the checkout under cache/unit-repos). All of this entry is read from
+      the code; none of it was run, because MRC-6 runs no graph. COPY materialization copies the directory, and
+      the two places that copy a record into a child home now carry repository and subpath, so a sync run from that
+      child home should clone the checkout on first use (UnitRepo.ensure; the same-home case is unit-tested, the
+      child-home case is not). CHECKOUT materialization throws "the parent store copy ... is not a git
+      repository", and UnitPublisher with --child-home answers NOT_GIT_TRACKED. Both are the shared-checkout cases
+      definitions.worktrees gives to MRC-10 and MRC-12 (a child home's checkout is a git worktree of its parent's).
+      Also left asking the unit directory, with today's answer for any non-checkout unit: UnitTrunkPull.pullOne
+      (NOT_GIT_TRACKED), UnitSupersession.blockedFrom (nothing to block), ChildHomeMaterializer close-out custody.
+    reproduction: >
+      Install git+<bare>#:<path> into a home, then materialize it into a child home with --checkout:
+      ChildHomeMaterializer.checkoutUnit throws at the GitOps.isGitRepo(source) test.
+    action: MRC-10 routes these through UnitRepo.of(store, record), or through its one locator.
+  - id: DEF-MRC6-003
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: The artifact ledger reads a subpath unit's recorded commit as UNVERIFIABLE.
+    detail: >
+      ArtifactBackfill.unitStores compares installed/<name>.json's gitHash with HEAD of the unit directory when that
+      directory is a repository, and answers UNVERIFIABLE otherwise. A subpath unit's directory is not a repository,
+      so its row is UNVERIFIABLE although UnitRepo.gitRoot(store, name, kind) holds a HEAD that could be compared.
+      Not wrong, less than it could say; artifacts/ is outside MRC-6's conflict keys.
+    reproduction: Install git+<bare>#:<path>, then `skill-manager artifacts list --json` and read the unit-store row's agreement.
+    action: In ArtifactBackfill.unitStores, read HEAD from UnitRepo.gitRoot instead of store.unitDir.
+  - id: DEF-MRC6-004
+    severity: low
+    kind: scope-boundary
+    owner: MRC-10
+    disposition: recorded
+    summary: Install exclusions declared by a unit below the repository root are not applied to the clone.
+    detail: >
+      Fetcher.declaredExclusions and SparseInstall.applyDeclared read the manifest at the repository root to decide
+      the clone's shape (#261). For a subpath unit the declaring manifest is at <subpath>/, so nothing is excluded:
+      the whole repository is cloned and the unit directory is a full copy of its subdirectory. Correct content,
+      more bytes than declared.
+    reproduction: A repository whose unit at a/b declares an install exclusion; install git+<url>#:a/b; the excluded path is present in skills/<name>.
+    action: MRC-10 decides whether exclusions are a per-member or a per-repository declaration; then read them at the stated subpath.
