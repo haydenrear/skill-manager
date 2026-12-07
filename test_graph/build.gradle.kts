@@ -1888,6 +1888,12 @@ validationGraph {
      *                         install script (asserted). Its private bytes are
      *                         asserted near zero only where a JDK copy shares
      *                         blocks on the volume, and recorded otherwise
+     *   shared.uv.npm         clause (a), MRC-9 (#472): two more worktree homes
+     *                         whose project layer says uv-tools and npm are
+     *                         "shared". The first builds one store entry per
+     *                         class; the second takes both without an install
+     *                         and both tools run (asserted). Per-class private
+     *                         bytes are recorded, not judged
      *   clone.profile         MRC-8 (#471): a home cloned under profile `cheap`
      *                         (create cost recorded; every class the project
      *                         holds is a link; a forced build through a link is
@@ -1937,6 +1943,7 @@ validationGraph {
         node("sources/agentic-cache/AgenticCacheWorktreeBBuilt.java")
         node("sources/agentic-cache/AgenticCacheDescriptionLayers.java")
         node("sources/agentic-cache/AgenticCacheSharedStore.java")
+        node("sources/agentic-cache/AgenticCacheSharedUvNpm.java")
         node("sources/agentic-cache/AgenticCacheCloneProfile.java")
         node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
         node("sources/agentic-cache/AgenticCacheTornDown.java")

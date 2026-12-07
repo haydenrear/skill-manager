@@ -69,7 +69,21 @@ final class Shell {
 
     /** Run {@code cmd} and return its stdout (trimmed). Returns null on non-zero exit. */
     static String capture(List<String> cmd) throws IOException {
-        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(false);
+        return capture(new ProcessBuilder(cmd).redirectErrorStream(false));
+    }
+
+    /**
+     * {@link #capture(List)} with {@code env} added and stderr discarded: for a
+     * question whose only answer is stdout, and whose failure is a null.
+     */
+    static String captureQuiet(List<String> cmd, Map<String, String> env) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(cmd)
+                .redirectError(ProcessBuilder.Redirect.DISCARD);
+        pb.environment().putAll(env);
+        return capture(pb);
+    }
+
+    private static String capture(ProcessBuilder pb) throws IOException {
         Process p = pb.start();
         StringBuilder out = new StringBuilder();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {

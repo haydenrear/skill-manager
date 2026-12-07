@@ -817,7 +817,7 @@ tickets:
   - id: MRC-9
     github_issue: https://github.com/haydenrear/skill-manager/issues/472
     title: "uv tool environments and npm trees come from the shared store"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 4

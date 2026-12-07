@@ -566,6 +566,10 @@ public final class CacheCommand implements Callable<Integer> {
             Map<String, String> byUnit = new LinkedHashMap<>();
             resolver.unitsNaming(cls).forEach((unit, m) -> byUnit.put(unit, m.wire()));
             row.put("units", byUnit);
+            // MRC-9: what `shared` does for this class, said wherever the home
+            // or one of its units says shared. Null otherwise.
+            row.put("shared_effect", d.mode() == Mode.SHARED || byUnit.containsValue("shared")
+                    ? sharedEffect(cls) : null);
             row.put("occupies", occupies(root, cls));
             classes.add(row);
         }
@@ -597,6 +601,35 @@ public final class CacheCommand implements Callable<Integer> {
         report.put("profiles", profiles);
         report.put("problems", resolver.problems());
         return report;
+    }
+
+    /**
+     * What mode {@code shared} does for {@code cls}. For {@code pm} it is
+     * accepted and changes nothing, and this is where a reader is told so.
+     */
+    static String sharedEffect(CacheClass cls) {
+        return switch (cls) {
+            case SKILL_SCRIPT -> "built once per fingerprint in the per-user shared store and "
+                    + "copied into this home";
+            case UV_TOOLS -> "venvs/<tool> is built once per spec, resolved version, Python "
+                    + "version and platform in the per-user shared store and copied into this "
+                    + "home; a tool whose version cannot be resolved before installing, or whose "
+                    + "tree cannot be relocated, is installed privately with a warning";
+            case NPM -> "npm/<unit>/lib/node_modules/<package> is built once per unit, spec, "
+                    + "resolved version, Node version and platform in the per-user shared store "
+                    + "and copied into this home; a package whose version cannot be resolved "
+                    + "before installing, or whose tree cannot be relocated, is installed "
+                    + "privately with a warning";
+            case TOOLS -> "what a skill-script installer writes under tools/ is held in that "
+                    + "script's shared store entry and copied with it; this takes effect only "
+                    + "for a unit whose skill-script class is also shared";
+            case PM -> "no effect: pm/ is carried by `home clone`, which already shares its "
+                    + "blocks with the parent home on a copy-on-write filesystem (measured: 0 "
+                    + "private bytes of 203 MB), so a store entry would add a second copy of the "
+                    + "same sharing and a path-repair step for no disk. pm/ stays this home's "
+                    + "own, exactly as in mode private";
+            case UNITS, REPOS -> null;
+        };
     }
 
     private static Map<String, Object> layer(CacheDescription d) {
@@ -678,6 +711,9 @@ public final class CacheCommand implements Callable<Integer> {
             System.out.printf("%-13s %-8s %-10s %s%n",
                     row.get("class"), row.get("mode"), row.get("layer"), row.get("source"));
             printOccupies((List<Map<String, Object>>) row.get("occupies"));
+            if (row.get("shared_effect") != null) {
+                System.out.println("    shared: " + row.get("shared_effect"));
+            }
             for (String note : (List<String>) row.get("notes")) System.out.println("    note: " + note);
         }
         List<Map<String, Object>> dirs = (List<Map<String, Object>>) report.get("dirs");
