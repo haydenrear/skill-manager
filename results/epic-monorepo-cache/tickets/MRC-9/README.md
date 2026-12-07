@@ -31,4 +31,6 @@ No test graph, no TLC and no spec-unit command (`validation.when: step`). The
 new node `agentic.cache.shared.uv.npm` and the changed
 `agentic.cache.reading.recorded` were compiled with `jbang build` after the
 merge and have not been executed. `live-check.txt` was not repeated after the
-merge; the merge changed none of the files it exercises.
+merge. The merge changed no file under `cli/installer/` or `artifacts/` and
+not `SharedStore.java`, but it did change `Fetcher`, `SkillStore` and
+`HomeCloner`, so the live reading is a reading of the pre-merge tree.
