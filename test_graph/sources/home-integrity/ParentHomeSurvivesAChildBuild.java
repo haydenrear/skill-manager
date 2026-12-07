@@ -181,15 +181,20 @@ public class ParentHomeSurvivesAChildBuild {
 
         // 1. The parent is untouched. The defect, stated directly.
         String parentAfter = Files.exists(parentShim) ? Files.readString(parentShim) : null;
-        if (parentAfter == null) {
+        boolean parentShimStillThere = parentAfter != null;
+        boolean parentShimBytesUnchanged = parentBefore.equals(parentAfter);
+        if (!parentShimStillThere) {
             failures.add("the child's build DELETED the parent's " + TOOL + " shim");
-        } else if (!parentBefore.equals(parentAfter)) {
+        } else if (!parentShimBytesUnchanged) {
             failures.add("the child's build REWROTE the parent's " + TOOL + " shim — a child "
                     + "home mutated its parent's bytes, which is what the baseline rule exists "
                     + "to prevent");
         }
 
-        if (build.exitCode() != 0) {
+        boolean buildExitsZero = build.exitCode() == 0;
+        boolean childHoldsItsOwnArtifact = false;
+        boolean childArtifactNamesNoParentPath = false;
+        if (!buildExitsZero) {
             // Reported, not fatal on its own: a producer that cannot run here
             // is a fixture/environment fact, and the parent-safety assertion
             // above is still meaningful. But it must not read as success.
@@ -205,9 +210,11 @@ public class ParentHomeSurvivesAChildBuild {
             } else if (!Files.isRegularFile(childShim, LinkOption.NOFOLLOW_LINKS)) {
                 failures.add("after building, the child holds no " + TOOL + " artifact at all");
             } else {
+                childHoldsItsOwnArtifact = true;
                 // 3. And it names the CHILD's paths, not the parent's.
                 String childBody = Files.readString(childShim);
-                if (childBody.contains(parent.toString())) {
+                childArtifactNamesNoParentPath = !childBody.contains(parent.toString());
+                if (!childArtifactNamesNoParentPath) {
                     failures.add("the child's rebuilt " + TOOL + " still points into the parent "
                             + "home at " + parent + "; it ran, and produced the wrong home's "
                             + "wrapper");
@@ -215,8 +222,18 @@ public class ParentHomeSurvivesAChildBuild {
             }
         }
 
-        return failures.isEmpty()
+        // One named assertion per check above (MRC-16, #493): an assertion node
+        // that passes without recording one is refused by the SDK, and this
+        // node returned a bare pass. The checks are the same ones.
+        return (failures.isEmpty()
                 ? NodeResult.pass(SPEC.id())
-                : NodeResult.fail(SPEC.id(), String.join(" | ", failures));
+                : NodeResult.fail(SPEC.id(), String.join(" | ", failures)))
+                .process(mk).process(clone).process(build)
+                .assertion("setup_leaf_inherited_the_tool_as_a_symlink", inherited)
+                .assertion("parent_shim_not_deleted_by_the_child_build", parentShimStillThere)
+                .assertion("parent_shim_bytes_unchanged_by_the_child_build", parentShimBytesUnchanged)
+                .assertion("build_in_the_child_exits_zero", buildExitsZero)
+                .assertion("child_holds_its_own_artifact_after_the_build", childHoldsItsOwnArtifact)
+                .assertion("child_artifact_names_no_parent_path", childArtifactNamesNoParentPath);
     }
 }
