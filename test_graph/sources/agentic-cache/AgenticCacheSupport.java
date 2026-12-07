@@ -189,6 +189,58 @@ final class AgenticCacheSupport {
     }
 
     /**
+     * The shared store every command of this graph is pointed at (MRC-7, #470):
+     * the run's own, on the measuring volume, so the user's store is never
+     * opened and a clone out of it can share blocks with a home. Nothing
+     * creates it until a home in mode {@code shared} builds an entry.
+     */
+    static final String SHARED_STORE_ENV = "SKILL_MANAGER_SHARED_STORE";
+
+    /** Give the owner write permission on every directory and file under {@code dir}. */
+    static void makeWritable(Path dir) throws IOException {
+        if (!Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+        try (var walk = Files.walk(dir)) {
+            for (Path each : (Iterable<Path>) walk::iterator) {
+                if (!Files.isSymbolicLink(each)) each.toFile().setWritable(true, true);
+            }
+        }
+    }
+
+    static Path sharedStore(NodeContext ctx) throws IOException {
+        return root(ctx).resolve("shared-store");
+    }
+
+    /** {@code <class>/<fingerprint>} of every entry directory in the store at {@code store}. */
+    static List<String> storeEntries(Path store) {
+        List<String> out = new ArrayList<>();
+        Path entries = store.resolve("v1").resolve("entries");
+        for (String cls : ArtifactDagSupport.names(entries)) {
+            for (String fingerprint : ArtifactDagSupport.names(entries.resolve(cls))) {
+                out.add(cls + "/" + fingerprint);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The JSON document a CLI command printed, or an empty map. The log holds
+     * stderr too (the launcher's build line); the document is the block from
+     * the first line that is <code>{</code> to the last that is <code>}</code>.
+     */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> jsonOf(NodeContext ctx, ProcessRecord record) {
+        String log = ArtifactDagSupport.log(ctx, record);
+        int start = log.startsWith("{") ? 0 : log.indexOf("\n{");
+        int end = log.lastIndexOf("\n}");
+        if (record.exitCode() != 0 || start < 0 || end < start) return new LinkedHashMap<>();
+        try {
+            return JsonMapper.MAPPER.readValue(log.substring(start, end + 2), Map.class);
+        } catch (IOException | RuntimeException unparseable) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    /**
      * A workspace with the agent roots BESIDE the store — the layout a real
      * per-checkout home has, so each home's projections are its own. The store
      * itself is not created: {@code home clone} requires an absent or empty
@@ -293,6 +345,7 @@ final class AgenticCacheSupport {
         pb.environment().put("UV_CACHE_DIR", cache.resolve("uv").toString());
         pb.environment().put("npm_config_cache", cache.resolve("npm").toString());
         pb.environment().put("PIP_CACHE_DIR", cache.resolve("pip").toString());
+        pb.environment().put(SHARED_STORE_ENV, sharedStore(ctx).toString());
         pb.environment().putAll(extraEnv);
         return Procs.run(ctx, label, pb);
     }
@@ -460,6 +513,9 @@ final class AgenticCacheSupport {
             out.put("reason", "refused: not provably this run's root");
             return out;
         }
+        // MRC-7 (#470): store entries are sealed read-only, directories
+        // included, and a directory without its write bit cannot be emptied.
+        makeWritable(root.resolve("shared-store"));
         ArtifactDagSupport.deleteTree(root);
         out.put("deleted", !Files.exists(root));
         return out;

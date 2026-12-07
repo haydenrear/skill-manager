@@ -275,6 +275,8 @@ public class RunTests {
         failures += dev.skillmanager.policy.CacheDescriptionTest.run();
         failures += dev.skillmanager.policy.CacheResolverTest.run();
         failures += dev.skillmanager.commands.CacheCommandTest.run();
+        failures += dev.skillmanager.store.SharedStoreTest.run();
+        failures += dev.skillmanager.cli.installer.SkillScriptSharedStoreTest.run();
         failures += HomeVerifyDiagnosticTextTest.run();
         failures += dev.skillmanager.commands.HomeUnresolvedGateTest.run();
         failures += dev.skillmanager.store.ChildHomeShimIsolationTest.run();

@@ -5,7 +5,9 @@ per cache class, how that class is held in the home. This ticket parses,
 resolves and reports it. `cache set` changes what a class resolves to and moves
 nothing on disk. Shapes are made by `home clone` (MRC-8, #471; see
 [Clone under a description](#clone-under-a-description)) and `cache apply`
-(MRC-11); the shared store is MRC-7.
+(MRC-11). Since MRC-7 (#470) a `skill-script` install that is not skipped takes
+its tree from the shared store when the class resolves to `shared`
+(`docs/shared-store.md`).
 
 Model: `specs/desired_program_model/CacheInternal.tla`, actions
 `SetHomeCacheDescription` and `ResolveEffectiveCacheMode`, invariant

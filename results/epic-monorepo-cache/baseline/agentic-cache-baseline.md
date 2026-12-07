@@ -234,9 +234,29 @@ description.profile_full_every_class_private
 description.description_change_moved_nothing
 description.clone.lazy_artifacts_declared   .clone.classes
 summary.description_layers_exercised        .description_layers_deciding
+shared_store.store  .entries                MRC-7 (#470), clause (a)
+shared_store.homes.<k>.{skill_script_mode, skill_script_decided_by, wall_ms,
+        df_delta_kib, steps, skill_script_installs_run, every_declared_artifact_built}
+shared_store.first_home_installs_run        .second_home_installs_run
+shared_store.profile_full_wrote_nothing_to_the_store
+shared_store.cost.second_home_cache_measurable_bytes
+shared_store.cost.second_home_cache_private_bytes
+shared_store.cost.second_home_cache_shared_with_first_home_bytes
+shared_store.cost.second_home_cache_shared_with_store_bytes
+shared_store.cost.cost_assertion_applies
+summary.shared_store_second_home_installs_run
+summary.shared_store_second_home_skill_script_private_bytes
 ```
 
 `<layer>` is one of `creation`, `home`, `project`, `monorepo`, `unit`,
 `default`. The `description.*` fields were added by MRC-5 after the baseline
 run above; that run's `reading.json` does not hold them. `decides` is null for a
 layer that was not exercised (`monorepo`, until MRC-10).
+
+The `shared_store.*` fields were added by MRC-7 and are likewise absent from the
+baseline run. They describe two further worktree homes (`shared-a`, `shared-b`)
+whose project layer says `skill-script = "shared"`; `worktrees.a` and
+`worktrees.b` stay profile `full` and remain the figures to compare against the
+table above. `shared_store.cost.cost_assertion_applies` is false on a volume
+where a JDK attribute-preserving copy does not share blocks: there the private
+bytes are recorded and not judged.

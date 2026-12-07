@@ -269,6 +269,18 @@ public final class ArtifactFreshness {
                             + "declared inputs to re-read");
         }
         String lockKey = lockKey(backend, tool);
+        // MRC-7: a tree taken from the shared store is the bytes of ONE entry,
+        // and the entry says which inputs it was built from. When the lock row
+        // records other inputs, the row and the tree describe two installs.
+        String entryInputs = artifact.recorded().get("store_entry_install_fingerprint");
+        if (entryInputs != null && recorded != null && !recorded.isBlank()
+                && !entryInputs.equals(recorded)) {
+            return verdict(artifact, Freshness.STALE,
+                    "it was materialized from shared store entry "
+                            + artifact.recorded().get("store_entry") + ", built from inputs "
+                            + shortDigest(entryInputs) + ", and its lock row records "
+                            + shortDigest(recorded), true);
+        }
         if (recorded == null || recorded.isBlank()) {
             return verdict(artifact, Freshness.UNVERIFIABLE,
                     "its lock row records no install fingerprint, so there is nothing to "

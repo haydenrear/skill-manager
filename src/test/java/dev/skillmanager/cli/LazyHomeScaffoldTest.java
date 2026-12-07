@@ -448,6 +448,13 @@ public final class LazyHomeScaffoldTest {
         m.put("cache describe", new String[]{"cache", "describe"});
         m.put("cache set", new String[]{"cache", "set", "npm", "none"});
         m.put("cache profile", new String[]{"cache", "profile", "full"});
+        // MRC-7 (#470). A store that was never written, named explicitly so
+        // the user's own store is not opened.
+        m.put("cache store", new String[]{"cache", "store"});
+        m.put("cache store list",
+                new String[]{"cache", "store", "list", "--store", "/nonexistent/sm-guard/store"});
+        m.put("cache store prune", new String[]{"cache", "store", "prune", "--dry-run",
+                "--store", "/nonexistent/sm-guard/store"});
         m.put("cli", new String[]{"cli"});
         m.put("cli list", new String[]{"cli", "list"});
         m.put("cli show", new String[]{"cli", "show", "no-such-tool"});

@@ -256,7 +256,8 @@ public final class ArtifactBuild {
         }
         return new Step(artifact.id(), artifact.kind(), artifact.owner(),
                 Action.REBUILD, before, materialization, producerLabel,
-                rebuildReason(before, materialization, recordsNothing, force),
+                rebuildReason(before, materialization, recordsNothing, force)
+                        + fromSharedStore(artifact),
                 producer.dep(), producer.unitName(), recordsNothing);
     }
 
@@ -276,6 +277,20 @@ public final class ArtifactBuild {
                 ? head + "; its backend records no install fingerprint (#120), so this rebuild "
                         + "is unconditional and cannot be verified afterwards"
                 : head;
+    }
+
+    /**
+     * MRC-7: said at plan time when the artifact is a copy of a shared store
+     * entry. Its rebuild does not rewrite the entry or the tree in place: the
+     * install materializes the entry for the inputs as they are now, and builds
+     * that entry only when the store does not hold it.
+     */
+    private static String fromSharedStore(Artifact artifact) {
+        String entry = artifact.recorded().get("store_entry");
+        return entry == null ? ""
+                : "; it is a copy of shared store entry " + entry + ", so the rebuild "
+                        + "materializes the entry for its current inputs (building one only "
+                        + "if the store has none) and never rewrites an entry in place";
     }
 
     /**
