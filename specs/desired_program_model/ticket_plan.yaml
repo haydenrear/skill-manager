@@ -302,19 +302,28 @@ epic_goals:
       delta of `skt ticket new` under the cheap profile.
     harness: "the agentic-cache test graph (built by MRC-3), run on the integrated tip"
     baseline:
-      value: unmeasured
+      value: >
+        (a) and (c), which are one cost at the base because creation already
+        builds everything: creating a worktree home costs 67,988 to 68,044 KiB
+        of free space and 18.8 to 28.3 s; 67,185,753 private bytes per finished
+        home, 99.9% of it skill-script environments; a second home costs the
+        same as the first. (b) not applicable at the base: no description exists.
       note: >
-        MRC-3 builds the harness and measures (a) and (c) at the epic base.
-        Kickoff observations, not comparable: cloning this project home into the
-        epic worktree moved free space by 446 MB (nothing built); du reports
-        three 630 MB deploy-helm skill-script environments in each of the root
-        and project homes.
-      measured_at: null
-      evidence: results/epic-monorepo-cache/baseline/
+        Three runs of the agentic-cache graph on a dedicated APFS volume
+        (AGENTIC_CACHE_VOLUME). Readings on the shared volume are not
+        comparable: idle movement there was 11 to 112 MiB in ten seconds. The
+        fixture's skill-script environment is a synthetic 32 MiB payload per
+        unit. skt ticket new itself is not timed; the graph drives the same
+        CLI steps.
+      measured_at: "f93faac3"
+      evidence: results/epic-monorepo-cache/baseline/agentic-cache-baseline.md
     target: >
-      (a) and (c) TO BE SET WITH THE OWNER after MRC-3 measures the baseline; no
-      threshold is recorded before a number exists. (b) every layer decides as
-      declared, and the `full` profile reproduces the baseline within noise.
+      PROPOSED by the epic agent 2026-12-07, shown to the owner, not yet
+      answered: (a) a second worktree home under mode shared holds at least 90%
+      fewer private bytes in the skill-script, uv-tools and npm classes than the
+      baseline; (c) creating a worktree home under profile cheap costs at least
+      90% less free space and at most half the wall time; profile full
+      reproduces the baseline within 1%. (b) every layer decides as declared.
     evaluation_ticket: MRC-15
     evidence_root: results/epic-monorepo-cache/goals/GOAL-worktree-home-costs-less
 
@@ -368,7 +377,7 @@ tickets:
   - id: MRC-1
     github_issue: https://github.com/haydenrear/skill-manager/issues/464
     title: "The program model's catalog and manifest describe what is on main"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 1
@@ -416,7 +425,7 @@ tickets:
   - id: MRC-2
     github_issue: https://github.com/haydenrear/skill-manager/issues/465
     title: "The program model covers the behaviour the last three epics shipped"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 1
@@ -467,7 +476,7 @@ tickets:
   - id: MRC-3
     github_issue: https://github.com/haydenrear/skill-manager/issues/466
     title: "A graph measures what a worktree home costs to create and to build, and records it at the epic base"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 1
@@ -519,7 +528,7 @@ tickets:
   - id: MRC-4
     github_issue: https://github.com/haydenrear/skill-manager/issues/467
     title: "A session loads the skt hooks once and is told about the home it is in"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 1
