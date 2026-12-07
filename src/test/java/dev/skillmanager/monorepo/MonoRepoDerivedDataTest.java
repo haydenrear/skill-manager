@@ -11,6 +11,7 @@ import dev.skillmanager.project.PullRequestOpener;
 import dev.skillmanager.project.UnitPublisher;
 import dev.skillmanager.repo.MonoRepoDataGenerator;
 import dev.skillmanager.repo.RepoAgent;
+import dev.skillmanager.store.HomeCloner;
 import dev.skillmanager.store.HomeProvenance;
 import dev.skillmanager.store.MonoRepoCustody;
 import dev.skillmanager.store.MonoRepos;
@@ -149,6 +150,51 @@ public final class MonoRepoDerivedDataTest {
                                 "the merge rewrote the parent's file");
                         assertEquals(true, map(RepoCommand.describe(f.root, REPO).get("derived")).get("current"),
                                 "and it is current");
+                    }
+                })
+
+                .test("home clone: the copy's file names the parent's clone on purpose and the copy verifies; a file about another home does not", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path dest = f.tmp.resolve("cloned").resolve(".skill-manager");
+                        HomeCloner.Report report = quiet(() ->
+                                HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()));
+                        SkillStore copy = new SkillStore(dest);
+                        Map<String, Object> doc = MonoRepoDataGenerator.read(copy, REPO);
+                        assertTrue(doc != null, "the clone wrote the copy's own file");
+                        assertEquals("worktree", doc.get("holding"), "about a worktree");
+                        assertContains(String.valueOf(map(doc.get("checkout")).get("object_store")),
+                                f.root.root().toString(), "which reads the parent's clone, and says so");
+                        assertEquals(List.of(), report.leaks(), "the clone's own verification finds no leak");
+                        HomeCloner.Verification later = HomeCloner.verify(f.root.root(), dest, false);
+                        assertEquals(List.of(), later.leaks(), "nor does home verify against the source");
+                        assertContains(String.join("\n", later.declaredLinks()), "cache/mono-repos/" + REPO + ".json",
+                                "the file is listed with the declared links, not hidden");
+                        assertEquals(java.util.Optional.empty(),
+                                MonoRepoDataGenerator.declaredParentReference(f.root, "cache/mono-repos/" + REPO + ".json"),
+                                "a primary clone's file has no parent to name");
+
+                        // The parent's file, copied over the copy's: it describes another home.
+                        Files.copy(MonoRepoDataGenerator.file(f.root, REPO), MonoRepoDataGenerator.file(copy, REPO),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        HomeCloner.Verification foreign = HomeCloner.verify(f.root.root(), dest, false);
+                        assertTrue(foreign.leaks().stream().anyMatch(l -> l.toString().contains("cache/mono-repos/")),
+                                "a file about another home is a leak: " + foreign.leaks());
+                    }
+                })
+
+                .test("provisioning the runner is a change the file is compared on", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Map<String, Object> doc = new LinkedHashMap<>(MonoRepoDataGenerator.read(f.root, REPO));
+                        Map<String, Object> build = new LinkedHashMap<>(map(doc.get("build")));
+                        build.put("provisioned", !Boolean.TRUE.equals(build.get("provisioned")));
+                        doc.put("build", build);
+                        Files.writeString(MonoRepoDataGenerator.file(f.root, REPO),
+                                new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(doc));
+                        Map<String, Object> derived = map(RepoCommand.describe(f.root, REPO).get("derived"));
+                        assertEquals(false, derived.get("current"), "not current");
+                        assertContains(String.valueOf(derived.get("reason")), "provisioned", "and the reason says why");
                     }
                 })
 

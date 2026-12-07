@@ -407,7 +407,8 @@ and for the runner's store, and the run log's path.
 
 **It is rewritten in the step that moves the checkout**: install, `sync
 <repo>` (and a pin), `repo publish`, a `home sync` merge, provisioning a child
-home, `project resolve`. All of them restate the records through one function
+home, `project resolve`. `repo provision` rewrites it too, because it is what
+makes the runner's targets readable. All of them restate the records through one function
 (`MonoRepos.restate`), and that function writes the file last. It is deleted
 when the repository leaves the home. Writing is atomic (a temporary file,
 then a rename), so a reader never sees half of it. A failure to write it does
@@ -418,8 +419,15 @@ home's absolute paths; a clone's own is written when its checkout is
 provisioned) and which is not a place a mono-repo is looked for. It is never
 inside the checkout, so it is never committed.
 
+For a home that holds the repository as a git worktree or a link, the file
+names the parent home's clone (`checkout.object_store`,
+`build.cache.primary_checkout`). `home verify` lists it with the declared
+links, as it does `repos/<name>/.git`, and only when the file describes the
+home it is in.
+
 `repo show --json` says whether the file is **current**: it names this home,
-the checkout's commit and the manifest's content. A move skill-manager did not
+the checkout's commit, the manifest's content and whether the runner is
+provisioned. A move skill-manager did not
 make leaves it stale: a commit made in the checkout with `git`, a manifest
 edited in place, or, for a home that only links, its parent's checkout
 moving. That is a `problem` naming the fix:
@@ -470,9 +478,10 @@ When the home holds a mono-repo, `skt status` adds a section read from the
 derived files, with no subprocess:
 
 ```
-mono-repos 1 — how-to: the `mono-repo` skill; all of it: skt repo <name>
-  hello-mono-repo@1a2b3c4 primary, writable — 2 members; moon 2.6.8 provisioned, 2 targets, 1 workflow; cache repos=shared, moon-store=shared
+mono-repos 1 — how-to: the `mono-repo` skill; one in full: skt repo <name>; build: skt moon run <project>:<task>
+  hello-mono-repo@bc08c89 worktree, writable — 2 members; moon 2.6.8 provisioned, 2 targets (1 workflow); cache repos=shared, moon-store=shared
     | build: skt moon run cli:build   check: skt moon run workflows:smoke
+    | publish source + units as ONE commit: skill-manager repo publish hello-mono-repo --ticket <id>
 ```
 
 A member that does not hold its flat name, a runner that is not provisioned or

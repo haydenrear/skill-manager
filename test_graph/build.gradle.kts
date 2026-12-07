@@ -2020,6 +2020,18 @@ validationGraph {
      *   mono.repo.bare.name.ambiguous ..... a bare name two installed units
      *       have is refused listing both; a member does not sync apart
      *
+     *   mono.repo.derived.data ............ MRC-14 (#477): install wrote
+     *       cache/mono-repos/<repo>.json; it names every member, the source
+     *       roots and the fixture's [agent] table, and `repo show --json`
+     *       reports it current and agrees with it. (`sync <repo>` rewriting it
+     *       in the same command is asserted in mono.repo.sync.restates.members.)
+     *   mono.repo.skt.status .............. MRC-14: `skt status` for the
+     *       worktree home prints the mono-repo section with the fixture's
+     *       status_lines verbatim, and the plugin's hook manifest holds the
+     *       same registrations as before. Run from the tla-spec-dev plugin in
+     *       this checkout's project home; when that skt predates the section
+     *       the node records it and asserts on the derived file only.
+     *
      *   mono.repo.build.provisioned ....... MRC-13: `repo provision` installs
      *       the runner [build] pins; each target is listed in `repo show --json`
      *       and is one artifact
@@ -2055,6 +2067,9 @@ validationGraph {
         node("sources/mono-repo/MonoRepoPublishOneCommit.java")
         node("sources/mono-repo/MonoRepoSyncRestatesMembers.java")
         node("sources/mono-repo/MonoRepoCloseOutCustody.java")
+        // MRC-14 (#477): the derived data file, and skt status reading it.
+        node("sources/mono-repo/MonoRepoDerivedDataWritten.java")
+        node("sources/mono-repo/MonoRepoSktStatus.java")
         // MRC-13 (#476): builds through the pinned runner. Each provisions it
         // with `repo provision` and is SKIPPED (green, with the reason) when the
         // npm registry cannot be reached; see MonoRepoBuildSupport.

@@ -34,10 +34,11 @@ import java.util.Objects;
  * {@code derived} header saying which commit and manifest it describes.
  *
  * <p>Under {@code cache/} on purpose: that directory is never copied by
- * {@code home clone} (the file names this home's absolute paths) and is not
- * part of what a home verifies, and it is not a place {@link MonoRepos#names}
- * or any reader of {@code repos/} looks. Never inside the checkout, so never
- * committed.
+ * {@code home clone} (the file names this home's absolute paths), and it is
+ * not a place {@link MonoRepos#names} or any reader of {@code repos/} looks.
+ * Never inside the checkout, so never committed. {@code home verify} does
+ * walk it; see {@link #declaredParentReference} for the one reference to a
+ * parent home it is allowed to hold.
  *
  * <p>Readers: {@code skt status} and {@code skt repo} read the file directly,
  * with no subprocess. {@code repo show --json} reports whether it is current
@@ -194,9 +195,54 @@ public final class MonoRepoDataGenerator {
             }
             if (!Objects.equals(header.get("manifest_sha256"), digest)) {
                 reason = "the manifest was edited since it was generated";
+            } else if (!Objects.equals(provisioned(doc), provisioned(core))) {
+                reason = "the build runner was provisioned or removed since it was generated";
             }
         }
         return new Status(file, true, commit, at, reason == null, reason, regenerate);
+    }
+
+    /**
+     * The mono-repo whose derived file {@code rel} is, when that file names
+     * a parent home ON PURPOSE; empty otherwise.
+     *
+     * <p>A home that holds a mono-repo as a git worktree or a link reads its
+     * parent's clone, and the derived data says so: {@code
+     * checkout.object_store} and {@code build.cache.primary_checkout} name
+     * the primary clone (for a link, every path does). {@code home verify}
+     * refuses a state file that names the home a copy was made from; this is
+     * the one such file that is meant to, as {@code repos/<name>/.git} is for
+     * the worktree itself ({@link MonoRepos#declaredWorktreeGitDir}).
+     *
+     * <p>Declared only when all of these hold: {@code rel} is {@code
+     * cache/mono-repos/<name>.json}; this home's records say it holds {@code
+     * <name>} as a worktree or a link; the file is derived data ({@link
+     * #KIND}); and it describes THIS home, so a file copied from another home
+     * is not excused.
+     */
+    public static java.util.Optional<String> declaredParentReference(SkillStore store, String rel) {
+        if (rel == null) return java.util.Optional.empty();
+        String[] parts = rel.replace(java.io.File.separatorChar, '/').split("/");
+        if (parts.length != 3 || !"cache".equals(parts[0]) || !DIR.equals(parts[1])
+                || !parts[2].endsWith(".json")) {
+            return java.util.Optional.empty();
+        }
+        String repo = parts[2].substring(0, parts[2].length() - ".json".length());
+        MonoRepos.Holding holds = MonoRepos.holding(store, repo);
+        if (holds != MonoRepos.Holding.WORKTREE && holds != MonoRepos.Holding.LINK) {
+            return java.util.Optional.empty();
+        }
+        Map<String, Object> doc = read(store, repo);
+        if (doc == null || !(doc.get("derived") instanceof Map<?, ?> header)
+                || !KIND.equals(header.get("kind")) || !(doc.get("home") instanceof String home)) {
+            return java.util.Optional.empty();
+        }
+        try {
+            if (!Files.isSameFile(Path.of(home), store.root())) return java.util.Optional.empty();
+        } catch (IOException | RuntimeException notThisHome) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(repo);
     }
 
     @SuppressWarnings("unchecked")
@@ -204,6 +250,11 @@ public final class MonoRepoDataGenerator {
         Object checkout = core.get("checkout");
         Object commit = checkout instanceof Map<?, ?> m ? ((Map<String, Object>) m).get("commit") : null;
         return commit == null ? null : commit.toString();
+    }
+
+    /** {@code build.provisioned} of a description; null when it declares no build. */
+    private static Object provisioned(Map<String, Object> doc) {
+        return doc.get("build") instanceof Map<?, ?> build ? build.get("provisioned") : null;
     }
 
     private static String shortHash(String hash) {

@@ -465,6 +465,11 @@ public final class RepoCommand implements Callable<Integer> {
                 if (json) JsonOutput.print(error("not_provisioned", String.valueOf(failed.getMessage())));
                 return UNREADABLE_EXIT_CODE;
             }
+            // MRC-14 (#477): the derived data names the runner and its targets,
+            // and provisioning is what makes them readable. Not a checkout move,
+            // so nothing else would rewrite the file.
+            dev.skillmanager.store.MonoRepoDerivedData.afterCheckoutMove(store, name,
+                    MonoRepos.checkout(store, name).orElse(null));
             List<String> problems = new ArrayList<>();
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("schema", SCHEMA);
