@@ -3,10 +3,13 @@ package dev.skillmanager.commands;
 import dev.skillmanager.policy.CacheDescription;
 import dev.skillmanager.policy.CacheDescription.CacheClass;
 import dev.skillmanager.policy.CacheDescription.Mode;
+import dev.skillmanager.policy.CacheReport;
+import dev.skillmanager.policy.CacheReshaper;
 import dev.skillmanager.policy.CacheResolver;
 import dev.skillmanager.policy.CacheResolver.Decision;
 import dev.skillmanager.policy.CacheResolver.DirDecision;
 import dev.skillmanager.policy.CacheResolver.Layer;
+import dev.skillmanager.policy.CacheShapeRecord;
 import dev.skillmanager.policy.HomePolicy;
 import dev.skillmanager.store.NotAHomeException;
 import dev.skillmanager.store.SharedStore;
@@ -25,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
@@ -33,11 +37,13 @@ import java.util.stream.Stream;
  * class resolves to, which layer decided it, and the two verbs that write the
  * home's own layer.
  *
- * <p><b>Nothing here moves a byte of a class's tree.</b> {@code describe}
- * reads; {@code set} and {@code profile} write the {@code [cache]} table of
- * {@code home.policy.toml} and nothing else. Changing the description changes
- * what a class resolves to; making the home match is {@code home clone}
- * (MRC-8) and {@code cache apply} (MRC-11).
+ * <p><b>Only {@code apply} moves a byte of a class's tree.</b> {@code describe}
+ * and {@code report} read; {@code set} and {@code profile} write the
+ * {@code [cache]} table of {@code home.policy.toml} and nothing else. Changing
+ * the description changes what a class resolves to; making the home match is
+ * {@code home clone} (MRC-8) and {@code cache apply} (MRC-11,
+ * {@link CacheReshaper}). {@code report} (MRC-11, {@link CacheReport}) says
+ * what each class costs this home.
  *
  * <p>{@code cache store} (MRC-7) is about the per-user {@link SharedStore}, not
  * a home: {@code list} reads it and {@code prune} removes the entries no home
@@ -53,6 +59,8 @@ import java.util.stream.Stream;
                 CacheCommand.DescribeCmd.class,
                 CacheCommand.SetCmd.class,
                 CacheCommand.ProfileCmd.class,
+                CacheCommand.ApplyCmd.class,
+                CacheCommand.ReportCmd.class,
                 CacheCommand.StoreCmd.class
         })
 public final class CacheCommand implements Callable<Integer> {
@@ -257,6 +265,288 @@ public final class CacheCommand implements Callable<Integer> {
                 return REFUSED_EXIT_CODE;
             }
         }
+    }
+
+    // ------------------------------------------------------------------ apply
+
+    /** {@code cache apply --json}'s {@code schema}. */
+    public static final String APPLY_SCHEMA = "cache-apply/v1";
+
+    @Command(name = "apply",
+            description = "Make this home match its cache description: move each cache class "
+                    + "from the shape it has to the mode it resolves to. A tree is removed only "
+                    + "when the parent home holds the same one, the lock reproduces it, or it is "
+                    + "an unchanged copy of a shared store entry; otherwise the class is refused "
+                    + "and nothing of it changes. --dry-run prints the plan a real run executes.")
+    public static final class ApplyCmd implements Callable<Integer> {
+
+        @Option(names = "--home",
+                description = "Skill Manager home to reshape. Defaults to $SKILL_MANAGER_HOME.")
+        Path home;
+
+        @Option(names = "--class", paramLabel = "<class>",
+                description = "Reshape only this class. Repeatable. Defaults to every class.")
+        List<String> classes = new ArrayList<>();
+
+        @Option(names = "--dry-run", description = "Print the plan; change nothing.")
+        boolean dryRun;
+
+        @Option(names = "--json", description = "Emit machine-readable JSON.")
+        boolean json;
+
+        private final SkillStore injectedStore;
+        private final CacheReshaper.Options injectedOptions;
+
+        public ApplyCmd() { this(null, null); }
+
+        public ApplyCmd(SkillStore injectedStore, CacheReshaper.Options injectedOptions) {
+            this.injectedStore = injectedStore;
+            this.injectedOptions = injectedOptions;
+        }
+
+        @Override
+        public Integer call() {
+            SkillStore store = requireHome(injectedStore, home, "cache apply");
+            if (store == null) {
+                if (json) JsonOutput.print(error("not_a_home", "not a Skill Manager home"));
+                return NotAHomeException.EXIT_CODE;
+            }
+            Set<CacheClass> only = new java.util.LinkedHashSet<>();
+            for (String name : classes) {
+                CacheClass cls = CacheClass.parse(name);
+                if (cls == null) {
+                    Log.error("unknown cache class \"%s\"; expected one of %s",
+                            name, CacheClass.wireNames());
+                    if (json) JsonOutput.print(error("unknown_class", name));
+                    return UNKNOWN_NAME_EXIT_CODE;
+                }
+                only.add(cls);
+            }
+            CacheReshaper.Result result;
+            try {
+                if (!dryRun) HomePolicy.requireLive(store, "cache apply");
+                CacheReshaper.Options options = (injectedOptions != null ? injectedOptions
+                        : CacheReshaper.Options.defaults()).only(only);
+                result = CacheReshaper.apply(store, options, dryRun);
+            } catch (IOException failed) {
+                Log.error("cache apply: %s", failed.getMessage());
+                if (json) JsonOutput.print(error("apply_failed", failed.getMessage()));
+                return REFUSED_EXIT_CODE;
+            }
+            Map<String, Object> report = applyReport(result);
+            if (json) {
+                if (!JsonOutput.print(report)) return 2;
+            } else {
+                renderApply(result);
+            }
+            return result.failed() || result.refused() ? REFUSED_EXIT_CODE : 0;
+        }
+    }
+
+    /** The {@code cache apply --json} document. Field names are the contract. */
+    static Map<String, Object> applyReport(CacheReshaper.Result result) {
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("schema", APPLY_SCHEMA);
+        report.put("home", result.plan().home().toString());
+        report.put("parent_home", result.plan().parentHome() == null ? null
+                : result.plan().parentHome().toString());
+        report.put("dry_run", result.dryRun());
+        report.put("recovered", result.recovered());
+        List<Map<String, Object>> classes = new ArrayList<>();
+        long freed = 0;
+        long needed = 0;
+        for (CacheReshaper.ClassResult each : result.classes()) {
+            CacheReshaper.ClassPlan plan = each.plan();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("class", plan.cls().wire());
+            row.put("from", plan.from());
+            row.put("to", plan.to().wire());
+            row.put("layer", plan.decision().layer().wire());
+            row.put("source", plan.decision().source());
+            row.put("outcome", each.outcome().wire());
+            row.put("changes", plan.changes());
+            row.put("refusal", plan.refusal());
+            row.put("skipped", plan.skipped());
+            row.put("error", each.error());
+            row.put("bytes_freed", plan.bytesFreed());
+            row.put("bytes_freed_measured", plan.bytesFreedMeasured());
+            row.put("bytes_needed", plan.bytesNeeded());
+            row.put("bytes_needed_known", plan.bytesNeededKnown());
+            List<Map<String, Object>> steps = new ArrayList<>();
+            for (CacheReshaper.Step step : plan.steps()) {
+                Map<String, Object> s = new LinkedHashMap<>();
+                s.put("action", step.action().wire());
+                s.put("path", step.path());
+                s.put("target", step.target());
+                s.put("detail", step.detail());
+                s.put("tool", step.tool() == null ? null : step.tool().id());
+                s.put("store_key", step.share() == null ? null : step.share().key().toString());
+                s.put("bytes_freed", step.bytesFreed());
+                s.put("bytes_needed", step.bytesNeeded());
+                steps.add(s);
+            }
+            row.put("steps", steps);
+            row.put("notes", plan.notes());
+            classes.add(row);
+            if (plan.refusal() == null) {
+                freed += plan.bytesFreed();
+                needed += plan.bytesNeeded();
+            }
+        }
+        report.put("classes", classes);
+        report.put("bytes_freed", freed);
+        report.put("bytes_needed", needed);
+        report.put("changes", result.plan().changes());
+        report.put("problems", result.plan().problems());
+        return report;
+    }
+
+    private static void renderApply(CacheReshaper.Result result) {
+        System.out.println("home:        " + result.plan().home());
+        System.out.println("parent home: " + (result.plan().parentHome() == null
+                ? "(none)" : result.plan().parentHome()));
+        for (String cls : result.recovered()) {
+            System.out.println(result.dryRun()
+                    ? "an earlier apply of " + cls + " did not finish; a real run puts it back first"
+                    : "an earlier apply of " + cls + " did not finish; it was put back as it was");
+        }
+        System.out.println();
+        for (CacheReshaper.ClassResult each : result.classes()) {
+            CacheReshaper.ClassPlan plan = each.plan();
+            System.out.printf("%-13s %s -> %s (decided by %s)  [%s]%n", plan.cls().wire(),
+                    plan.from(), plan.to().wire(), plan.decision().layer().wire(),
+                    each.outcome().wire());
+            if (plan.skipped() != null) System.out.println("    not reshaped: " + plan.skipped());
+            if (plan.refusal() != null) System.out.println("    refused: " + plan.refusal());
+            for (CacheReshaper.Step step : plan.steps()) {
+                StringBuilder line = new StringBuilder("    ").append(step.line());
+                if (step.bytesFreed() != null) line.append("  frees ").append(step.bytesFreed()).append(" bytes");
+                if (step.bytesNeeded() != null) line.append("  needs at most ").append(step.bytesNeeded()).append(" bytes");
+                System.out.println(line);
+            }
+            if (each.error() != null) System.out.println("    failed: " + each.error());
+            for (String note : plan.notes()) System.out.println("    note: " + note);
+        }
+        System.out.println();
+        if (result.dryRun()) {
+            System.out.println(result.plan().changes()
+                    ? "dry run: nothing was changed. Run without --dry-run to do exactly this."
+                    : "dry run: this home already matches its description.");
+        } else if (!result.plan().changes() && !result.refused()) {
+            System.out.println("this home already matches its description; nothing was changed.");
+        }
+    }
+
+    // ----------------------------------------------------------------- report
+
+    @Command(name = "report",
+            description = "Print what each cache class costs this home: apparent bytes, the "
+                    + "bytes this home alone holds (measured by the filesystem, never estimated), "
+                    + "the bytes held through the shared store and through links to the parent "
+                    + "home, and what removing the home would free. Reads only.")
+    public static final class ReportCmd implements Callable<Integer> {
+
+        @Option(names = "--home",
+                description = "Skill Manager home to report on. Defaults to $SKILL_MANAGER_HOME.")
+        Path home;
+
+        @Option(names = "--store",
+                description = "Also report the shared store's totals: entries, bytes, "
+                        + "references and what `cache store prune` would reclaim.")
+        boolean withStore;
+
+        @Option(names = "--json", description = "Emit machine-readable JSON.")
+        boolean json;
+
+        private final SkillStore injectedStore;
+
+        public ReportCmd() { this(null); }
+
+        public ReportCmd(SkillStore injectedStore) { this.injectedStore = injectedStore; }
+
+        @Override
+        public Integer call() {
+            SkillStore store = requireHome(injectedStore, home, "cache report");
+            if (store == null) {
+                if (json) JsonOutput.print(error("not_a_home", "not a Skill Manager home"));
+                return NotAHomeException.EXIT_CODE;
+            }
+            Map<String, Object> report;
+            try {
+                report = CacheReport.of(store, withStore ? SharedStore.open() : null);
+            } catch (IOException unreadable) {
+                Log.error("%s", unreadable.getMessage());
+                if (json) JsonOutput.print(error("unreadable_description", unreadable.getMessage()));
+                return REFUSED_EXIT_CODE;
+            }
+            if (json) return JsonOutput.print(report) ? 0 : 2;
+            renderReport(report);
+            return 0;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void renderReport(Map<String, Object> report) {
+        Map<String, Object> probe = (Map<String, Object>) report.get("instrument");
+        System.out.println("home:        " + report.get("home"));
+        System.out.println("parent home: " + (report.get("parent_home") == null
+                ? "(none)" : report.get("parent_home")));
+        System.out.println("instrument:  " + probe.get("name")
+                + (Boolean.TRUE.equals(probe.get("measured")) ? ""
+                        : " — private bytes are NOT measured: " + probe.get("reason")));
+        System.out.println();
+        System.out.printf("%-13s %-8s %-8s %14s %14s %14s %14s%n", "CLASS", "MODE", "APPLIED",
+                "APPARENT", "PRIVATE", "VIA STORE", "VIA LINKS");
+        for (Map<String, Object> row : (List<Map<String, Object>>) report.get("classes")) {
+            Map<String, Object> applied = (Map<String, Object>) row.get("applied");
+            System.out.printf("%-13s %-8s %-8s %14s %14s %14s %14s%s%n", row.get("class"),
+                    row.get("mode"), applied == null ? "(" + row.get("observed") + ")" : applied.get("mode"),
+                    row.get("apparent_bytes"), bytes(row.get("private_bytes")),
+                    ((Map<String, Object>) row.get("shared_store")).get("bytes"),
+                    ((Map<String, Object>) row.get("links")).get("bytes"),
+                    Boolean.TRUE.equals(row.get("in_sync")) ? "" : "  <- run cache apply");
+            for (Map<String, Object> entry
+                    : (List<Map<String, Object>>) ((Map<String, Object>) row.get("shared_store")).get("entries")) {
+                System.out.println("    from store entry " + entry.get("key") + " (" + entry.get("slot")
+                        + ", " + entry.get("bytes") + " bytes)"
+                        + (Boolean.TRUE.equals(entry.get("entry_present")) ? "" : " — the entry is gone"));
+            }
+            for (Map<String, Object> link
+                    : (List<Map<String, Object>>) ((Map<String, Object>) row.get("links")).get("links")) {
+                System.out.println("    link " + link.get("path") + " -> " + link.get("target"));
+            }
+            for (String absent : (List<String>) ((Map<String, Object>) row.get("links")).get("declared_absent")) {
+                System.out.println("    link " + absent + " declared; the parent home holds no such tree");
+            }
+            for (String kept : (List<String>) row.get("kept_private")) {
+                System.out.println("    kept private: " + kept);
+            }
+            List<String> cheaper = (List<String>) row.get("cheaper_modes");
+            if (!cheaper.isEmpty()) System.out.println("    cheaper here: " + String.join(", ", cheaper));
+        }
+        Map<String, Object> all = (Map<String, Object>) report.get("home_totals");
+        System.out.println();
+        System.out.println("whole home:  " + all.get("apparent_bytes") + " apparent bytes in "
+                + all.get("files") + " files; removing it would free " + bytes(all.get("would_free_bytes")));
+        if (report.get("apply_command") != null) {
+            System.out.println("description and shape differ for " + report.get("apply_needed")
+                    + ": run `" + report.get("apply_command") + "`");
+        }
+        Map<String, Object> shared = (Map<String, Object>) report.get("store");
+        if (shared != null) {
+            System.out.println();
+            System.out.println("shared store: " + shared.get("root"));
+            System.out.println("  " + shared.get("entries") + " entries, " + shared.get("bytes")
+                    + " bytes; " + shared.get("references") + " live reference(s), "
+                    + shared.get("stale_references") + " stale; " + shared.get("unreferenced_entries")
+                    + " unreferenced entr" + (Integer.valueOf(1).equals(shared.get("unreferenced_entries")) ? "y" : "ies")
+                    + " (" + shared.get("unreferenced_bytes") + " bytes; `skill-manager cache store "
+                    + "prune` reclaims them)");
+        }
+    }
+
+    private static String bytes(Object value) {
+        return value == null ? "not measured" : value + " bytes";
     }
 
     // ------------------------------------------------------------------ store
@@ -548,6 +838,20 @@ public final class CacheCommand implements Callable<Integer> {
                 ? resolver.lazyArtifacts() : HomePolicy.lazyArtifactsDefault(store));
         report.put("lazy_artifacts", legacy);
 
+        // MRC-11: the description beside the shape the home was last made to
+        // match. `defers_unbuilt` is the tier default the description does not
+        // carry (MRC-5-DF-02): a class no layer names reads `private (default)`
+        // and, in a home that defers, is still built on demand.
+        boolean defers;
+        try {
+            defers = CacheResolver.defersArtifacts(store);
+        } catch (IOException | RuntimeException unreadable) {
+            defers = false;
+        }
+        report.put("defers_unbuilt", defers);
+        CacheShapeRecord shaped = CacheShapeRecord.read(store);
+        List<String> pending = new ArrayList<>();
+
         List<Map<String, Object>> classes = new ArrayList<>();
         for (CacheClass cls : CacheClass.values()) {
             Decision d = resolver.resolve(cls);
@@ -556,7 +860,24 @@ public final class CacheCommand implements Callable<Integer> {
             row.put("mode", d.mode().wire());
             row.put("layer", d.layer().wire());
             row.put("source", d.source());
-            row.put("notes", d.notes());
+            List<String> notes = new ArrayList<>(d.notes());
+            boolean provisioned = CacheResolver.LAZY_ARTIFACT_CLASSES.contains(cls);
+            if (defers && provisioned && d.layer() == Layer.DEFAULT) {
+                notes.add("no layer names this class; this home defers unbuilt artifacts, so a "
+                        + "tree that is not here is built on demand, not by `cache apply`");
+            }
+            if (d.mode() == Mode.LAZY && provisioned
+                    && "private".equals(CacheReshaper.observed(store, cls))) {
+                notes.add("lazy and present: a lazy class keeps what its first use built, or "
+                        + "what the clone that made this home carried");
+            }
+            row.put("notes", notes);
+            CacheShapeRecord.Applied applied = shaped.get(cls);
+            row.put("applied", CacheReport.appliedRow(applied));
+            row.put("observed", CacheReshaper.observed(store, cls));
+            boolean inSync = CacheReshaper.inSync(store, cls, d.mode(), applied);
+            row.put("in_sync", inSync);
+            if (!inSync) pending.add(cls.wire());
             Map<String, Object> declared = new LinkedHashMap<>();
             for (Layer layer : Layer.values()) {
                 Mode said = resolver.declared(layer, cls);
@@ -574,6 +895,9 @@ public final class CacheCommand implements Callable<Integer> {
             classes.add(row);
         }
         report.put("classes", classes);
+        report.put("apply_needed", pending);
+        report.put("apply_command", pending.isEmpty() ? null
+                : "skill-manager cache apply --home " + root);
 
         List<Map<String, Object>> dirs = new ArrayList<>();
         for (DirDecision d : resolver.dirs()) {
@@ -710,6 +1034,15 @@ public final class CacheCommand implements Callable<Integer> {
         for (Map<String, Object> row : (List<Map<String, Object>>) report.get("classes")) {
             System.out.printf("%-13s %-8s %-10s %s%n",
                     row.get("class"), row.get("mode"), row.get("layer"), row.get("source"));
+            Map<String, Object> applied = (Map<String, Object>) row.get("applied");
+            if (!Boolean.TRUE.equals(row.get("in_sync"))) {
+                System.out.println("    applied: " + (applied == null
+                        ? "nothing recorded; the home holds it as " + row.get("observed")
+                        : applied.get("mode") + " (by " + applied.get("by") + ")")
+                        + " — differs from the description: run `skill-manager cache apply`");
+            } else if (applied != null) {
+                System.out.println("    applied: " + applied.get("mode") + " (by " + applied.get("by") + ")");
+            }
             printOccupies((List<Map<String, Object>>) row.get("occupies"));
             if (row.get("shared_effect") != null) {
                 System.out.println("    shared: " + row.get("shared_effect"));

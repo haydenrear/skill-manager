@@ -448,6 +448,9 @@ public final class LazyHomeScaffoldTest {
         m.put("cache describe", new String[]{"cache", "describe"});
         m.put("cache set", new String[]{"cache", "set", "npm", "none"});
         m.put("cache profile", new String[]{"cache", "profile", "full"});
+        // MRC-11 (#474). Against a path that is not a home both refuse.
+        m.put("cache apply", new String[]{"cache", "apply", "--dry-run"});
+        m.put("cache report", new String[]{"cache", "report"});
         // MRC-7 (#470). A store that was never written, named explicitly so
         // the user's own store is not opened.
         m.put("cache store", new String[]{"cache", "store"});

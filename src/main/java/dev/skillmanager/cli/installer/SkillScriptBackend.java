@@ -391,6 +391,31 @@ public final class SkillScriptBackend implements InstallerBackend {
     }
 
     /**
+     * The shared store key, and the install fingerprint behind it, that
+     * {@link #installShared} would use for {@code dep} in {@code store} now.
+     * For {@code cache apply} (MRC-11), which publishes a tree this home
+     * already built instead of running the script again.
+     *
+     * @param capturesTools as {@link #storeFingerprint(String, CliDependency, String, Path, boolean)}
+     */
+    static StoreIdentity storeIdentity(SkillStore store, String unitName, CliDependency dep,
+                                       boolean capturesTools) throws IOException {
+        CliDependency.InstallTarget target = pickTarget(dep);
+        if (target == null || target.script() == null || target.script().isBlank()) {
+            throw new IOException("skill-script " + dep.name() + " declares no install script");
+        }
+        ResolvedScript resolved = resolveScript(store, unitName, target.script());
+        String install = fingerprintScripts(resolved.scriptsDir, target.script(), target.args());
+        return new StoreIdentity(new SharedStore.Key(
+                CacheDescription.CacheClass.SKILL_SCRIPT.wire(),
+                storeFingerprint(unitName, dep, install, resolved.skillRoot, capturesTools)),
+                install, target.binary());
+    }
+
+    /** @see #storeIdentity */
+    record StoreIdentity(SharedStore.Key key, String installFingerprint, String binary) {}
+
+    /**
      * Take this environment from the shared store, building the entry first
      * when the store does not hold it.
      *

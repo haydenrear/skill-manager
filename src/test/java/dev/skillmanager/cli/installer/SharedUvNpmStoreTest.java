@@ -620,6 +620,87 @@ public final class SharedUvNpmStoreTest {
             assertFalse(Files.exists(scene.storeRoot), "and no store entry was made for it");
         });
 
+        // ------------------------------------------------ cache apply (MRC-11)
+
+        suite.test("cache apply: a private uv tool and npm package become the store's entries, and still run", () -> {
+            if (skipWithout("python", PYTHON) || skipWithout("node", NODE)) return;
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("one", "private", "private");
+            installAndRecord(home, "pip");
+            installAndRecord(home, "npm");
+            String pipBefore = run(home.cliBinDir().resolve(PIP_TOOL).toString());
+            String npmBefore = run(home.cliBinDir().resolve(NPM_TOOL).toString());
+            Files.writeString(home.root().resolve("home.policy.toml"),
+                    "policy = \"live\"\n\n[cache]\nuv-tools = \"shared\"\nnpm = \"shared\"\n");
+
+            var result = dev.skillmanager.policy.CacheReshaper.apply(home,
+                    dev.skillmanager.policy.CacheReshaper.Options.defaults(), false);
+
+            for (CacheClass cls : List.of(CacheClass.UV_TOOLS, CacheClass.NPM)) {
+                var row = result.classes().stream().filter(c -> c.plan().cls() == cls).findFirst().orElseThrow();
+                assertEquals("APPLIED", row.outcome().name(), cls.wire() + ": " + row.error() + " "
+                        + row.plan().steps().stream().map(st -> st.line()).toList());
+                assertEquals(List.of("publish", "materialize"),
+                        row.plan().steps().stream().map(st -> st.action().wire()).toList(),
+                        cls.wire() + ": this home's tree becomes the entry");
+            }
+            assertEquals(1, scene.count("uv-install"), "uv ran once, for the private install");
+            assertEquals(1, scene.count("npm-install"), "npm ran once, for the private install");
+            assertEquals(2, scene.store().list().size(), "one entry per tool");
+            assertEquals(pipBefore, run(home.cliBinDir().resolve(PIP_TOOL).toString()), "the uv tool still runs");
+            assertEquals(npmBefore, run(home.cliBinDir().resolve(NPM_TOOL).toString()), "the npm package still runs");
+            assertEquals(2, SharedStore.materialized(home.root()).size(), "the home records both copies");
+            assertFalse(dev.skillmanager.policy.CacheReshaper.apply(home,
+                    dev.skillmanager.policy.CacheReshaper.Options.defaults(), false).plan().changes(),
+                    "applying again changes nothing");
+
+            // A second home takes the entries without an installer, as MRC-9 built it.
+            SkillStore second = scene.home("two", "shared", "shared");
+            installAndRecord(second, "pip");
+            installAndRecord(second, "npm");
+            assertEquals(1, scene.count("uv-install"), "the second home ran no uv");
+            assertEquals(1, scene.count("npm-install"), "and no npm");
+            assertContains(run(second.cliBinDir().resolve(PIP_TOOL).toString()),
+                    second.root() + "/venvs/" + PIP_TOOL,
+                    "an entry published by cache apply runs in another home, from that home");
+        });
+
+        suite.test("cache apply: uv-tools to a link on the lock's word, and back by the backend", () -> {
+            if (skipWithout("python", PYTHON)) return;
+            Scene scene = Scene.create();
+            SkillStore parent = scene.home("parent", "private", "private");
+            SkillStore child = scene.home("child", "private", "private");
+            dev.skillmanager.store.HomeProvenance.recordDescent(parent.root(), child.root());
+            installAndRecord(parent, "pip");
+            installAndRecord(child, "pip");
+            String expected = run(child.cliBinDir().resolve(PIP_TOOL).toString());
+            Files.writeString(child.root().resolve("home.policy.toml"),
+                    "policy = \"live\"\n\n[cache]\nuv-tools = \"link\"\n");
+            var only = dev.skillmanager.policy.CacheReshaper.Options.defaults()
+                    .only(java.util.Set.of(CacheClass.UV_TOOLS));
+
+            var linked = dev.skillmanager.policy.CacheReshaper.apply(child, only, false).classes().get(0);
+            assertEquals("APPLIED", linked.outcome().name(), "linked: " + linked.plan().refusal()
+                    + " " + linked.error());
+            assertEquals(List.of("remove-tree", "place-link"),
+                    linked.plan().steps().stream().map(st -> st.action().wire()).toList(), "remove, then link");
+            assertTrue(Files.isSymbolicLink(child.root().resolve("venvs")), "venvs is a link");
+            assertContains(run(child.cliBinDir().resolve(PIP_TOOL).toString()),
+                    parent.root() + "/venvs/" + PIP_TOOL, "the tool runs through the link, from the parent's tree");
+
+            Files.writeString(child.root().resolve("home.policy.toml"),
+                    "policy = \"live\"\n\n[cache]\nuv-tools = \"private\"\n");
+            var back = dev.skillmanager.policy.CacheReshaper.apply(child, only, false).classes().get(0);
+            assertEquals("APPLIED", back.outcome().name(), "private again: " + back.error());
+            assertEquals(List.of("remove-link", "provision"),
+                    back.plan().steps().stream().map(st -> st.action().wire()).toList(), "unlink, then install");
+            assertTrue(Files.isDirectory(child.root().resolve("venvs/" + PIP_TOOL), LinkOption.NOFOLLOW_LINKS),
+                    "a real environment in the child");
+            assertEquals(3, scene.count("uv-install"), "uv ran once more, in the child");
+            assertEquals(expected, run(child.cliBinDir().resolve(PIP_TOOL).toString()), "and the tool runs");
+            assertTrue(Files.isDirectory(parent.root().resolve("venvs/" + PIP_TOOL)), "the parent's is untouched");
+        });
+
         return suite.runAll();
     }
 

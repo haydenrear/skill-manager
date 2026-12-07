@@ -20,7 +20,11 @@ import java.util.stream.Stream;
  * of those paths on disk: which class a path belongs to, which trees a class
  * has in a home, and which of them are symbolic links to the parent home.
  *
- * <p>A link is <b>declared</b> when all three hold ({@code CacheInternal}'s
+ * <p>A link is <b>declared</b> when the home's {@link CacheShapeRecord} says
+ * the class was shaped {@code link} to the home the link names (MRC-11: the
+ * model's {@code shaped}, so a link stays declared between a {@code cache set}
+ * and the {@code cache apply} that removes it). For a home with no record it
+ * is declared when all three hold ({@code CacheInternal}'s
  * {@code NoTreeNamesAnotherHomeUnlessDeclaredLink}):
  *
  * <ol>
@@ -199,19 +203,47 @@ public final class CacheShape {
             }
         }
         if (found.isEmpty()) return List.of();
-        CacheResolver resolver;
+        // MRC-11: the record of what the home was last shaped to answers first.
+        // A link placed by `home clone` or `cache apply` stays declared after
+        // `cache set` changes the description, until `cache apply` removes it.
+        CacheShapeRecord record = CacheShapeRecord.read(store);
+        Path recordedParent = null;
+        if (!record.isEmpty()) {
+            try {
+                recordedParent = CacheResolver.parentHome(store);
+            } catch (RuntimeException unreadable) {
+                // No parent to be a declared link to; the description decides below.
+            }
+        }
+        boolean allRecorded = true;
+        for (Link link : found) allRecorded &= recorded(link, record, recordedParent);
+        if (allRecorded) return List.copyOf(found);
+        CacheResolver resolver = null;
+        String unreadable = null;
         try {
             resolver = CacheResolver.forHome(store);
-        } catch (IOException | RuntimeException unreadable) {
-            String why = "this home's cache description cannot be read (" + unreadable.getMessage() + ")";
-            return found.stream().map(l -> new Link(l.cls(), l.rel(), l.path(), l.target(), why)).toList();
+        } catch (IOException | RuntimeException failed) {
+            unreadable = "this home's cache description cannot be read (" + failed.getMessage() + ")";
         }
         List<Link> out = new ArrayList<>();
         for (Link link : found) {
-            out.add(new Link(link.cls(), link.rel(), link.path(), link.target(),
-                    whyUndeclared(link, resolver)));
+            String why = recorded(link, record, recordedParent) ? null
+                    : resolver == null ? unreadable : whyUndeclared(link, resolver);
+            out.add(new Link(link.cls(), link.rel(), link.path(), link.target(), why));
         }
         return List.copyOf(out);
+    }
+
+    /**
+     * Whether the home's shape record lists {@code link} among the links
+     * placed for its class, and it names that path in {@code parent}.
+     */
+    private static boolean recorded(Link link, CacheShapeRecord record, Path parent) {
+        CacheShapeRecord.Applied applied = record.get(link.cls());
+        if (applied == null || applied.mode() != Mode.LINK || parent == null) return false;
+        if (!applied.links().contains(link.rel())) return false;
+        Path expected = parent.resolve(link.rel()).normalize();
+        return link.target().equals(expected) || real(link.target()).equals(real(expected));
     }
 
     private static String whyUndeclared(Link link, CacheResolver resolver) {

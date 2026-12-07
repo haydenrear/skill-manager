@@ -52,6 +52,8 @@ public final class CliMetadata {
             command("cache describe"),
             command("cache set"),
             command("cache profile"),
+            command("cache apply"),
+            command("cache report"),
             command("cache store"),
             command("cache store list"),
             command("cache store prune"),
