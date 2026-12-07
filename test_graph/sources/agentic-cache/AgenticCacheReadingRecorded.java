@@ -41,7 +41,8 @@ public class AgenticCacheReadingRecorded {
     static final NodeSpec SPEC = NodeSpec.of("agentic.cache.reading.recorded")
             .kind(NodeSpec.Kind.REPORT)
             .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers",
-                    "agentic.cache.shared.store", "agentic.cache.clone.profile")
+                    "agentic.cache.shared.store", "agentic.cache.shared.uv.npm",
+                    "agentic.cache.clone.profile")
             .tags("agentic-cache", "report")
             .timeout("120s")
             .output("reading", "string");
@@ -154,6 +155,40 @@ public class AgenticCacheReadingRecorded {
                     home + ".wall_ms", home + ".df_delta_kib", home + ".steps",
                     home + ".skill_script_installs_run", home + ".every_declared_artifact_built"));
         }
+        // MRC-9 (#472): two homes whose project layer says uv-tools and npm
+        // are shared.
+        out.addAll(List.of(
+                "shared_uv_npm.store",
+                "shared_uv_npm.second_home_took_both_without_an_install",
+                "shared_uv_npm.first_home_log_shows_installs",
+                "shared_uv_npm.second_home_log_names_an_install",
+                "shared_uv_npm.uv_tool_runs_from_second_home",
+                "shared_uv_npm.npm_tool_runs_from_second_home",
+                "shared_uv_npm.lock_rows_read_as_a_private_installs",
+                "summary.shared_uv_npm_second_home_took_both_without_an_install",
+                "summary.shared_uv_npm_second_home_uv_tools_private_bytes",
+                "summary.shared_uv_npm_second_home_npm_private_bytes"));
+        for (String cls : List.of(AgenticCacheSupport.CLASS_UV_TOOLS, AgenticCacheSupport.CLASS_NPM)) {
+            String entries = "shared_uv_npm.classes." + cls;
+            String cost = "shared_uv_npm.cost." + cls;
+            out.addAll(List.of(entries + ".entries_after_first_home",
+                    entries + ".entries_after_second_home",
+                    entries + ".second_home_holds_a_live_reference",
+                    cost + ".second_home_measurable_bytes",
+                    cost + ".second_home_private_bytes",
+                    cost + ".second_home_shared_with_first_home_bytes",
+                    cost + ".second_home_shared_with_store_bytes"));
+            for (String key : List.of("a", "b")) {
+                String home = "shared_uv_npm.homes." + key;
+                out.addAll(List.of(home + ".classes." + cls + ".mode",
+                        home + ".classes." + cls + ".decided_by"));
+            }
+        }
+        for (String key : List.of("a", "b")) {
+            String home = "shared_uv_npm.homes." + key;
+            out.addAll(List.of(home + ".wall_ms", home + ".df_delta_kib", home + ".steps",
+                    home + ".every_declared_artifact_built"));
+        }
         // MRC-8 (#471): a worktree home created under a cache profile.
         out.addAll(List.of(
                 "clone_profiles.cheap.create.wall_ms",
@@ -194,6 +229,9 @@ public class AgenticCacheReadingRecorded {
             Map<String, Object> sharedStore =
                     AgenticCacheSupport.readFragment(ctx, "shared-store");
             if (sharedStore == null) missingFragments.add("shared-store");
+            Map<String, Object> sharedUvNpm =
+                    AgenticCacheSupport.readFragment(ctx, "shared-uv-npm");
+            if (sharedUvNpm == null) missingFragments.add("shared-uv-npm");
             if (cloneProfiles == null) missingFragments.add("clone-profiles");
             if (instrument == null) missingFragments.add("instrument");
             if (fixture == null) missingFragments.add("fixture");
@@ -250,6 +288,15 @@ public class AgenticCacheReadingRecorded {
             summary.put("shared_store_second_home_skill_script_private_bytes",
                     sharedStore == null ? null
                             : at(sharedStore, "cost.second_home_cache_private_bytes"));
+            summary.put("shared_uv_npm_second_home_took_both_without_an_install",
+                    sharedUvNpm == null ? null
+                            : sharedUvNpm.get("second_home_took_both_without_an_install"));
+            summary.put("shared_uv_npm_second_home_uv_tools_private_bytes",
+                    sharedUvNpm == null ? null : at(sharedUvNpm, "cost."
+                            + AgenticCacheSupport.CLASS_UV_TOOLS + ".second_home_private_bytes"));
+            summary.put("shared_uv_npm_second_home_npm_private_bytes",
+                    sharedUvNpm == null ? null : at(sharedUvNpm, "cost."
+                            + AgenticCacheSupport.CLASS_NPM + ".second_home_private_bytes"));
             Map<String, Object> full = new LinkedHashMap<>();
             if (cloneProfiles != null) full.put("clone_profiles", cloneProfiles);
             summary.put("cheap_create_wall_ms", at(full, "clone_profiles.cheap.create.wall_ms"));
@@ -285,6 +332,15 @@ public class AgenticCacheReadingRecorded {
                     + "(SKILL_MANAGER_SHARED_STORE = <run root>/shared-store). No policy file "
                     + "is edited: the project layer decides; asserted by "
                     + "agentic.cache.shared.store");
+            method.put("shared_uv_npm", "two worktree homes of their own (uvnpm-a, uvnpm-b) "
+                    + "cloned from the project home, each beside a skill-project.toml whose "
+                    + "[cache] says skill-script, uv-tools and npm = \"shared\"; the same four "
+                    + "commands as shared_store, on the same store. \"Without an install\" is "
+                    + "read from the store (the entries the first home built stand unchanged "
+                    + "and the second home holds a live reference to each) and from the second "
+                    + "home's command logs; per-class private bytes are recorded and not "
+                    + "judged, both trees being mostly files under the probe's 4096 bytes; "
+                    + "asserted by agentic.cache.shared.uv.npm");
             method.put("description_layers", "a probe home cloned from the project home; one "
                     + "layer set at a time from least to most specific, each to a different "
                     + "mode, and `cache describe --json` asked which layer decided "
@@ -307,6 +363,7 @@ public class AgenticCacheReadingRecorded {
             reading.put("worktrees", worktrees);
             reading.put("description", description);
             reading.put("shared_store", sharedStore);
+            reading.put("shared_uv_npm", sharedUvNpm);
             reading.put("clone_profiles", cloneProfiles);
 
             List<String> missingFields = new ArrayList<>();
@@ -572,6 +629,38 @@ public class AgenticCacheReadingRecorded {
                 .append("The profile-full homes wrote nothing to the store: ")
                 .append(at(reading, "shared_store.profile_full_wrote_nothing_to_the_store"))
                 .append(".\n");
+
+        md.append("\n## Shared store: uv-tools and npm in mode shared (clause a)\n\n");
+        md.append("Two more worktree homes, the project layer saying `skill-script`, `uv-tools` ")
+                .append("and `npm` are `shared`. The second home took both without an install: ")
+                .append(at(reading, "shared_uv_npm.second_home_took_both_without_an_install"))
+                .append(" (the first home's log shows the installs: ")
+                .append(at(reading, "shared_uv_npm.first_home_log_shows_installs"))
+                .append("; the second home's names one: ")
+                .append(at(reading, "shared_uv_npm.second_home_log_names_an_install"))
+                .append("). The uv tool runs from the second home: ")
+                .append(at(reading, "shared_uv_npm.uv_tool_runs_from_second_home"))
+                .append("; the npm tool: ")
+                .append(at(reading, "shared_uv_npm.npm_tool_runs_from_second_home"))
+                .append(". Its lock rows carry the project home's install fingerprints: ")
+                .append(at(reading, "shared_uv_npm.lock_rows_read_as_a_private_installs"))
+                .append(".\n\n");
+        md.append("| Class | Entries after first / second home | Second home holds a live reference | Measurable bytes | Backed by first home | Backed by store | Private | Private under profile full |\n");
+        md.append("| --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        for (String cls : List.of(AgenticCacheSupport.CLASS_UV_TOOLS, AgenticCacheSupport.CLASS_NPM)) {
+            String entries = "shared_uv_npm.classes." + cls;
+            String cost = "shared_uv_npm.cost." + cls;
+            md.append("| ").append(cls)
+                    .append(" | ").append(at(reading, entries + ".entries_after_first_home"))
+                    .append(" / ").append(at(reading, entries + ".entries_after_second_home"))
+                    .append(" | ").append(at(reading, entries + ".second_home_holds_a_live_reference"))
+                    .append(" | ").append(at(reading, cost + ".second_home_measurable_bytes"))
+                    .append(" | ").append(at(reading, cost + ".second_home_shared_with_first_home_bytes"))
+                    .append(" | ").append(at(reading, cost + ".second_home_shared_with_store_bytes"))
+                    .append(" | ").append(at(reading, cost + ".second_home_private_bytes"))
+                    .append(" | ").append(at(reading, cost + ".profile_full_second_home_private_bytes"))
+                    .append(" |\n");
+        }
 
         md.append("\n## Method\n\n");
         Map<String, Object> method = (Map<String, Object>) reading.get("method");

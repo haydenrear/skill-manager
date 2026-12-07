@@ -140,6 +140,9 @@ public final class SkillScriptBackend implements InstallerBackend {
      */
     public static final String SCRIPTS_DIRNAME = "skill-scripts";
 
+    /** The home directory of the tools class, which only these scripts write. */
+    static final String TOOLS_DIRNAME = "tools";
+
     @Override public String id() { return "skill-script"; }
 
     /**
@@ -341,11 +344,23 @@ public final class SkillScriptBackend implements InstallerBackend {
      */
     static String storeFingerprint(String unitName, CliDependency dep, String installFingerprint,
                                    Path unitRoot) throws IOException {
+        return storeFingerprint(unitName, dep, installFingerprint, unitRoot, false);
+    }
+
+    /**
+     * @param capturesTools whether the entry also holds what the script wrote
+     *        under {@code tools/} (MRC-9: the tools class in mode shared). Such
+     *        an entry has other outputs than one built without, so it is
+     *        another key; an entry built without keeps the key it had.
+     */
+    static String storeFingerprint(String unitName, CliDependency dep, String installFingerprint,
+                                   Path unitRoot, boolean capturesTools) throws IOException {
         Fingerprints fp = Fingerprints.scheme("shared-store-skill-script-v1")
                 .field("unit", unitName)
                 .field("tool", dep.name())
                 .field("platform", Platform.currentKey())
                 .field("install", installFingerprint);
+        if (capturesTools) fp.field("outputs", "cache,bin/cli,tools");
         List<Path> files = new ArrayList<>();
         Files.walkFileTree(unitRoot, new java.nio.file.SimpleFileVisitor<>() {
             @Override
@@ -415,20 +430,28 @@ public final class SkillScriptBackend implements InstallerBackend {
                                          ResolvedScript resolved, String installFingerprint,
                                          String slot) throws IOException {
         SharedStore shared = SharedStore.open();
+        // MRC-9 (#472): the tools class has no build of its own. Its trees are
+        // written by these scripts, so in mode shared they are part of the
+        // script's entry.
+        boolean capturesTools = SharedToolTree.resolvesShared(store,
+                CacheDescription.CacheClass.TOOLS, skillName, "skill-script " + dep.name());
         SharedStore.Key key = new SharedStore.Key(
                 CacheDescription.CacheClass.SKILL_SCRIPT.wire(),
-                storeFingerprint(skillName, dep, installFingerprint, resolved.skillRoot));
+                storeFingerprint(skillName, dep, installFingerprint, resolved.skillRoot,
+                        capturesTools));
         Map<String, String> facts = new LinkedHashMap<>();
         facts.put("unit", skillName);
         facts.put("tool", dep.name());
         facts.put("platform", Platform.currentKey());
         facts.put("install_fingerprint", installFingerprint);
+        if (capturesTools) facts.put("captures", "tools");
 
         Map<String, Long> binBefore = binStamps(store);
         SharedStore.Materialization made;
         try {
             made = shared.obtain(key, slot, store.root(), store.root(), facts,
-                    staging -> buildIntoStore(staging, dep, store, skillName, target, resolved));
+                    staging -> buildIntoStore(staging, dep, store, skillName, target, resolved,
+                            capturesTools));
         } catch (SharedStore.NotRelocatableException cannot) {
             Log.warn("cli: skill-script %s — %s. Installing it privately in this home instead.",
                     dep.name(), cannot.getMessage());
@@ -474,13 +497,23 @@ public final class SkillScriptBackend implements InstallerBackend {
      */
     private List<String> buildIntoStore(Path staging, CliDependency dep, SkillStore store,
                                         String skillName, CliDependency.InstallTarget target,
-                                        ResolvedScript resolved) throws IOException {
+                                        ResolvedScript resolved, boolean capturesTools)
+            throws IOException {
         Path home = store.root().toAbsolutePath().normalize();
         Path cache = staging.resolve(home.relativize(store.cacheDir().toAbsolutePath().normalize()));
         Path bin = staging.resolve(home.relativize(store.cliBinDir().toAbsolutePath().normalize()));
         Files.createDirectories(cache);
         Files.createDirectories(bin);
         List<Path> view = new ArrayList<>();
+        // tools/ in mode shared: a directory of the staging view the script
+        // writes into, holding links to the tools the home already has so a
+        // script that reads one finds it. What is left when the links are
+        // removed is what this script wrote.
+        Path tools = staging.resolve(TOOLS_DIRNAME);
+        if (capturesTools) {
+            Files.createDirectories(tools);
+            linkView(home.resolve(TOOLS_DIRNAME), tools, view);
+        }
         linkView(home, staging, view);
         linkView(store.cliBinDir().getParent(), bin.getParent(), view);
 
@@ -518,7 +551,7 @@ public final class SkillScriptBackend implements InstallerBackend {
                     + "skill-script private`).");
         }
         List<String> outputs = new ArrayList<>();
-        for (Path dir : List.of(cache, bin)) {
+        for (Path dir : capturesTools ? List.of(cache, bin, tools) : List.of(cache, bin)) {
             try (var entries = Files.list(dir)) {
                 for (Path entry : entries.sorted().toList()) {
                     outputs.add(staging.relativize(entry).toString().replace('\\', '/'));

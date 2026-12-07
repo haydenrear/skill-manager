@@ -3,8 +3,8 @@
 MRC-7 (#470) of epic `monorepo-cache` (#463). A cache class whose effective mode
 is `shared` is built once per fingerprint into a per-user store and
 materialized into each home that needs it. This ticket ships the store and its
-first user, the `skill-script` class. MRC-9 adds classes; MRC-11 reshapes homes
-with it.
+first user, the `skill-script` class. MRC-9 (#472) adds `uv-tools`, `npm` and
+`tools`, and decides `pm` (below). MRC-11 reshapes homes with it.
 
 Model: `specs/desired_program_model/CacheInternal.tla`, actions
 `BuildIntoSharedStore`, `MaterializeFromSharedStore`, `PruneSharedStore`;
@@ -300,6 +300,130 @@ that home.
 **Back to private.** A private script run in a slot that held a materialized
 tree releases the reference.
 
+## The uv-tools class (MRC-9)
+
+`PipBackend` takes the shared path when `uv-tools` resolves to `shared` for the
+requesting unit (`SharedUvTool`). The presence check comes first, as in private.
+
+**Key.** `uv-tools/<fingerprint>`, scheme `shared-store-uv-tools-v1`: the
+declared spec verbatim, the version of the distribution it resolves to, the
+Python implementation and version (`cpython-3.13.1`), and the platform.
+
+- The resolved version is known before anything is installed. An exact pin
+  (`name==1.2.3`, extras allowed) states it. Any other spec is put to
+  `uv pip compile --no-deps`, which reads index metadata and installs nothing.
+  When neither gives a version (a URL or path requirement, or the index cannot
+  be reached) the tool is installed privately, with a warning.
+- The interpreter is the one `uv python find` names, and the build passes it
+  to `uv tool install --python`. Its path is not in the key. When uv names no
+  interpreter the tool is installed privately (uv may then download one).
+- Transitive dependencies are not in the key. Two homes that hit one entry get
+  the dependency versions the first build resolved.
+
+**Slot.** The distribution name (`venvs/<name>`).
+
+**Entry.** `venvs/<name>` and nothing else. `bin/cli` is not in it. A build
+runs `uv tool install` with `UV_TOOL_DIR` and `UV_TOOL_BIN_DIR` naming the
+staging view; `UV_LINK_MODE=hardlink` becomes `copy`, because sealing a
+hard-linked file would seal the package cache's copy.
+
+**Refused before publishing** (`SharedToolTree.requireRelocatable`), with the
+file named, and installed privately instead:
+
+- a compiled file other than `.pyc` that spells the build directory;
+- a text file over 8 MiB that spells it (the store does not rewrite those);
+- a built version that is not the keyed one;
+- a build that fails. The shared build names its interpreter and a private
+  install lets uv choose, so the private install is still tried and is what
+  reports a package that cannot be installed.
+
+**After the copy** (`SharedUvTool.repair`, then `verify`):
+
+| What | How |
+| --- | --- |
+| entry-point shebangs, `activate*`, `uv-receipt.toml`, `.pth`, `direct_url.json` | the store's text rewrite: build directory to this home |
+| `bin/python`, `pyvenv.cfg` `home` | left when the link reaches an executable; otherwise linked to the interpreter `uv python find` names now, and `home` set to its directory |
+| a `bin/` script whose `#!` names a Python outside the environment | pointed at `bin/python` |
+| `RECORD` rows of files under `bin/` | hash and size recomputed where the bytes changed |
+| `bin/cli/<entry point>` | linked in the home from `uv-receipt.toml`'s entry points |
+| check | `bin/python` runs, reports this environment as `sys.prefix`, and `importlib.metadata.version(<name>)` is the keyed version; the declared tool is usable from `bin/cli` |
+
+A copy that fails any step is removed, its reference released, and the tool is
+installed privately with a warning that says which step.
+
+**Lock and fingerprint.** `PipBackend.fingerprint` reads the `.dist-info` in
+`venvs/<name>`, which the copy holds, so the `cli-lock.toml` row is the row a
+private install writes. The entry's `install_fingerprint` fact is that digest.
+
+## The npm class (MRC-9)
+
+`NpmBackend` takes the shared path when `npm` resolves to `shared` for the
+requesting unit (`SharedNpmTree`).
+
+**Key.** `npm/<fingerprint>`, scheme `shared-store-npm-v1`: the requesting
+unit, the declared spec verbatim, the resolved version, the platform, and the
+bundled Node's version. The unit is in the key because the tree's place in a
+home is `npm/<unit>/...`: two units asking for one package are two entries.
+
+- An exact spec (`name@1.2.3`) states the version. Any other is put to
+  `npm view <spec> version`; a range takes the highest version listed. When
+  that gives none the package is installed privately, with a warning.
+
+**Slot.** `<unit>--<package>` with characters outside `[A-Za-z0-9._-]` replaced.
+
+**Entry.** `npm/<unit>/lib/node_modules/<package>`: the package with the
+dependencies a global install nests under it. Not the prefix, so a unit with
+two npm packages holds two entries side by side.
+
+**Refused before publishing**, and installed privately instead: a package npm
+installed as a link (a local directory spec); a relative link that leaves the
+package; a compiled file that spells the build directory (a native addon); a
+built version that is not the keyed one; a build that fails.
+
+**After the copy:**
+
+| What | How |
+| --- | --- |
+| absolute paths in text files | the store's text rewrite |
+| `npm/<unit>/bin/<name>` | made from the package's own `bin` declaration, as a relative link (`SharedNpmTree.linkBins`) |
+| `bin/cli/<name>` | linked in the home to the prefix link |
+| check | the bundled Node reads the copied `package.json` and its version is the keyed one; each `bin/cli` link reaches an executable |
+
+A copy that fails is removed and the package is installed privately.
+
+**Lock and fingerprint.** `NpmBackend.fingerprint` reads the installed
+`package.json`, so the row is a private install's.
+
+## The tools class (MRC-9)
+
+`tools/` has no installer of its own: skill-script installers write it. In mode
+`shared` it is part of the skill-script entry of the script that wrote it.
+
+- It takes effect only for a unit whose `skill-script` class is also `shared`.
+- The staging view then holds a real `tools/` with links to the tools the home
+  already has. What the script wrote there is an output of its entry
+  (`tools/<name>`), copied into every home that materializes the entry.
+- Such an entry has the key field `outputs = cache,bin/cli,tools` and the fact
+  `captures = tools`. An entry built with `tools` not shared keeps its MRC-7
+  key and outputs.
+- With `tools` not shared, a script's write under `tools/` reaches the building
+  home only (MRC-7 DF-02, unchanged).
+
+## The pm class: `shared` is accepted and does nothing (MRC-9)
+
+`pm/` (the bundled uv and node) is carried by `home clone`, which shares its
+blocks with the parent home on a copy-on-write filesystem. The baseline
+measured 0 private bytes of 203 MB in a worktree home. A store entry would
+share the same blocks a second way, add a path-repair step to a toolchain every
+other install depends on, and save nothing. So:
+
+- `pm = "shared"` is a valid description and changes no behaviour: `pm/` is
+  cloned and provisioned exactly as in `private`.
+- `cache describe` says so: the `pm` row carries `shared_effect` ("no effect:
+  ...") in JSON and a `shared:` line in the human report.
+- On a filesystem that cannot clone, `pm/` is a byte copy per home in either
+  mode. That cost is not addressed here.
+
 ## The artifact DAG
 
 A home that materialized an entry names it:
@@ -314,5 +438,12 @@ A home that materialized an entry names it:
   entry the tree came from is `stale`.
 - `build` says, in the plan, that the rebuild materializes the entry for the
   current inputs and never rewrites an entry.
+
+For uv-tools and npm (MRC-9) the entry holds the tree and not the `bin/cli`
+link, so the join is by path: `cli-shim:pip/<tool>` and `cli-shim:npm/<tool>`
+take the input from the materialized tree their link ends in, and
+`provisioned-tree:npm/<unit>` names every entry materialized beneath it.
+`store_entry_install_fingerprint` is the `pip-v1` / `npm-v1` digest, which is
+what the lock row records, so a materialized tool is not `stale`.
 
 A home in mode `private` has no `cache/shared-store.json` and none of the above.
