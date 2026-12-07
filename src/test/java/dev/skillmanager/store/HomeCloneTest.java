@@ -68,6 +68,52 @@ public final class HomeCloneTest {
                     "so is the child-home record naming somewhere else");
         });
 
+        suite.test("a mono-repo member's ledger is re-anchored like any other", () -> {
+            // MRC-16 (#493). A member's ledger sits one level down, at
+            // installed/<repo>/<unit>.projections.json (MRC-10). The clone
+            // re-anchored only the top level, so the member's row kept naming
+            // the SOURCE home's agent directory and the clone's own
+            // verification refused the copy it had just made.
+            Home src = Home.conventional("src-");
+            Home dst = Home.destination("dst-");
+            SkillStore source = new SkillStore(src.store);
+            Files.createDirectories(src.store.resolve("repos/mono/skills/member"));
+            Path ownClaudeSkills = src.root.resolve(".claude/skills");
+            new BindingStore(source).write(new ProjectionLedger("mono/member", List.of(
+                    new Binding("m1", "mono/member", UnitKind.SKILL, null, ownClaudeSkills,
+                            ConflictPolicy.ERROR, "2026-01-01T00:00:00Z",
+                            BindingSource.DEFAULT_AGENT,
+                            List.of(new Projection("m1",
+                                    src.store.resolve("repos/mono/skills/member"),
+                                    ownClaudeSkills.resolve("member"),
+                                    ProjectionKind.SYMLINK, null))))));
+            assertTrue(Files.isRegularFile(
+                            src.store.resolve("installed/mono/member.projections.json")),
+                    "fixture precondition: the member ledger is one level down");
+            assertEquals(List.of("b1", "b2", "m1"),
+                    new BindingStore(source).listAll().stream().map(Binding::bindingId)
+                            .sorted().toList(),
+                    "and a walk of the ledgers sees it");
+            assertEquals("mono/member",
+                    new BindingStore(source).findById("m1").orElseThrow().unitName(),
+                    "by id too");
+
+            HomeCloner.Report report = HomeCloner.cloneHome(src.store, dst.store);
+
+            assertTrue(report.clean(), "clone clean: " + report.leaks());
+            List<Binding> member = new BindingStore(new SkillStore(dst.store))
+                    .read("mono/member").bindings();
+            assertEquals(1, member.size(), "the member's row survives: " + member);
+            assertEquals(dst.root.resolve(".claude/skills"), member.get(0).targetRoot(),
+                    "its target follows the copy");
+            assertEquals(dst.root.resolve(".claude/skills/member"),
+                    member.get(0).projections().get(0).destPath(),
+                    "and so does the projection it would undo");
+            assertEquals(dst.store.resolve("repos/mono/skills/member"),
+                    member.get(0).projections().get(0).sourcePath(),
+                    "and the store side");
+        });
+
         suite.test("a legacy home full of absolute paths clones into a clean copy", () -> {
             // The owner's home predates the encoding; if the clone cannot
             // migrate it, the feature is useless on the only home that matters.

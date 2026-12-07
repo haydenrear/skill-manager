@@ -107,15 +107,13 @@ public final class BindingStore {
         List<Binding> out = new ArrayList<>();
         Path dir = store.installedDir();
         if (!Files.isDirectory(dir)) return out;
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.projections.json")) {
-            for (Path f : stream) {
-                try {
-                    ProjectionLedger l = mapPaths(
-                            mapper().readValue(f.toFile(), ProjectionLedger.class), false);
-                    out.addAll(l.bindings());
-                } catch (IOException ignored) {}
-            }
-        } catch (IOException ignored) {}
+        for (Path f : ledgerFiles(dir)) {
+            try {
+                ProjectionLedger l = mapPaths(
+                        mapper().readValue(f.toFile(), ProjectionLedger.class), false);
+                out.addAll(l.bindings());
+            } catch (IOException ignored) {}
+        }
         return out;
     }
 
@@ -123,20 +121,45 @@ public final class BindingStore {
     public Optional<LocatedBinding> findById(String bindingId) {
         Path dir = store.installedDir();
         if (!Files.isDirectory(dir)) return Optional.empty();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.projections.json")) {
-            for (Path f : stream) {
-                try {
-                    ProjectionLedger l = mapPaths(
-                            mapper().readValue(f.toFile(), ProjectionLedger.class), false);
-                    for (Binding b : l.bindings()) {
-                        if (b.bindingId().equals(bindingId)) {
-                            return Optional.of(new LocatedBinding(l.unitName(), b));
-                        }
+        for (Path f : ledgerFiles(dir)) {
+            try {
+                ProjectionLedger l = mapPaths(
+                        mapper().readValue(f.toFile(), ProjectionLedger.class), false);
+                for (Binding b : l.bindings()) {
+                    if (b.bindingId().equals(bindingId)) {
+                        return Optional.of(new LocatedBinding(l.unitName(), b));
                     }
-                } catch (IOException ignored) {}
+                }
+            } catch (IOException ignored) {}
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Every projection ledger under {@code installedDir}, in path order: the
+     * top-level {@code <unit>.projections.json} files and, one level down, the
+     * {@code <repo>/<unit>.projections.json} of mono-repo members (MRC-10 —
+     * {@link #file} resolves a qualified name to that depth). Every walker of
+     * the ledgers goes through here, so a member's ledger is listed, found by
+     * id and re-anchored by {@code home clone} like any other.
+     */
+    public static List<Path> ledgerFiles(Path installedDir) {
+        List<Path> out = new ArrayList<>();
+        if (!Files.isDirectory(installedDir)) return out;
+        try (DirectoryStream<Path> top = Files.newDirectoryStream(installedDir)) {
+            for (Path p : top) {
+                if (Files.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    try (DirectoryStream<Path> members =
+                                 Files.newDirectoryStream(p, "*.projections.json")) {
+                        for (Path m : members) out.add(m);
+                    } catch (IOException ignored) {}
+                } else if (p.getFileName().toString().endsWith(".projections.json")) {
+                    out.add(p);
+                }
             }
         } catch (IOException ignored) {}
-        return Optional.empty();
+        out.sort(java.util.Comparator.naturalOrder());
+        return out;
     }
 
     // -------------------------------------------------------- helpers
