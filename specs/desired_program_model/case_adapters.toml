@@ -12,6 +12,24 @@ adapter = "specs.program_model.production_adapters:CliHelpAdapter"
 [adapters.RenderProjectProfilesListHelp]
 adapter = "specs.program_model.production_adapters:CliHelpAdapter"
 
+[adapters.RenderArtifactsCommandHelp]
+adapter = "specs.program_model.production_adapters:CliHelpAdapter"
+
+[adapters.RenderBuildCommandHelp]
+adapter = "specs.program_model.production_adapters:CliHelpAdapter"
+
+[adapters.RenderExecCommandHelp]
+adapter = "specs.program_model.production_adapters:CliHelpAdapter"
+
+[adapters.RenderHomeCommandHelp]
+adapter = "specs.program_model.production_adapters:CliHelpAdapter"
+
+[adapters.RenderSandboxCommandHelp]
+adapter = "specs.program_model.production_adapters:CliHelpAdapter"
+
+[adapters.RenderGatewayAttachDetachHelp]
+adapter = "specs.program_model.production_adapters:CliHelpAdapter"
+
 [adapters.ExposeInstallLocalUnitWorkflowDocs]
 adapter = "specs.program_model.production_adapters:CliSkillDocsAdapter"
 
