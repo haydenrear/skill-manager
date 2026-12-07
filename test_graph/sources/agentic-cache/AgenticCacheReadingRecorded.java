@@ -1,0 +1,453 @@
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
+//SOURCES AgenticCacheSupport.java
+
+import com.hayden.testgraphsdk.sdk.JsonMapper;
+import com.hayden.testgraphsdk.sdk.Node;
+import com.hayden.testgraphsdk.sdk.NodeResult;
+import com.hayden.testgraphsdk.sdk.NodeSpec;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Joins what the measuring nodes wrote into ONE reading per run:
+ * {@code <report dir>/agentic-cache/reading.json} and {@code reading.md}.
+ *
+ * <h2>The field names are the contract</h2>
+ *
+ * <p>Later tickets of the epic assert on this file — MRC-5 the description
+ * layers, MRC-7 the shared store, MRC-8 the clone profile, MRC-9 uv and npm,
+ * MRC-11 apply, MRC-13 a mono-repo build — so {@link #STABLE_FIELDS} names
+ * every path they are told they may rely on, and this node fails when one is
+ * missing. Adding a field is free; renaming or removing one bumps
+ * {@code AgenticCacheSupport.SCHEMA} and is a change to every reader.
+ *
+ * <h2>No cost is judged here</h2>
+ *
+ * <p>The reading at the epic base is the baseline (committed under
+ * {@code results/epic-monorepo-cache/baseline/}); the target is set with the
+ * owner once it exists. A threshold added to this node before then would be a
+ * number nobody agreed to.
+ */
+public class AgenticCacheReadingRecorded {
+
+    static final NodeSpec SPEC = NodeSpec.of("agentic.cache.reading.recorded")
+            .kind(NodeSpec.Kind.REPORT)
+            .dependsOn("agentic.cache.worktree.b.built")
+            .tags("agentic-cache", "report")
+            .timeout("120s")
+            .output("reading", "string");
+
+    /** Dotted paths into {@code reading.json} that later tickets may assert on. */
+    static final List<String> STABLE_FIELDS = stableFields();
+
+    private static List<String> stableFields() {
+        List<String> out = new ArrayList<>(List.of(
+                "schema", "graph", "run_id", "commit", "dirty",
+                "instrument.platform.filesystem",
+                "instrument.volume.kind",
+                "instrument.volume.dedicated_requested",
+                "instrument.host_idle_noise.spread_kib",
+                "summary.volume_kind",
+                "instrument.idle_noise.spread_kib",
+                "instrument.idle_noise.drift_kib",
+                "instrument.calibration.written_kib",
+                "instrument.calibration.df_delta_kib",
+                "instrument.controls.hardlink_seen_shared",
+                "instrument.controls.bytecopy_seen_unshared",
+                "fixture.units",
+                "fixture.skill_script_payload_bytes",
+                "fixture.project_home.wall_ms",
+                "fixture.project_home.df_delta_kib",
+                "summary.max_idle_spread_kib"));
+        for (String name : AgenticCacheSupport.CLASSES) {
+            out.add("fixture.project_home.census.classes." + name + ".apparent_bytes");
+        }
+        for (String key : List.of("a", "b")) {
+            String wt = "worktrees." + key;
+            out.addAll(List.of(
+                    wt + ".create.wall_ms",
+                    wt + ".create.df_delta_kib",
+                    wt + ".create.idle_before.spread_kib",
+                    wt + ".create.steps",
+                    wt + ".create.cli_floor_ms",
+                    wt + ".create.load_average_1m",
+                    wt + ".create.provisioned_class_dirs_after_clone",
+                    wt + ".create.every_declared_artifact_built",
+                    "summary.worktree_" + key + "_private_bytes",
+                    wt + ".build.wall_ms",
+                    wt + ".build.df_delta_kib",
+                    wt + ".build.idle_before.spread_kib",
+                    wt + ".build.every_declared_artifact_built",
+                    wt + ".total.wall_ms",
+                    wt + ".total.df_delta_kib",
+                    "summary.worktree_" + key + "_create_wall_ms",
+                    "summary.worktree_" + key + "_create_df_delta_kib",
+                    "summary.worktree_" + key + "_build_wall_ms",
+                    "summary.worktree_" + key + "_build_df_delta_kib",
+                    "summary.worktree_" + key + "_total_wall_ms",
+                    "summary.worktree_" + key + "_total_df_delta_kib"));
+            for (String name : AgenticCacheSupport.CLASSES) {
+                String census = wt + ".build.census.classes." + name;
+                out.addAll(List.of(
+                        census + ".files",
+                        census + ".apparent_bytes",
+                        census + ".measurable_bytes",
+                        census + ".shared_with_project_bytes",
+                        census + ".shared_with_package_cache_bytes",
+                        census + ".private_bytes",
+                        wt + ".create.census_after_clone.classes." + name + ".private_bytes",
+                        wt + ".create.growth_after_clone." + name + ".apparent_bytes",
+                        wt + ".create.growth_after_clone." + name + ".private_bytes",
+                        "summary.worktree_" + key + "_private_bytes_by_class." + name,
+                        wt + ".build.growth." + name + ".apparent_bytes",
+                        wt + ".build.growth." + name + ".private_bytes"));
+            }
+        }
+        // Only the second home has a sibling to be shared with.
+        for (String name : AgenticCacheSupport.CLASSES) {
+            out.add("worktrees.b.build.census.classes." + name + ".shared_with_sibling_bytes");
+        }
+        return List.copyOf(out);
+    }
+
+    public static void main(String[] args) {
+        Node.run(args, SPEC, ctx -> {
+            Map<String, Object> instrument = AgenticCacheSupport.readFragment(ctx, "instrument");
+            Map<String, Object> fixture = AgenticCacheSupport.readFragment(ctx, "fixture");
+            Map<String, Object> worktrees = new LinkedHashMap<>();
+            Map<String, Object> summary = new LinkedHashMap<>();
+            List<String> missingFragments = new ArrayList<>();
+            if (instrument == null) missingFragments.add("instrument");
+            if (fixture == null) missingFragments.add("fixture");
+
+            long maxIdleSpread = instrument == null ? 0 : num(at(instrument, "idle_noise.spread_kib"));
+            for (String key : List.of("a", "b")) {
+                Map<String, Object> create =
+                        AgenticCacheSupport.readFragment(ctx, "worktree-" + key + "-create");
+                Map<String, Object> build =
+                        AgenticCacheSupport.readFragment(ctx, "worktree-" + key + "-build");
+                if (create == null) missingFragments.add("worktree-" + key + "-create");
+                if (build == null) missingFragments.add("worktree-" + key + "-build");
+                if (create == null || build == null) continue;
+
+                Map<String, Object> total = new LinkedHashMap<>();
+                total.put("wall_ms", num(create.get("wall_ms")) + num(build.get("wall_ms")));
+                total.put("df_delta_kib",
+                        num(create.get("df_delta_kib")) + num(build.get("df_delta_kib")));
+                Map<String, Object> worktree = new LinkedHashMap<>();
+                worktree.put("create", create);
+                worktree.put("build", build);
+                worktree.put("total", total);
+                worktrees.put(key, worktree);
+
+                String prefix = "worktree_" + key + "_";
+                summary.put(prefix + "create_wall_ms", create.get("wall_ms"));
+                summary.put(prefix + "create_df_delta_kib", create.get("df_delta_kib"));
+                summary.put(prefix + "build_wall_ms", build.get("wall_ms"));
+                summary.put(prefix + "build_df_delta_kib", build.get("df_delta_kib"));
+                summary.put(prefix + "total_wall_ms", total.get("wall_ms"));
+                summary.put(prefix + "total_df_delta_kib", total.get("df_delta_kib"));
+                // Bytes of the finished home backed by no reference: what it
+                // cost in blocks of its own, whichever step provisioned them.
+                summary.put(prefix + "private_bytes", at(build, "census.total.private_bytes"));
+                Map<String, Object> byClass = new LinkedHashMap<>();
+                for (String name : AgenticCacheSupport.CLASSES) {
+                    byClass.put(name, at(build, "census.classes." + name + ".private_bytes"));
+                }
+                summary.put(prefix + "private_bytes_by_class", byClass);
+                maxIdleSpread = Math.max(maxIdleSpread, num(at(create, "idle_before.spread_kib")));
+                maxIdleSpread = Math.max(maxIdleSpread, num(at(build, "idle_before.spread_kib")));
+            }
+            // The largest movement free space made with this graph idle, across
+            // every window sampled in the run: what a delta must exceed to be
+            // read as the workload's.
+            summary.put("max_idle_spread_kib", maxIdleSpread);
+            summary.put("volume_kind", instrument == null ? null : at(instrument, "volume.kind"));
+
+            Map<String, Object> method = new LinkedHashMap<>();
+            method.put("cli", "the checkout's raw build (./skill-manager), never skt and never "
+                    + "a home's pinned shim; wall times include its jbang/JVM start per command");
+            method.put("free_space", "sync, then df -kP on the volume holding the run's root, "
+                    + "before and after each step. instrument.volume.kind says whether that "
+                    + "volume is the run's own (dedicated: handed in through "
+                    + "AGENTIC_CACHE_VOLUME, see sources/agentic-cache/volume.sh) or the "
+                    + "host's (shared); on a shared volume read every delta against "
+                    + "idle_before.spread_kib and summary.max_idle_spread_kib, and never "
+                    + "compare readings of different kinds");
+            method.put("wall_time", "per CLI command, System.nanoTime around the process; "
+                    + "read against cli_floor_ms (the same CLI running --version) and "
+                    + "load_average_1m recorded beside it");
+            method.put("attribution", "sources/lib/extentprobe.py through classprobe.py: bytes "
+                    + "per cache class and how many are backed by the project home, the "
+                    + "package cache or the sibling worktree home; answers only for files of "
+                    + "at least 4096 bytes (measurable_bytes), never du");
+            method.put("create_steps", "home clone, home policy live, home describe --write, "
+                    + "home drift --record, sync --skip-mcp, home refresh-plugins, "
+                    + "exec --print-env");
+            method.put("not_measured", "git worktree add and the project's [worktree] "
+                    + "provision hook, which skt ticket new also runs");
+            method.put("thresholds", "none: this graph records");
+
+            Map<String, Object> reading = new LinkedHashMap<>();
+            reading.put("schema", AgenticCacheSupport.SCHEMA);
+            reading.put("graph", AgenticCacheSupport.GRAPH);
+            reading.put("run_id", ctx.runId());
+            reading.put("recorded_at", Instant.now().toString());
+            reading.putAll(AgenticCacheSupport.measuredCommit());
+            reading.put("method", method);
+            reading.put("summary", summary);
+            reading.put("instrument", instrument);
+            reading.put("fixture", fixture);
+            reading.put("worktrees", worktrees);
+
+            List<String> missingFields = new ArrayList<>();
+            for (String path : STABLE_FIELDS) {
+                if (!present(reading, path)) missingFields.add(path);
+            }
+
+            Path dir = AgenticCacheSupport.readingDir(ctx);
+            Path json = dir.resolve("reading.json");
+            Path markdown = dir.resolve("reading.md");
+            Files.writeString(json, JsonMapper.MAPPER.writeValueAsString(reading) + "\n");
+            Files.writeString(markdown, missingFragments.isEmpty()
+                    ? render(reading)
+                    : "# agentic-cache reading\n\nIncomplete: no fragment from "
+                            + missingFragments + "\n");
+
+            boolean every_measuring_node_wrote_its_part = missingFragments.isEmpty();
+            boolean the_reading_carries_every_stable_field = missingFields.isEmpty();
+            boolean pass = every_measuring_node_wrote_its_part
+                    && the_reading_carries_every_stable_field;
+            NodeResult result = pass
+                    ? NodeResult.pass(SPEC.id())
+                    : NodeResult.fail(SPEC.id(), "missingFragments=" + missingFragments
+                            + " missingFields=" + missingFields);
+            for (Map.Entry<String, Object> entry : summary.entrySet()) {
+                if (entry.getValue() instanceof Number n) result = result.metric(entry.getKey(), n);
+            }
+            return result
+                    .assertion("every_measuring_node_wrote_its_part",
+                            every_measuring_node_wrote_its_part)
+                    .assertion("the_reading_carries_every_stable_field",
+                            the_reading_carries_every_stable_field)
+                    .artifact("agentic-cache-reading", json.toString())
+                    .artifact("agentic-cache-reading-markdown", markdown.toString())
+                    .metric("stableFields", STABLE_FIELDS.size())
+                    .publish("reading", json.toString())
+                    .log("reading: " + json);
+        });
+    }
+
+    // ---------------------------------------------------------------- paths
+
+    /** The value at a dotted path, or null when any segment is absent. */
+    @SuppressWarnings("unchecked")
+    private static Object at(Map<String, Object> root, String path) {
+        Object current = root;
+        for (String segment : path.split("\\.")) {
+            if (!(current instanceof Map)) return null;
+            current = ((Map<String, Object>) current).get(segment);
+        }
+        return current;
+    }
+
+    /**
+     * Whether the KEY at a dotted path exists. A null value is a present field
+     * — {@code shared_with_sibling_bytes} is null for a home with no sibling —
+     * so this asks about the key, not the value.
+     */
+    @SuppressWarnings("unchecked")
+    private static boolean present(Map<String, Object> root, String path) {
+        Object current = root;
+        String[] segments = path.split("\\.");
+        for (int i = 0; i < segments.length; i++) {
+            if (!(current instanceof Map)) return false;
+            Map<String, Object> map = (Map<String, Object>) current;
+            if (!map.containsKey(segments[i])) return false;
+            current = map.get(segments[i]);
+        }
+        return true;
+    }
+
+    private static long num(Object value) {
+        return AgenticCacheSupport.number(value);
+    }
+
+    // ------------------------------------------------------------- markdown
+
+    @SuppressWarnings("unchecked")
+    private static String render(Map<String, Object> reading) {
+        StringBuilder md = new StringBuilder();
+        md.append("# agentic-cache reading\n\n");
+        md.append("- schema: `").append(reading.get("schema")).append("`\n");
+        md.append("- run: `").append(reading.get("run_id")).append("`, recorded ")
+                .append(reading.get("recorded_at")).append("\n");
+        md.append("- commit: `").append(reading.get("commit")).append("`")
+                .append(Boolean.TRUE.equals(reading.get("dirty")) ? " (working tree dirty)" : "")
+                .append("\n");
+        md.append("- platform: ").append(at(reading, "instrument.platform.os")).append(" ")
+                .append(at(reading, "instrument.platform.arch")).append(", ")
+                .append(at(reading, "instrument.platform.filesystem")).append("\n\n");
+
+        md.append("## Instrument\n\n");
+        md.append("| Reading | Value |\n| --- | --- |\n");
+        md.append("| Measuring volume | ").append(at(reading, "instrument.volume.kind"))
+                .append(" |\n");
+        md.append("| Load average (1 m) at start | ")
+                .append(at(reading, "instrument.load_average_1m")).append(" |\n");
+        md.append("| Host volume idle noise, same window: spread | ")
+                .append(kib(at(reading, "instrument.host_idle_noise.spread_kib")))
+                .append(" |\n");
+        md.append("| Idle noise, 10 samples 1 s apart: spread | ")
+                .append(kib(at(reading, "instrument.idle_noise.spread_kib"))).append(" |\n");
+        md.append("| Idle noise: drift (positive = host consumed) | ")
+                .append(kib(at(reading, "instrument.idle_noise.drift_kib"))).append(" |\n");
+        md.append("| Largest idle spread in any window of the run | ")
+                .append(kib(at(reading, "summary.max_idle_spread_kib"))).append(" |\n");
+        md.append("| Known write | ")
+                .append(kib(at(reading, "instrument.calibration.written_kib"))).append(" |\n");
+        md.append("| Free-space delta for the known write | ")
+                .append(kib(at(reading, "instrument.calibration.df_delta_kib"))).append(" |\n");
+        md.append("| Given back on deleting it | ")
+                .append(kib(at(reading, "instrument.calibration.reclaimed_on_delete_kib")))
+                .append(" |\n");
+        md.append("| Probe controls (hard link shared / byte copy unshared) | ")
+                .append(at(reading, "instrument.controls.hardlink_seen_shared")).append(" / ")
+                .append(at(reading, "instrument.controls.bytecopy_seen_unshared")).append(" |\n\n");
+
+        md.append("## Project home (the fixture; cold package cache)\n\n");
+        md.append("Built in ").append(ms(at(reading, "fixture.project_home.wall_ms")))
+                .append(", free-space delta ")
+                .append(kib(at(reading, "fixture.project_home.df_delta_kib"))).append(".\n\n");
+        md.append(censusTable((Map<String, Object>) at(reading, "fixture.project_home.census"),
+                false));
+
+        for (String key : List.of("a", "b")) {
+            String wt = "worktrees." + key;
+            md.append("\n## Worktree home ").append(key.toUpperCase(Locale.ROOT)).append("\n\n");
+            md.append("| Phase | Wall time | Free-space delta | Idle spread just before |\n");
+            md.append("| --- | --- | --- | --- |\n");
+            md.append("| create | ").append(ms(at(reading, wt + ".create.wall_ms"))).append(" | ")
+                    .append(kib(at(reading, wt + ".create.df_delta_kib"))).append(" | ")
+                    .append(kib(at(reading, wt + ".create.idle_before.spread_kib")))
+                    .append(" |\n");
+            md.append("| build every declared artifact | ")
+                    .append(ms(at(reading, wt + ".build.wall_ms"))).append(" | ")
+                    .append(kib(at(reading, wt + ".build.df_delta_kib"))).append(" | ")
+                    .append(kib(at(reading, wt + ".build.idle_before.spread_kib")))
+                    .append(" |\n");
+            md.append("| total | ").append(ms(at(reading, wt + ".total.wall_ms"))).append(" | ")
+                    .append(kib(at(reading, wt + ".total.df_delta_kib"))).append(" | |\n\n");
+
+            md.append("CLI floor (`--version`) ")
+                    .append(ms(at(reading, wt + ".create.cli_floor_ms")))
+                    .append("; load average (1 m) ")
+                    .append(at(reading, wt + ".create.load_average_1m")).append(".\n\n");
+            md.append("Create, per step:\n\n| Step | Exit | Wall time | Free-space delta |\n");
+            md.append("| --- | --- | --- | --- |\n");
+            Object steps = at(reading, wt + ".create.steps");
+            if (steps instanceof List<?> list) {
+                for (Object each : list) {
+                    Map<String, Object> step = (Map<String, Object>) each;
+                    md.append("| ").append(step.get("name")).append(" | ")
+                            .append(step.get("exit")).append(" | ")
+                            .append(ms(step.get("wall_ms"))).append(" | ")
+                            .append(kib(step.get("df_delta_kib"))).append(" |\n");
+                }
+            }
+            md.append("\nProvisioned class directories right after `home clone`: ")
+                    .append(at(reading, wt + ".create.provisioned_class_dirs_after_clone"))
+                    .append("; after every create step: ")
+                    .append(at(reading, wt + ".create.provisioned_class_dirs"))
+                    .append("; every declared artifact already built by create: ")
+                    .append(at(reading, wt + ".create.every_declared_artifact_built"))
+                    .append(".\n\n");
+
+            md.append("Create, growth per class after the clone (the later create steps):\n\n");
+            md.append(growthTable(
+                    (Map<String, Object>) at(reading, wt + ".create.growth_after_clone")));
+            md.append("\nBuild, growth per class (after `build --all` minus after create):\n\n");
+            md.append(growthTable((Map<String, Object>) at(reading, wt + ".build.growth")));
+            md.append("\nThe home after the build:\n\n");
+            md.append(censusTable((Map<String, Object>) at(reading, wt + ".build.census"), true));
+            md.append("\n`home verify` after the build exited ")
+                    .append(at(reading, wt + ".build.home_verify_exit")).append(".\n");
+        }
+
+        md.append("\n## Method\n\n");
+        Map<String, Object> method = (Map<String, Object>) reading.get("method");
+        for (Map.Entry<String, Object> entry : method.entrySet()) {
+            md.append("- **").append(entry.getKey()).append("**: ").append(entry.getValue())
+                    .append("\n");
+        }
+        return md.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String growthTable(Map<String, Object> growth) {
+        StringBuilder md = new StringBuilder();
+        md.append("| Class | Files | Apparent | Private (backed by no reference) |\n");
+        md.append("| --- | --- | --- | --- |\n");
+        List<String> rows = new ArrayList<>(AgenticCacheSupport.CLASSES);
+        rows.add("total");
+        for (String name : rows) {
+            Map<String, Object> g = (Map<String, Object>) growth.get(name);
+            md.append("| ").append(name).append(" | ").append(g.get("files")).append(" | ")
+                    .append(bytes(g.get("apparent_bytes"))).append(" | ")
+                    .append(bytes(g.get("private_bytes"))).append(" |\n");
+        }
+        return md.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String censusTable(Map<String, Object> census, boolean worktree) {
+        StringBuilder md = new StringBuilder();
+        md.append("| Class | Files | Apparent | Measurable | ");
+        if (worktree) md.append("Shared with project | ");
+        md.append("Shared with package cache | ");
+        if (worktree) md.append("Shared with sibling | ");
+        md.append("Private |\n| --- | --- | --- | --- | --- | ");
+        if (worktree) md.append("--- | --- | ");
+        md.append("--- |\n");
+        Map<String, Object> classes = (Map<String, Object>) census.get("classes");
+        List<String> rows = new ArrayList<>(AgenticCacheSupport.CLASSES);
+        rows.add("total");
+        for (String name : rows) {
+            Map<String, Object> c = (Map<String, Object>) ("total".equals(name)
+                    ? census.get("total") : classes.get(name));
+            md.append("| ").append(name).append(" | ").append(c.get("files")).append(" | ")
+                    .append(bytes(c.get("apparent_bytes"))).append(" | ")
+                    .append(bytes(c.get("measurable_bytes"))).append(" | ");
+            if (worktree) md.append(bytes(c.get("shared_with_project_bytes"))).append(" | ");
+            md.append(bytes(c.get("shared_with_package_cache_bytes"))).append(" | ");
+            if (worktree) md.append(bytes(c.get("shared_with_sibling_bytes"))).append(" | ");
+            md.append(bytes(c.get("private_bytes"))).append(" |\n");
+        }
+        return md.toString();
+    }
+
+    private static String kib(Object value) {
+        if (!(value instanceof Number n)) return "n/a";
+        return String.format(Locale.ROOT, "%,d KiB (%.1f MiB)", n.longValue(),
+                n.longValue() / 1024.0);
+    }
+
+    private static String bytes(Object value) {
+        if (!(value instanceof Number n)) return "n/a";
+        return String.format(Locale.ROOT, "%,d (%.1f MiB)", n.longValue(),
+                n.longValue() / (1024.0 * 1024.0));
+    }
+
+    private static String ms(Object value) {
+        if (!(value instanceof Number n)) return "n/a";
+        return String.format(Locale.ROOT, "%,d ms", n.longValue());
+    }
+}

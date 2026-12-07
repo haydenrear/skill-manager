@@ -7,11 +7,11 @@ command**, which runs the graphs meant to run here and prints the ones it did
 not run, each with its reason:
 
 ```
-python3 test_graph/run-graphs.py           # the 27 graphs meant to run here
+python3 test_graph/run-graphs.py           # the 28 graphs meant to run here
 python3 test_graph/run-graphs.py --list    # classification only; runs nothing
 ```
 
-Twenty-nine graphs are registered. Twenty-seven run; two are OPT-IN and excluded
+Thirty graphs are registered. Twenty-eight run; two are OPT-IN and excluded
 by default — `hyper-experiments` reaches github, npm and the live RunPod API
 (#143), and installs from a git/file coordinate since HP-12; `cheap-checks` (#414)
 is a local verdict graph, because its timing nodes need macOS `/usr/bin/time -l` and a
@@ -20,7 +20,11 @@ checkout project home while CI runs ubuntu. Run it with
 opt-in as that epic's red-by-design baseline until its terminal evaluation (HP-9,
 #413) read it green and moved it into the run set. `sponsored` was removed at HP-11
 (#426), and `browser-auth`, `password-reset` and `refresh-flow` at HP-12 (#427),
-with the registry server they tested. `run-graphs.py` names each opt-in graph and
+with the registry server they tested. `agentic-cache` (#466) is in the run set: it
+is the measuring graph of epic monorepo-cache (#463), it records what a worktree
+home costs to create and to build and asserts no threshold, and its reading is
+`test_graph/build/validation-reports/<runId>/agentic-cache/reading.{json,md}`.
+`run-graphs.py` names each opt-in graph and
 prints its opt-in command, so "did not run" can be told apart from "is
 not run here". It reads its verdicts from the sweep ledger, and it always exits
 0: it reports, it does not gate.

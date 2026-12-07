@@ -1,0 +1,1069 @@
+{
+  "schema" : "agentic-cache-reading/v1",
+  "graph" : "agentic-cache",
+  "run_id" : "20261207-173818",
+  "recorded_at" : "2026-12-07T17:40:48.535741Z",
+  "commit" : "f93faac3e3d6eeee3b161c600483352659d774bb",
+  "dirty" : false,
+  "method" : {
+    "cli" : "the checkout's raw build (./skill-manager), never skt and never a home's pinned shim; wall times include its jbang/JVM start per command",
+    "free_space" : "sync, then df -kP on the volume holding the run's root, before and after each step. instrument.volume.kind says whether that volume is the run's own (dedicated: handed in through AGENTIC_CACHE_VOLUME, see sources/agentic-cache/volume.sh) or the host's (shared); on a shared volume read every delta against idle_before.spread_kib and summary.max_idle_spread_kib, and never compare readings of different kinds",
+    "wall_time" : "per CLI command, System.nanoTime around the process; read against cli_floor_ms (the same CLI running --version) and load_average_1m recorded beside it",
+    "attribution" : "sources/lib/extentprobe.py through classprobe.py: bytes per cache class and how many are backed by the project home, the package cache or the sibling worktree home; answers only for files of at least 4096 bytes (measurable_bytes), never du",
+    "create_steps" : "home clone, home policy live, home describe --write, home drift --record, sync --skip-mcp, home refresh-plugins, exec --print-env",
+    "not_measured" : "git worktree add and the project's [worktree] provision hook, which skt ticket new also runs",
+    "thresholds" : "none: this graph records"
+  },
+  "summary" : {
+    "worktree_a_create_wall_ms" : 18815,
+    "worktree_a_create_df_delta_kib" : 68016,
+    "worktree_a_build_wall_ms" : 3184,
+    "worktree_a_build_df_delta_kib" : 0,
+    "worktree_a_total_wall_ms" : 21999,
+    "worktree_a_total_df_delta_kib" : 68016,
+    "worktree_a_private_bytes" : 67185753,
+    "worktree_a_private_bytes_by_class" : {
+      "skill-script" : 67108864,
+      "uv-tools" : 8652,
+      "npm" : 68237,
+      "tools" : 0,
+      "pm" : 0,
+      "units" : 0,
+      "other" : 0
+    },
+    "worktree_b_create_wall_ms" : 28323,
+    "worktree_b_create_df_delta_kib" : 67988,
+    "worktree_b_build_wall_ms" : 2363,
+    "worktree_b_build_df_delta_kib" : 0,
+    "worktree_b_total_wall_ms" : 30686,
+    "worktree_b_total_df_delta_kib" : 67988,
+    "worktree_b_private_bytes" : 67185753,
+    "worktree_b_private_bytes_by_class" : {
+      "skill-script" : 67108864,
+      "uv-tools" : 8652,
+      "npm" : 68237,
+      "tools" : 0,
+      "pm" : 0,
+      "units" : 0,
+      "other" : 0
+    },
+    "max_idle_spread_kib" : 0,
+    "volume_kind" : "dedicated"
+  },
+  "instrument" : {
+    "platform" : {
+      "os" : "Mac OS X",
+      "arch" : "aarch64",
+      "filesystem" : "apfs",
+      "probe_platform" : "darwin"
+    },
+    "volume" : {
+      "root" : "<worktree>/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-1157904720416567687",
+      "filesystem" : "apfs",
+      "total_kib" : 2940888,
+      "dedicated_requested" : true,
+      "kind" : "dedicated"
+    },
+    "free_kib_at_start" : 2918492,
+    "load_average_1m" : 53.65,
+    "idle_noise" : {
+      "window_ms" : 11422,
+      "samples_kib" : [ 2918496, 2918496, 2918496, 2918496, 2918496, 2918496, 2918496, 2918496, 2918496, 2918496 ],
+      "spread_kib" : 0,
+      "drift_kib" : 0
+    },
+    "host_idle_noise" : {
+      "window_ms" : 10865,
+      "samples_kib" : [ 78911012, 78888832, 78879792, 78855876, 78847284, 78836440, 78819580, 78802852, 78803656, 78798420 ],
+      "spread_kib" : 112592,
+      "drift_kib" : 112592
+    },
+    "calibration" : {
+      "written_kib" : 32768,
+      "df_delta_kib" : 32764,
+      "error_kib" : -4,
+      "reclaimed_on_delete_kib" : 32768
+    },
+    "controls" : {
+      "hardlink_seen_shared" : true,
+      "bytecopy_seen_unshared" : true,
+      "jdk_copy_shares_blocks" : true
+    }
+  },
+  "fixture" : {
+    "units" : [ {
+      "name" : "ac-env-one",
+      "class" : "skill-script",
+      "cli_dependency" : "skill-script:ac-env-one-tool"
+    }, {
+      "name" : "ac-env-two",
+      "class" : "skill-script",
+      "cli_dependency" : "skill-script:ac-env-two-tool"
+    }, {
+      "name" : "ac-uv-tool",
+      "class" : "uv-tools",
+      "cli_dependency" : "pip:cowsay==6.1"
+    }, {
+      "name" : "ac-npm-cli",
+      "class" : "npm",
+      "cli_dependency" : "npm:semver@7.6.3"
+    } ],
+    "skill_script_payload_bytes" : 33554432,
+    "package_cache" : "per-run: UV_CACHE_DIR, npm_config_cache and PIP_CACHE_DIR point under the run's own root, so the project home's build is cold and each worktree home's build is warm",
+    "project_home" : {
+      "home" : "<worktree>/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-1157904720416567687/project/.skill-manager",
+      "wall_ms" : 28868,
+      "df_delta_kib" : 277544,
+      "load_average_1m" : 50.09,
+      "steps" : [ {
+        "name" : "install-ac-env-one",
+        "exit" : 0,
+        "wall_ms" : 7242,
+        "df_delta_kib" : 32864
+      }, {
+        "name" : "install-ac-env-two",
+        "exit" : 0,
+        "wall_ms" : 6346,
+        "df_delta_kib" : 32796
+      }, {
+        "name" : "install-ac-uv-tool",
+        "exit" : 0,
+        "wall_ms" : 4697,
+        "df_delta_kib" : 24660
+      }, {
+        "name" : "install-ac-npm-cli",
+        "exit" : 0,
+        "wall_ms" : 9010,
+        "df_delta_kib" : 187220
+      }, {
+        "name" : "home-describe-write",
+        "exit" : 0,
+        "wall_ms" : 1573,
+        "df_delta_kib" : 4
+      } ],
+      "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+      "census" : {
+        "classes" : {
+          "skill-script" : {
+            "files" : 4,
+            "apparent_bytes" : 67108956,
+            "measurable_bytes" : 67108864,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 67108864,
+            "probe_errors" : 0
+          },
+          "uv-tools" : {
+            "files" : 34,
+            "apparent_bytes" : 128451,
+            "measurable_bytes" : 99709,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 8655,
+            "probe_errors" : 0
+          },
+          "npm" : {
+            "files" : 52,
+            "apparent_bytes" : 95824,
+            "measurable_bytes" : 68237,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 68237,
+            "probe_errors" : 0
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "measurable_bytes" : 0,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "pm" : {
+            "files" : 4335,
+            "apparent_bytes" : 203319867,
+            "measurable_bytes" : 200063276,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 200063276,
+            "probe_errors" : 0
+          },
+          "units" : {
+            "files" : 10,
+            "apparent_bytes" : 3141,
+            "measurable_bytes" : 0,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "other" : {
+            "files" : 20,
+            "apparent_bytes" : 18031,
+            "measurable_bytes" : 0,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          }
+        },
+        "total" : {
+          "files" : 4455,
+          "apparent_bytes" : 270674270,
+          "measurable_bytes" : 267340086,
+          "shared_with_project_bytes" : null,
+          "shared_with_package_cache_bytes" : 91054,
+          "shared_with_sibling_bytes" : null,
+          "private_bytes" : 267249032,
+          "probe_errors" : 0
+        },
+        "probe_errors" : 0,
+        "probe_error_samples" : [ ]
+      }
+    }
+  },
+  "worktrees" : {
+    "a" : {
+      "create" : {
+        "home" : "<worktree>/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-1157904720416567687/wt-a/.skill-manager",
+        "wall_ms" : 18815,
+        "df_delta_kib" : 68016,
+        "idle_before" : {
+          "window_ms" : 1937,
+          "samples_kib" : [ 2649100, 2649100, 2649100, 2649100 ],
+          "spread_kib" : 0,
+          "drift_kib" : 0
+        },
+        "load_average_1m" : 37.92,
+        "cli_floor_ms" : 1685,
+        "steps" : [ {
+          "name" : "home-clone",
+          "exit" : 0,
+          "wall_ms" : 5543,
+          "df_delta_kib" : 1968
+        }, {
+          "name" : "home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1444,
+          "df_delta_kib" : 44
+        }, {
+          "name" : "home-describe-write",
+          "exit" : 0,
+          "wall_ms" : 1668,
+          "df_delta_kib" : -12
+        }, {
+          "name" : "home-drift-record",
+          "exit" : 0,
+          "wall_ms" : 1807,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 4956,
+          "df_delta_kib" : 66012
+        }, {
+          "name" : "home-refresh-plugins",
+          "exit" : 0,
+          "wall_ms" : 1883,
+          "df_delta_kib" : 12
+        }, {
+          "name" : "exec-print-env",
+          "exit" : 0,
+          "wall_ms" : 1514,
+          "df_delta_kib" : -8
+        } ],
+        "provisioned_class_dirs_after_clone" : [ "pm" ],
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "every_declared_artifact_built" : true,
+        "census_after_clone" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 28,
+              "apparent_bytes" : 31238,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4373,
+            "apparent_bytes" : 203354246,
+            "measurable_bytes" : 200063276,
+            "shared_with_project_bytes" : 200063276,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        },
+        "growth_after_clone" : {
+          "skill-script" : {
+            "files" : 4,
+            "apparent_bytes" : 67108956,
+            "private_bytes" : 67108864
+          },
+          "uv-tools" : {
+            "files" : 34,
+            "apparent_bytes" : 128430,
+            "private_bytes" : 8652
+          },
+          "npm" : {
+            "files" : 52,
+            "apparent_bytes" : 95824,
+            "private_bytes" : 68237
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 1,
+            "apparent_bytes" : -1782,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 91,
+            "apparent_bytes" : 67331428,
+            "private_bytes" : 67185753
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 4,
+              "apparent_bytes" : 67108956,
+              "measurable_bytes" : 67108864,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 67108864,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128430,
+              "measurable_bytes" : 99706,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 8652,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29456,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4464,
+            "apparent_bytes" : 270685674,
+            "measurable_bytes" : 267340083,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 67185753,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "build" : {
+        "wall_ms" : 3184,
+        "df_delta_kib" : 0,
+        "idle_before" : {
+          "window_ms" : 2106,
+          "samples_kib" : [ 2581080, 2581080, 2581080, 2581080 ],
+          "spread_kib" : 0,
+          "drift_kib" : 0
+        },
+        "load_average_1m" : 37.28,
+        "command" : "build --all --yes",
+        "exit" : 0,
+        "every_declared_artifact_built_before" : true,
+        "every_declared_artifact_built" : true,
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "home_verify_exit" : 0,
+        "growth" : {
+          "skill-script" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "uv-tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "npm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 4,
+              "apparent_bytes" : 67108956,
+              "measurable_bytes" : 67108864,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 67108864,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128430,
+              "measurable_bytes" : 99706,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 8652,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29956,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4464,
+            "apparent_bytes" : 270686174,
+            "measurable_bytes" : 267340083,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 67185753,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "total" : {
+        "wall_ms" : 21999,
+        "df_delta_kib" : 68016
+      }
+    },
+    "b" : {
+      "create" : {
+        "home" : "<worktree>/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-1157904720416567687/wt-b/.skill-manager",
+        "wall_ms" : 28323,
+        "df_delta_kib" : 67988,
+        "idle_before" : {
+          "window_ms" : 2153,
+          "samples_kib" : [ 2581084, 2581084, 2581084, 2581084 ],
+          "spread_kib" : 0,
+          "drift_kib" : 0
+        },
+        "load_average_1m" : 38.53,
+        "cli_floor_ms" : 2119,
+        "steps" : [ {
+          "name" : "home-clone",
+          "exit" : 0,
+          "wall_ms" : 8144,
+          "df_delta_kib" : 1976
+        }, {
+          "name" : "home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 2820,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "home-describe-write",
+          "exit" : 0,
+          "wall_ms" : 2395,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "home-drift-record",
+          "exit" : 0,
+          "wall_ms" : 2704,
+          "df_delta_kib" : 4
+        }, {
+          "name" : "sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 6915,
+          "df_delta_kib" : 66008
+        }, {
+          "name" : "home-refresh-plugins",
+          "exit" : 0,
+          "wall_ms" : 2876,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "exec-print-env",
+          "exit" : 0,
+          "wall_ms" : 2469,
+          "df_delta_kib" : 0
+        } ],
+        "provisioned_class_dirs_after_clone" : [ "pm" ],
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "every_declared_artifact_built" : true,
+        "census_after_clone" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 200063276,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 28,
+              "apparent_bytes" : 31238,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4373,
+            "apparent_bytes" : 203354246,
+            "measurable_bytes" : 200063276,
+            "shared_with_project_bytes" : 200063276,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : 200063276,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        },
+        "growth_after_clone" : {
+          "skill-script" : {
+            "files" : 4,
+            "apparent_bytes" : 67108956,
+            "private_bytes" : 67108864
+          },
+          "uv-tools" : {
+            "files" : 34,
+            "apparent_bytes" : 128430,
+            "private_bytes" : 8652
+          },
+          "npm" : {
+            "files" : 52,
+            "apparent_bytes" : 95824,
+            "private_bytes" : 68237
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 1,
+            "apparent_bytes" : -1782,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 91,
+            "apparent_bytes" : 67331428,
+            "private_bytes" : 67185753
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 4,
+              "apparent_bytes" : 67108956,
+              "measurable_bytes" : 67108864,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 67108864,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128430,
+              "measurable_bytes" : 99706,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : 91054,
+              "private_bytes" : 8652,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 200063276,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29456,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4464,
+            "apparent_bytes" : 270685674,
+            "measurable_bytes" : 267340083,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : 200154330,
+            "private_bytes" : 67185753,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "build" : {
+        "wall_ms" : 2363,
+        "df_delta_kib" : 0,
+        "idle_before" : {
+          "window_ms" : 2137,
+          "samples_kib" : [ 2513092, 2513092, 2513092, 2513092 ],
+          "spread_kib" : 0,
+          "drift_kib" : 0
+        },
+        "load_average_1m" : 33.47,
+        "command" : "build --all --yes",
+        "exit" : 0,
+        "every_declared_artifact_built_before" : true,
+        "every_declared_artifact_built" : true,
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "home_verify_exit" : 0,
+        "growth" : {
+          "skill-script" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "uv-tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "npm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 4,
+              "apparent_bytes" : 67108956,
+              "measurable_bytes" : 67108864,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 67108864,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128430,
+              "measurable_bytes" : 99706,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : 91054,
+              "private_bytes" : 8652,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 200063276,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29956,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4464,
+            "apparent_bytes" : 270686174,
+            "measurable_bytes" : 267340083,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : 200154330,
+            "private_bytes" : 67185753,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "total" : {
+        "wall_ms" : 30686,
+        "df_delta_kib" : 67988
+      }
+    }
+  }
+}

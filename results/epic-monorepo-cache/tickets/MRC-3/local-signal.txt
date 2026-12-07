@@ -1,0 +1,20 @@
+local_signal: python3 test_graph/run-graphs.py --only agentic-cache
+commit:       f93faac3e3d6eeee3b161c600483352659d774bb
+expected_effect: none -- enabling only; produces the baseline for clauses (a) and (c)
+
+Four sweeps, each graphs_selected=1 graphs_executed=1 graphs_passed=1 (sweeps.txt).
+Reading (dedicated volume, runs 1 / 2 / 3; full readings in run-*/reading.json):
+
+  create a worktree home, first:   20,631 / 21,045 / 18,815 ms   68,040 / 68,004 / 68,016 KiB
+  create a worktree home, second:  22,702 / 19,761 / 28,323 ms   68,016 / 68,044 / 67,988 KiB
+  build --all after create, first:  2,626 /  2,158 /  3,184 ms        4 /      4 /      0 KiB
+  build --all after create, second: 5,215 /  2,325 /  2,363 ms        8 /      4 /      0 KiB
+  private bytes per finished home (extent probe): 67,185,753 / 67,185,754 / 67,185,753
+
+Against expected_effect: this ticket changes no behaviour, so there is no movement
+to report. The number above IS the baseline:
+results/epic-monorepo-cache/baseline/agentic-cache-baseline.md
+
+planted-non-volume-red.txt: the same command with AGENTIC_CACHE_VOLUME naming a
+plain directory, which agentic.cache.instrument.checked fails on
+(a_requested_dedicated_volume_is_a_mount_of_its_own).
