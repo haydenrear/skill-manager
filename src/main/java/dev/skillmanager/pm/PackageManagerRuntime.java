@@ -236,6 +236,12 @@ public final class PackageManagerRuntime {
                             + "\") for a presence-check that works for both kinds.)");
         }
         if (version == null || version.isBlank()) version = pm.defaultVersion;
+        // MRC-8 (#471): pm/ linked to the parent home, or left out, is not
+        // written. Before the "already installed" arm, which stamps the tree
+        // and moves `current` and would do both through a link.
+        dev.skillmanager.policy.CacheGuard.requireWritable(store,
+                "installing the bundled " + pm.id,
+                dev.skillmanager.policy.CacheDescription.CacheClass.PM);
 
         Path vdir = versionDir(pm, version);
         Path installedBinary = vdir.resolve("bin").resolve(pm.binaryName());

@@ -318,6 +318,8 @@ public class RunTests {
         failures += dev.skillmanager.store.HomeSyncPartialFailureTest.run();
         failures += dev.skillmanager.store.HomeSyncRecordVersionTest.run();
         failures += dev.skillmanager.store.HomeCloseOutTenseTest.run();
+        // MRC-8 (#471): home clone shapes each cache class as the description says.
+        failures += dev.skillmanager.store.CloneCacheProfileTest.run();
         failures += dev.skillmanager.store.HomeSyncMergeTest.run();
         failures += dev.skillmanager.store.HomeSyncGitUnitTest.run();
         failures += dev.skillmanager.store.HomeCloseOutPublishedRefsTest.run();

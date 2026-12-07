@@ -13,6 +13,11 @@ import dev.skillmanager.bindings.ChildHomeRegistry;
 import dev.skillmanager.bindings.Projection;
 import dev.skillmanager.bindings.ProjectionLedger;
 import dev.skillmanager.launch.LaunchEnv;
+import dev.skillmanager.policy.CacheDescription;
+import dev.skillmanager.policy.CacheDescription.CacheClass;
+import dev.skillmanager.policy.CacheDescription.Mode;
+import dev.skillmanager.policy.CacheResolver;
+import dev.skillmanager.policy.CacheShape;
 import dev.skillmanager.policy.HomePolicy;
 import dev.skillmanager.shared.util.Fs;
 import dev.skillmanager.shared.util.Rederivable;
@@ -127,9 +132,26 @@ public final class HomeCloner {
      * {@code node} and {@code uv} — the package managers re-provisioning
      * itself needs. Skipping it would leave a clone unable to rebuild the
      * very toolchains it is missing.
+     *
+     * <p><b>MRC-8 (#471): this is no longer the rule a clone follows.</b> It is
+     * what the rule comes to under the built-in profile {@code full}, kept
+     * because readers name it. A clone asks the cache description what each
+     * class is ({@link ClassShape}, {@link CacheShape#cloneShape}): private
+     * and shared leave the four toolchain classes out exactly as this list
+     * does, link places a symbolic link to the parent's tree instead, and lazy
+     * or none also leave out {@code pm/}. {@link #TRANSIENT_DIRS} is the part
+     * that no description changes.
      */
     public static final Set<String> SKIPPED_DIRS =
             Set.of("cache", "tmp", "logs", "venvs", "tools", "npm");
+
+    /**
+     * Top-level directories no clone copies, whatever the cache description
+     * says: run history and scratch. {@code cache/} is here whole. Its
+     * {@code skill-script-*} trees are a cache class and may be LINKED into
+     * the copy; nothing under it is ever copied.
+     */
+    public static final Set<String> TRANSIENT_DIRS = Set.of("cache", "tmp", "logs");
 
     /**
      * Derived build caches, skipped wherever they appear. These are the
@@ -557,7 +579,14 @@ public final class HomeCloner {
             List<String> coldShims,
 
             /** Whether this copy declares its artifacts and builds them on demand. */
-            boolean lazyArtifacts
+            boolean lazyArtifacts,
+
+            /**
+             * What the cache description made of each class in this copy, in
+             * class order (MRC-8, #471). Empty for a report built by a caller
+             * that predates it.
+             */
+            List<ClassShape> classShapes
     ) {
         /**
          * The shape every caller before ARTI-07 constructs. Kept so that adding
@@ -574,7 +603,21 @@ public final class HomeCloner {
             this(source, dest, directories, files, symlinks, bytes, linksRelativized,
                     stateReanchored, provisionedRewritten, leaks, contentReferences,
                     danglingLinks, danglingReferences, droppedRegistrations, droppedBindings,
-                    droppedChildHomes, List.of(), List.of(), false);
+                    droppedChildHomes, List.of(), List.of(), false, List.of());
+        }
+
+        /** The shape every caller before MRC-8 constructs: no class shapes. */
+        public Report(Path source, Path dest, int directories, int files, int symlinks,
+                      long bytes, int linksRelativized, int stateReanchored,
+                      int provisionedRewritten, List<Leak> leaks,
+                      List<String> contentReferences, List<String> danglingLinks,
+                      List<String> danglingReferences, List<String> droppedRegistrations,
+                      List<String> droppedBindings, List<String> droppedChildHomes,
+                      List<String> deferredTrees, List<String> coldShims, boolean lazyArtifacts) {
+            this(source, dest, directories, files, symlinks, bytes, linksRelativized,
+                    stateReanchored, provisionedRewritten, leaks, contentReferences,
+                    danglingLinks, danglingReferences, droppedRegistrations, droppedBindings,
+                    droppedChildHomes, deferredTrees, coldShims, lazyArtifacts, List.of());
         }
 
         public Report {
@@ -589,6 +632,13 @@ public final class HomeCloner {
                     ? List.of() : List.copyOf(droppedChildHomes);
             deferredTrees = deferredTrees == null ? List.of() : List.copyOf(deferredTrees);
             coldShims = coldShims == null ? List.of() : List.copyOf(coldShims);
+            classShapes = classShapes == null ? List.of() : List.copyOf(classShapes);
+        }
+
+        /** The shape of {@code cls} in this copy, or null when the report carries none. */
+        public ClassShape shapeOf(CacheClass cls) {
+            for (ClassShape shape : classShapes) if (shape.cls() == cls) return shape;
+            return null;
         }
 
         /** True when nothing in the copy still points at the source home. */
@@ -607,10 +657,68 @@ public final class HomeCloner {
      *               append-only records
      */
     public static Report cloneHome(Path source, Path dest, boolean strict) throws IOException {
-        // The tier decides it, and the tier test is HomePolicy's, which is
-        // skt's `classify_tier` first comparison and not a second notion of it.
-        return cloneHome(source, dest, strict,
-                HomePolicy.lazyArtifactsDefault(new SkillStore(dest)));
+        // Nothing was said about lazy artifacts, so the copy declares nothing
+        // (MRC-5-DF-01) and the tier decides: HomePolicy.lazyArtifactsDefault,
+        // which is skt's `classify_tier` first comparison.
+        return cloneHome(source, dest, Options.defaults().strict(strict));
+    }
+
+    /**
+     * What one clone was asked for.
+     *
+     * @param strict        also fail on absolute references in authored content
+     * @param lazyArtifacts the value given on the command, or null when none
+     *                      was. Given, it is written into the copy's
+     *                      {@code home.policy.toml}; null, the copy declares
+     *                      nothing and its tier decides
+     *                      ({@link HomePolicy#lazyArtifactsDefault})
+     * @param portable      omit {@link #PLATFORM_SPECIFIC_DIRS}
+     * @param creation      the cache choice made on the command
+     *                      ({@code --cache-profile}, {@code --cache}); recorded
+     *                      as the copy's {@code [cache.creation]} layer
+     */
+    public record Options(boolean strict, Boolean lazyArtifacts, boolean portable,
+                          CacheDescription creation) {
+        public Options {
+            creation = creation == null ? CacheDescription.EMPTY : creation;
+        }
+
+        public static Options defaults() {
+            return new Options(false, null, false, CacheDescription.EMPTY);
+        }
+
+        public Options strict(boolean value) {
+            return new Options(value, lazyArtifacts, portable, creation);
+        }
+
+        public Options lazyArtifacts(Boolean value) {
+            return new Options(strict, value, portable, creation);
+        }
+
+        public Options portable(boolean value) {
+            return new Options(strict, lazyArtifacts, value, creation);
+        }
+
+        public Options creation(CacheDescription value) {
+            return new Options(strict, lazyArtifacts, portable, value);
+        }
+    }
+
+    /**
+     * What the cache description made of one class in a copy.
+     *
+     * @param cls    the class
+     * @param mode   its effective mode in the new home
+     * @param layer  the layer that decided it
+     * @param shape  what the clone did: carried, left out, or linked
+     * @param links  the links placed, home-relative; empty unless linked
+     * @param note   anything a reader needs beside the shape, or null
+     */
+    public record ClassShape(CacheClass cls, Mode mode, CacheResolver.Layer layer,
+                             CacheShape.CloneShape shape, List<String> links, String note) {
+        public ClassShape {
+            links = links == null ? List.of() : List.copyOf(links);
+        }
     }
 
     /**
@@ -663,6 +771,24 @@ public final class HomeCloner {
      */
     public static Report cloneHome(Path source, Path dest, boolean strict, boolean lazyArtifacts,
                                    boolean portable) throws IOException {
+        return cloneHome(source, dest, Options.defaults().strict(strict)
+                .lazyArtifacts(lazyArtifacts).portable(portable));
+    }
+
+    /**
+     * Copy {@code source} to {@code dest}, shaping each cache class as the new
+     * home's cache description says (MRC-8, #471;
+     * {@code CacheInternal.CloneHomeWithCacheProfile}).
+     *
+     * <p>The new home's own layer is its parent's, with the parent's
+     * creation-time choice folded in ({@link CacheDescription#inherited}); the
+     * choice in {@code options} is recorded over it as {@code [cache.creation]}
+     * and wins. Then, per class: private and shared are shaped as a clone has
+     * always shaped them (the toolchain classes left out to be provisioned
+     * here, {@code pm/} and the unit store carried); link places a symbolic
+     * link to the parent's tree; lazy and none leave the class out.
+     */
+    public static Report cloneHome(Path source, Path dest, Options options) throws IOException {
         Path src = source.toAbsolutePath().normalize();
         Path dst = dest.toAbsolutePath().normalize();
         if (!Files.isDirectory(src)) {
@@ -687,21 +813,49 @@ public final class HomeCloner {
         Counters counters = new Counters();
         try {
             Files.createDirectories(dst);
-            return build(src, dst, strict, counters, lazyArtifacts, portable);
+            return build(src, dst, counters, options);
         } catch (IOException | RuntimeException e) {
             discardPartialClone(dst, preexisting);
             throw e;
         }
     }
 
-    private static Report build(Path src, Path dst, boolean strict, Counters counters,
-                                boolean lazyArtifacts, boolean portable) throws IOException {
+    private static Report build(Path src, Path dst, Counters counters, Options options)
+            throws IOException {
+        boolean strict = options.strict();
+        boolean portable = options.portable();
+        SkillStore copy = new SkillStore(dst);
+        // What the copy does about lazy artifacts: what the command said, else
+        // its tier. Only the first is written down (MRC-5-DF-01).
+        boolean lazyArtifacts = options.lazyArtifacts() != null
+                ? options.lazyArtifacts() : HomePolicy.lazyArtifactsDefault(copy);
+        // The description, before a byte is copied: it decides what is.
+        CacheDescription.HomeFile parentFile = CacheDescription.HomeFile.read(new SkillStore(src));
+        CacheDescription own = CacheDescription.inherited(parentFile.own(), parentFile.creation());
+        CacheResolver resolver = CacheResolver.forNewHome(
+                new SkillStore(src), dst, options.creation(), own);
+        Map<CacheClass, CacheShape.CloneShape> shapes = new java.util.EnumMap<>(CacheClass.class);
+        Map<CacheClass, CacheResolver.Decision> decisions = new java.util.EnumMap<>(CacheClass.class);
+        for (CacheClass cls : CacheClass.values()) {
+            CacheResolver.Decision decision = resolver.resolve(cls);
+            decisions.put(cls, decision);
+            CacheShape.CloneShape shape = CacheShape.cloneShape(cls, decision.mode());
+            // A copy that is leaving this machine carries no bytes built for
+            // it and no link back into it.
+            if (portable && isPlatformSpecific(cls.paths().get(0))) shape = CacheShape.CloneShape.LEFT_OUT;
+            shapes.put(cls, shape);
+        }
         // Enumerated from the SOURCE before the copy, because the copy is what
         // omits them: after copyTree there is nothing left in the destination
         // to enumerate, and a drop nobody can name is a drop nobody can undo.
         List<String> droppedRegistrations = registrationsIn(src);
         List<String> deferredTrees = new ArrayList<>();
-        copyTree(src, dst, counters, lazyArtifacts, portable, deferredTrees);
+        copyTree(src, dst, counters, lazyArtifacts, portable, deferredTrees, shapes);
+        // Links before anything reads the copy: a shim that resolves through
+        // one is a shim that runs, so it is neither re-anchored onto nothing
+        // nor replaced by a cold entry point below. No later step follows a
+        // link into the parent: every walk here is NOFOLLOW.
+        Map<CacheClass, List<String>> placed = placeLinks(src, dst, shapes);
 
         List<String> droppedBindings = new ArrayList<>();
         List<String> droppedChildHomes = new ArrayList<>();
@@ -729,7 +883,16 @@ public final class HomeCloner {
         //  * BEFORE verifyRoots, because a cold shim is the ANSWER to an
         //    unresolved reference. Verifying first would report the state that
         //    the next line removes.
-        HomePolicy.writeLazyArtifacts(new SkillStore(dst), lazyArtifacts);
+        //
+        // MRC-8: the description first. The copy's own layer is its parent's
+        // (folded), the command's choice is recorded over it, and
+        // `lazy_artifacts` is written only when the command gave it. The
+        // parent's own line is not inherited: it never was, and one written by
+        // an older clone is that clone's tier default, not a choice.
+        // The key first: that write tolerates a policy file this version
+        // cannot read (it always did), and leaves one the table write can.
+        HomePolicy.declareLazyArtifacts(copy, options.lazyArtifacts());
+        new CacheDescription.HomeFile(options.creation(), own).write(copy);
         // HIS-10. BEFORE verifyRoots, and for the same reason the two lines
         // below it are: the copy's own clone verdict must be produced by the
         // evidence every LATER reader will use, or `home clone` and
@@ -771,7 +934,63 @@ public final class HomeCloner {
                 leaks, verification.contentReferences(), verification.danglingLinks(),
                 danglingReferences, droppedRegistrations,
                 sorted(droppedBindings), sorted(droppedChildHomes),
-                sorted(deferredTrees), sorted(coldShims), lazyArtifacts);
+                sorted(deferredTrees), sorted(coldShims), lazyArtifacts,
+                classShapes(src, decisions, shapes, placed, portable));
+    }
+
+    /**
+     * Place this copy's declared links: for every class shaped
+     * {@link CacheShape.CloneShape#LINKED}, one symbolic link per tree the
+     * parent holds, naming that tree by absolute path
+     * ({@code CacheInternal.LinkTo}).
+     *
+     * <p>Only trees the parent HAS. A link to nothing would make
+     * {@code SkillStore.init} fail on every later command, and there is
+     * nothing to read through it. Where the parent has no tree the class stays
+     * empty in the copy and the description still refuses a write into it
+     * ({@code CacheGuard}).
+     *
+     * @return the links placed per class, home-relative
+     */
+    private static Map<CacheClass, List<String>> placeLinks(
+            Path src, Path dst, Map<CacheClass, CacheShape.CloneShape> shapes) throws IOException {
+        Map<CacheClass, List<String>> placed = new java.util.EnumMap<>(CacheClass.class);
+        for (Map.Entry<CacheClass, CacheShape.CloneShape> entry : shapes.entrySet()) {
+            if (entry.getValue() != CacheShape.CloneShape.LINKED) continue;
+            List<String> links = new ArrayList<>();
+            for (String rel : CacheShape.trees(src, entry.getKey())) {
+                Path link = dst.resolve(rel);
+                Files.createDirectories(link.getParent());
+                Files.deleteIfExists(link);
+                Files.createSymbolicLink(link, src.resolve(rel));
+                links.add(rel);
+            }
+            placed.put(entry.getKey(), links);
+        }
+        return placed;
+    }
+
+    private static List<ClassShape> classShapes(Path src,
+                                                Map<CacheClass, CacheResolver.Decision> decisions,
+                                                Map<CacheClass, CacheShape.CloneShape> shapes,
+                                                Map<CacheClass, List<String>> placed,
+                                                boolean portable) {
+        List<ClassShape> out = new ArrayList<>();
+        for (CacheClass cls : CacheClass.values()) {
+            CacheResolver.Decision decision = decisions.get(cls);
+            CacheShape.CloneShape shape = shapes.get(cls);
+            List<String> links = placed.getOrDefault(cls, List.of());
+            String note = null;
+            if (shape == CacheShape.CloneShape.LINKED && links.isEmpty()) {
+                note = "the parent home holds no " + String.join(", ", cls.paths())
+                        + ", so there is nothing to link";
+            } else if (portable && shape == CacheShape.CloneShape.LEFT_OUT
+                    && CacheShape.cloneShape(cls, decision.mode()) != shape) {
+                note = "left behind by --portable";
+            }
+            out.add(new ClassShape(cls, decision.mode(), decision.layer(), shape, links, note));
+        }
+        return out;
     }
 
     /**
@@ -949,14 +1168,15 @@ public final class HomeCloner {
 
     private static void copyTree(Path src, Path dst, Counters counters,
                                  boolean lazyArtifacts, boolean portable,
-                                 List<String> deferredTrees)
+                                 List<String> deferredTrees,
+                                 Map<CacheClass, CacheShape.CloneShape> shapes)
             throws IOException {
         Files.walkFileTree(src, new FileVisitor<Path>() {
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
                     throws IOException {
                 String rel = rel(src, dir);
-                if (!rel.isEmpty() && isSkipped(rel)) return FileVisitResult.SKIP_SUBTREE;
+                if (!rel.isEmpty() && isSkipped(rel, shapes)) return FileVisitResult.SKIP_SUBTREE;
                 if (portable && !rel.isEmpty() && isPlatformSpecific(rel)) {
                     return FileVisitResult.SKIP_SUBTREE;
                 }
@@ -984,8 +1204,16 @@ public final class HomeCloner {
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
                     throws IOException {
                 String rel = rel(src, file);
-                if (isSkipped(rel)) return FileVisitResult.CONTINUE;
+                if (isSkipped(rel, shapes)) return FileVisitResult.CONTINUE;
                 if (portable && isPlatformSpecific(rel)) return FileVisitResult.CONTINUE;
+                // A class tree that is a LINK in the source is the source's
+                // declared link to ITS parent. Copying it would hand this home
+                // a link nothing here declared, to a home two levels up; a
+                // link is only ever placed by placeLinks, from the description.
+                if (Files.isSymbolicLink(file)
+                        && rel.replace(java.io.File.separatorChar, '/').equals(CacheShape.treeOf(rel))) {
+                    return FileVisitResult.CONTINUE;
+                }
                 Path target = dst.resolve(rel);
                 Files.createDirectories(target.getParent());
                 if (Files.isSymbolicLink(file)) {
@@ -2018,8 +2246,22 @@ public final class HomeCloner {
                                 * {@code home verify} and {@code home repair}
                                 * cannot come to disagree about one file.
                                 */
-                               List<String> danglingCliPins) {
+                               List<String> danglingCliPins,
+                               /**
+                                * MRC-8 (#471). Cache-class trees that are
+                                * symbolic links to the parent home AND that the
+                                * home's cache description declares, as
+                                * {@code <rel> -> <target>}. Reported, never a
+                                * failure: the one case in which a path of this
+                                * home may name another, because the home
+                                * refuses to write through it
+                                * ({@link dev.skillmanager.policy.CacheGuard}).
+                                * A link the description does not declare is a
+                                * {@code FOREIGN_HOME} leak as before.
+                                */
+                               List<String> declaredLinks) {
         public Verification {
+            declaredLinks = declaredLinks == null ? List.of() : List.copyOf(declaredLinks);
             leaks = leaks == null ? List.of() : List.copyOf(leaks);
             contentReferences = contentReferences == null ? List.of() : List.copyOf(contentReferences);
             danglingLinks = danglingLinks == null ? List.of() : List.copyOf(danglingLinks);
@@ -2030,6 +2272,15 @@ public final class HomeCloner {
             parentStoreShims = parentStoreShims == null ? List.of() : List.copyOf(parentStoreShims);
             declaredNotBuilt = declaredNotBuilt == null ? List.of() : List.copyOf(declaredNotBuilt);
             danglingCliPins = danglingCliPins == null ? List.of() : List.copyOf(danglingCliPins);
+        }
+
+        public Verification(List<Leak> leaks, List<String> contentReferences,
+                            List<String> danglingLinks, List<String> unresolvedReferences,
+                            List<String> diagnosticReferences, List<String> parentStoreShims,
+                            List<String> declaredNotBuilt, List<String> danglingCliPins) {
+            this(leaks, contentReferences, danglingLinks, unresolvedReferences,
+                    diagnosticReferences, parentStoreShims, declaredNotBuilt, danglingCliPins,
+                    List.of());
         }
 
         public Verification(List<Leak> leaks, List<String> contentReferences,
@@ -2187,6 +2438,15 @@ public final class HomeCloner {
         // questions about two homes are two questions.
         java.util.Map<Path, Boolean> srcChildOf = new java.util.HashMap<>();
         String needleText = srcRoot == null ? null : srcRoot.toString();
+        // MRC-8 (#471). The cache-class trees of this home that are links, each
+        // with whether the description declares it. A declared one names the
+        // parent home ON PURPOSE and is reported, not refused; an undeclared
+        // one goes through every rule below unchanged, with the reason added.
+        Map<String, CacheShape.Link> classLinks = new LinkedHashMap<>();
+        for (CacheShape.Link link : CacheShape.links(new SkillStore(dstRoot))) {
+            classLinks.put(link.rel(), link);
+        }
+        List<String> declaredLinks = new ArrayList<>();
         Files.walkFileTree(dstRoot, new SimpleWalker((file, rel) -> {
             if (Files.isSymbolicLink(file)) {
                 Path target;
@@ -2195,8 +2455,17 @@ public final class HomeCloner {
                 } catch (IOException e) {
                     return;
                 }
+                CacheShape.Link classLink =
+                        classLinks.get(rel.replace(java.io.File.separatorChar, '/'));
+                if (classLink != null && classLink.declared()) {
+                    declaredLinks.add(rel + " -> " + classLink.target());
+                    return;
+                }
+                String undeclared = classLink == null ? ""
+                        : " — a " + classLink.cls().wire() + " link the cache description does "
+                                + "not declare: " + classLink.undeclared();
                 if (target.isAbsolute() && srcPaths != null && srcPaths.isInsideHome(target)) {
-                    leaks.add(new Leak(rel, "SYMLINK_TARGET", target.toString()));
+                    leaks.add(new Leak(rel, "SYMLINK_TARGET", target + undeclared));
                 } else if (!Files.exists(file)) {
                     dangling.add(rel + " -> " + target);
                 } else {
@@ -2206,7 +2475,7 @@ public final class HomeCloner {
                             parentShims.add(rel + " -> " + foreign);
                         } else {
                             leaks.add(new Leak(rel, "FOREIGN_HOME",
-                                    target + " resolves into the home at " + foreign));
+                                    target + " resolves into the home at " + foreign + undeclared));
                         }
                     } else {
                         Path foreignAgent = foreignAgentHomeReachedBy(file, dstReal);
@@ -2336,8 +2605,9 @@ public final class HomeCloner {
         diagnostics.sort(String::compareTo);
         parentShims.sort(String::compareTo);
         declaredNotBuilt.sort(String::compareTo);
+        declaredLinks.sort(String::compareTo);
         return new Verification(leaks, contentReferences, dangling, unresolved, diagnostics,
-                parentShims, declaredNotBuilt, danglingCliPins);
+                parentShims, declaredNotBuilt, danglingCliPins, declaredLinks);
     }
 
     /**
@@ -2412,7 +2682,10 @@ public final class HomeCloner {
         List<String> declared = new ArrayList<>();
         SkillStore store = new SkillStore(dstRoot);
         try {
-            if (!HomePolicy.lazyArtifacts(store)) return declared;
+            // MRC-5-DF-02: asked of the description, not of the one key. A
+            // class the description defers (lazy, none) makes a declared,
+            // unbuilt artifact normal whatever `lazy_artifacts` says.
+            if (!CacheResolver.defersArtifacts(store)) return declared;
         } catch (IOException e) {
             // An unreadable policy is not a licence to excuse anything.
             return declared;
@@ -3354,6 +3627,11 @@ public final class HomeCloner {
             return null;   // dangling; already reported by the caller
         }
         if (resolved.equals(dstReal) || resolved.startsWith(dstReal)) return null;
+        // MRC-8 (#471): the ONE narrowing of this rule. A path that lands in
+        // the parent home through a cache-class link the description declares
+        // is not a leak: the home cannot write through that link, which is the
+        // reason this rule exists. An undeclared link gets no such answer.
+        if (CacheShape.reachedThroughDeclaredLink(dstReal, resolved)) return null;
         for (Path parent = resolved; parent != null; parent = parent.getParent()) {
             if (parent.equals(dstReal) || parent.startsWith(dstReal)) return null;
             if (LaunchEnv.looksLikeStoreRoot(parent)) return parent;
@@ -3497,11 +3775,19 @@ public final class HomeCloner {
         return PLATFORM_SPECIFIC_DIRS.contains(slash < 0 ? normalized : normalized.substring(0, slash));
     }
 
-    private static boolean isSkipped(String rel) {
+    /**
+     * Whether a clone leaves {@code rel} behind. {@link #TRANSIENT_DIRS} and
+     * the dropped records always; a cache class unless the description says
+     * this copy carries it ({@code shapes}, from {@link CacheShape#cloneShape}).
+     * This is what the fixed list {@link #SKIPPED_DIRS} became (MRC-8, #471).
+     */
+    private static boolean isSkipped(String rel, Map<CacheClass, CacheShape.CloneShape> shapes) {
         String normalized = rel.replace(java.io.File.separatorChar, '/');
         int slash = normalized.indexOf('/');
         String top = slash < 0 ? normalized : normalized.substring(0, slash);
-        if (SKIPPED_DIRS.contains(top)) return true;
+        if (TRANSIENT_DIRS.contains(top)) return true;
+        CacheClass cls = CacheShape.classOf(normalized);
+        if (cls != null && shapes.get(cls) != CacheShape.CloneShape.CARRIED) return true;
         // Not skipped for being transient or re-derivable, like everything
         // above — dropped because a copy of a home does not inherit that home's
         // claims over directories elsewhere on the machine. Issue #145 item 3.

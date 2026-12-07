@@ -90,8 +90,25 @@ public final class HomeCommand {
         @Option(names = "--lazy-artifacts", arity = "1", paramLabel = "true|false",
                 description = "Whether the copy declares its artifacts and builds them on "
                         + "demand. Default: true unless the destination IS the operator root "
-                        + "home. The decision is written into the copy's home.policy.toml.")
+                        + "home. Written into the copy's home.policy.toml only when given: "
+                        + "there it is a statement in the home's own layer of the cache "
+                        + "description, and a default is not a statement.")
         Boolean lazyArtifacts;
+
+        @Option(names = "--cache-profile", paramLabel = "<name>",
+                description = "Cache profile for the new home: full (every class this home's "
+                        + "own; the default), cheap (every class that can be is a link to the "
+                        + "source home), or one a manifest defines. Recorded as the copy's "
+                        + "[cache.creation] layer, which outranks every other layer.")
+        String cacheProfile;
+
+        @Option(names = "--cache", paramLabel = "<class>=<mode>",
+                description = "One class's mode for the new home, over the profile. Repeatable. "
+                        + "Classes: skill-script, uv-tools, npm, tools, pm, units, repos. Modes: "
+                        + "private, shared, link (a symbolic link to the source home's tree, "
+                        + "never written through), lazy (left out until first use), none (left "
+                        + "out).")
+        List<String> cacheModes;
 
         @Option(names = "--portable",
                 description = "Leave behind the directories whose bytes belong to THIS "
@@ -103,10 +120,16 @@ public final class HomeCommand {
         @Override
         public Integer call() throws Exception {
             Path source = from != null ? from : SkillStore.defaultStore().root();
-            HomeCloner.Report report = HomeCloner.cloneHome(source, to, strict,
-                    lazyArtifacts != null ? lazyArtifacts
-                            : HomePolicy.lazyArtifactsDefault(new SkillStore(to)),
-                    portable);
+            dev.skillmanager.policy.CacheDescription creation;
+            try {
+                creation = creationChoice(new SkillStore(source), to, cacheProfile, cacheModes);
+            } catch (CacheChoiceRefused refused) {
+                Log.error("%s", refused.getMessage());
+                return refused.exitCode;
+            }
+            HomeCloner.Report report = HomeCloner.cloneHome(source, to,
+                    HomeCloner.Options.defaults().strict(strict).lazyArtifacts(lazyArtifacts)
+                            .portable(portable).creation(creation));
             // DEF-096. A clone copies what the source HOLDS; it cannot copy what
             // the source's manifest merely DECLARES. Measured on this
             // repository's own project home: skill-project.toml declares
@@ -171,6 +194,90 @@ public final class HomeCommand {
             if (!json) Log.detail("  descriptor:  %s", HomeDescriptor.file(cloned.root()));
             return 0;
         }
+    }
+
+    /** A {@code --cache-profile} / {@code --cache} value the clone will not record. */
+    static final class CacheChoiceRefused extends Exception {
+        final int exitCode;
+
+        CacheChoiceRefused(int exitCode, String message) {
+            super(message);
+            this.exitCode = exitCode;
+        }
+    }
+
+    /**
+     * The creation-time choice {@code home clone} records for a copy of
+     * {@code source} at {@code dest} (MRC-8, #471).
+     *
+     * <p>A built-in profile is recorded by name ({@code use = "cheap"}). A
+     * profile some layer defines is recorded as the class entries it holds,
+     * because {@code [cache.creation]} carries class = mode and {@code use}
+     * only and could not resolve the name later. {@code --cache} entries are
+     * recorded over either.
+     *
+     * <p>Refused where it is written, as {@code cache set} refuses: a name
+     * that is no class, mode or profile (exit 2); a mode the class cannot
+     * honour, or {@code link} for a copy made at the operator root, which has
+     * no parent (exit 1).
+     */
+    static dev.skillmanager.policy.CacheDescription creationChoice(
+            SkillStore source, Path dest, String profile, List<String> entries)
+            throws CacheChoiceRefused, java.io.IOException {
+        var CD = dev.skillmanager.policy.CacheDescription.EMPTY;
+        if ((profile == null || profile.isBlank()) && (entries == null || entries.isEmpty())) return CD;
+        boolean hasParent = !HomePolicy.isRootHome(new SkillStore(dest));
+        String use = null;
+        Map<dev.skillmanager.policy.CacheDescription.CacheClass,
+                dev.skillmanager.policy.CacheDescription.Mode> classes =
+                new java.util.EnumMap<>(dev.skillmanager.policy.CacheDescription.CacheClass.class);
+        if (profile != null && !profile.isBlank()) {
+            String name = profile.trim();
+            if (dev.skillmanager.policy.CacheDescription.builtinProfile(name) != null) {
+                use = name;
+            } else {
+                var parentFile = dev.skillmanager.policy.CacheDescription.HomeFile.read(source);
+                var resolver = dev.skillmanager.policy.CacheResolver.forNewHome(source, dest, null,
+                        dev.skillmanager.policy.CacheDescription.inherited(
+                                parentFile.own(), parentFile.creation()));
+                var defined = resolver.profile(name);
+                if (defined == null) {
+                    throw new CacheChoiceRefused(2, "home clone: --cache-profile " + name
+                            + " names no profile; known: " + String.join(", ", resolver.profileNames()));
+                }
+                classes.putAll(defined);
+            }
+        }
+        for (String entry : entries == null ? List.<String>of() : entries) {
+            int eq = entry.indexOf('=');
+            if (eq <= 0 || eq == entry.length() - 1) {
+                throw new CacheChoiceRefused(2, "home clone: --cache " + entry
+                        + " is not <class>=<mode>");
+            }
+            var cls = dev.skillmanager.policy.CacheDescription.CacheClass.parse(entry.substring(0, eq).trim());
+            var mode = dev.skillmanager.policy.CacheDescription.Mode.parse(entry.substring(eq + 1).trim());
+            if (cls == null) {
+                throw new CacheChoiceRefused(2, "home clone: --cache " + entry + " names no cache "
+                        + "class; expected one of "
+                        + dev.skillmanager.policy.CacheDescription.CacheClass.wireNames());
+            }
+            if (mode == null) {
+                throw new CacheChoiceRefused(2, "home clone: --cache " + entry + " names no cache "
+                        + "mode; expected one of "
+                        + dev.skillmanager.policy.CacheDescription.Mode.wireNames());
+            }
+            String whyNot = cls.whyNot(mode);
+            if (whyNot != null) {
+                throw new CacheChoiceRefused(1, "home clone: --cache " + entry + " is refused: " + whyNot);
+            }
+            if (mode == dev.skillmanager.policy.CacheDescription.Mode.LINK && !hasParent) {
+                throw new CacheChoiceRefused(1, "home clone: --cache " + entry + " is refused: "
+                        + dest + " is the operator root home, which has no parent home to link to");
+            }
+            classes.put(cls, mode);
+        }
+        return new dev.skillmanager.policy.CacheDescription(use, classes, Map.of(), List.of(),
+                "home clone");
     }
 
     /**
@@ -330,6 +437,17 @@ public final class HomeCommand {
                                 + "this home",
                         parentShims.size(), home);
                 sample(parentShims);
+            }
+            // MRC-8 (#471). Declared links, said with the verdict: the one case
+            // in which a path of this home names another, and why it is allowed.
+            List<String> declaredLinks = result.declaredLinks();
+            if (!declaredLinks.isEmpty()) {
+                Log.info("%d cache class tree(s) in %s are links to its parent home that its "
+                                + "cache description DECLARES — read through, never written "
+                                + "through (`skill-manager cache describe --home %s`); the parent "
+                                + "must outlive this home",
+                        declaredLinks.size(), home, home);
+                sample(declaredLinks);
             }
             // HIS-10. WHY those shims were sanctioned, printed with the verdict.
             //
@@ -551,6 +669,10 @@ public final class HomeCommand {
             // it that a reader who stops at the ✓ never sees.
             String except = parentShims.isEmpty() ? ""
                     : " except the " + parentShims.size() + " sanctioned parent-store shim(s) above";
+            if (!declaredLinks.isEmpty()) {
+                except += (except.isEmpty() ? " except" : " and") + " the " + declaredLinks.size()
+                        + " declared cache-class link(s) to its parent home above";
+            }
             if (against == null) {
                 // The verdict states its own scope. Without --against this run
                 // cannot say "no reference to the source survives", and saying
@@ -1995,6 +2117,39 @@ public final class HomeCommand {
                 + ",\"missing\":" + missing + "}";
     }
 
+    /** The top-level directories this clone left behind, for the report line. */
+    private static List<String> skippedBy(HomeCloner.Report report) {
+        java.util.TreeSet<String> skipped = new java.util.TreeSet<>(HomeCloner.TRANSIENT_DIRS);
+        if (report.classShapes().isEmpty()) skipped.addAll(HomeCloner.SKIPPED_DIRS);
+        for (HomeCloner.ClassShape shape : report.classShapes()) {
+            if (shape.shape() != dev.skillmanager.policy.CacheShape.CloneShape.LEFT_OUT) continue;
+            for (String path : shape.cls().paths()) {
+                int slash = path.indexOf('/');
+                skipped.add(slash < 0 ? path : path.substring(0, slash));
+            }
+        }
+        return List.copyOf(skipped);
+    }
+
+    /** {@code {"<class>":{"mode":…,"layer":…,"shape":…,"links":[…]}}} for {@code home clone --json}. */
+    private static String cacheShapeJson(HomeCloner.Report report) {
+        StringBuilder sb = new StringBuilder("{");
+        for (HomeCloner.ClassShape shape : report.classShapes()) {
+            if (sb.length() > 1) sb.append(',');
+            sb.append('"').append(shape.cls().wire()).append("\":{\"mode\":\"")
+                    .append(shape.mode().wire()).append("\",\"layer\":\"")
+                    .append(shape.layer().wire()).append("\",\"shape\":\"")
+                    .append(shape.shape().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'))
+                    .append("\",\"links\":[");
+            for (int i = 0; i < shape.links().size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append('"').append(esc(shape.links().get(i))).append('"');
+            }
+            sb.append("]}");
+        }
+        return sb.append('}').toString();
+    }
+
     private static void print(HomeCloner.Report report, boolean json,
                              dev.skillmanager.project.ProjectManifestRealization.Shortfall shortfall) {
         if (json) {
@@ -2004,7 +2159,7 @@ public final class HomeCommand {
                     "provisionedRewritten":%d,"leaks":%d,"contentReferences":%d,\
                     "danglingLinks":%d,"danglingReferences":%d,"droppedRegistrations":%d,\
                     "droppedBindings":%d,"droppedChildHomes":%d,"clean":%b,\
-                    "manifestShortfall":%s}"""
+                    "manifestShortfall":%s,"cache":%s}"""
                     .formatted(esc(report.source().toString()), esc(report.dest().toString()),
                             report.directories(), report.files(), report.symlinks(),
                             report.bytes(), report.linksRelativized(), report.stateReanchored(),
@@ -2014,7 +2169,7 @@ public final class HomeCommand {
                             report.droppedRegistrations().size(),
                             report.droppedBindings().size(),
                             report.droppedChildHomes().size(), report.clean(),
-                            manifestShortfallJson(shortfall)));
+                            manifestShortfallJson(shortfall), cacheShapeJson(report)));
             return;
         }
         // Both restated verbatim by the verdict line at the bottom of this
@@ -2032,7 +2187,24 @@ public final class HomeCommand {
         Log.detail("  destination: %s", report.dest());
         Log.info("  copied:      %d dirs, %d files, %d links (%d bytes; %s skipped)",
                 report.directories(), report.files(), report.symlinks(), report.bytes(),
-                String.join(", ", HomeCloner.SKIPPED_DIRS.stream().sorted().toList()));
+                String.join(", ", skippedBy(report)));
+        // MRC-8 (#471). Only when a class is something other than what a clone
+        // has always made of it; under profile full this prints nothing.
+        for (HomeCloner.ClassShape shape : report.classShapes()) {
+            boolean asAlways = shape.mode() == dev.skillmanager.policy.CacheDescription.Mode.PRIVATE
+                    && shape.note() == null;
+            if (asAlways) continue;
+            String did = switch (shape.shape()) {
+                case LINKED -> shape.links().isEmpty() ? "nothing to link"
+                        : "linked to the source home (" + String.join(", ", shape.links())
+                                + "); this home does not write through it";
+                case LEFT_OUT -> "left out";
+                case CARRIED -> "carried";
+            };
+            Log.info("  cache:       %-12s %-7s (%s) — %s%s", shape.cls().wire(),
+                    shape.mode().wire(), shape.layer().wire(), did,
+                    shape.note() == null ? "" : "; " + shape.note());
+        }
         Log.info("  re-anchored: %d links relativized, %d records, %d provisioned files",
                 report.linksRelativized(), report.stateReanchored(), report.provisionedRewritten());
         // NAMED, not merely omitted. A transient file that silently fails to
@@ -2185,7 +2357,17 @@ public final class HomeCommand {
             // so the clause narrows to what it still covers: file CONTENT,
             // which is not rewritten, and links that resolve nowhere in
             // particular.
-            Log.ok("cloned home to %s — checked: nothing in it resolves back to %s; no LINK in "
+            // MRC-8 (#471): the same rule applied to declared links. A copy
+            // that links cache classes to its parent DOES resolve back to it,
+            // on purpose, and the sentence says how many and which.
+            List<String> linked = new java.util.ArrayList<>();
+            for (HomeCloner.ClassShape shape : report.classShapes()) linked.addAll(shape.links());
+            String linkClause = linked.isEmpty() ? ""
+                    : " EXCEPT the " + linked.size() + " cache class tree(s) its cache description "
+                            + "declares as links to that home (" + String.join(", ", linked)
+                            + "), which it reads through and never writes through";
+            Log.ok("cloned home to %s — checked: nothing in it resolves back to %s" + linkClause
+                    + "; no " + (linked.isEmpty() ? "" : "other ") + "LINK in "
                     + "it reaches another Skill Manager home and no script under "
                     + String.join(" or ", HomeCloner.SHIM_DIR_NAMES) + " NAMES one; no record "
                     + "or link in it names "

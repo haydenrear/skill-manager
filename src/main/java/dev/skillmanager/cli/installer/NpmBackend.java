@@ -46,6 +46,8 @@ public final class NpmBackend implements InstallerBackend {
     public InstallOutcome install(CliDependency dep, SkillStore store, String skillName,
                                   boolean force) throws IOException {
         if (!force && alreadyProvided(dep, store)) return InstallOutcome.ALREADY_PRESENT;
+        // MRC-8 (#471): npm/ linked to the parent home, or left out, is not written.
+        dev.skillmanager.policy.CacheGuard.requireWritable(store, "npm install of " + dep.name(), dev.skillmanager.policy.CacheDescription.CacheClass.NPM);
         String pkg = dep.packageRef();
         if (pkg == null || pkg.isBlank()) throw new IOException("npm: spec missing package name (npm:<package>)");
 

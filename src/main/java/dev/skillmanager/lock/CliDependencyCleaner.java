@@ -129,6 +129,15 @@ public final class CliDependencyCleaner {
 
         List<Path> removed = new ArrayList<>();
         for (Path candidate : candidates) {
+            // MRC-8 (#471): venvs/<tool> under a venvs/ that is a link is the
+            // PARENT home's tool. Removing a unit here does not remove it there.
+            dev.skillmanager.policy.CacheGuard.Refused linked =
+                    dev.skillmanager.policy.CacheGuard.refusalForPath(
+                            store, candidate, "removing " + dep.name());
+            if (linked != null) {
+                dev.skillmanager.util.Log.warn("cli: %s", linked.getMessage());
+                continue;
+            }
             if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(candidate)) {
                 Fs.deleteRecursive(candidate);
                 removed.add(candidate);

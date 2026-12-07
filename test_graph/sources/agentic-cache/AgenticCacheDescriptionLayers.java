@@ -43,18 +43,21 @@ import java.util.Map;
  * choice after {@code cache set} names the class, accept a mode the class
  * cannot honour, and move anything in the home.
  *
- * <h2>Two things the probe does by hand, and why</h2>
+ * <h2>What the probe does by hand, and why</h2>
  *
- * <ul>
- *   <li>It rewrites the clone's {@code home.policy.toml} to the policy line
- *       alone. {@code home clone} writes {@code lazy_artifacts} into every
- *       copy, and that key is the home's own layer for the provisioned
- *       classes, so with it in place no layer below the home could ever be the
- *       most specific one set. What the untouched clone resolves to is recorded
- *       first, as {@code description.clone}.</li>
- *   <li>It writes {@code [cache.creation]} itself. No command writes that table
- *       until MRC-8's {@code home clone --cache-profile}.</li>
- * </ul>
+ * <p>It writes {@code [cache.creation]} itself, so the creation layer is set
+ * LAST, over a home layer that already names the class: a clone records the
+ * table ({@code home clone --cache-profile}, MRC-8), and
+ * {@code agentic.cache.clone.profile} reads it from one.
+ *
+ * <p>It no longer rewrites the clone's {@code home.policy.toml}. Until MRC-8
+ * (#471, MRC-5-DF-01) {@code home clone} wrote {@code lazy_artifacts} into
+ * every copy, and that key is the home's own layer for the provisioned classes,
+ * so no layer below the home could be the most specific one set and the probe
+ * removed the line first. A clone told nothing now writes no such line, so the
+ * {@code default}, {@code unit} and {@code project} stages below are read from
+ * the clone as the command left it. What the untouched clone resolves to is
+ * recorded first, as {@code description.clone}.
  *
  * <p>The assertions are the target, not a recording: clause (b) says every
  * layer decides as declared. A layer that is not exercised is reported as such
@@ -89,8 +92,6 @@ public class AgenticCacheDescriptionLayers {
             cloneReading.put("lazy_artifacts_declared", at(untouched, "lazy_artifacts", "declared"));
             cloneReading.put("parent_home_recorded", untouched.get("parent_home") != null);
             cloneReading.put("classes", classes(untouched));
-
-            Files.writeString(store.resolve("home.policy.toml"), "policy = \"live\"\n");
 
             Map<String, Object> layers = new LinkedHashMap<>();
             layers.put("default", stage(ctx, "default", "private", store, processes));
@@ -184,7 +185,9 @@ public class AgenticCacheDescriptionLayers {
             Map<String, Object> fragment = new LinkedHashMap<>();
             fragment.put("probe_class", PROBE_CLASS);
             fragment.put("probe_home", store.toString());
-            fragment.put("legacy_key_removed_for_the_probe", true);
+            // False since MRC-8: the clone writes no lazy_artifacts line, so
+            // there is nothing for the probe to remove.
+            fragment.put("legacy_key_removed_for_the_probe", false);
             fragment.put("clone", cloneReading);
             Map<String, Object> ordered = new LinkedHashMap<>();
             for (String layer : AgenticCacheSupport.DESCRIPTION_LAYERS) ordered.put(layer, layers.get(layer));

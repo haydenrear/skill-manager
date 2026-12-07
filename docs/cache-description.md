@@ -2,9 +2,10 @@
 
 MRC-5 (#468) of epic `monorepo-cache` (#463). A home's cache description says,
 per cache class, how that class is held in the home. This ticket parses,
-resolves and reports it. **Nothing acts on it yet**: `cache set` changes what a
-class resolves to and moves nothing on disk. Shapes are made by `home clone`
-(MRC-8) and `cache apply` (MRC-11); the shared store is MRC-7.
+resolves and reports it. `cache set` changes what a class resolves to and moves
+nothing on disk. Shapes are made by `home clone` (MRC-8, #471; see
+[Clone under a description](#clone-under-a-description)) and `cache apply`
+(MRC-11); the shared store is MRC-7.
 
 Model: `specs/desired_program_model/CacheInternal.tla`, actions
 `SetHomeCacheDescription` and `ResolveEffectiveCacheMode`, invariant
@@ -240,3 +241,109 @@ skill-manager cache profile <name> [--home <dir>]
 `kind` is `absent`, `directory`, `link` or `file`. `occupies` reports paths and
 entry counts, not bytes; bytes are `cache report` (MRC-11). On failure with
 `--json` the document is `{"error": "<code>", "message": "..."}`.
+
+## Clone under a description
+
+MRC-8 (#471). Model: `CloneHomeWithCacheProfile`, `LinkClassToParentHome`,
+`RefuseWriteThroughLink`; invariants `NoTreeNamesAnotherHomeUnlessDeclaredLink`,
+`AWriteAttemptOnALinkIsRefused`, `NoHomeWritesAnotherHomesTree`.
+
+```
+skill-manager home clone --to <dir> [--from <home>]
+                         [--cache-profile <name>] [--cache <class>=<mode>]...
+```
+
+`--cache-profile` takes `full`, `cheap`, or a profile the source home, its
+project or the destination's project defines. `--cache` is repeatable and wins
+over the profile for its class. Exit 2 for a name that is not a profile, class
+or mode; exit 1 for a mode the class cannot honour and for `link` when the
+source is not a home the copy can name as its parent.
+
+### What the clone writes into `home.policy.toml`
+
+| Table or key | Content |
+| --- | --- |
+| `policy` | as before |
+| `[cache]` | the parent's own layer with the parent's creation-time choice folded over it (`CacheDescription.inherited`) |
+| `[cache.creation]` | this command's `--cache-profile` / `--cache`; absent when neither was given |
+| `lazy_artifacts` | written only when `--lazy-artifacts` was given; otherwise the key is absent, including when the parent's file carries one |
+
+A clone told nothing therefore says nothing in its own layer for a class its
+parent said nothing about, and the project layer decides
+(`skill-project.toml` beside the new home).
+
+### Shape per class and effective mode
+
+| Mode | `skill-script`, `uv-tools`, `npm`, `tools` | `pm` | `units` | `repos` |
+| --- | --- | --- | --- | --- |
+| `private` | left out, provisioned here | carried | carried | carried |
+| `shared` | as `private` (the shared store is MRC-7) | as `private` | n/a | as `private` |
+| `link` | symbolic link to the parent home's tree | link | n/a | link |
+| `lazy` | left out; entry points become cold shims | left out | n/a | n/a |
+| `none` | left out; a use that needs it is refused | left out | n/a | left out |
+
+- A link is absolute and is placed per class tree: `venvs`, `npm`, `tools`,
+  `pm`, `repos`, and one per `cache/skill-script-<unit>-<tool>`. It is placed
+  only for a tree the parent holds; a class the parent does not hold is absent
+  in the copy.
+- A class tree that is itself a link in the parent is never copied. The child
+  links to its own parent's path, or leaves the class out.
+- `--portable` leaves `pm` out whatever its mode.
+- `cache/`, `tmp/` and `logs/` content that belongs to no class is never
+  carried.
+- `home clone --json` reports the outcome under `cache`: per class the mode,
+  the deciding layer, the shape (`carried`, `left-out`, `linked`) and the links.
+
+### Declared and undeclared links
+
+`CacheShape.links(store)` lists every class tree that is a symbolic link. A
+link is declared when the description resolves the class to `link`, the home
+has a parent, and the link names the same home-relative path in that parent.
+`home verify` reports declared links as such and does not fail on them, nor on
+a path that resolves through one. Every other link at a class tree is reported
+as it always was (`FOREIGN_HOME` or `SYMLINK_TARGET`), with the reason it is
+not declared.
+
+A link whose class was changed with `cache set` is undeclared until the link is
+removed (`cache apply`, MRC-11).
+
+### Refusals
+
+`CacheGuard` refuses a write into a class that is a link on disk, or that the
+description resolves to `link` or `none`. The message names the class and
+`skill-manager cache set <class> private --home <home>`. Nothing is changed in
+either home.
+
+| Class | Asked by | Refused when |
+| --- | --- | --- |
+| `uv-tools` | `PipBackend.install` | link or none |
+| `npm` | `NpmBackend.install` | link or none |
+| `skill-script` | `SkillScriptBackend.install` | link or none |
+| `tools` | `SkillScriptBackend.install` | `tools/` is a link on disk |
+| `pm` | `PackageManagerRuntime.install` | link or none |
+| any, by path | `ArtifactPrune.whyUndeletable`, `CliDependencyCleaner` | the path is at or under a linked tree |
+
+Each backend asks after its own presence check, so a tool the link already
+provides is reported present and nothing is refused. `InstallerRegistry`
+rethrows the refusal as `CliRefusedException` with kind `cache-class-linked` or
+`cache-class-none`.
+
+`home sync` and `home close-out` reconcile units only and do not read or write
+class trees.
+
+### Leaving classes alone in a bulk pass
+
+`SKILL_MANAGER_DEFER_CACHE_CLASSES` (space- or comma-separated class names)
+makes a non-forced install skip the backends that write those classes
+(`pip` -> `uv-tools`, `npm` -> `npm`, `skill-script` -> `skill-script`).
+`bootstrap-home.sh` sets it around the `sync` that projects a new home, to the
+classes `cache describe` resolves to link, lazy or none. `skill-manager build`
+and a forced install ignore it.
+
+### `lazy_artifacts` after MRC-8
+
+`CacheResolver.defersArtifacts(store)` answers "is a declared artifact that is
+not built normal in this home": true when any of the five provisioned classes
+resolves to `lazy` or `none`, else the declared `lazy_artifacts`, else the tier
+default (on for every home but the operator root). `home verify` and
+`home repair` use it in place of `HomePolicy.lazyArtifacts`.
