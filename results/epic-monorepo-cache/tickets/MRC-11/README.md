@@ -2,13 +2,14 @@
 
 Ticket MRC-11 (#474) of epic `monorepo-cache` (#463), branch
 `feature/mrc-11-cache-apply-report`, read after merging
-`origin/epic/monorepo-cache` at `c731534c` (merge commit `335562ab`, which
-brought MRC-12). MRC-1 to MRC-10 and MRC-12 are in the tree.
+`origin/epic/monorepo-cache` at `d9a09210` (merge commit `0ae48e12`, which
+brought MRC-13; an earlier merge, `335562ab`, brought MRC-12). MRC-1 to MRC-10,
+MRC-12 and MRC-13 are in the tree.
 
 | File | Command | Result |
 | --- | --- | --- |
-| `unit-suite.txt` | `jbang RunTests.java` (CLAUDE_HOME, CLAUDE_CONFIG_DIR, GEMINI_HOME and SKILL_MANAGER_HOME not exported; SKILL_MANAGER_SHARED_STORE set to an empty scratch directory) | ALL PASSED: 188 suites, 1969 cases, 0 failed, exit 0. New: `CacheApplyReportTest` 18; `SharedUvNpmStoreTest` 22 -> 24 |
-| `model-currency-counts.txt` | `python3 scripts/model_currency.py --counts --model-dir specs/desired_program_model --check` | clause (c): 0 of 30 families, 0 of 93 command paths; exit 0 |
+| `unit-suite.txt` | `jbang RunTests.java` (CLAUDE_HOME, CLAUDE_CONFIG_DIR, GEMINI_HOME and SKILL_MANAGER_HOME not exported; SKILL_MANAGER_SHARED_STORE set to an empty scratch directory) | ALL PASSED: 189 suites, 1992 cases, 0 failed, exit 0. New: `CacheApplyReportTest` 19; `SharedUvNpmStoreTest` 22 -> 24 |
+| `model-currency-counts.txt` | `python3 scripts/model_currency.py --counts --model-dir specs/desired_program_model --check` | clause (c): 0 of 30 families, 0 of 95 command paths; exit 0 |
 
 Paths in `unit-suite.txt` that held the operator's home directory are written
 `$HOME`. Nothing else was changed.
