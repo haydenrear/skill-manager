@@ -57,7 +57,8 @@
 # agent dispatches ticket agents itself and hands graph regression to skt
 # regress (owner direction 2026-12-07). Promotion order of MRC-7 and MRC-8
 # swapped 2026-12-07 (MRC-8 was ready first and MRC-10, dispatched early,
-# needs it); MRC-7 reconciles against MRC-8. MRC-1 and MRC-2 author their own model
+# needs it); MRC-7 reconciles against MRC-8. Likewise MRC-10 promoted ahead
+# of MRC-9 (ready first; MRC-12 and MRC-13 need it). MRC-1 and MRC-2 author their own model
 # change by delegation.
 version: 1
 schedule_revision: 3
@@ -695,7 +696,7 @@ tickets:
   - id: MRC-7
     github_issue: https://github.com/haydenrear/skill-manager/issues/470
     title: "A class in shared mode is built once into a read-only store and materialized into each home, starting with skill-script environments"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 3
@@ -822,8 +823,8 @@ tickets:
     wave: 4
     depends_on: ["MRC-7"]
     blocks: ["MRC-11", "MRC-13", "MRC-15"]
-    promotion_order: 9
-    promotion_predecessor: MRC-7
+    promotion_order: 10
+    promotion_predecessor: MRC-10
     feature_branch: feature/mrc-9-shared-store-uv-npm
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-9
     objective: >
@@ -870,14 +871,14 @@ tickets:
   - id: MRC-10
     github_issue: https://github.com/haydenrear/skill-manager/issues/473
     title: "A mono-repo is one checkout an agent can find, whose member units are loaded from inside it"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 4
     depends_on: ["MRC-5", "MRC-6", "MRC-8"]
     blocks: ["MRC-12", "MRC-13", "MRC-14", "MRC-15"]
-    promotion_order: 10
-    promotion_predecessor: MRC-9
+    promotion_order: 9
+    promotion_predecessor: MRC-7
     feature_branch: feature/mrc-10-mono-repo-checkout
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-10
     objective: >
@@ -950,7 +951,7 @@ tickets:
     depends_on: ["MRC-8", "MRC-9"]
     blocks: ["MRC-15"]
     promotion_order: 11
-    promotion_predecessor: MRC-10
+    promotion_predecessor: MRC-9
     feature_branch: feature/mrc-11-cache-apply-report
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-11
     objective: >
@@ -1026,8 +1027,14 @@ tickets:
       while it holds commits the parent lacks. Removing a home removes its git
       worktree; the root's primary clone cannot be removed while a worktree of
       it exists.
+      ADDED 2026-12-07 (MRC-10's deferred finding DEF-MRC10-002, no ticket
+      owned it): skill-project.toml can declare a mono-repo, and `project
+      resolve` installs it; when the project checkout itself holds a
+      skill-manager-repo.toml, resolve records it as case 1 (the project IS the
+      mono-repo) without being told. Uninstall/remove of a mono-repo is built
+      here too, refusing while any git worktree of the primary clone exists.
     desired_actions: ["SyncMonoRepo", "PublishMonoRepo"]
-    implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "project/UnitTrunkPull", "project/UnitPublisher", "source/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "commands/RepoCommand (publish)", "test_graph/sources/mono-repo"]
+    implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "project/UnitTrunkPull", "project/UnitPublisher", "source/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "commands/RepoCommand (publish)", "model/SkillProjectParser", "project/ProjectResolve (mono-repo declaration)", "test_graph/sources/mono-repo"]
     conflict_keys:
       production: ["source/git-ops-inside-repo", "effects/sync-mono-repo", "project/unit-publisher-paths", "commands/home-sync-closeout-custody", "commands/repo-publish"]
       tla: ["MonoRepoSyncInternal.tla/publish-and-sync"]
