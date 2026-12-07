@@ -3,18 +3,18 @@ plugins {
 }
 
 /**
- * TWENTY-EIGHT integration test graphs for skill-manager, not two.
+ * THIRTY integration test graphs for skill-manager, not two.
  *
  * This comment said "Two integration test graphs" and named `smoke` and
  * `sponsored` until 2026-09-19. It had been wrong for a long time and it is
  * the first thing a reader of this file believes, so the count is now stated
- * where it can be checked: twenty-eight `testGraph(...)` registrations below,
+ * where it can be checked: thirty `testGraph(...)` registrations below,
  * one of them (`hyper-experiments`) conditional on an opt-in env var and
  * otherwise replaced by a same-named task that explains itself.
  *
  * Run them — one command, which also names what it did NOT run and why:
  *
- *   python3 test_graph/run-graphs.py            # the 27 graphs meant to run here
+ *   python3 test_graph/run-graphs.py            # the 28 graphs meant to run here
  *   python3 test_graph/run-graphs.py --list     # classification only, runs nothing
  *
  * One is opt-in rather than dead: `hyper-experiments` reaches github, npm and
@@ -1843,5 +1843,73 @@ validationGraph {
         node("sources/cheap-checks/ForeignInstallers.java")
         node("sources/cheap-checks/ForeignProjection.java")
         node("sources/cheap-checks/InstallExclusion.java")
+    }
+
+    /**
+     * agentic-cache — epic monorepo-cache (#463), built by MRC-3 (#466): the
+     * INSTRUMENT for GOAL-worktree-home-costs-less. It records; it judges no
+     * cost. The reading at the epic base is the baseline
+     * (results/epic-monorepo-cache/baseline/agentic-cache-baseline.md) and the
+     * target is set with the owner after it exists.
+     *
+     *   instrument.checked    which volume the run is measured on (recorded;
+     *                         fails if a dedicated one was asked for and is not
+     *                         there); the extent probe's two controls
+     *                         (asserted); idle free-space noise and a known
+     *                         write (recorded)
+     *   fixture.built         a project home with four units installed by the
+     *                         real CLI: two skill-script environments, one uv
+     *                         tool, one npm CLI dependency
+     *   worktree.a.created    the steps `skt ticket new` runs — home clone,
+     *                         policy live, describe --write, drift --record,
+     *                         sync --skip-mcp, refresh-plugins, exec --print-env
+     *                         — timed per step, with the free-space delta
+     *   worktree.a.built      `build --all`, the delta again, attributed per
+     *                         cache class (cache/, venvs/, npm/, tools/, pm/, the
+     *                         unit store) by the extent probe home-clone uses
+     *   worktree.b.*          the same for a second worktree home, also asked
+     *                         what it shares with the first
+     *   reading.recorded      one reading.json / reading.md per run, and the
+     *                         list of field names later tickets may assert on
+     *   torn.down             stops the fixture's gateway; on a dedicated
+     *                         volume, deletes the run's root
+     *
+     * Strictly ordered: free space is one number for the whole volume, so two
+     * measuring nodes may never overlap. Disk is a free-space delta read
+     * against the idle noise observed beside it, plus the extent probe — never
+     * du, which cannot see a clone.
+     *
+     * Later tickets extend THIS graph rather than adding one: MRC-5 the
+     * description layers, MRC-7 shared-store assertions, MRC-8 the clone
+     * profile, MRC-9 uv/npm, MRC-11 apply, MRC-13 a mono-repo build.
+     *
+     * Network: PyPI, the npm registry and the uv/node release downloads, the
+     * hosts `smoke` already reaches. No macOS-only tool is required, so the
+     * graph is in the run set and in CI's `full` and `touched` scopes like any
+     * other.
+     *
+     * THE VOLUME. Free space on the host volume is everybody's (48 MiB of idle
+     * movement in 11 s, measured with other graphs running), so a reading meant
+     * to be compared is taken on a volume of the run's own, which the operator
+     * mounts and the graph only verifies:
+     *
+     *   test_graph/sources/agentic-cache/volume.sh create     # macOS; prints the mountpoint
+     *   AGENTIC_CACHE_VOLUME=<mountpoint> python3 test_graph/run-graphs.py --only agentic-cache
+     *   test_graph/sources/agentic-cache/volume.sh release
+     *
+     * Without the variable the run is measured on the host volume and its report
+     * says `volume.kind = shared`. Readings of different kinds are never
+     * comparable.
+     */
+    testGraph("agentic-cache") {
+        node("sources/common/EnvPrepared.java")
+        node("sources/agentic-cache/AgenticCacheInstrumentChecked.java")
+        node("sources/agentic-cache/AgenticCacheFixtureBuilt.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeACreated.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeABuilt.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeBCreated.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeBBuilt.java")
+        node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
+        node("sources/agentic-cache/AgenticCacheTornDown.java")
     }
 }
