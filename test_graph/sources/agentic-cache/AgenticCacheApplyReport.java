@@ -76,7 +76,10 @@ public class AgenticCacheApplyReport {
 
     static final NodeSpec SPEC = NodeSpec.of("agentic.cache.apply.report")
             .kind(NodeSpec.Kind.ASSERTION)
-            .dependsOn("agentic.cache.clone.profile", "agentic.cache.shared.uv.npm")
+            // After mono.repo.build too: that node reads free-space deltas, and
+            // this one writes to the same volume.
+            .dependsOn("agentic.cache.clone.profile", "agentic.cache.shared.uv.npm",
+                    "agentic.cache.mono.repo.build")
             .tags("agentic-cache", "apply", "report")
             .timeout("900s");
 

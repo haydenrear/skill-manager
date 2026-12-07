@@ -62,7 +62,15 @@ public enum ArtifactKind {
      * the digest is 5.3 MB over ~30k file entries on a real home, and a second
      * copy of it is a second thing that can disagree with the disk.
      */
-    UNIT_DIGEST;
+    UNIT_DIGEST,
+
+    /**
+     * One target of a mono-repo's build runner: moon's {@code <project>:<task>}
+     * (MRC-13, #476). Its freshness is the runner's answer. skill-manager
+     * computes no hash of its inputs, and {@code build} on one delegates to
+     * the runner.
+     */
+    REPO_BUILD_TARGET;
 
     /** The stable, lowercase-hyphen form used in ids, JSON and the ledger. */
     public String id() {

@@ -600,6 +600,56 @@ public final class CacheApplyReportTest {
             assertContains(report(child).out, "VIA STORE", "the human report has the columns");
         });
 
+        suite.test("a declared cache directory is reported, links unfollowed, and cache apply leaves it alone", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("one", null, "");
+            Path workspace = home.root().getParent();
+            Files.writeString(workspace.resolve("skill-project.toml"), """
+                    [project]
+                    name = "declares-dirs"
+                    version = "0.1.0"
+
+                    [[cache.dir]]
+                    name = "runner-store"
+                    path = "build/cache"
+                    mode = "shared"
+
+                    [[cache.dir]]
+                    name = "whole-link"
+                    path = "build/linked"
+                    mode = "link"
+                    """);
+            // The shape MRC-13's runner store has when shared: a real directory
+            // whose children are links to a place outside the checkout.
+            Path outside = Files.createDirectories(scene.tmp.resolve("outside/blobs"));
+            Files.writeString(outside.resolve("blob"), "x".repeat(4096));
+            Path dir = Files.createDirectories(workspace.resolve("build/cache"));
+            Files.createSymbolicLink(dir.resolve("blobs"), outside);
+            Files.writeString(dir.resolve("own.json"), "{}\n");
+            Files.createSymbolicLink(workspace.resolve("build/linked"), outside);
+            Map<String, String> before = listing(workspace.resolve("build"));
+
+            JsonNode doc = JSON.readTree(report(home, "--json").out);
+            JsonNode store = null;
+            JsonNode linked = null;
+            for (JsonNode row : doc.get("dirs")) {
+                if ("runner-store".equals(row.get("name").asText())) store = row;
+                if ("whole-link".equals(row.get("name").asText())) linked = row;
+            }
+            assertTrue(store != null && linked != null, "both declared directories are listed: " + doc.get("dirs"));
+            assertEquals("directory", store.get("kind").asText(), "a directory holding links is a directory");
+            assertEquals(3L, store.get("apparent_bytes").asLong(), "only its own file is counted");
+            assertEquals(1L, store.get("symlinks").asLong(), "the link is counted and not followed");
+            assertEquals("shared", store.get("mode").asText(), "with the mode it resolves to");
+            assertEquals("link", linked.get("kind").asText(), "a directory that is a link is reported as one");
+            assertEquals(0L, linked.get("apparent_bytes").asLong(), "and nothing behind it is this home's");
+
+            CacheReshaper.Result applied = apply(home, false);
+            assertFalse(applied.failed() || applied.refused(), "cache apply has nothing to say about them");
+            assertEquals(before, listing(workspace.resolve("build")), "and moves nothing in them");
+            assertTrue(Files.isRegularFile(outside.resolve("blob")), "nor behind their links");
+        });
+
         suite.test("removing a home releases its references and never follows a link into the parent", () -> {
             Scene scene = Scene.create();
             SkillStore parent = scene.home("parent", null, "");

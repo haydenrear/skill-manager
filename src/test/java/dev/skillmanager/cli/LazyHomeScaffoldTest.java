@@ -487,6 +487,8 @@ public final class LazyHomeScaffoldTest {
         m.put("repo", new String[]{"repo"});
         m.put("repo list", new String[]{"repo", "list"});
         m.put("repo show", new String[]{"repo", "show", "no-such-repo"});
+        // MRC-13 (#476).
+        m.put("repo env", new String[]{"repo", "env", "no-such-repo", "--json"});
         // READ since #241's H1. The decoy probe is the point: `home describe`
         // against a home that is not there must print a refusal and create
         // NOTHING. It was WRITE, and tryReconcile ran ahead of it and wrote

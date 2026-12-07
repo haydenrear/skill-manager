@@ -193,12 +193,17 @@ public final class CacheReport {
             row.put("mode", dir.decision().mode().wire());
             row.put("layer", dir.decision().layer().wire());
             boolean link = Files.isSymbolicLink(path);
-            row.put("kind", link ? "link" : Files.isDirectory(path) ? "directory"
-                    : Files.exists(path) ? "file" : "absent");
+            // A link is reported as one and never followed: the runner's store
+            // (moon-store, MRC-13) is links into the shared store when shared.
+            row.put("kind", link ? "link"
+                    : Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) ? "directory"
+                    : Files.exists(path, LinkOption.NOFOLLOW_LINKS) ? "file" : "absent");
+            row.put("declared_by", dir.declaredBy().wire());
             Reading reading = link ? Reading.empty() : DiskProbe.measure(path);
             row.put("apparent_bytes", reading.apparentBytes());
             row.put("private_bytes", reading.privateBytes());
             row.put("measured", reading.measured());
+            row.put("symlinks", reading.symlinks());
             dirs.add(row);
         }
         report.put("dirs", dirs);

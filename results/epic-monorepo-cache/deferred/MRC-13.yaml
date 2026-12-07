@@ -1,0 +1,72 @@
+# Deferred findings of MRC-13 (#476). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-13
+findings:
+  - id: DEF-MRC13-001
+    severity: medium
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: Every home that builds installs its own copy of the runner; about 55 MiB of free space per home, measured.
+    detail: >
+      `repo provision` installs @moonrepo/cli into <home>/npm/<repo>/ through the npm backend, like any npm CLI
+      dependency. The package carries a native executable. In a scratch run on the host volume the free-space delta of
+      provisioning a second and a third worktree home was 57,592 KiB and 53,040 KiB, against 3,688 KiB for the second
+      worktree's build of a 32 MiB target under a shared store. So the runner, not the build, is what a mono-repo
+      worktree home costs. The runner's store is shared by this ticket; the runner's own bytes are cache class `npm`,
+      which belongs to MRC-9 (cli/installer backends, shared store). The agentic-cache node records the provisioning
+      delta per home beside the build delta (mono_repo_build.second_*.provision.df_delta_kib) so the figure is read
+      when that graph runs.
+    reproduction: >
+      results/epic-monorepo-cache/tickets/MRC-13/agentic-cache-rehearsal.txt (provdelta lines). Host volume, not a
+      dedicated one: read the size, not the last digit.
+    action: Decide whether the pinned runner is provisioned once per user through the npm class in mode shared (MRC-9), and re-read the figure.
+  - id: DEF-MRC13-002
+    severity: medium
+    kind: model-divergence
+    owner: epic agent
+    disposition: recorded
+    summary: The runner has no "would this hit" query, so a target artifact is never reported current.
+    detail: >
+      moon 2.6.8 has no dry run that hashes a task and says whether the store holds it. The only way to ask is to
+      run the target, which restores or builds. So `artifacts stale` and ArtifactFreshness give a target artifact
+      UNVERIFIABLE (never run, or last run passed, with the runner's hash and hit or miss as evidence) or STALE (last
+      run failed), and never CURRENT. MonoRepoBuildInternal models freshness as an answer the runner gives; the code
+      has that answer only as of the last run. `repo show` says so in `build.freshness` ("runner-on-run"). A consumer
+      that wants "fresh or not" must run the target (milliseconds on a hit).
+    reproduction: >
+      Read from moon's command list and measured in scratch: no subcommand of `moon` 2.6.8 reports a hit without
+      running; `moon query tasks` lists tasks and computes no hash. Unit case "freshness is the runner's answer" in
+      MonoRepoBuildTest pins the three verdicts.
+    action: Decide whether the model's freshness for a target should be three-valued as the code is, or whether a hash-only query is worth asking upstream for.
+  - id: DEF-MRC13-003
+    severity: low
+    kind: unmeasured-risk
+    owner: epic agent
+    disposition: recorded
+    summary: Two separate clones of one repository share one runner store; concurrent writers to it were not measured.
+    detail: >
+      The store directory is named by the repository's identity, so a second CLONE (not a git worktree) of the same
+      repository in another home resolves to the same <shared store>/moon-store/<repo>-<id>/ and hits entries the
+      first built. That was measured (a hit across two clones) and is wider than the model's
+      CheckoutsOfOneRepositoryShareTheRunnerStore needs. What was not measured is two moon processes in two
+      checkouts writing that store at once. moon's CAS writes are content-addressed files, and its locks/ directory
+      stays per checkout, so nothing skill-manager does serialises them.
+    reproduction: Not reproduced. One process at a time in every run of this ticket.
+    action: Before an epic runs builds in several worktrees at once, run two `skt moon run` of different keys concurrently against one store and read the store back.
+  - id: DEF-MRC13-004
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: A home made by `home clone` has no CLI pin until `home shims` runs, and `skt moon` needs the pin.
+    detail: >
+      `skt moon` calls <home>/bin/cli/skill-manager, as every skt command does. A home that `home clone` made and
+      nothing else touched has no bin/cli/skill-manager, and `skt moon` refuses with skt's existing message naming
+      `skill-manager home shims`. `skt ticket new` (bootstrap-home.sh) writes the pin, so a ticket home has it. Only
+      a home cloned by hand meets this. Not a defect of this ticket; recorded because the acceptance run met it.
+    reproduction: >
+      In the acceptance scratch: home clone --from <root> --to <child>; skt moon run cli:build in the child's
+      checkout printed "this home has no skill-manager CLI pin"; `home shims --home <child>` fixed it.
+    action: None unless hand-cloned homes are meant to run skt.

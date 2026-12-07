@@ -258,6 +258,8 @@ public final class CommandHomeAccess {
         m.put("repo", READ);
         m.put("repo list", READ);
         m.put("repo show", READ);
+        // MRC-13 (#476): `repo env` describes the build runner as the home holds it.
+        m.put("repo env", READ);
         m.put("policy show", READ);
         m.put("policy path", READ);
         m.put("project", READ);
@@ -354,6 +356,8 @@ public final class CommandHomeAccess {
         m.put("install", WRITE);
         m.put("onboard", WRITE);
         m.put("pm install", WRITE);
+        // MRC-13 (#476): installs the pinned build runner into the home and places its store.
+        m.put("repo provision", WRITE);
         m.put("pm setup", WRITE);
         m.put("policy init", WRITE);
         m.put("project register", WRITE);
