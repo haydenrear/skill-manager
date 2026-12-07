@@ -8,9 +8,11 @@ and none is proposed here.
 ## What was measured
 
 - **Commit**: `f93faac3e3d6eeee3b161c600483352659d774bb` on
-  `feature/mrc-3-agentic-cache-baseline`, working tree clean. It is the epic tip
-  `9fdbec97a861305e44b3a9476e5bfee73965e3a9` plus this ticket's graph; `git diff
-  9fdbec97 f93faac3 -- src/` is empty, so the product measured is the epic base's.
+  `feature/mrc-3-agentic-cache-baseline`, working tree clean. It is the epic
+  branch at `9fdbec97a861305e44b3a9476e5bfee73965e3a9` plus this ticket's graph;
+  `git diff 9fdbec97 f93faac3 -- src/` is empty, so the product measured is the
+  epic base's. MRC-1 and MRC-2 merged into the epic branch after the runs
+  (`0ffbd7b9`); they change no file under `src/` or `test_graph/`.
 - **Date / host**: 2026-12-07, macOS arm64, APFS. Other agents' graphs were
   running throughout (1-minute load average 19 to 59 during the runs).
 - **Fixture**: a project home with four units installed by the real CLI:
