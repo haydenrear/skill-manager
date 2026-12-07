@@ -217,6 +217,11 @@ public final class CacheResolver {
                 b.problem(refused.getMessage());
             }
         }
+        addUnits(b, store);
+        return b.build();
+    }
+
+    private static void addUnits(Builder b, SkillStore store) throws IOException {
         for (Map.Entry<String, Path> unit : installedUnits(store).entrySet()) {
             try {
                 CacheDescription d = PluginParser.looksLikePlugin(unit.getValue())
@@ -227,7 +232,67 @@ public final class CacheResolver {
                 b.problem(refused.getMessage());
             }
         }
+    }
+
+    /**
+     * The resolver for a home that {@code home clone} is about to create at
+     * {@code dest} from {@code parent} (MRC-8, #471;
+     * {@code CloneHomeWithCacheProfile}). The copy does not exist yet, so the
+     * layers are read from where they will come from: the creation-time
+     * choice and the inherited own layer are handed in, the project layer is
+     * the manifest beside {@code dest}, and the units are the parent's, which
+     * the copy is about to hold.
+     *
+     * <p>{@code lazy_artifacts} is not a layer here. It says whether a home
+     * builds its artifacts on demand; it has never decided what a clone
+     * carries, and a clone told nothing does not write it.
+     *
+     * @param creation the choice made on the creating command, or null
+     * @param own      the new home's own layer, normally
+     *                 {@link CacheDescription#inherited} of the parent's file
+     */
+    public static CacheResolver forNewHome(SkillStore parent, Path dest, CacheDescription creation,
+                                           CacheDescription own) throws IOException {
+        SkillStore copy = new SkillStore(dest);
+        Builder b = builder()
+                .creation(creation)
+                .home(own)
+                .base(Layer.HOME, dest.toAbsolutePath().normalize());
+        // A copy made AT the operator root has no parent a link could name.
+        if (!HomePolicy.isRootHome(copy)) b.parentHome(parent.root().toAbsolutePath().normalize());
+        Path projectDir = projectDir(copy);
+        if (projectDir != null) {
+            try {
+                b.project(SkillProjectParser.cacheDescription(projectDir)).base(Layer.PROJECT, projectDir);
+            } catch (IOException refused) {
+                b.problem(refused.getMessage());
+            }
+        }
+        addUnits(b, parent);
         return b.build();
+    }
+
+    /**
+     * Whether a declared artifact that is not built is a normal state in
+     * {@code store} (MRC-5-DF-02). True when the description defers one of the
+     * provisioned classes (lazy or none), which includes a declared
+     * {@code lazy_artifacts = true}. Otherwise the declared key decides, and a
+     * home that declares nothing falls back to its tier
+     * ({@link HomePolicy#lazyArtifactsDefault}): a private class in a project
+     * or worktree home is absent until that home installs it, which is
+     * {@code CacheInternal}'s {@code InstallPrivately} and why private allows
+     * an absent tree.
+     *
+     * @throws IOException when {@code home.policy.toml} cannot be read
+     */
+    public static boolean defersArtifacts(SkillStore store) throws IOException {
+        CacheResolver resolver = forHome(store);
+        for (CacheClass cls : LAZY_ARTIFACT_CLASSES) {
+            Mode mode = resolver.resolve(cls).mode();
+            if (mode == Mode.LAZY || mode == Mode.NONE) return true;
+        }
+        Boolean declared = resolver.lazyArtifacts();
+        return declared != null ? declared : HomePolicy.lazyArtifactsDefault(store);
     }
 
     /**

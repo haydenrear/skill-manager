@@ -40,7 +40,8 @@ public class AgenticCacheReadingRecorded {
 
     static final NodeSpec SPEC = NodeSpec.of("agentic.cache.reading.recorded")
             .kind(NodeSpec.Kind.REPORT)
-            .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers")
+            .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers",
+                    "agentic.cache.clone.profile")
             .tags("agentic-cache", "report")
             .timeout("120s")
             .output("reading", "string");
@@ -132,6 +133,24 @@ public class AgenticCacheReadingRecorded {
             out.addAll(List.of(base + ".exercised", base + ".expected_mode", base + ".mode",
                     base + ".decided_by", base + ".decides"));
         }
+        // MRC-8 (#471): a worktree home created under a cache profile.
+        out.addAll(List.of(
+                "clone_profiles.cheap.create.wall_ms",
+                "clone_profiles.cheap.create.df_delta_kib",
+                "clone_profiles.cheap.create.steps",
+                "clone_profiles.cheap.create.deferred_classes",
+                "clone_profiles.cheap.class_shape",
+                "clone_profiles.cheap.every_declared_artifact_resolves",
+                "clone_profiles.cheap.write_through_link_refused",
+                "clone_profiles.cheap.refused_write_changed_neither_home",
+                "clone_profiles.cheap.home_verify_exit",
+                "clone_profiles.cheap.takes_less_disk_than_full",
+                "clone_profiles.full.class_shape",
+                "clone_profiles.full.shape_matches_baseline",
+                "clone_profiles.project_decides.project_layer_decides",
+                "clone_profiles.project_decides.lazy_artifacts_declared",
+                "summary.cheap_create_wall_ms",
+                "summary.cheap_create_df_delta_kib"));
         // Only the second home has a sibling to be shared with.
         for (String name : AgenticCacheSupport.CLASSES) {
             out.add("worktrees.b.build.census.classes." + name + ".shared_with_sibling_bytes");
@@ -147,8 +166,11 @@ public class AgenticCacheReadingRecorded {
             Map<String, Object> summary = new LinkedHashMap<>();
             Map<String, Object> description =
                     AgenticCacheSupport.readFragment(ctx, "description-layers");
+            Map<String, Object> cloneProfiles =
+                    AgenticCacheSupport.readFragment(ctx, "clone-profiles");
             List<String> missingFragments = new ArrayList<>();
             if (description == null) missingFragments.add("description-layers");
+            if (cloneProfiles == null) missingFragments.add("clone-profiles");
             if (instrument == null) missingFragments.add("instrument");
             if (fixture == null) missingFragments.add("fixture");
 
@@ -199,6 +221,11 @@ public class AgenticCacheReadingRecorded {
                     description == null ? null : description.get("layers_exercised"));
             summary.put("description_layers_deciding",
                     description == null ? null : description.get("layers_deciding"));
+            Map<String, Object> full = new LinkedHashMap<>();
+            if (cloneProfiles != null) full.put("clone_profiles", cloneProfiles);
+            summary.put("cheap_create_wall_ms", at(full, "clone_profiles.cheap.create.wall_ms"));
+            summary.put("cheap_create_df_delta_kib",
+                    at(full, "clone_profiles.cheap.create.df_delta_kib"));
 
             Map<String, Object> method = new LinkedHashMap<>();
             method.put("cli", "the checkout's raw build (./skill-manager), never skt and never "
@@ -243,6 +270,7 @@ public class AgenticCacheReadingRecorded {
             reading.put("fixture", fixture);
             reading.put("worktrees", worktrees);
             reading.put("description", description);
+            reading.put("clone_profiles", cloneProfiles);
 
             List<String> missingFields = new ArrayList<>();
             for (String path : STABLE_FIELDS) {
@@ -416,6 +444,33 @@ public class AgenticCacheReadingRecorded {
             md.append(censusTable((Map<String, Object>) at(reading, wt + ".build.census"), true));
             md.append("\n`home verify` after the build exited ")
                     .append(at(reading, wt + ".build.home_verify_exit")).append(".\n");
+        }
+
+        md.append("\n## Clone under a cache profile (MRC-8)\n\n");
+        md.append("| Reading | Value |\n| --- | --- |\n");
+        for (String[] row : new String[][] {
+                {"Create a `cheap` worktree home, wall time (ms)", "clone_profiles.cheap.create.wall_ms"},
+                {"Create a `cheap` worktree home, free-space delta (KiB)",
+                        "clone_profiles.cheap.create.df_delta_kib"},
+                {"The full home of this run, wall time (ms)",
+                        "clone_profiles.cheap.create.full_home_wall_ms"},
+                {"The full home of this run, free-space delta (KiB)",
+                        "clone_profiles.cheap.create.full_home_df_delta_kib"},
+                {"Classes the create's sync left alone", "clone_profiles.cheap.create.deferred_classes"},
+                {"Per-class shape under `cheap`", "clone_profiles.cheap.class_shape"},
+                {"Every declared artifact resolves, nothing built",
+                        "clone_profiles.cheap.every_declared_artifact_resolves"},
+                {"A write through a link is refused", "clone_profiles.cheap.write_through_link_refused"},
+                {"The refused write changed neither home",
+                        "clone_profiles.cheap.refused_write_changed_neither_home"},
+                {"`home verify` exit under `cheap`", "clone_profiles.cheap.home_verify_exit"},
+                {"Per-class shape under `full`", "clone_profiles.full.class_shape"},
+                {"`full` reproduces the plain clone's shape", "clone_profiles.full.shape_matches_baseline"},
+                {"The project layer decides in a fresh clone",
+                        "clone_profiles.project_decides.project_layer_decides"},
+                {"`lazy_artifacts` a fresh clone declares",
+                        "clone_profiles.project_decides.lazy_artifacts_declared"}}) {
+            md.append("| ").append(row[0]).append(" | `").append(at(reading, row[1])).append("` |\n");
         }
 
         md.append("\n## Cache description: which layer decided (clause b)\n\n");
