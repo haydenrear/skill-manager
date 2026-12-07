@@ -1060,7 +1060,7 @@ tickets:
   - id: MRC-13
     github_issue: https://github.com/haydenrear/skill-manager/issues/476
     title: "A mono-repo's builds run through an existing polyglot task runner, which does the caching and dirty checking"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 5
