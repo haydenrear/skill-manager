@@ -77,8 +77,7 @@ final class MonoRepoBuildSupport {
         command.add(SmEnv.cli().toString());
         command.addAll(List.of(args));
         ProcessBuilder pb = new ProcessBuilder(command);
-        SmEnv.apply(ctx, pb, home);
-        ctx.get("env.prepared", "home").ifPresent(sandbox -> SmEnv.alsoRedirectPosixHome(pb, sandbox));
+        MonoRepoSupport.applyHome(ctx, pb, home);
         pb.environment().put("SKILL_MANAGER_SHARED_STORE", sharedStore(scratch).toString());
         pb.environment().put("HELLO_MONO_BUILD_LOG", realBuilds(scratch).toString());
         pb.environment().put("MOON_TELEMETRY", "false");

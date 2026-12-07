@@ -27,11 +27,14 @@ import java.util.stream.Stream;
  * captured log. Not a node.
  *
  * <p>Every process goes through {@link Procs#run}, so each has a log under
- * {@code node-logs/} and a row in the node's envelope. Agent homes are the
- * sandbox {@code env.prepared} made, and {@code HOME} is redirected into it,
- * for EVERY home a node drives: the root home, a child home and the
- * project-is-the-repo home all write the same scratch agent directories and
- * never the developer's.
+ * {@code node-logs/} and a row in the node's envelope. {@code HOME} is
+ * redirected into the sandbox {@code env.prepared} made for EVERY home a node
+ * drives, and no home writes the developer's agent directories. Each home has
+ * its OWN agent directories, though ({@link #applyHome}): the root home has
+ * {@code env.prepared}'s, and a child home or the project-is-the-repo home has
+ * the ones beside its store, which is the shape a per-checkout home really
+ * has. They used to share {@code env.prepared}'s, and then the last home to
+ * install re-pointed the one flat link all of them wrote (MRC-16, #493).
  */
 final class MonoRepoSupport {
 
@@ -60,9 +63,32 @@ final class MonoRepoSupport {
         command.add(SmEnv.cli().toString());
         command.addAll(List.of(args));
         ProcessBuilder pb = new ProcessBuilder(command);
-        SmEnv.apply(ctx, pb, home);
-        ctx.get("env.prepared", "home").ifPresent(sandbox -> SmEnv.alsoRedirectPosixHome(pb, sandbox));
+        applyHome(ctx, pb, home);
         return Procs.run(ctx, label, pb);
+    }
+
+    /**
+     * The environment of a CLI run against {@code home}.
+     *
+     * <p>The root home's agent directories are {@code env.prepared}'s. Any
+     * other home's are the ones beside its store ({@code <checkout>/.claude},
+     * {@code .codex}, {@code .gemini}), so two homes never project into one
+     * agent directory: which unit holds a flat name is decided per home
+     * ({@code UnitLocator.flatNameHolder} reads one store), and a node that
+     * asserts it must not be reading a link another home wrote.
+     */
+    static ProcessBuilder applyHome(NodeContext ctx, ProcessBuilder pb, String home) {
+        String rootHome = ctx.get("env.prepared", "home").orElse(null);
+        Path store = Path.of(home).toAbsolutePath().normalize();
+        boolean isRoot = rootHome == null
+                || store.equals(Path.of(rootHome).toAbsolutePath().normalize());
+        if (isRoot || store.getParent() == null) {
+            SmEnv.apply(ctx, pb, home);
+        } else {
+            SmEnv.apply(pb, home, SmEnv.sandboxUnder(store.getParent()));
+        }
+        if (rootHome != null) SmEnv.alsoRedirectPosixHome(pb, rootHome);
+        return pb;
     }
 
     static ProcessRecord git(NodeContext ctx, String label, Path dir, String... args) {

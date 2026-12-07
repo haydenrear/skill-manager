@@ -1759,21 +1759,21 @@ public final class HomeCloner {
         Path dir = dstRoot.resolve("installed");
         if (!Files.isDirectory(dir)) return 0;
         int rewritten = 0;
-        try (var stream = Files.newDirectoryStream(dir, "*.projections.json")) {
-            for (Path f : stream) {
-                try {
-                    ProjectionLedger ledger = BindingJson.mapperFor(srcRoot)
-                            .readValue(f.toFile(), ProjectionLedger.class);
-                    ProjectionLedger remapped = remap(ledger, srcRoot, dstRoot, dropped);
-                    BindingJson.mapperFor(dstRoot).writerWithDefaultPrettyPrinter()
-                            .writeValue(f.toFile(), remapped);
-                    rewritten++;
-                } catch (IOException e) {
-                    Log.warn("clone: could not re-anchor %s: %s", f, e.getMessage());
-                }
+        // Through BindingStore.ledgerFiles, so a mono-repo member's ledger
+        // (installed/<repo>/<unit>.projections.json) is re-anchored too: left
+        // as copied it still names the SOURCE home's agent directories, and
+        // the clone's own verification refuses the copy for it.
+        for (Path f : dev.skillmanager.bindings.BindingStore.ledgerFiles(dir)) {
+            try {
+                ProjectionLedger ledger = BindingJson.mapperFor(srcRoot)
+                        .readValue(f.toFile(), ProjectionLedger.class);
+                ProjectionLedger remapped = remap(ledger, srcRoot, dstRoot, dropped);
+                BindingJson.mapperFor(dstRoot).writerWithDefaultPrettyPrinter()
+                        .writeValue(f.toFile(), remapped);
+                rewritten++;
+            } catch (IOException e) {
+                Log.warn("clone: could not re-anchor %s: %s", f, e.getMessage());
             }
-        } catch (IOException e) {
-            Log.warn("clone: could not list %s: %s", dir, e.getMessage());
         }
         return rewritten;
     }

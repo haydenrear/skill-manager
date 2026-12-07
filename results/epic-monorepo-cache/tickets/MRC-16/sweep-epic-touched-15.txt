@@ -1,0 +1,43 @@
+== test graph sweep 20261207-214654 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=15  graphs_executed=15  graphs_passed=14  graphs_failed=1  graphs_errored=0  graphs_not_run=0
+  PASSED   session-hooks       108.2s  build/validation-reports/20261207-214703
+  PASSED   artifact-dag        139.8s  build/validation-reports/20261207-214908
+  PASSED   onboarding          343.1s  build/validation-reports/20261207-215152
+  PASSED   project-child-home  61.0s  build/validation-reports/20261207-215700
+  FAILED   home-clone          63.7s  build/validation-reports/20261207-215803  (node(s) home.clone.works.with.source.renamed completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict)
+  PASSED   checkout-home       68.7s  build/validation-reports/20261207-215901
+  PASSED   home-verdicts       173.6s  build/validation-reports/20261207-220018
+  PASSED   sync-settles        25.2s  build/validation-reports/20261207-220300
+  PASSED   cli-pin             12.1s  build/validation-reports/20261207-220325
+  PASSED   honest-pins         126.8s  build/validation-reports/20261207-220344
+  PASSED   source-tracking     86.1s  build/validation-reports/20261207-220553
+  PASSED   project-resolve     35.0s  build/validation-reports/20261207-220711
+  PASSED   home-sync           253.8s  build/validation-reports/20261207-220758
+  PASSED   plugin-smoke        191.6s  build/validation-reports/20261207-221212
+  PASSED   smoke               230.0s  build/validation-reports/20261207-221538
+sweep record: <worktree>/test_graph/build/validation-sweeps/20261207-214654/sweep.json
+<worktree>/test_graph/build/validation-sweeps/20261207-214654/outcome.json
+
+== verdicts (from this invocation's sweep ledger, not from exit codes) ==
+  ledger: <worktree>/test_graph/build/validation-sweeps/20261207-214654/sweep.json
+  selected=15 executed=15 passed=14 failed=1 not_run=0
+  PASSED    session-hooks                108.168s 
+  PASSED    artifact-dag                 139.831s 
+  PASSED    onboarding                   343.077s 
+  PASSED    project-child-home           61.004s 
+  FAILED    home-clone                   63.691s node(s) home.clone.works.with.source.renamed completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict
+  PASSED    checkout-home                68.689s 
+  PASSED    home-verdicts                173.605s 
+  PASSED    sync-settles                 25.17s 
+  PASSED    cli-pin                      12.092s 
+  PASSED    honest-pins                  126.816s 
+  PASSED    source-tracking              86.085s 
+  PASSED    project-resolve              35.044s 
+  PASSED    home-sync                    253.755s 
+  PASSED    plugin-smoke                 191.578s 
+  PASSED    smoke                        229.987s 
+  NOT RUN   hyper-experiments            opt-in: skill-manager#143 — reaches github, npm and the live RunPod API; none of the thr
+  NOT RUN   cheap-checks                 opt-in: skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin
+
+This command always exits 0. A red or undecided graph is a report, not a refusal.
