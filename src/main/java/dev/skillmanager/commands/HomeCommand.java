@@ -2200,6 +2200,7 @@ public final class HomeCommand {
                                 + "); this home does not write through it";
                 case LEFT_OUT -> "left out";
                 case CARRIED -> "carried";
+                case PROVISIONED -> "one checkout per mono-repo";
             };
             Log.info("  cache:       %-12s %-7s (%s) — %s%s", shape.cls().wire(),
                     shape.mode().wire(), shape.layer().wire(), did,
@@ -2366,6 +2367,22 @@ public final class HomeCommand {
                     : " EXCEPT the " + linked.size() + " cache class tree(s) its cache description "
                             + "declares as links to that home (" + String.join(", ", linked)
                             + "), which it reads through and never writes through";
+            // MRC-10 (#473): and to mono-repo checkouts. A git worktree and a
+            // linked checkout both reach the source home's clone, on purpose.
+            List<String> reaching = new java.util.ArrayList<>();
+            SkillStore made = new SkillStore(report.dest());
+            for (String repo : dev.skillmanager.store.MonoRepos.names(made)) {
+                var holds = dev.skillmanager.store.MonoRepos.holding(made, repo);
+                if (holds == dev.skillmanager.store.MonoRepos.Holding.WORKTREE
+                        || holds == dev.skillmanager.store.MonoRepos.Holding.LINK) {
+                    reaching.add(repo.replace("%", "%%") + " (" + holds.wire() + ")");
+                }
+            }
+            if (!reaching.isEmpty()) {
+                linkClause += (linkClause.isEmpty() ? " EXCEPT " : ", and EXCEPT ")
+                        + "the " + reaching.size() + " mono-repo checkout(s) it holds as a git worktree of, "
+                        + "or a link to, that home's clone (" + String.join(", ", reaching) + ")";
+            }
             Log.ok("cloned home to %s — checked: nothing in it resolves back to %s" + linkClause
                     + "; no " + (linked.isEmpty() ? "" : "other ") + "LINK in "
                     + "it reaches another Skill Manager home and no script under "

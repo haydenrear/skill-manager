@@ -81,6 +81,83 @@ public final class ProvisionHomeCheckout {
     }
 
     /**
+     * What {@code home clone} does for the {@code repos} class: every
+     * mono-repo {@code parent} records is provisioned into {@code child},
+     * which the clone has just made and which holds a COPY of the parent's
+     * records and no checkout.
+     *
+     * <p>Unlike {@link #provisionAll}, a repository that cannot be given to
+     * this copy does not fail the clone; its copied records are dropped and
+     * the outcome says why:
+     *
+     * <ul>
+     *   <li>the parent records it and holds no checkout to read;</li>
+     *   <li>it is the parent's PROJECT (case 1) and the copy does not sit in
+     *       a checkout of that repository, so there is nothing for it to
+     *       read.</li>
+     * </ul>
+     *
+     * <p>A git failure does fail the clone: a home that claims a checkout it
+     * does not have is worse than no home.
+     *
+     * @param portable the copy is leaving this machine: it gets a full clone
+     *                 of each repository, since a git worktree and a link both
+     *                 reach back into the parent
+     */
+    public static List<Outcome> provisionForClone(SkillStore parent, SkillStore child, boolean portable)
+            throws IOException {
+        List<Outcome> out = new ArrayList<>();
+        for (String repo : MonoRepos.names(parent)) {
+            Holding parentHolds = MonoRepos.holding(parent, repo);
+            if (parentHolds == Holding.NONE || MonoRepos.checkout(parent, repo).isEmpty()) {
+                MonoRepos.forget(child, repo);
+                out.add(new Outcome(repo, Holding.NONE, null, null, "nothing to provision from",
+                        List.of("the source home records it and holds no checkout to read; "
+                                + "not carried into this home")));
+                continue;
+            }
+            if (parentHolds == Holding.PROJECT) {
+                Path project = child.root().toAbsolutePath().normalize().getParent();
+                boolean sameRepo = project != null && MonoRepoParser.looksLikeMonoRepo(project)
+                        && repo.equals(MonoRepoParser.load(project).name());
+                if (!sameRepo) {
+                    MonoRepos.forget(child, repo);
+                    out.add(new Outcome(repo, Holding.NONE, null, null,
+                            "the project is the mono-repo: no home holds a copy",
+                            List.of("it is the source home's project, and " + project + " is not a "
+                                    + "checkout of it; not carried into this home")));
+                    continue;
+                }
+                out.add(provision(parent, child, repo, null));
+                continue;
+            }
+            Mode forced = null;
+            List<String> notes = new ArrayList<>();
+            if (portable) {
+                Mode planned = plannedMode(parent, child, repo).orElse(Mode.PRIVATE);
+                if (planned != Mode.NONE) {
+                    forced = Mode.PRIVATE;
+                    if (planned != Mode.PRIVATE) {
+                        notes.add("--portable: a full clone instead of " + planned.wire()
+                                + ", which would reach back into the source home");
+                    }
+                }
+            }
+            // The copy holds the parent's records and no checkout. They are
+            // restated, not dropped first: when the repository was installed
+            // travels with the home (it decides flat names).
+            Outcome done = provision(parent, child, repo, forced);
+            if (!notes.isEmpty()) {
+                notes.addAll(done.notes());
+                done = new Outcome(done.repo(), done.holding(), done.checkout(), done.mode(),
+                        done.decision(), notes);
+            }
+            out.add(done);
+        }
+        return out;
+    }
+
+    /**
      * Provision {@code repo} into {@code child} from {@code parent}.
      *
      * @param forced the mode to carry out, or null to resolve the {@code repos}
@@ -167,6 +244,10 @@ public final class ProvisionHomeCheckout {
                 if (parentRecord.origin() != null && !parentRecord.origin().isBlank()) {
                     GitOps.setOrigin(dest, parentRecord.origin());
                 }
+                // `git clone` wrote "clone: from <parent's checkout>" into the
+                // new reflogs. A private clone names its repository, not the
+                // home it was made beside.
+                Fs.deleteRecursive(dest.resolve(".git").resolve("logs"));
                 String at = GitOps.headHash(source);
                 if (at != null && !at.equals(GitOps.headHash(dest))) GitOps.checkoutDetached(dest, at);
             }

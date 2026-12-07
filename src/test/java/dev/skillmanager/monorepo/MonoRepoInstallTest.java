@@ -11,7 +11,11 @@ import dev.skillmanager.commands.RepoCommand;
 import dev.skillmanager.effects.MonoRepoInstaller;
 import dev.skillmanager.model.AgentUnit;
 import dev.skillmanager.model.UnitKind;
+import dev.skillmanager.policy.CacheDescription;
+import dev.skillmanager.policy.CacheDescription.CacheClass;
 import dev.skillmanager.policy.CacheDescription.Mode;
+import dev.skillmanager.policy.CacheShape;
+import dev.skillmanager.store.HomeCloner;
 import dev.skillmanager.source.GitOps;
 import dev.skillmanager.source.InstalledUnit;
 import dev.skillmanager.source.UnitRepo;
@@ -433,6 +437,108 @@ public final class MonoRepoInstallTest {
                     }
                 })
 
+                // ------------------------------------------------------ home clone
+
+                .test("home clone: the copy holds a detached git worktree, not a copy of the checkout", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path dest = f.tmp.resolve("cloned").resolve(".skill-manager");
+                        HomeCloner.Report report = HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults());
+                        SkillStore child = new SkillStore(dest);
+                        assertEquals(Holding.WORKTREE, MonoRepos.holding(child, REPO), "a worktree");
+                        Path worktree = MonoRepos.homeCheckout(child, REPO);
+                        assertTrue(Files.isRegularFile(worktree.resolve(".git"), LinkOption.NOFOLLOW_LINKS),
+                                ".git is a file: the checkout was not copied");
+                        assertEquals(f.head, MonoRepoFixture.head(worktree), "at the parent's commit");
+                        assertEquals(List.of("acme/alpha", "acme/beta"),
+                                MonoRepos.memberRecords(child, REPO).stream().map(InstalledUnit::name).toList(),
+                                "member records in the copy");
+                        assertEquals(MonoRepos.record(f.root, REPO).orElseThrow().installedAt(),
+                                MonoRepos.record(child, REPO).orElseThrow().installedAt(),
+                                "when it was installed travels with the home");
+                        HomeCloner.ClassShape shape = report.shapeOf(CacheClass.REPOS);
+                        assertEquals(CacheShape.CloneShape.PROVISIONED, shape.shape(), "repos is provisioned, not carried");
+                        assertContains(shape.note(), "acme: worktree (shared)", "and the report says what each repository got");
+                        assertEquals(List.of(), report.leaks(), "the clone's own verification finds no leak");
+                        HomeCloner.Verification later = HomeCloner.verify(dest, false);
+                        assertEquals(List.of(), later.leaks(), "nor does home verify, afterwards");
+                        assertContains(String.join("\n", later.declaredLinks()), "repos/acme/.git",
+                                "the worktree file is listed with the declared links, not hidden");
+                        assertTrue(MonoRepos.writeRefusal(child, REPO, "sync").isEmpty(), "a worktree is this home's to write");
+                    }
+                })
+
+                .test("home clone: --cache repos=link, private and none; profile cheap links", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+
+                        Path linkDest = f.tmp.resolve("c-link").resolve(".skill-manager");
+                        HomeCloner.Report linked = HomeCloner.cloneHome(f.root.root(), linkDest,
+                                HomeCloner.Options.defaults().creation(choice(null, Map.of(CacheClass.REPOS, Mode.LINK))));
+                        SkillStore linkHome = new SkillStore(linkDest);
+                        assertEquals(Holding.LINK, MonoRepos.holding(linkHome, REPO), "link");
+                        assertFalse(Files.exists(linkDest.resolve("repos"), LinkOption.NOFOLLOW_LINKS),
+                                "no repos/ at all: a link is a record, never a symbolic link a write could follow");
+                        assertEquals(primary, MonoRepos.checkout(linkHome, REPO).orElseThrow(), "it reads the parent's checkout");
+                        assertEquals(CacheShape.CloneShape.LINKED, linked.shapeOf(CacheClass.REPOS).shape(), "reported as linked");
+                        assertEquals(List.of(), linked.leaks(), "and the record is not a leak");
+                        String refusal = MonoRepos.writeRefusal(linkHome, REPO, "sync").orElseThrow();
+                        assertContains(refusal, "does not write through a link", "a linked checkout is not written");
+                        assertContains(refusal, "cache set repos", "and the refusal names the way out");
+
+                        Path cheapDest = f.tmp.resolve("c-cheap").resolve(".skill-manager");
+                        HomeCloner.cloneHome(f.root.root(), cheapDest,
+                                HomeCloner.Options.defaults().creation(choice("cheap", Map.of())));
+                        assertEquals(Holding.LINK, MonoRepos.holding(new SkillStore(cheapDest), REPO),
+                                "profile cheap says repos = link, and the creation layer wins over the mono-repo's");
+
+                        Path ownDest = f.tmp.resolve("c-own").resolve(".skill-manager");
+                        HomeCloner.Report own = HomeCloner.cloneHome(f.root.root(), ownDest,
+                                HomeCloner.Options.defaults().creation(choice(null, Map.of(CacheClass.REPOS, Mode.PRIVATE))));
+                        assertEquals(Holding.CLONE, MonoRepos.holding(new SkillStore(ownDest), REPO), "private: a full clone");
+                        assertTrue(Files.isDirectory(ownDest.resolve("repos/acme/.git"), LinkOption.NOFOLLOW_LINKS),
+                                "with its own object store");
+                        assertEquals(List.of(), own.leaks(), "a clone of its own leaks nothing");
+
+                        Path noneDest = f.tmp.resolve("c-none").resolve(".skill-manager");
+                        HomeCloner.cloneHome(f.root.root(), noneDest,
+                                HomeCloner.Options.defaults().creation(choice(null, Map.of(CacheClass.REPOS, Mode.NONE))));
+                        SkillStore none = new SkillStore(noneDest);
+                        assertFalse(MonoRepos.isInstalled(none, REPO), "none: no record was carried");
+                        assertEquals(List.of(), MonoRepos.memberRecords(none, REPO), "nor any member record");
+                        assertFalse(Files.exists(noneDest.resolve("repos"), LinkOption.NOFOLLOW_LINKS), "and no checkout");
+                        assertEquals(List.of(), none.listInstalledUnits().units().stream().map(AgentUnit::name).toList(),
+                                "so the copy lists no member");
+
+                        Path portableDest = f.tmp.resolve("c-portable").resolve(".skill-manager");
+                        HomeCloner.cloneHome(f.root.root(), portableDest, HomeCloner.Options.defaults().portable(true));
+                        assertEquals(Holding.CLONE, MonoRepos.holding(new SkillStore(portableDest), REPO),
+                                "--portable: a full clone, since a worktree reaches back into the source");
+                    }
+                })
+
+                .test("home clone, case 1: a ticket worktree's home reads the ticket worktree; elsewhere nothing is carried", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        SkillStore project = MonoRepoFixture.home(f.work.resolve(".skill-manager"));
+                        f.install(project, "file:" + f.work);
+                        Path ticket = f.tmp.resolve("ticket-9");
+                        MonoRepoFixture.git(f.work, "worktree", "add", "-q", "--detach", ticket.toString());
+                        Path ticketHome = ticket.resolve(".skill-manager");
+                        HomeCloner.cloneHome(project.root(), ticketHome, HomeCloner.Options.defaults());
+                        SkillStore cloned = new SkillStore(ticketHome);
+                        assertEquals(Holding.PROJECT, MonoRepos.holding(cloned, REPO), "the project checkout");
+                        assertEquals(ticket, MonoRepos.checkout(cloned, REPO).orElseThrow(), "which is the ticket worktree");
+                        assertFalse(Files.exists(ticketHome.resolve("repos"), LinkOption.NOFOLLOW_LINKS), "no copy");
+
+                        Path elsewhere = f.tmp.resolve("elsewhere").resolve(".skill-manager");
+                        HomeCloner.Report report = HomeCloner.cloneHome(project.root(), elsewhere, HomeCloner.Options.defaults());
+                        assertFalse(MonoRepos.isInstalled(new SkillStore(elsewhere), REPO),
+                                "a copy outside any checkout of the repository carries no record of it");
+                        assertContains(report.shapeOf(CacheClass.REPOS).note(), "not carried", "and the report says so");
+                    }
+                })
+
                 // ------------------------------------------------------ repo show
 
                 .test("repo show --json: checkout, commit, source roots, members and the effective cache description", () -> {
@@ -572,6 +678,10 @@ public final class MonoRepoInstallTest {
         }
 
         @Override public void close() { harness.close(); }
+    }
+
+    private static CacheDescription choice(String use, Map<CacheClass, Mode> classes) {
+        return new CacheDescription(use, classes, Map.of(), List.of(), "test");
     }
 
     private record Captured(int rc, String stdout, String stderr) {}

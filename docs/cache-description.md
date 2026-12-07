@@ -107,9 +107,12 @@ SkillProjectParser.cacheDescription(Path projectDir)   // skill-project.toml (or
 CacheDescription.HomeFile.read(SkillStore store)       // home.policy.toml
 ```
 
-The mono-repo layer has no file reader here. MRC-10 parses its manifest, calls
-`CacheDescription.parse(table, origin)` and passes the result to
-`CacheResolver.forHome(store, monorepo, monorepoBase)`.
+The mono-repo layer is read by `MonoRepoParser.load(dir)` from the `[cache]`
+table of `skill-manager-repo.toml` (`docs/mono-repo.md`), and is passed to
+`CacheResolver.forHome(store, monorepo, monorepoBase)`. It adds
+`repos = shared` when the manifest does not name the class
+(`MonoRepoManifest.cacheForHome()`), which is how `shared` is the default for
+`repos` and for no other class.
 
 ## File format
 
@@ -276,14 +279,19 @@ parent said nothing about, and the project layer decides
 
 | Mode | `skill-script`, `uv-tools`, `npm`, `tools` | `pm` | `units` | `repos` |
 | --- | --- | --- | --- | --- |
-| `private` | left out, provisioned here | carried | carried | carried |
-| `shared` | as `private` (the shared store is MRC-7) | as `private` | n/a | as `private` |
-| `link` | symbolic link to the parent home's tree | link | n/a | link |
+| `private` | left out, provisioned here | carried | carried | a full clone per mono-repo |
+| `shared` | as `private` (the shared store is MRC-7) | as `private` | n/a | a detached git worktree per mono-repo |
+| `link` | symbolic link to the parent home's tree | link | n/a | a record per mono-repo; no `repos/` |
 | `lazy` | left out; entry points become cold shims | left out | n/a | n/a |
 | `none` | left out; a use that needs it is refused | left out | n/a | left out |
 
+- `repos` is never copied and never a symbolic link (MRC-10). Each mono-repo
+  the parent holds is resolved on its own, because its manifest is a layer,
+  and provisioned: see "The two layouts" in `docs/mono-repo.md`. The row's
+  shape is `provisioned` and its note says what each repository got.
+  `--portable` makes each a full clone.
 - A link is absolute and is placed per class tree: `venvs`, `npm`, `tools`,
-  `pm`, `repos`, and one per `cache/skill-script-<unit>-<tool>`. It is placed
+  `pm`, and one per `cache/skill-script-<unit>-<tool>`. It is placed
   only for a tree the parent holds; a class the parent does not hold is absent
   in the copy.
 - A class tree that is itself a link in the parent is never copied. The child

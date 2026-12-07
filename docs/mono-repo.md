@@ -119,6 +119,16 @@ given its checkout by the `repos` cache class:
 | `private` | a full clone with its own object store, whose origin is the repository's |
 | `none` | nothing, and no record |
 
+`home clone` is what applies this: it never copies `repos/`. For each
+mono-repo the source home holds it resolves the class for that repository and
+provisions the copy, and `home clone --cache repos=<mode>` or
+`--cache-profile <name>` chooses at creation time (profile `cheap` says
+`link`). `--portable` gives a full clone, since a worktree and a link both
+reach back into the source home. `home verify` lists a worktree's
+`repos/<name>/.git` with the declared links: it names the parent's clone on
+purpose. When the source home's repository is its project, the copy reads the
+checkout it sits in, or carries no record when it sits in none.
+
 `shared` is the default for this class only, and it is stated at the mono-repo
 layer (the built-in profile `full` says `private`); a manifest, project, home
 or creation-time layer that names `repos` wins as for any class. A home below
@@ -202,5 +212,6 @@ holding, checkout, commit, origin, members}]}`.
 | re-read the member list and restate the records | `MonoRepos.restate(store, manifest, checkout, place, origin, installSource)` |
 | find any unit by name | `new UnitLocator(store).locate(name)` → `Resolved`, `Ambiguous`, `NotFound` |
 | a mono-repo's members, located | `new UnitLocator(store).members(repo)` |
-| give a child home its checkout | `ProvisionHomeCheckout.provision(parent, child, repo, mode)` |
+| give a child home its checkout | `ProvisionHomeCheckout.provision(parent, child, repo, mode)`; `provisionForClone(parent, child, portable)` is what `home clone` calls |
+| may this home write the checkout | `MonoRepos.writeRefusal(store, repo, operation)` (a linked checkout is read-only) |
 | the git repository of any installed unit | `UnitRepo.of(store, record)` (a member's is the shared checkout) |

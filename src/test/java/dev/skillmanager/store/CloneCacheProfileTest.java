@@ -77,9 +77,13 @@ public final class CloneCacheProfileTest {
                 HomeCloner.ClassShape shape = report.shapeOf(cls);
                 assertEquals(Mode.PRIVATE, shape.mode(), cls.wire() + ": private");
                 assertEquals(Layer.DEFAULT, shape.layer(), cls.wire() + ": decided by the default");
-                assertEquals(LEFT_OUT_WHEN_PRIVATE.contains(cls)
-                                ? CacheShape.CloneShape.LEFT_OUT : CacheShape.CloneShape.CARRIED,
-                        shape.shape(), cls.wire() + ": today's shape");
+                // MRC-10: repos is never carried. A mono-repo checkout is a git
+                // repository, and each one is provisioned (MonoRepoInstallTest).
+                CacheShape.CloneShape expected = cls == CacheClass.REPOS
+                        ? CacheShape.CloneShape.PROVISIONED
+                        : LEFT_OUT_WHEN_PRIVATE.contains(cls)
+                                ? CacheShape.CloneShape.LEFT_OUT : CacheShape.CloneShape.CARRIED;
+                assertEquals(expected, shape.shape(), cls.wire() + ": today's shape");
             }
             assertTrue(CacheShape.links(new SkillStore(dest)).isEmpty(), "and nothing is a link");
             CacheDescription.HomeFile file = CacheDescription.HomeFile.read(new SkillStore(dest));

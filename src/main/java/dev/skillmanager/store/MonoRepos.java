@@ -298,6 +298,75 @@ public final class MonoRepos {
                 + "` (not available until MRC-12), or see `skill-manager repo show " + repo + "`.");
     }
 
+    /**
+     * Why {@code operation} may not write {@code repo}'s checkout through
+     * this home, or empty when it may.
+     *
+     * <p>A home that holds a mono-repo as a LINK reads its parent's checkout
+     * and never writes it ({@code CacheInternal}: a home does not write
+     * through a link). The refusal names the command that gives this home a
+     * checkout of its own, as {@link dev.skillmanager.policy.CacheGuard} does
+     * for a linked class tree. Every writer of a checkout asks this first.
+     */
+    public static Optional<String> writeRefusal(SkillStore store, String repo, String operation) {
+        Holding holds = holding(store, repo);
+        if (holds == Holding.NONE) {
+            return Optional.of(operation + " refused: " + store.root() + " holds no checkout of mono-repo '"
+                    + repo + "'");
+        }
+        if (holds != Holding.LINK) return Optional.empty();
+        return Optional.of(operation + " refused: " + store.root() + " holds mono-repo '" + repo
+                + "' as a link to its parent home's checkout ("
+                + checkout(store, repo).map(Path::toString).orElse("unreadable") + "), and a home does "
+                + "not write through a link. To give this home its own checkout: "
+                + dev.skillmanager.policy.CacheGuard.setCommand(store,
+                        dev.skillmanager.policy.CacheDescription.CacheClass.REPOS,
+                        dev.skillmanager.policy.CacheDescription.Mode.SHARED));
+    }
+
+    /**
+     * The git directory a declared worktree file names, or empty when
+     * {@code rel} is not one.
+     *
+     * <p>{@code rel} is declared when it is {@code repos/<name>/.git}, a
+     * regular file; this home's record says it holds {@code <name>} as a git
+     * worktree; and the file's {@code gitdir:} line names a worktree entry of
+     * an ANCESTOR home's clone of the same repository. That is the one path a
+     * {@code repos = shared} home keeps into its parent, and the caller
+     * reports it rather than refusing it.
+     */
+    public static Optional<Path> declaredWorktreeGitDir(SkillStore store, String rel) {
+        if (rel == null) return Optional.empty();
+        String[] parts = rel.replace(java.io.File.separatorChar, '/').split("/");
+        if (parts.length != 3 || !DIR.equals(parts[0]) || !".git".equals(parts[2])) return Optional.empty();
+        String repo = parts[1];
+        if (!MonoRepoParser.validName(repo) || holding(store, repo) != Holding.WORKTREE) return Optional.empty();
+        Path file = homeCheckout(store, repo).resolve(".git");
+        Path gitDir;
+        try {
+            String text = Files.readString(file).strip();
+            if (!text.startsWith("gitdir:") || text.contains("\n")) return Optional.empty();
+            gitDir = Path.of(text.substring("gitdir:".length()).strip()).toAbsolutePath().normalize();
+        } catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
+        SkillStore at = store;
+        for (int i = 0; i < MAX_ANCESTORS; i++) {
+            Path parent = CacheResolver.parentHome(at);
+            if (parent == null) return Optional.empty();
+            at = new SkillStore(parent);
+            Path worktrees = homeCheckout(at, repo).resolve(".git").resolve("worktrees")
+                    .toAbsolutePath().normalize();
+            if (gitDir.startsWith(worktrees) && !gitDir.equals(worktrees)) return Optional.of(gitDir);
+            try {
+                if (gitDir.startsWith(worktrees.toRealPath())) return Optional.of(gitDir);
+            } catch (IOException noSuchClone) {
+                // this ancestor holds no clone of it; keep walking
+            }
+        }
+        return Optional.empty();
+    }
+
     /** Drop every record of {@code repo} from this home. The checkout is not touched. */
     public static void forget(SkillStore store, String repo) throws IOException {
         UnitStore units = new UnitStore(store);

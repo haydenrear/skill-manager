@@ -42,10 +42,13 @@ public final class CacheShape {
      * Whether a clone carries {@code cls} when its mode is private (or shared,
      * which a clone treats as private). The four toolchain classes are left
      * out and re-provisioned, which is what a clone has always done; the
-     * bundled package managers, the unit store and mono-repo checkouts travel.
+     * bundled package managers and the unit store travel.
+     *
+     * <p>A mono-repo checkout is never carried (MRC-10): a git repository is
+     * not copied between homes. See {@link CloneShape#PROVISIONED}.
      */
     public static boolean carriedWhenPrivate(CacheClass cls) {
-        return cls == CacheClass.PM || cls == CacheClass.UNITS || cls == CacheClass.REPOS;
+        return cls == CacheClass.PM || cls == CacheClass.UNITS;
     }
 
     /** What a clone does with a class in {@code mode}. */
@@ -55,11 +58,31 @@ public final class CacheShape {
         /** Not copied; provisioned in this home later, or never. */
         LEFT_OUT,
         /** A symbolic link to the parent home's tree. */
-        LINKED
+        LINKED,
+        /**
+         * {@code repos} only (MRC-10, #473): neither copied nor linked as a
+         * tree. Each mono-repo the parent holds is given to the new home by
+         * {@code ProvisionHomeCheckout}, by the mode the class resolves to
+         * FOR THAT REPOSITORY (its manifest is a layer of the description):
+         * shared is a detached git worktree of the primary clone, private a
+         * full clone, link a record that reads the parent's checkout, none
+         * nothing.
+         */
+        PROVISIONED
     }
 
     /** The shape a clone gives {@code cls} when it resolves to {@code mode}. */
     public static CloneShape cloneShape(CacheClass cls, Mode mode) {
+        if (cls == CacheClass.REPOS) {
+            // The home-level answer. LINK and NONE are reported as what they
+            // are; a link is a RECORD per repository, never a symbolic link at
+            // repos/, so no write can go through one by accident.
+            return switch (mode) {
+                case LINK -> CloneShape.LINKED;
+                case LAZY, NONE -> CloneShape.LEFT_OUT;
+                case PRIVATE, SHARED -> CloneShape.PROVISIONED;
+            };
+        }
         return switch (mode) {
             case LINK -> CloneShape.LINKED;
             case LAZY, NONE -> CloneShape.LEFT_OUT;
