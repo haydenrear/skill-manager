@@ -14,7 +14,7 @@ plugins {
  *
  * Run them — one command, which also names what it did NOT run and why:
  *
- *   python3 test_graph/run-graphs.py            # the 28 graphs meant to run here
+ *   python3 test_graph/run-graphs.py            # the 29 graphs meant to run here
  *   python3 test_graph/run-graphs.py --list     # classification only, runs nothing
  *
  * One is opt-in rather than dead: `hyper-experiments` reaches github, npm and
@@ -1982,5 +1982,47 @@ validationGraph {
         node("sources/session-hooks/SessionLoadsHooksOnce.java")
         node("sources/session-hooks/NoStaleEnablement.java")
         node("sources/session-hooks/HookNamesOwningHome.java")
+    }
+
+    /**
+     * mono-repo — epic monorepo-cache (#463), built by MRC-10 (#473): a
+     * mono-repo is ONE checkout an agent can find, and its member units are
+     * loaded from inside it.
+     *
+     *   mono.repo.fixture.published ....... examples/hello-mono-repo and a twin
+     *       with a same-named member, as local bare git repositories
+     *   mono.repo.installed ............... `install git+file://<bare>`: one
+     *       checkout under repos/, one record per member naming repository and
+     *       path, nothing copied into skills/ or plugins/
+     *   mono.repo.members.loaded .......... listed, shown and projected from
+     *       inside the checkout; no error record after a sync of everything
+     *   mono.repo.show.json ............... `repo show --json`; a directory that
+     *       holds a unit manifest and is listed by nothing is not a member
+     *   mono.repo.worktree.home ........... case 2: `home clone` gives the child
+     *       home a detached git worktree of the root's primary clone
+     *   mono.repo.project.is.the.repo ..... case 1: the project is the
+     *       mono-repo, no home holds a copy, and a ticket worktree's home reads
+     *       the ticket worktree
+     *   mono.repo.bare.name.ambiguous ..... a bare name two installed units
+     *       have is refused listing both; a member does not sync apart
+     *
+     * No docker, no gateway, no network: every repository is a local bare
+     * repository the fixture node makes, and every home is a scratch home.
+     * The root-home nodes share the `env.prepared` home, so the ambiguity node
+     * (which installs a second mono-repo into it) depends on the others.
+     *
+     * Not in CORE: MRC-10 wrote this graph and, by the epic's acceleration
+     * rule, did not run it. Its first reading belongs to the wave that merges
+     * the ticket.
+     */
+    testGraph("mono-repo") {
+        node("sources/common/EnvPrepared.java")
+        node("sources/mono-repo/MonoRepoFixturePublished.java")
+        node("sources/mono-repo/MonoRepoInstalled.java")
+        node("sources/mono-repo/MonoRepoMembersLoaded.java")
+        node("sources/mono-repo/MonoRepoShowJson.java")
+        node("sources/mono-repo/MonoRepoWorktreeHome.java")
+        node("sources/mono-repo/MonoRepoProjectIsTheRepo.java")
+        node("sources/mono-repo/MonoRepoBareNameAmbiguous.java")
     }
 }

@@ -556,6 +556,13 @@ public final class LiveInterpreter implements ProgramInterpreter {
         try {
             for (var r : graph.resolved()) {
                 dev.skillmanager.model.UnitKind k = r.unit().kind();
+                // MRC-10: a member is never committed. Its directory is its
+                // path in the mono-repo's checkout, which this copy would
+                // first delete (see InstallUseCase.buildProgramForPlacedUnits).
+                if (dev.skillmanager.store.UnitLocator.isMemberName(r.name())) {
+                    throw new IOException(r.name() + " is a mono-repo member; it is placed with "
+                            + "its repository, not committed as a unit");
+                }
                 Path dst = ctx.store().unitDir(r.name(), k);
                 if (java.nio.file.Files.exists(dst)) {
                     dev.skillmanager.shared.util.Fs.deleteRecursive(dst);
@@ -1187,7 +1194,11 @@ public final class LiveInterpreter implements ProgramInterpreter {
 
                 for (String name : reinstall) {
                     dev.skillmanager.project.HarnessPluginCli.Result r =
-                            driver.reinstallPlugin(name, marketplaceName);
+                            driver.reinstallPlugin(
+                                    // The marketplace entry of a mono-repo member is
+                                    // its own plugin name (MRC-10); errors below stay
+                                    // on the unit, `<repo>/<plugin>`.
+                                    dev.skillmanager.store.UnitLocator.leaf(name), marketplaceName);
                     facts.add(new ContextFact.HarnessPluginCli(
                             driver.agentId(), name, "install", r.ok(),
                             r.ok() ? null : truncate(r.stderr())));
@@ -1202,7 +1213,8 @@ public final class LiveInterpreter implements ProgramInterpreter {
                 }
                 for (String name : uninstall) {
                     dev.skillmanager.project.HarnessPluginCli.Result r =
-                            driver.uninstallPlugin(name, marketplaceName);
+                            driver.uninstallPlugin(
+                                    dev.skillmanager.store.UnitLocator.leaf(name), marketplaceName);
                     facts.add(new ContextFact.HarnessPluginCli(
                             driver.agentId(), name, "uninstall", r.ok(),
                             r.ok() ? null : truncate(r.stderr())));
@@ -2401,6 +2413,15 @@ public final class LiveInterpreter implements ProgramInterpreter {
     // --------------------------------------------------- store / agent removal
 
     private EffectReceipt removeFromStore(SkillEffect.RemoveUnitFromStore e, EffectContext ctx) {
+        // MRC-10: a mono-repo member's unit directory is a path INSIDE its
+        // repository's checkout. Deleting it would delete tracked files of a
+        // repository other members share; the commands refuse first, and this
+        // is the same refusal for any program that did not ask them.
+        if (dev.skillmanager.store.UnitLocator.isMemberName(e.unitName())) {
+            return EffectReceipt.failed(e, e.unitName() + " is a member of mono-repo "
+                    + dev.skillmanager.store.UnitLocator.repoOf(e.unitName())
+                    + " and is not removed apart from it");
+        }
         try {
             Path dir = ctx.store().unitDir(e.unitName(), e.kind());
             if (!java.nio.file.Files.exists(dir)) return EffectReceipt.skipped(e, "not in store");
@@ -2529,7 +2550,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
                     name, null, name,
                     List.of(), List.of(), List.of(), List.of(),
                     java.util.Map.of(), List.of(), null);
-            case DOC, HARNESS -> throw new IllegalStateException(
+            case DOC, HARNESS, REPO -> throw new IllegalStateException(
                     "doc-repos and harness templates do not project into agent dirs — "
                             + "no projector unlink path");
         };
@@ -2816,7 +2837,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
         java.nio.file.Path targetRoot = switch (unit.kind()) {
             case SKILL -> proj.skillsDir();
             case PLUGIN -> proj.pluginsDir();
-            case DOC, HARNESS -> throw new IllegalStateException(
+            case DOC, HARNESS, REPO -> throw new IllegalStateException(
                     "doc-repos and harness templates never reach SyncAgents — "
                             + "they don't project into agent dirs");
         };

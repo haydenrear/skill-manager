@@ -54,7 +54,14 @@ public final class ClaudeProjector implements Projector {
     public List<Projection> planProjection(AgentUnit unit, SkillStore store) {
         if (unit.kind() != UnitKind.SKILL) return List.of();
         Path source = store.unitDir(unit.name(), unit.kind());
-        Path target = skillsDir.resolve(unit.name());
+        // A mono-repo member is `<repo>/<unit>` (MRC-10); an agent's skills
+        // directory is flat, so it goes by the name its own manifest gives it.
+        Path target = skillsDir.resolve(dev.skillmanager.store.UnitLocator.leaf(unit.name()));
+        // Several installed skills can share that name; the one installed first
+        // keeps it, and the others are not projected (UnitLocator.flatNameHolder).
+        if (!new dev.skillmanager.store.UnitLocator(store).holdsFlatName(unit.name(), unit.kind())) {
+            return List.of();
+        }
         return List.of(new Projection(agentId(), source, target, unit.kind()));
     }
 

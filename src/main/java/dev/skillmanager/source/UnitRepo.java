@@ -84,6 +84,21 @@ public final class UnitRepo {
     public static Optional<Location> of(SkillStore store, InstalledUnit record) {
         if (store == null || record == null || record.name() == null) return Optional.empty();
         if (record.kind() != InstalledUnit.Kind.GIT) return Optional.empty();
+        // A mono-repo MEMBER (MRC-10): its repository is the mono-repo's ONE
+        // checkout, shared with every other member, and its unit directory IS
+        // its path inside that checkout. There is no per-unit checkout and
+        // nothing to mirror. Empty when this home has no checkout to read.
+        String repo = dev.skillmanager.store.UnitLocator.repoOf(record.name());
+        if (repo != null) {
+            return dev.skillmanager.store.MonoRepos.checkout(store, repo)
+                    .map(root -> new Location(root, record.repositoryIdentity(),
+                            record.subpath() == null ? "" : record.subpath()));
+        }
+        // The mono-repo itself: its checkout, at the root.
+        if (record.unitKind() == UnitKind.REPO) {
+            return dev.skillmanager.store.MonoRepos.checkout(store, record.name())
+                    .map(root -> new Location(root, record.repositoryIdentity(), ""));
+        }
         if (record.isSubpathInstall()) {
             return Optional.of(new Location(checkoutDir(store, record.name(), record.unitKind()),
                     record.repositoryIdentity(), record.subpath()));
@@ -99,6 +114,11 @@ public final class UnitRepo {
      */
     public static Path gitRoot(SkillStore store, String name, UnitKind kind) {
         Optional<InstalledUnit> record = new UnitStore(store).read(name);
+        if (record.isPresent() && (dev.skillmanager.store.UnitLocator.isMemberName(name)
+                || record.get().unitKind() == UnitKind.REPO)) {
+            Optional<Location> shared = of(store, record.get());
+            if (shared.isPresent()) return shared.get().root();
+        }
         if (record.isPresent() && record.get().isSubpathInstall()) {
             return checkoutDir(store, name, record.get().unitKind());
         }
@@ -157,6 +177,12 @@ public final class UnitRepo {
         if (record == null || !record.isSubpathInstall()) {
             throw new IOException("not a unit installed from a repository subdirectory");
         }
+        if (dev.skillmanager.store.UnitLocator.isMemberName(record.name())) {
+            // A member's checkout is its mono-repo's. It is provisioned with
+            // the repository (install, home clone), never per unit.
+            return of(store, record).map(Location::root).orElseThrow(() -> new IOException(
+                    record.name() + ": this home holds no checkout of its mono-repo"));
+        }
         Path dest = checkoutDir(store, record.name(), record.unitKind());
         if (GitOps.isGitRepo(dest)) return dest;
         String origin = record.origin();
@@ -204,6 +230,9 @@ public final class UnitRepo {
     /** {@code dst} becomes {@code src}: files only in {@code dst} go, the rest is copied. */
     private static void mirror(Path src, Path dst) throws IOException {
         if (!Files.isDirectory(src)) throw new IOException("not a directory: " + src);
+        // A mono-repo member's unit directory IS its directory in the
+        // checkout (MRC-10): one tree, nothing to bring into step.
+        if (Files.isDirectory(dst) && Files.isSameFile(src, dst)) return;
         Fs.ensureDir(dst);
         Files.walkFileTree(dst, new SimpleFileVisitor<>() {
             @Override

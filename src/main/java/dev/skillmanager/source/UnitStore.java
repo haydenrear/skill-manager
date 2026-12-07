@@ -41,7 +41,9 @@ public final class UnitStore {
     }
 
     public void write(InstalledUnit unit) throws IOException {
-        Fs.ensureDir(store.installedDir());
+        // A mono-repo member is recorded at installed/<repo>/<unit>.json
+        // (MRC-10): its name is `<repo>/<unit>`, so the file is one level down.
+        Fs.ensureDir(file(unit.name()).getParent());
         JSON.writerWithDefaultPrettyPrinter().writeValue(file(unit.name()).toFile(), unit);
     }
 

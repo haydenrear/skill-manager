@@ -35,6 +35,13 @@ public final class RemoveCommand implements Callable<Integer> {
     public Integer call() throws Exception {
         SkillStore store = SkillStore.defaultStore();
         store.init();
+        // MRC-10: a member's directory is a path inside its mono-repo's one
+        // checkout. Removing it alone would delete part of a repository.
+        var apart = dev.skillmanager.store.MonoRepos.apartRefusal(store, name, "remove");
+        if (apart.isPresent()) {
+            Log.error("%s", apart.get());
+            return 1;
+        }
         if (!store.containsUnit(name)) {
             Log.warn("unit not found: %s", name);
             return 1;

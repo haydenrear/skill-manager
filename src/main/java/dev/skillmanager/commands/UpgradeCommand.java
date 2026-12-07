@@ -95,9 +95,17 @@ public final class UpgradeCommand implements Callable<Integer> {
         List<UnitReadProblem> initialReadProblems = List.of();
         if (all) {
             var listed = store.listInstalledUnits();
-            targets = listed.units();
+            // A mono-repo member upgrades with its repository (MRC-10).
+            targets = listed.units().stream()
+                    .filter(u -> !dev.skillmanager.store.UnitLocator.isMemberName(u.name()))
+                    .toList();
             initialReadProblems = listed.problems();
         } else {
+            var apart = dev.skillmanager.store.MonoRepos.apartRefusal(store, name, "upgrade");
+            if (apart.isPresent()) {
+                Log.error("%s", apart.get());
+                return 1;
+            }
             AgentUnit unit = store.loadUnit(name).orElse(null);
             if (unit == null) {
                 Log.error("not installed: %s", name);

@@ -34,6 +34,9 @@ public enum UnitKindFilter {
             case PLUGIN -> PLUGIN_ONLY;
             case DOC -> DOC_ONLY;
             case HARNESS -> HARNESS_ONLY;
+            // A mono-repo is a container, not a unit a reference can name by
+            // kind (MRC-10): there is no `repo:` coordinate to filter for.
+            case REPO -> throw new IllegalArgumentException("no reference filter for a mono-repo");
         };
     }
 }

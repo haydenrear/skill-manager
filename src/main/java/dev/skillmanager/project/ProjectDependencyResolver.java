@@ -620,7 +620,7 @@ public final class ProjectDependencyResolver {
                             bindingId, source,
                             layout.claudeHome().resolve("plugins").resolve(unit.name()),
                             ProjectionKind.SYMLINK, null));
-            case DOC, HARNESS -> List.of();
+            case DOC, HARNESS, REPO -> List.of();
         };
     }
 
