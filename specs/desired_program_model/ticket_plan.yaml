@@ -98,26 +98,61 @@ definitions:
     specific first: creation-time choice, the home's own file, project,
     mono-repo, owning unit, built-in default. The built-in default is the
     profile `full`, which is today's behaviour; `cheap` is built in beside it.
+  membership: >
+    Owner 2026-12-06: a mono-repo is "sort of like a plugin plugin": a
+    container one level above a plugin, qualified the way a plugin qualifies
+    its skills, under the same rules. skill-manager-repo.toml lists its members
+    as paths or one-level globs (members = ["skills/*", "plugins/*"]), each
+    resolved to a directory holding a unit manifest. There is NO unbounded
+    recursive search for manifests: fixtures, examples and vendored copies
+    inside the tree are not members unless listed. A member is addressed
+    <repo>/<unit>, and a skill inside a member plugin <repo>/<plugin>:<skill>.
+    The repository has one version (its manifest version and its commit);
+    members do not version or pin apart from it. The moon version is pinned in
+    the same manifest.
   worktrees: >
     A worktree home is created by applying the effective description to its
     parent home: each class is copied, materialized, linked, deferred or left
-    out as its mode says. When the project repository IS the mono-repo, a
-    worktree's members are loaded from the worktree's own checkout and the home
-    holds no second copy. Otherwise the worktree home's mono-repo checkout is a
-    git worktree of the parent home's checkout, sharing one object store.
+    out as its mode says. Where a mono-repo's checkout lives:
+    (1) THE PROJECT IS THE MONO-REPO. No home holds a copy. The project
+    checkout, and each ticket worktree skt creates, IS the checkout; the home's
+    records point into it.
+    (2) THE MONO-REPO IS INSTALLED INTO ANOTHER PROJECT. The root home holds
+    the one primary clone (<root>/repos/<name>). A project home and every
+    worktree home below it hold a GIT WORKTREE of that clone, detached at the
+    recorded commit until something is edited, then on a branch named for the
+    home. One object store, and (measured) one moon output store, serve every
+    home. The repos class takes the usual modes: shared (that git worktree,
+    the default), link (no checkout; read the parent's, read-only), private (a
+    full clone), none.
+    In both cases moon's shared store sits with the primary checkout, placed
+    by the cache description.
   collisions: >
-    Unit names stay unique in a home. A mono-repo member whose name is already
-    installed from another source is refused with both sources named;
-    `--adopt` moves the name to the mono-repo. Two mono-repos may not declare
-    the same member name. A unit is always found through one locator that knows
-    all three places (skills/<unit>, plugins/<plugin>/skills/<unit>, a
-    mono-repo member path), never a per-call-site lookup.
+    Names are unique WITHIN a mono-repo, not across a home: the qualified name
+    <repo>/<unit> is the identity. A bare name resolves when exactly one
+    installed unit has it and is refused, listing the candidates, when several
+    do, the rule a plugin's contained skills already follow. A unit is always
+    found through one locator that knows all three places (skills/<unit>,
+    plugins/<plugin>/skills/<unit>, a mono-repo member path), never a
+    per-call-site lookup.
+  sync: >
+    The repository is the unit of sync. `sync <repo>` moves the checkout once
+    (fetch, then the same merge and refusal rules a single-repo unit has),
+    re-reads the member list and reconciles the records in one step: members
+    added, removed and changed. Between homes nothing is copied: a child
+    home's edits are commits on its branch in the shared object store, so
+    home sync to a parent is a git merge of that branch, and publish is a push
+    of it. Units outside a mono-repo sync as they do today.
   source_location: >
-    One checkout per mono-repo per home, at a path the home records. `repo
-    show <name>` prints the checkout path, the built-source paths, each member
-    and its path, build steps, workflows and the effective cache description.
-    The same content is generated into a skill for that mono-repo, which is
-    what a session loads; skt status names the mono-repos of the home.
+    `repo show <name>` prints the checkout path, the built-source paths, each
+    member and its path, moon's targets and their state, and the effective
+    cache description; --json is the stable form. Owner 2026-12-06: no new
+    hooks. ONE skill about mono-repos ships beside skt and holds the how-to;
+    the per-repository facts are generated data that skill and skt both read.
+    skt status and the existing session hook gain mono-repo lines from that
+    data, and the manifest's [agent] table says what they print. The build
+    tool is reached as `skt moon ...`, a pass-through to the pinned moon in
+    the checkout that owns the working directory.
 
 acceptance_scenario: >
   In a project whose skill-project.toml sets a cache profile, `skt ticket new
@@ -848,6 +883,12 @@ tickets:
       `repo` command family: `repo show`, `repo list`. A new mono-repo graph
       with examples/hello-mono-repo covers install, load, `repo show`, the
       collision refusal and a worktree home. Sync and publish are MRC-12's.
+      REVISED 2026-12-06 (definitions.membership, .worktrees, .collisions):
+      members are listed paths or one-level globs, never a recursive search;
+      identity is the qualified name <repo>/<unit>, bare names resolve only
+      when unambiguous, and --adopt is not needed; an installed mono-repo is a
+      primary clone in the root home and a detached git worktree of it in each
+      project and worktree home.
     desired_actions: ["InstallMonoRepo", "LoadMemberUnit", "RefuseMemberNameCollision"]
     implementation_scope: ["model/UnitKind", "model/AgentUnit", "model/MonoRepoParser (new)", "store/SkillStore", "store/UnitLocator (new)", "store/Fetcher", "resolve/Resolver", "effects/LiveInterpreter (install, nested-repo refusal)", "bindings/ChildHomeMaterializer", "store/HomeCloner (repos class)", "commands/RepoCommand (new)", "examples/hello-mono-repo", "test_graph/sources/mono-repo", "test_graph/build.gradle.kts", "CLAUDE.md"]
     conflict_keys:
@@ -955,6 +996,13 @@ tickets:
       single-repo unit (unpushed commits, held-back edits, #440's reset guard)
       holds for a mono-repo. The mono-repo graph gains edit, publish and
       second-home sync nodes.
+      REVISED 2026-12-06 (definitions.sync): sync re-reads the member list and
+      reconciles added, removed and changed members in one step. Between homes
+      a child's edits are commits on its own branch of the shared object
+      store; home sync to the parent merges that branch and close-out refuses
+      while it holds commits the parent lacks. Removing a home removes its git
+      worktree; the root's primary clone cannot be removed while a worktree of
+      it exists.
     desired_actions: ["SyncMonoRepo", "PublishMonoRepo"]
     implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "effects/UnitTrunkPull", "project/UnitPublisher", "effects/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "commands/RepoCommand (publish)", "test_graph/sources/mono-repo"]
     conflict_keys:
@@ -1049,6 +1097,13 @@ tickets:
       (a trace recorder such as agent-court's court-capture), and each run
       appends one record (task, input hash, cache hit or miss, the hash's
       origin, exit code) to a log `repo show --json` points at.
+      REVISED 2026-12-06: the agent's door is `skt moon <args>`, a pass-through
+      to the moon version pinned in skill-manager-repo.toml, run in the
+      checkout that owns the working directory with the shared-store settings
+      and the wrap prefix applied. skill-manager provisions and pins moon and
+      records targets in the DAG; it does NOT grow its own `repo build`. A
+      target is moon's <project>:<task>. skt lives in the plugin
+      (second_repository_rule).
     desired_actions: ["DeclareRepoBuildRunner", "RunRepoBuildTask"]
     implementation_scope: ["model/MonoRepoParser", "repo/BuildRunner (new)", "artifacts/ArtifactKind", "artifacts/ArtifactFreshness (delegated)", "policy/CacheDescription (runner cache class)", "commands/RepoCommand (build)", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
     conflict_keys:
@@ -1079,7 +1134,7 @@ tickets:
   # ---------------------------------------------------------------- wave 6
   - id: MRC-14
     github_issue: null
-    title: "Each mono-repo gets a generated skill that tells a session what is in it, and a place to keep workflows"
+    title: "skt and one mono-repo skill tell a session what each mono-repo holds, with no new hooks, and workflows are moon tasks"
     status: planned
     role: implementation
     schedule_revision: 2
@@ -1107,6 +1162,20 @@ tickets:
       session hook (MRC-4's single copy) name the home's mono-repos and point at
       the generated skill. Chosen over a single generic monorepo plugin because
       the content is per repository; recorded as the epic agent's proposal.
+      REVISED 2026-12-06 (definitions.source_location), replacing the
+      per-repository generated skill and the [[workflow]] table above: ONE
+      static mono-repo skill ships in the tla-spec-dev plugin beside skt
+      (what a mono-repo is, qualified names, targets and the DAG, the cache
+      description, `skt moon`). Per repository, skill-manager derives a data
+      file and a rendered reference (an artifact in the DAG, never committed)
+      from `repo show --json`; the skill points at it and skt reads it. No new
+      hook: skt status and the existing SessionStart hook print mono-repo
+      lines, shaped by an [agent] table in the manifest (which targets to
+      name, whether to list stale ones, free-text notes for the session). A
+      workflow is a moon task, by convention in a `workflows` project, so the
+      place for "I should have a workflow for that" is a task run with
+      `skt moon run workflows:<name>`; `repo run` and `repo workflow add` are
+      dropped.
     desired_actions: ["DeriveMonoRepoSkill", "RunRepoWorkflow"]
     implementation_scope: ["model/MonoRepoParser", "artifacts/ArtifactKind (derived skill)", "repo/MonoRepoSkillGenerator (new)", "commands/RepoCommand (run, workflow add)", "tla-spec-dev plugin: skills/skt/src/skt (status)", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
     conflict_keys:
