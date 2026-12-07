@@ -1901,6 +1901,13 @@ validationGraph {
      *                         under `full` (the plain clone's shape), and a
      *                         plain clone beside a skill-project.toml [cache]
      *                         table (the project layer decides) (asserted)
+     *   apply.report          MRC-11 (#474): one home created `full` and built,
+     *                         moved with `cache apply` to `cheap`, to shared
+     *                         classes, and through a tree that differs from its
+     *                         store entry; `cache report --json` read at each
+     *                         shape and compared with the extent probe; the
+     *                         home deleted and the store pruned (asserted for
+     *                         skill-script; the other classes are recorded)
      *   reading.recorded      one reading.json / reading.md per run, and the
      *                         list of field names later tickets may assert on
      *   torn.down             stops the fixture's gateway; on a dedicated
@@ -1945,6 +1952,7 @@ validationGraph {
         node("sources/agentic-cache/AgenticCacheSharedStore.java")
         node("sources/agentic-cache/AgenticCacheSharedUvNpm.java")
         node("sources/agentic-cache/AgenticCacheCloneProfile.java")
+        node("sources/agentic-cache/AgenticCacheApplyReport.java")
         node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
         node("sources/agentic-cache/AgenticCacheTornDown.java")
     }

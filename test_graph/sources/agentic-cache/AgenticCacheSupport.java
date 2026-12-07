@@ -773,7 +773,14 @@ final class AgenticCacheSupport {
     static List<String> populated(Path store) {
         List<String> out = new ArrayList<>();
         for (String top : List.of("cache", "venvs", "npm", "tools", "pm")) {
-            if (!ArtifactDagSupport.names(store.resolve(top)).isEmpty()) out.add(top);
+            List<String> names = ArtifactDagSupport.names(store.resolve(top));
+            // Under cache/ only the skill-script trees are a class. The rest is
+            // the home's own bookkeeping: since MRC-11 every clone writes its
+            // shape record there (cache/applied-shape.json).
+            if (top.equals("cache")) {
+                names = names.stream().filter(n -> n.startsWith("skill-script-")).toList();
+            }
+            if (!names.isEmpty()) out.add(top);
         }
         return out;
     }

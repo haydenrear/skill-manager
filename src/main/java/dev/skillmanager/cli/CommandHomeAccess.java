@@ -224,6 +224,12 @@ public final class CommandHomeAccess {
         m.put("cache describe", READ);
         m.put("cache set", READ);
         m.put("cache profile", READ);
+        // MRC-11 (#474). `cache apply` moves class trees, and for exactly that
+        // reason must not be handed a scaffolded home: an empty venvs/ laid
+        // out before it plans is a tree the description may say is a link.
+        // `cache report` reads.
+        m.put("cache apply", READ);
+        m.put("cache report", READ);
         // MRC-7 (#470). `cache store` is about the per-user shared store, not
         // a home: neither command reads or lays out one. `prune` deletes store
         // entries, which is not a write to any home.

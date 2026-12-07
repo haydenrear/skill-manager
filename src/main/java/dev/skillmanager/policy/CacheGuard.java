@@ -149,8 +149,9 @@ public final class CacheGuard {
         return new Refused(cls, Mode.LINK, operation + " refused: " + cls.wire() + " in "
                 + store.root() + " is a link (" + link.rel() + " -> " + link.target() + "), and a "
                 + "home does not write through a link into another home. To give this home its "
-                + "own copy: " + setCommand(store, cls, Mode.PRIVATE) + ", remove the link "
-                + link.path() + ", and run this again");
+                + "own copy: " + setCommand(store, cls, Mode.PRIVATE) + ", then `skill-manager "
+                + "cache apply --home " + store.root() + "` (it removes the link "
+                + link.path() + " and provisions the class here), and run this again");
     }
 
     /** The command that sets {@code cls} to {@code mode} in {@code store}. */

@@ -1,0 +1,188 @@
+# Deferred findings of MRC-11 (#474). Inline mode, budget 5.
+#
+# Four entries close findings earlier tickets filed against this one
+# (fixed-inline: each lies inside this ticket's conflict keys or its
+# implementation scope). Two inherited findings stay open and are restated with
+# what they mean for `cache apply`. Five are new.
+version: 1
+epic: monorepo-cache
+ticket: MRC-11
+findings:
+  - id: MRC-8-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: fixed-inline
+    owner: MRC-11
+    summary: >
+      Nothing recorded that a class was shaped as a link. `home clone` and
+      `cache apply` now write `cache/applied-shape.json` (the model's `shaped`):
+      a link is declared when the record lists it for a class shaped `link` and
+      it names that path in the home's parent. After `cache set <class>
+      private` the link stays declared until `cache apply` removes it, and the
+      write refusal names `cache apply` instead of a manual `rm`.
+    evidence: >
+      `CacheApplyReportTest`: "link -> private: the link goes, the backend
+      provisions; a link stays declared until then". `CloneCacheProfileTest`:
+      "home verify accepts a declared link and still rejects an undeclared one"
+      (changed: the MRC-8 assertion that the link is reported after `cache set`
+      is now the opposite, and the old rule is asserted for a home with no
+      record).
+  - id: MRC-8-DF-01
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: fixed-inline
+    owner: MRC-11
+    summary: >
+      A `lazy` class beside a populated tree read as a disagreement. It is not
+      one: the model lets a lazy class be absent or built by first use.
+      `cache apply` leaves a tree in a class that was last shaped `lazy`, or
+      never shaped, and `cache describe` says so in the class's notes ("lazy
+      and present"). Only a class last shaped to another mode is emptied.
+    evidence: >
+      `CacheApplyReportTest`: "-> none removes the tree and its entry point; ->
+      lazy leaves a cold one" (the last four assertions).
+  - id: MRC-5-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: fixed-inline
+    owner: MRC-11
+    summary: >
+      The residual MRC-8 left: `cache describe` reported `private (default)`
+      for a home whose tier default defers unbuilt artifacts. The report now
+      carries `defers_unbuilt` and, per provisioned class the default decides,
+      a note that an absent tree is built on demand. `cache apply` follows the
+      same rule: it does not install a tool into a class no layer names when
+      the home defers.
+    residual: >
+      The tier default is still not a description layer; the model fixes the
+      default layer at private. The field reports it, nothing resolves it.
+  - id: MRC-9-DF-03
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: fixed-inline
+    owner: MRC-11
+    summary: >
+      The store copied a file over 8 MiB without reading it. It is read now, in
+      pieces: a text file naming any anchor, or a binary naming the home that
+      built the entry, refuses the materialization with
+      `NotRelocatableException`, as the smaller-file rules do.
+    evidence: >
+      `CacheApplyReportTest`: "store: a text file too large to rewrite that
+      names the build directory is refused".
+  - id: MRC-9-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Still open: a uv tool built into the store gets uv's long-path entry
+      script. For `cache apply` it means a privately installed uv tool compared
+      with an entry the backend published differs at `bin/<tool>`, so the tree
+      is kept private and the step says where it differs. Nothing is lost; the
+      class does not get cheaper for that tool until it is reinstalled.
+    why_deferred: >
+      Shortening the staging path is the store's layout, which this ticket
+      extends but does not own. Not reproduced live in this ticket: no
+      transition was run against a real uv.
+  - id: MRC-7-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Still open: a skill-script that writes outside `cache/` and `bin/cli`.
+      `cache apply` publishing a private tree captures the same two places the
+      backend does, so the entry is as incomplete as one the backend builds.
+    why_deferred: >
+      Unchanged from MRC-7: what a class owns. Such a unit stays private
+      through its unit layer.
+  - id: MRC-11-DF-01
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-12
+    summary: >
+      `cache apply` does not reshape `repos`. A whole-home apply skips the
+      class with a note; `cache apply --class repos` is refused (exit 1) saying
+      that a checkout is moved by the repository and home sync verbs.
+    reproduction: >
+      `skill-manager cache apply --home <home> --class repos`.
+      `CacheApplyReportTest`: "units is never reshaped; repos is refused by
+      name and left alone otherwise".
+    why_deferred: >
+      Moving a checkout between a worktree, a full clone and a link needs the
+      branch and unpushed-commit checks that live in `GitOps` and the sync
+      handlers, which are MRC-12's conflict keys. The proof rule here
+      (parent holds an equal tree, or the lock reproduces it) is not a proof
+      for a git repository.
+  - id: MRC-11-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The desired model does not hold what this ticket was told to refine. The
+      assignment names `ApplyNeverDeletesUniqueContent`,
+      `ApplyingTwiceChangesNothing`, `AStoreEntryIsNotReclaimedWhileReferenced`
+      and `ReportCacheUse`; `CacheInternal.tla` has none of them. It has
+      `ApplyCacheDescription`, `LinkClassToParentHome`,
+      `PruneRemovesOnlyUnreferencedEntries` and an unmodelled `ReportCacheCost`.
+      A dry run, a refusal, a tree kept private under mode shared, and the
+      removal of a home are not modelled.
+    reproduction: >
+      `grep -n 'ApplyNeverDeletesUniqueContent\|ApplyingTwiceChangesNothing\|ReportCacheUse'
+      specs/desired_program_model/CacheInternal.tla` prints nothing.
+    why_deferred: >
+      A ticket agent does not edit the model. The built behaviour is stated in
+      the PR body against the actions the model does have. One built state has
+      no model counterpart: `shaped = shared` with a tree kept private, which
+      `MaterializedTreeMatchesItsStoreEntryAndIsOwned` does not describe.
+  - id: MRC-11-DF-03
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      `cache report` measures private bytes on macOS only
+      (`getattrlist` `ATTR_CMNEXT_PRIVATESIZE`). On Linux it reports
+      `private_bytes: null`, `measured: false` and the reason; CI runs ubuntu,
+      so the graph's comparison of the report with the extent probe is recorded
+      there as not judged.
+    reproduction: >
+      `DiskProbe.instrument()` on any OS but macOS; `CacheApplyReportTest`,
+      "the probe: ..." takes the unmeasured branch.
+    why_deferred: >
+      A Linux instrument is FIEMAP with the shared flag, per extent, through a
+      second foreign binding; the graph's Python probe does this. It was not
+      built because no reading of this epic is taken on Linux.
+  - id: MRC-11-DF-04
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The `skt status` cache line compares the applied shape with the two
+      tables of `home.policy.toml` only (`[cache]` and `[cache.creation]`). A
+      change in the project, mono-repo or unit layer does not raise the "run
+      cache apply" pointer; `skill-manager cache describe` does
+      (`apply_needed`).
+    why_deferred: >
+      `skt status` runs in the SessionStart hook and spawns nothing. Resolving
+      every layer means either a CLI spawn there or a second resolver in
+      Python. The cheaper route is for `skt check`, which already spawns the
+      CLI, to record `apply_needed` for status to read back.
+  - id: MRC-11-DF-05
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-15
+    summary: >
+      No `cache apply` transition has been executed against a real uv or npm,
+      and the new graph node has not been run. The unit suite drives every
+      transition with a real skill-script installer, pm and tools by copy, and
+      uv-tools and npm with MRC-9's stand-in installers (private to shared, to
+      a link and back). The node asserts skill-script only and records the
+      other classes, including any `cache apply` refuses under `cheap`.
+    why_deferred: >
+      `validation.when: step` forbids running a graph in this ticket. The
+      first run of `agentic-cache` reads it.

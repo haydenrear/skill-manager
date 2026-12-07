@@ -64,10 +64,12 @@ public final class CloneCacheProfileTest {
             HomeCloner.Report report = HomeCloner.cloneHome(parent, dest);
 
             assertTrue(report.clean(), "clean: " + report.leaks());
-            for (String absent : List.of("venvs", "npm", "tools", "cache")) {
+            for (String absent : List.of("venvs", "npm", "tools")) {
                 assertFalse(Files.exists(dest.resolve(absent), LinkOption.NOFOLLOW_LINKS),
                         absent + " is left out, to be provisioned in this home");
             }
+            assertEquals(List.of(), classTreesUnderCache(dest),
+                    "cache is left out, to be provisioned in this home");
             assertTrue(Files.isDirectory(dest.resolve("pm"), LinkOption.NOFOLLOW_LINKS),
                     "pm is carried, as a real directory");
             assertTrue(Files.isRegularFile(dest.resolve("pm/uv/0.1/bin/uv")), "with its bytes");
@@ -100,7 +102,7 @@ public final class CloneCacheProfileTest {
             assertTrue(report.clean(), "clean: " + report.leaks());
             assertEquals(CacheShape.CloneShape.LEFT_OUT, report.shapeOf(CacheClass.SKILL_SCRIPT).shape(),
                     "skill-script shared: left out, for provisioning to materialize");
-            assertFalse(Files.exists(dest.resolve("cache"), LinkOption.NOFOLLOW_LINKS), "no cache/");
+            assertEquals(List.of(), classTreesUnderCache(dest), "no cache/ tree");
             assertEquals(CacheShape.CloneShape.CARRIED, report.shapeOf(CacheClass.PM).shape(),
                     "pm shared: carried, as private carries it");
         });
@@ -236,14 +238,23 @@ public final class CloneCacheProfileTest {
             assertEquals("FOREIGN_HOME", leak.kind(), "the rule that always caught it");
             assertContains(leak.detail(), "does not declare", "and it says why this one is not allowed");
 
-            // Declared, then the description changed under it: no longer declared.
+            // Declared, then the description changed under it. MRC-11 (closing
+            // MRC-8-DF-02): the clone recorded that it shaped the class as a
+            // link, so the link stays a declared one until `cache apply` moves
+            // the home to the new description. It is a pending change, not a leak.
             SkillStore store = new SkillStore(cheap);
             CacheDescription.HomeFile file = CacheDescription.HomeFile.read(store);
             new CacheDescription.HomeFile(file.creation().withClass(CacheClass.UV_TOOLS, null),
                     file.own().withClass(CacheClass.UV_TOOLS, Mode.PRIVATE)).write(store);
             assertTrue(HomeCloner.verify(cheap, false).leaks().stream()
+                            .noneMatch(l -> l.path().equals("venvs")),
+                    "a link the home was shaped with stays declared after cache set: "
+                            + HomeCloner.verify(cheap, false).leaks());
+            // Without the record the description alone decides, as before MRC-11.
+            Files.delete(cheap.resolve(dev.skillmanager.policy.CacheShapeRecord.FILE));
+            assertTrue(HomeCloner.verify(cheap, false).leaks().stream()
                             .anyMatch(l -> l.path().equals("venvs")),
-                    "a link the description stopped declaring is reported until it is removed");
+                    "with no shape record, a link the description does not declare is reported");
 
             // A link at a class tree that names somewhere other than the parent's tree.
             Path elsewhere = worktreeHome();
@@ -267,10 +278,11 @@ public final class CloneCacheProfileTest {
                             CacheClass.PM, Mode.LAZY, CacheClass.UV_TOOLS, Mode.NONE,
                             CacheClass.SKILL_SCRIPT, Mode.LAZY))));
             assertTrue(report.clean(), "clean: " + report.leaks());
-            for (String absent : List.of("pm", "venvs", "cache")) {
+            for (String absent : List.of("pm", "venvs")) {
                 assertFalse(Files.exists(dest.resolve(absent), LinkOption.NOFOLLOW_LINKS),
                         absent + " is left out");
             }
+            assertEquals(List.of(), classTreesUnderCache(dest), "cache is left out");
             assertEquals(CacheShape.CloneShape.LEFT_OUT, report.shapeOf(CacheClass.PM).shape(), "pm lazy");
             assertEquals(Mode.NONE, report.shapeOf(CacheClass.UV_TOOLS).mode(), "uv-tools none");
             // The entry point of a class left out resolves to nothing here: it
@@ -532,6 +544,20 @@ public final class CloneCacheProfileTest {
     }
 
     /** A creation-time choice: a profile by name, class entries, or both. */
+    /**
+     * What a clone's {@code cache/} holds beside its own shape record (MRC-11):
+     * the record is the copy's, written by the clone; nothing of the source's
+     * {@code cache/} may be there.
+     */
+    private static List<String> classTreesUnderCache(Path home) throws IOException {
+        Path cache = home.resolve("cache");
+        if (!Files.exists(cache, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        try (var entries = Files.list(cache)) {
+            return entries.map(p -> p.getFileName().toString())
+                    .filter(name -> !name.equals("applied-shape.json")).sorted().toList();
+        }
+    }
+
     private static CacheDescription choice(String use, Map<CacheClass, Mode> classes) {
         return new CacheDescription(use, classes, Map.of(), List.of(), "test");
     }

@@ -6,6 +6,8 @@
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.showThreadName=false
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.showDateTime=false
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.levelInBrackets=true
+// DiskProbe (cache report) calls getattrlist(2) through java.lang.foreign.
+//JAVA_OPTIONS --enable-native-access=ALL-UNNAMED
 
 // Mirror SkillManager.java's deps so the test sources compile against the
 // same classpath as production. Keep the two lists in sync.
@@ -275,6 +277,7 @@ public class RunTests {
         failures += dev.skillmanager.policy.CacheDescriptionTest.run();
         failures += dev.skillmanager.policy.CacheResolverTest.run();
         failures += dev.skillmanager.commands.CacheCommandTest.run();
+        failures += dev.skillmanager.policy.CacheApplyReportTest.run();
         failures += dev.skillmanager.store.SharedStoreTest.run();
         failures += dev.skillmanager.cli.installer.SkillScriptSharedStoreTest.run();
         failures += dev.skillmanager.cli.installer.SharedUvNpmStoreTest.run();

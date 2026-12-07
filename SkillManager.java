@@ -7,6 +7,8 @@
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.showThreadName=false
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.showDateTime=false
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.levelInBrackets=true
+// DiskProbe (cache report) calls getattrlist(2) through java.lang.foreign.
+//JAVA_OPTIONS --enable-native-access=ALL-UNNAMED
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.log.io.modelcontextprotocol.client.LifecycleInitializer=warn
 
 // Pin SLF4J 2.x before any dep that might drag slf4j-api 1.7 (e.g., jgit's transitives).
