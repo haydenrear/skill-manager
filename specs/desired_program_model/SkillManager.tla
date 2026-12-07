@@ -156,7 +156,7 @@ CliSubcommands ==
    "policy show", "policy init", "policy path",
    "project register", "project resolve", "project sync", "project remove",
    "project show", "project list", "project profiles", "project profiles list",
-   "repo list", "repo show",
+   "repo list", "repo publish", "repo release", "repo show",
    "sandbox status",
    "unit publish", "unit validate"}
 

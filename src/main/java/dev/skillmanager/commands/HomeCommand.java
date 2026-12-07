@@ -1567,10 +1567,33 @@ public final class HomeCommand {
                 Log.error("%s", frozen.getMessage());
                 return FrozenHomeException.EXIT_CODE;
             }
+            // MRC-12 (#475): a mono-repo is not reconciled by copy. Between
+            // homes its work is commits on the child's branch of one object
+            // store, so syncing a child home to its parent is a git merge of
+            // that branch into the nearest ancestor that holds a checkout.
+            // --unit names one unit and leaves every repository alone.
+            List<dev.skillmanager.store.MonoRepoCustody.RepoSync> repos =
+                    unit != null || report.destinationFrozen() ? List.of()
+                            : dev.skillmanager.store.MonoRepoCustody.syncToParent(source, dest, dryRun);
             if (json) {
-                System.out.println(syncJson(report));
+                String doc = syncJson(report);
+                System.out.println(doc.substring(0, doc.length() - 1) + ",\"repos\":"
+                        + reposJson(repos) + "}");
             } else {
                 renderSync(report);
+                for (dev.skillmanager.store.MonoRepoCustody.RepoSync repo : repos) {
+                    String status = repo.status().name().toLowerCase().replace('_', ' ');
+                    if (repo.unresolved()) {
+                        Log.warn("  %-18s %s — %s", status, repo.label(), repo.detail());
+                    } else {
+                        Log.info("  %-18s %s — %s", status, repo.label(), repo.detail());
+                    }
+                }
+            }
+            if (repos.stream().anyMatch(dev.skillmanager.store.MonoRepoCustody.RepoSync::unresolved)
+                    && !report.destinationFrozen() && report.recordFailures().isEmpty()
+                    && report.conflicted().isEmpty()) {
+                return 1;
             }
             // A dry run against a frozen destination is a report AND a refusal:
             // the whole plan is printed above, and the exit code is the one a
@@ -1671,7 +1694,7 @@ public final class HomeCommand {
             // bounded rather than unbounded.
             Log.errorList("", lines);
             Log.error("%d unit(s) in %s would be lost if it were removed now",
-                    verdict.blockers().size(), verdict.home());
+                    verdict.blockerCount(), verdict.home());
             return verdict.exitCode();
         }
     }
@@ -1804,7 +1827,41 @@ public final class HomeCommand {
                 + ",\"exitCode\":" + verdict.exitCode()
                 + ",\"blockers\":" + blockers
                 + ",\"selfObtainable\":" + obtainable
+                + ",\"repos\":" + custodyJson(verdict.repos())
                 + ",\"units\":" + unitsJson(verdict.units()) + "}";
+    }
+
+    /** MRC-12: each mono-repo checkout as one unit of custody. Additive to the verdict. */
+    private static String custodyJson(List<dev.skillmanager.store.MonoRepoCustody.Custody> repos) {
+        return repos.stream()
+                .map(r -> "{\"repo\":\"" + esc(r.repo())
+                        + "\",\"holding\":\"" + r.holding().wire()
+                        + "\",\"checkout\":" + quoted(r.checkout())
+                        + ",\"target\":" + quoted(r.target())
+                        + ",\"branch\":" + (r.branch() == null ? "null" : "\"" + esc(r.branch()) + "\"")
+                        + ",\"blocked\":" + r.blocked()
+                        + ",\"dirty\":" + strings(r.dirty())
+                        + ",\"ahead\":" + strings(r.ahead())
+                        + ",\"detail\":\"" + esc(r.detail())
+                        + "\",\"remedy\":" + (r.remedy() == null ? "null" : "\"" + esc(r.remedy()) + "\"")
+                        + "}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    private static String reposJson(List<dev.skillmanager.store.MonoRepoCustody.RepoSync> repos) {
+        return repos.stream()
+                .map(r -> "{\"repo\":\"" + esc(r.repo())
+                        + "\",\"status\":\"" + r.status().name().toLowerCase().replace('_', '-')
+                        + "\",\"from\":" + quoted(r.from())
+                        + ",\"target\":" + quoted(r.target())
+                        + ",\"branch\":" + (r.branch() == null ? "null" : "\"" + esc(r.branch()) + "\"")
+                        + ",\"commits\":" + strings(r.commits())
+                        + ",\"detail\":\"" + esc(r.detail()) + "\"}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    private static String quoted(Path p) {
+        return p == null ? "null" : "\"" + esc(p.toString()) + "\"";
     }
 
     /**

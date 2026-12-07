@@ -32,6 +32,14 @@ public final class RecordVersionRefresh {
         if (record == null || record.name() == null) return Optional.empty();
         String hash = record.gitHash();
         if (hash == null || hash.isBlank()) return Optional.empty();
+        // MRC-12: a mono-repo and its members have ONE version, the
+        // repository manifest's, and it is restated for all of them together
+        // by MonoRepos.restate in the step that moves the checkout. Refreshing
+        // one record here would put it apart from the others.
+        if (record.unitKind() == dev.skillmanager.model.UnitKind.REPO
+                || dev.skillmanager.store.UnitLocator.isMemberName(record.name())) {
+            return Optional.empty();
+        }
         try {
             // The unit's repository: its checkout when it was installed from a
             // repository subdirectory (MRC-6), else its own directory.
@@ -73,6 +81,10 @@ public final class RecordVersionRefresh {
      */
     public static Optional<InstalledUnit> restatedAfterWrite(SkillStore store, InstalledUnit record) {
         if (record == null || record.name() == null) return Optional.empty();
+        if (record.unitKind() == dev.skillmanager.model.UnitKind.REPO
+                || dev.skillmanager.store.UnitLocator.isMemberName(record.name())) {
+            return Optional.empty();
+        }
         try {
             Optional<AgentUnit> unit = store.loadUnit(record.name());
             if (unit.isEmpty()) return Optional.empty();

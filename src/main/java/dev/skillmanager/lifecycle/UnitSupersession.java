@@ -579,6 +579,15 @@ public final class UnitSupersession {
      */
     public static String blockedFrom(SkillStore store, String unit) {
         Path dir = unitDir(store, unit);
+        // MRC-12 (DEF-MRC10-003): a mono-repo, or a member of one, is not at
+        // any of the four unit rungs. Its work is in the repository's one
+        // checkout, and that is where unpublished work is looked for.
+        if (dir == null && (dev.skillmanager.store.UnitLocator.isMemberName(unit)
+                || dev.skillmanager.store.MonoRepos.isInstalled(store, unit))) {
+            String repo = dev.skillmanager.store.UnitLocator.isMemberName(unit)
+                    ? dev.skillmanager.store.UnitLocator.repoOf(unit) : unit;
+            dir = dev.skillmanager.store.MonoRepos.checkout(store, repo).orElse(null);
+        }
         if (dir == null || !GitOps.isGitRepo(dir)) return null;
         if (GitOps.hasWorktreeChanges(dir)) {
             return "it has uncommitted changes";

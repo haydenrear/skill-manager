@@ -1315,6 +1315,13 @@ public final class LiveInterpreter implements ProgramInterpreter {
             }
         }
         boolean below = recorded != null && recorded.isSubpathInstall();
+        // MRC-12: a mono-repo and its members answer from the repository's
+        // one checkout, which a member is INSIDE and is not the root of.
+        if (recorded != null && (recorded.unitKind() == UnitKind.REPO
+                || dev.skillmanager.store.UnitLocator.isMemberName(e.unitName()))) {
+            dir = dev.skillmanager.source.UnitRepo.gitRoot(ctx.store(), e.unitName(), unitKind);
+            below = true;
+        }
         // Exhaustive switch EXPRESSION, no default: a newly added
         // ErrorKind fails to compile here until someone decides whether
         // it gets a cheap self-heal probe — a kind can never again be
@@ -1859,6 +1866,15 @@ public final class LiveInterpreter implements ProgramInterpreter {
                     ? null : carrier.getFileName().toString();
             if (pluginBeingInstalled.equals(carrierName)) continue;
             return root;
+        }
+        // MRC-12 (DEF-MRC10-003): a mono-repo member is installed too, and is
+        // at none of the rungs above. It is inside its repository's checkout.
+        for (String repo : dev.skillmanager.store.MonoRepos.names(store)) {
+            for (InstalledUnit member : dev.skillmanager.store.MonoRepos.memberRecords(store, repo)) {
+                if (!name.equals(dev.skillmanager.store.UnitLocator.leaf(member.name()))) continue;
+                return store.unitDir(member.name(),
+                        member.unitKind() == null ? UnitKind.SKILL : member.unitKind());
+            }
         }
         return null;
     }

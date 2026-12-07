@@ -105,19 +105,42 @@ public final class HomeCloseOut {
             boolean safe,
             List<Blocker> blockers,
             List<UnitSync> units,
-            List<SelfObtainable> selfObtainable
+            List<SelfObtainable> selfObtainable,
+            /**
+             * MRC-12 (#475): each mono-repo the home holds, as ONE unit of
+             * custody. A checkout is not reconciled by copy, so it is not in
+             * {@code units}: what it would lose is uncommitted edits and
+             * commits its parent's checkout lacks ({@link MonoRepoCustody}).
+             */
+            List<MonoRepoCustody.Custody> repos
     ) {
         public Verdict {
             blockers = blockers == null ? List.of() : List.copyOf(blockers);
             units = units == null ? List.of() : List.copyOf(units);
             selfObtainable = selfObtainable == null ? List.of() : List.copyOf(selfObtainable);
+            repos = repos == null ? List.of() : List.copyOf(repos);
+        }
+
+        /** Pre-MRC-12 shape, kept so existing call sites and tests still read. */
+        public Verdict(Path home, Path into, boolean safe,
+                       List<Blocker> blockers, List<UnitSync> units,
+                       List<SelfObtainable> selfObtainable) {
+            this(home, into, safe, blockers, units, selfObtainable, List.of());
         }
 
         /** Pre-DEF-101 shape, kept so existing call sites and tests still read. */
         public Verdict(Path home, Path into, boolean safe,
                        List<Blocker> blockers, List<UnitSync> units) {
-            this(home, into, safe, blockers, units, List.of());
+            this(home, into, safe, blockers, units, List.of(), List.of());
         }
+
+        /** The mono-repos whose checkout still holds work the parent lacks. */
+        public List<MonoRepoCustody.Custody> blockedRepos() {
+            return repos.stream().filter(MonoRepoCustody.Custody::blocked).toList();
+        }
+
+        /** Everything that refuses the removal: units, and mono-repo checkouts. */
+        public int blockerCount() { return blockers.size() + blockedRepos().size(); }
 
         public int exitCode() { return safe ? 0 : BLOCKED_EXIT_CODE; }
     }
@@ -216,8 +239,13 @@ public final class HomeCloseOut {
                             + HomeDescriptor.homeArg(homeRoot)).strip()
                             + "  (a git checkout with unpushed work; a file copy cannot carry it)"));
         }
-        return new Verdict(homeRoot, intoRoot, blockers.isEmpty(), blockers,
-                report.units(), selfObtainable);
+        // MRC-12: a mono-repo's checkout is one unit of custody. Removing the
+        // home removes its git worktree and its branch, so it is refused over
+        // held-back edits and over commits the parent's checkout lacks.
+        List<MonoRepoCustody.Custody> repos = MonoRepoCustody.inspect(home);
+        boolean reposSafe = repos.stream().noneMatch(MonoRepoCustody.Custody::blocked);
+        return new Verdict(homeRoot, intoRoot, blockers.isEmpty() && reposSafe, blockers,
+                report.units(), selfObtainable, repos);
     }
 
     /**
@@ -459,13 +487,18 @@ public final class HomeCloseOut {
         for (Blocker blocker : verdict.blockers()) {
             out.add("  fix %s: %s".formatted(blocker.label(), blocker.remedy()));
         }
+        for (MonoRepoCustody.Custody repo : verdict.repos()) {
+            if (!repo.blocked()) continue;
+            out.add("  %-18s %s — %s".formatted("unmerged checkout", repo.label(), repo.detail()));
+            out.add("  fix %s: %s".formatted(repo.label(), repo.remedy()));
+        }
         // M4 of #229's review: the caveat reaches four surfaces and this one
         // dropped it. Every remedy above names a build, and when that build
         // came from a raw PATH walk — or when this home's own entrypoint pins
         // something an upgrade deleted — the reader is entitled to know before
         // pasting it. Printed once for the verdict rather than once per
         // blocker: it is a fact about the resolution, not about a unit.
-        if (!verdict.blockers().isEmpty()) {
+        if (verdict.blockerCount() > 0) {
             String caveat = HomeDescriptor.cliSpelling(verdict.home()).caveat();
             if (caveat != null) out.add("  note: " + caveat);
         }
