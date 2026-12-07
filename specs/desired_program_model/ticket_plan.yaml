@@ -1166,7 +1166,7 @@ tickets:
   - id: MRC-14
     github_issue: https://github.com/haydenrear/skill-manager/issues/477
     title: "skt and one mono-repo skill tell a session what each mono-repo holds, with no new hooks, and workflows are moon tasks"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 6
