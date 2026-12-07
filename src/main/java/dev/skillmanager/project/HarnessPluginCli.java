@@ -153,6 +153,16 @@ public final class HarnessPluginCli {
          * driver no-ops as above.
          */
         Result uninstallPlugin(String pluginName, String marketplaceName) throws IOException;
+
+        /**
+         * MRC-4 (#467, #460): drop a plugin the marketplace NO LONGER LISTS from
+         * the harness — its install record and cache, where the CLI can. The
+         * enablement entry itself is removed by {@link PluginEnablements#reconcile}
+         * whatever this returns, so a failure here is not a failed prune.
+         */
+        default Result pruneStale(String pluginName, String marketplaceName) throws IOException {
+            return uninstallPlugin(pluginName, marketplaceName);
+        }
     }
 
     /** Drivers shipped with skill-manager (Claude + Codex). */
@@ -592,6 +602,19 @@ public final class HarnessPluginCli {
         @Override
         public Result uninstallPlugin(String pluginName, String marketplaceName) {
             return new Result(0, "[codex: uninstall via /plugins UI]", "");
+        }
+
+        /**
+         * {@code codex plugin remove <plugin>@<marketplace>} removes the
+         * {@code [plugins."..."]} table and the cached copy, and works for a plugin
+         * the marketplace has stopped listing (measured on codex-cli 0.169.0) —
+         * the cached copy is what Codex kept running in #460.
+         */
+        @Override
+        public Result pruneStale(String pluginName, String marketplaceName) throws IOException {
+            return runner.run(
+                    List.of(binary(), "plugin", "remove", pluginName + "@" + marketplaceName),
+                    codexEnv());
         }
 
         /**
