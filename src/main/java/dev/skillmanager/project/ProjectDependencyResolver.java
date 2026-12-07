@@ -256,7 +256,9 @@ public final class ProjectDependencyResolver {
             if (!store.containsUnit(p.unitName())) continue;
             UnitKind kind = records.read(p.unitName())
                     .map(dev.skillmanager.source.InstalledUnit::unitKind).orElse(UnitKind.SKILL);
-            Path dir = store.unitDir(p.unitName(), kind);
+            // The unit's repository, which is not its directory for a unit
+            // installed from a repository subdirectory (MRC-6).
+            Path dir = dev.skillmanager.source.UnitRepo.gitRoot(store, p.unitName(), kind);
             String head = dev.skillmanager.source.GitOps.isGitRepo(dir)
                     ? dev.skillmanager.source.GitOps.headHash(dir) : null;
             if (head != null && head.startsWith(p.revision().toLowerCase())) continue;
@@ -918,7 +920,7 @@ public final class ProjectDependencyResolver {
         Coord c = ref.reference().coord();
         if (c instanceof Coord.SubElement s) c = s.unitCoord();
         if (!(c instanceof Coord.DirectGit g)) return Optional.empty();
-        return new UnitStore(store).findInstalledNameByOrigin(g.url());
+        return new UnitStore(store).findInstalledNameByOrigin(g.url(), g.subpath());
     }
 
     /**
@@ -943,7 +945,7 @@ public final class ProjectDependencyResolver {
         Coord c = ref.coord();
         if (c instanceof Coord.SubElement s) c = s.unitCoord();
         if (!(c instanceof Coord.DirectGit g)) return Optional.empty();
-        return new UnitStore(lookupStore).findInstalledNameByOrigin(g.url());
+        return new UnitStore(lookupStore).findInstalledNameByOrigin(g.url(), g.subpath());
     }
 
     private String discoverTopLevelName(SkillProject.ProjectUnitRef ref, Path baseRoot) throws IOException {
@@ -985,7 +987,7 @@ public final class ProjectDependencyResolver {
             }
             case Coord.Kinded k -> new InstallSource(k.name(), firstNonBlank(revision, k.version()));
             case Coord.Bare b -> new InstallSource(b.name(), firstNonBlank(revision, b.version()));
-            case Coord.DirectGit g -> new InstallSource("git+" + g.url(), firstNonBlank(revision, g.ref()));
+            case Coord.DirectGit g -> new InstallSource(g.source(), firstNonBlank(revision, g.ref()));
             case Coord.SubElement ignored -> throw new IllegalStateException("handled above");
         };
     }

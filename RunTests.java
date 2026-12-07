@@ -284,6 +284,7 @@ public class RunTests {
         failures += dev.skillmanager.store.CloneReanchorsEveryAliasTest.run();
         failures += dev.skillmanager.project.SyncReportsDriftOnceTest.run();
         failures += dev.skillmanager.store.ProvenanceRecordExemptionTest.run();
+        failures += dev.skillmanager.source.SubpathInstallTest.run();
         failures += dev.skillmanager.cli.installer.CliShimPrunerTest.run();
         // HIS-9 (#226): the write-confinement guard, its two DEF-007 delete
         // call sites, and the producer boundary.

@@ -66,17 +66,46 @@ public final class UnitStore {
      * resolve to one installable root unit.
      */
     public Optional<String> findInstalledNameByOrigin(String expectedOrigin) throws IOException {
+        return findInstalledNameByOrigin(expectedOrigin, null);
+    }
+
+    /**
+     * {@link #findInstalledNameByOrigin(String)} for a coordinate that may name
+     * a directory inside the repository (MRC-6).
+     *
+     * <p>A repository is no longer one unit, so the origin alone stopped being
+     * a key: the unit installed from {@code <origin>#:a} and the one from
+     * {@code <origin>#:b} share it. The record's subpath has to match the
+     * coordinate's, a root coordinate ({@code subpath} null) matching a unit
+     * recorded at the root.
+     *
+     * <p>One fallback, for a coordinate that names the repository and a unit
+     * the fetcher FOUND below its root by walking: the coordinate carries no
+     * subpath and the record does. When no unit is recorded at the root and
+     * exactly one is recorded below it, that one is the answer. Several below
+     * it is no answer rather than an error: the coordinate does not say which.
+     */
+    public Optional<String> findInstalledNameByOrigin(String expectedOrigin, String subpath)
+            throws IOException {
         if (expectedOrigin == null || expectedOrigin.isBlank()) return Optional.empty();
+        String wanted = dev.skillmanager.model.Coord.normalizeSubpath(subpath);
         String match = null;
+        java.util.Set<String> below = new java.util.LinkedHashSet<>();
         for (var unit : store.listInstalledUnits().units()) {
             Optional<InstalledUnit> record = read(unit.name());
             if (record.isEmpty() || !sameOrigin(expectedOrigin, record.get().origin())) continue;
+            if (!java.util.Objects.equals(wanted, record.get().subpath())) {
+                below.add(unit.name());
+                continue;
+            }
             if (match != null && !match.equals(unit.name())) {
                 throw new IOException("multiple installed units share origin "
-                        + expectedOrigin + ": " + match + ", " + unit.name());
+                        + expectedOrigin + (wanted == null ? "" : "#:" + wanted)
+                        + ": " + match + ", " + unit.name());
             }
             match = unit.name();
         }
+        if (match == null && wanted == null && below.size() == 1) return Optional.of(below.iterator().next());
         return Optional.ofNullable(match);
     }
 
@@ -86,11 +115,7 @@ public final class UnitStore {
     }
 
     private static String normalizeOrigin(String origin) {
-        String out = origin.trim();
-        if (out.startsWith("git+")) out = out.substring("git+".length());
-        while (out.endsWith("/")) out = out.substring(0, out.length() - 1);
-        if (out.endsWith(".git")) out = out.substring(0, out.length() - ".git".length());
-        return out;
+        return UnitRepo.identity(origin);
     }
 
     public void delete(String unitName) throws IOException {

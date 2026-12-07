@@ -48,24 +48,27 @@ public final class Fetcher {
         String normalized = trimmed;
         if (normalized.startsWith("file:")) normalized = normalized.substring("file:".length());
 
-        if (normalized.startsWith("github:")) {
+        // One parser decides what is a git source and where its fragment
+        // starts (MRC-6): github:, git+, and the bare clone-URL forms, each
+        // with an optional `#[ref][:subpath]`. A ref passed beside the source
+        // (`--ref`, a lock row, a manifest revision) wins over one spelled in
+        // it, which is what every caller that passes both already meant.
+        var git = dev.skillmanager.model.Coord.gitSource(normalized);
+        if (git.isPresent()) {
+            var g = git.get();
+            String url = g.url();
             // User input "github:owner/repo" → https://github.com/owner/repo.git.
             // If they typed "github:owner/repo.git" (copy-pasted from a clone
             // URL), don't double-append — that would produce repo.git.git
             // and JGit would chase the wrong URL.
-            String body = normalized.substring("github:".length());
-            String url = "https://github.com/" + body;
-            if (!url.endsWith(".git")) url = url + ".git";
-            return new FetchResult(
-                    gitClone(url, version, workspace),
+            if (normalized.startsWith("github:") && !url.endsWith(".git")) url = url + ".git";
+            String ref = version != null && !version.isBlank() ? version : g.ref();
+            if (!dev.skillmanager.model.Coord.validSubpath(g.subpath())) {
+                throw new IOException("subpath '" + g.subpath() + "' leaves the repository (parsed from '"
+                        + source + "')");
+            }
+            return new FetchResult(gitClone(url, ref, workspace, g.subpath()),
                     ResolvedGraph.SourceKind.GIT, 0, null);
-        }
-        if (normalized.startsWith("git+")) {
-            return new FetchResult(gitClone(normalized.substring("git+".length()), version, workspace),
-                    ResolvedGraph.SourceKind.GIT, 0, null);
-        }
-        if (normalized.endsWith(".git") || normalized.startsWith("ssh://") || normalized.startsWith("git@")) {
-            return new FetchResult(gitClone(normalized, version, workspace), ResolvedGraph.SourceKind.GIT, 0, null);
         }
 
         Path localCandidate = Path.of(normalized);
@@ -75,7 +78,7 @@ public final class Fetcher {
             Fs.ensureDir(staged);
             Fs.copyRecursive(localCandidate, staged);
             dev.skillmanager.source.SparseInstall.applyDeclared(staged);
-            return new FetchResult(locateSkillRoot(staged), ResolvedGraph.SourceKind.LOCAL, 0, null);
+            return new FetchResult(locateSkillRoot(staged, null), ResolvedGraph.SourceKind.LOCAL, 0, null);
         }
 
         if (explicitLocal) {
@@ -118,7 +121,7 @@ public final class Fetcher {
      * can render a stable {@code ACTION_REQUIRED}-style banner instead
      * of leaking the underlying transport stack trace.
      */
-    private static Path gitClone(String url, String ref, Path workspace) throws IOException {
+    private static Path gitClone(String url, String ref, Path workspace, String subpath) throws IOException {
         Path target = workspace.resolve("clone");
         if (Files.exists(target)) Fs.deleteRecursive(target);
         Fs.ensureDir(workspace);
@@ -155,7 +158,7 @@ public final class Fetcher {
                         dev.skillmanager.model.InstallExclusion.KEY);
             }
         }
-        return locateSkillRoot(target);
+        return locateSkillRoot(target, subpath);
     }
 
     /**
@@ -344,6 +347,45 @@ public final class Fetcher {
             Thread.currentThread().interrupt();
             throw new IOException("git subprocess interrupted: " + argv, e);
         }
+    }
+
+    /**
+     * The unit's root inside a fetched tree.
+     *
+     * <p>With a {@code subpath} stated by the coordinate (MRC-6) the answer is
+     * that directory and nothing else: no walk, no preference between a plugin
+     * and a skill, and a refusal when no unit manifest is there. A repository
+     * holding several units is addressed exactly; the walk below would pick
+     * whichever one it met first.
+     *
+     * <p>With none, the walk is what it has always been, including the
+     * plugin-aware probes.
+     */
+    static Path locateSkillRoot(Path dir, String subpath) throws IOException {
+        if (subpath != null && !subpath.isBlank()) {
+            Path stated = dir.resolve(subpath).normalize();
+            if (!stated.startsWith(dir.normalize())) {
+                throw new IOException("subpath '" + subpath + "' leaves the repository");
+            }
+            if (!Files.isDirectory(stated)) {
+                throw new IOException("no directory '" + subpath + "' in the repository");
+            }
+            if (!holdsUnit(stated)) {
+                throw new IOException("no unit at '" + subpath + "' in the repository: expected "
+                        + SkillParser.SKILL_FILENAME + ", " + dev.skillmanager.model.PluginParser.PLUGIN_JSON_PATH
+                        + ", " + dev.skillmanager.model.HarnessParser.TOML_FILENAME + " or "
+                        + dev.skillmanager.model.DocRepoParser.TOML_FILENAME + " there");
+            }
+            return stated;
+        }
+        return locateSkillRoot(dir);
+    }
+
+    private static boolean holdsUnit(Path dir) {
+        return dev.skillmanager.model.PluginParser.looksLikePlugin(dir)
+                || dev.skillmanager.model.HarnessParser.looksLikeHarness(dir)
+                || dev.skillmanager.model.DocRepoParser.looksLikeDocRepo(dir)
+                || Files.isRegularFile(dir.resolve(SkillParser.SKILL_FILENAME));
     }
 
     private static Path locateSkillRoot(Path dir) throws IOException {

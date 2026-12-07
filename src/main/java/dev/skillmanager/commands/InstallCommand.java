@@ -26,8 +26,12 @@ import java.util.concurrent.Callable;
         footer = """
 
                 Sources:
-                  - github:user/repo[@ref] - direct git
+                  - github:user/repo[#ref] - direct git (or --ref <ref>)
                   - git+https://..., *.git, git@host:..., ssh://... - direct git URL
+                  - any of those with #[ref]:<path> - a unit in a subdirectory
+                    of the repository, e.g. github:user/repo#main:skills/hello
+                    or git+https://host/x.git#:plugins/p (no ref). The unit is
+                    recorded as git-tracked with its repository and path.
                   - ./path, /abs/path, file:<path> - local directory
 
                 A bare unit name (name[@version], skill:<name>, plugin:<name>)

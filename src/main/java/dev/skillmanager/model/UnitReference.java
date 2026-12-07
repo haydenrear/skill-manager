@@ -111,6 +111,20 @@ public record UnitReference(Coord coord, UnitKindFilter kindFilter) {
         return coord instanceof Coord.DirectGit g ? g.ref() : null;
     }
 
+    /** Directory inside the repository, only for a {@link Coord.DirectGit} that names one. */
+    public String gitSubpath() {
+        return coord instanceof Coord.DirectGit g ? g.subpath() : null;
+    }
+
+    /**
+     * The fetchable source of a {@link Coord.DirectGit}: {@code git+<url>},
+     * with {@code #:<subpath>} when the coordinate names a directory. The ref
+     * is not in it; pass {@link #gitRef()} beside it.
+     */
+    public String gitSource() {
+        return coord instanceof Coord.DirectGit g ? g.source() : null;
+    }
+
     public boolean isLocal() { return coord instanceof Coord.Local; }
 
     public boolean isRegistry() {

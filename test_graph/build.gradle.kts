@@ -325,6 +325,9 @@ validationGraph {
      *   - sync --from --merge with conflicting commits exits 8 and
      *     leaves the working tree in the conflicted state with
      *     <<<< / >>>> markers
+     *   - install from a subdirectory of a git repository records GIT
+     *     with the repository and the subpath, and a later sync moves it
+     *     (MRC-6, #469)
      *
      * No registry / postgres needed — only env.prepared + the gateway
      * (install touches it). The github side of the same flow is tested
@@ -356,9 +359,14 @@ validationGraph {
         // on the next sync after the offending reference is removed.
         // Self-contained fixture, so it runs after the aggregate sweep.
         node("sources/source-tracking/SourceSyncClearsStaleTransitiveError.java")
+        // MRC-6 (#469): a unit installed from a subdirectory of a git
+        // repository (`git+<bare>#:units/nested/<name>`) is recorded GIT
+        // with its repository and subpath, carries no error, and a sync
+        // after an upstream commit moves it. Self-contained fixture.
+        node("sources/source-tracking/SourceSubpathInstallSyncs.java")
 
         node("sources/common/ServersDown.java")
-                .dependsOn("source.sync.clears_stale_transitive_error")
+                .dependsOn("source.subpath.install_syncs")
         // THE FIXPOINT LAW. One shared post-condition, not a bespoke
         // check per graph: every home this graph produced must satisfy
         // `home verify`, and where it refuses, the remedy IT PRINTED must
