@@ -11,7 +11,6 @@ CONSTANTS
   ToolA, ToolB,
   ScriptA, PackageA,
   SessionA, SessionB,
-  UserA, VersionA,
   ParentHomeA, ChildHomeA,
   NoReason
 
@@ -33,7 +32,6 @@ VARIABLES
   cli_skill_scripts_run,
   cli_errors,
   cli_gateway_url_configured,
-  cli_registry_url_configured,
   cli_gateway_mcp_snapshot,
   effect_status,
   effect_continuation,
@@ -48,10 +46,7 @@ VARIABLES
   gateway_disclosures,
   gateway_errors,
   gateway_last_init,
-  server_registry_units,
-  server_versions,
-  server_packages,
-  server_authenticated_users,
+  source_resolvable_units,
   project_model,
   result
 
@@ -61,13 +56,12 @@ vars ==
      cli_agent_projections, cli_bindings, cli_projection_rows,
      cli_managed_copies, cli_import_directives, cli_projection_conflicts,
      cli_tool_records, cli_cli_lock, cli_skill_scripts_run, cli_errors,
-     cli_gateway_url_configured, cli_registry_url_configured,
+     cli_gateway_url_configured,
      cli_gateway_mcp_snapshot, effect_status, effect_continuation,
      program_halted, always_after_ran, rollback_journal, gateway_catalog,
      gateway_dynamic_servers, gateway_global_deployments,
      gateway_session_deployments, gateway_tools, gateway_disclosures,
-     gateway_errors, gateway_last_init, server_registry_units,
-     server_versions, server_packages, server_authenticated_users,
+     gateway_errors, gateway_last_init, source_resolvable_units,
      project_model, result >>
 
 state_vars ==
@@ -76,13 +70,12 @@ state_vars ==
      cli_agent_projections, cli_bindings, cli_projection_rows,
      cli_managed_copies, cli_import_directives, cli_projection_conflicts,
      cli_tool_records, cli_cli_lock, cli_skill_scripts_run, cli_errors,
-     cli_gateway_url_configured, cli_registry_url_configured,
+     cli_gateway_url_configured,
      cli_gateway_mcp_snapshot, effect_status, effect_continuation,
      program_halted, always_after_ran, rollback_journal, gateway_catalog,
      gateway_dynamic_servers, gateway_global_deployments,
      gateway_session_deployments, gateway_tools, gateway_disclosures,
-     gateway_errors, gateway_last_init, server_registry_units,
-     server_versions, server_packages, server_authenticated_users >>
+     gateway_errors, gateway_last_init, source_resolvable_units >>
 
 Units == {UnitA, UnitB}
 DocRepos == {DocRepoA}
@@ -94,8 +87,6 @@ Tools == {ToolA, ToolB}
 Scripts == {ScriptA}
 Packages == {PackageA}
 Sessions == {SessionA, SessionB}
-Users == {UserA}
-Versions == {VersionA}
 Projects == {ProjectA}
 Envs == {EnvA}
 Libs == {LibA}
@@ -130,24 +121,37 @@ CliRootCommand == "skill-manager"
 \* reset-password, search, registry, publish) and their workflows were removed
 \* with the registry server; publish-unit now routes to `unit publish`.
 
+\* MRC-1 (#464): the catalog had fallen behind src/. artifacts, build, exec,
+\* home and sandbox are command families that shipped with no catalog entry, as
+\* did `gateway attach` / `gateway detach`. The catalog is every visible command
+\* path of the picocli tree; scripts/model_currency.py clause (c) counts the
+\* difference, and the hidden `publish` tombstone is not a command.
+
 CliTopLevelCommands ==
-  {"bind", "bindings", "cli", "create", "deps",
-   "env", "gateway", "harness", "install", "list", "lock",
+  {"artifacts", "bind", "bindings", "build", "cli", "create", "deps",
+   "env", "exec", "gateway", "harness", "home", "install", "list", "lock",
    "onboard", "pm", "policy", "project", "rebind",
-   "remove", "show", "sync", "unbind",
+   "remove", "sandbox", "show", "sync", "unbind",
    "uninstall", "unit", "upgrade"}
 
 CliSubcommands ==
-  {"bindings list", "bindings show",
+  {"artifacts list", "artifacts show", "artifacts stale", "artifacts record",
+   "artifacts prune",
+   "bindings list", "bindings show",
    "cli list", "cli show", "cli path",
    "env sync", "env run",
    "gateway up", "gateway down", "gateway status", "gateway set",
+   "gateway attach", "gateway detach",
    "harness instantiate", "harness rm", "harness list", "harness show",
+   "home clone", "home verify", "home describe", "home policy", "home shims",
+   "home drift", "home sync", "home refresh-plugins", "home close-out",
+   "home repair",
    "lock status",
    "pm install", "pm list", "pm which", "pm setup",
    "policy show", "policy init", "policy path",
    "project register", "project resolve", "project sync", "project remove",
    "project show", "project list", "project profiles", "project profiles list",
+   "sandbox status",
    "unit publish", "unit validate"}
 
 CliCommandAliases ==
@@ -429,7 +433,6 @@ Init ==
   /\ cli_skill_scripts_run = {}
   /\ cli_errors = {}
   /\ cli_gateway_url_configured = FALSE
-  /\ cli_registry_url_configured = FALSE
   /\ cli_gateway_mcp_snapshot = {}
   /\ effect_status = "OK"
   /\ effect_continuation = "CONTINUE"
@@ -444,74 +447,20 @@ Init ==
   /\ gateway_disclosures = {}
   /\ gateway_errors = {}
   /\ gateway_last_init = {}
-  /\ server_registry_units = {}
-  /\ server_versions = {}
-  /\ server_packages = {}
-  /\ server_authenticated_users = {}
+  /\ source_resolvable_units = {}
   /\ project_model = ProjectModelInit
   /\ result = Ok
 
-\* @command ServerAuthenticate
-\* @result ServerResult
-\* @port SkillManagerServer.authenticate
-ServerAuthenticate(user) ==
-  /\ server_authenticated_users' = server_authenticated_users \cup {user}
-  /\ result' = Ok
-  /\ UNCHANGED << cli_store_units, cli_doc_repos, cli_harness_templates,
-                  cli_harness_instances, cli_installed_records, cli_lock_units,
-                  cli_agent_projections, cli_bindings, cli_projection_rows,
-                  cli_managed_copies, cli_import_directives,
-                  cli_projection_conflicts, cli_tool_records, cli_cli_lock,
-                  cli_skill_scripts_run, cli_errors,
-                  cli_gateway_url_configured, cli_registry_url_configured,
-                  cli_gateway_mcp_snapshot, effect_status,
-                  effect_continuation, program_halted, always_after_ran,
-                  rollback_journal, gateway_catalog, gateway_dynamic_servers,
-                  gateway_global_deployments, gateway_session_deployments,
-                  gateway_tools, gateway_disclosures, gateway_errors,
-                  gateway_last_init, server_registry_units, server_versions,
-                  server_packages >>
-
-\* @command ServerPublishTarball
-\* @result ServerResult
-\* @port SkillManagerServer.publish_tarball
-ServerPublishTarball(user, unit, version) ==
-  IF user \notin server_authenticated_users
-  THEN
-    /\ result' = Reject("AUTHENTICATION_REQUIRED")
-    /\ UNCHANGED state_vars
-  ELSE
-    /\ server_registry_units' = server_registry_units \cup {unit}
-    /\ server_versions' = server_versions \cup {<<unit, version>>}
-    /\ server_packages' = server_packages \cup {<<unit, version>>}
-    /\ result' = Ok
-    /\ UNCHANGED << cli_store_units, cli_doc_repos, cli_harness_templates,
-                    cli_harness_instances, cli_installed_records,
-                    cli_lock_units, cli_agent_projections, cli_bindings,
-                    cli_projection_rows, cli_managed_copies,
-                    cli_import_directives, cli_projection_conflicts,
-                    cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
-                    effect_status, effect_continuation, program_halted,
-                    always_after_ran, rollback_journal, gateway_catalog,
-                    gateway_dynamic_servers, gateway_global_deployments,
-                    gateway_session_deployments, gateway_tools,
-                    gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_authenticated_users >>
-
-\* @command ServerSearch
-\* @result ServerResult
-\* @port SkillManagerServer.search
-ServerSearch ==
-  /\ result' = Ok
-  /\ UNCHANGED state_vars
-
-\* @command ConfigureRegistry
-\* @result ConfigureResult
-\* @port SkillManagerCli.configure_registry
-ConfigureRegistry ==
-  /\ cli_registry_url_configured' = TRUE
+\* HP-12 (#427) removed the registry server. A unit is resolved from its own
+\* source coordinate (a git repository or a directory), so what an install or a
+\* sync can resolve is the set of units whose source is reachable. This action
+\* is the environment making one reachable; nothing authenticates and nothing
+\* is uploaded.
+\* @command ExposeUnitSource
+\* @result SourceResult
+\* @port UnitSource.expose
+ExposeUnitSource(unit) ==
+  /\ source_resolvable_units' = source_resolvable_units \cup {unit}
   /\ result' = Ok
   /\ UNCHANGED << cli_store_units, cli_doc_repos, cli_harness_templates,
                   cli_harness_instances, cli_installed_records, cli_lock_units,
@@ -524,9 +473,7 @@ ConfigureRegistry ==
                   always_after_ran, rollback_journal, gateway_catalog,
                   gateway_dynamic_servers, gateway_global_deployments,
                   gateway_session_deployments, gateway_tools,
-                  gateway_disclosures, gateway_errors, gateway_last_init,
-                  server_registry_units, server_versions, server_packages,
-                  server_authenticated_users >>
+                  gateway_disclosures, gateway_errors, gateway_last_init >>
 
 \* @command EnsureGateway
 \* @result GatewayResult
@@ -539,15 +486,13 @@ EnsureGateway ==
                   cli_agent_projections, cli_bindings, cli_projection_rows,
                   cli_managed_copies, cli_import_directives,
                   cli_projection_conflicts, cli_tool_records, cli_cli_lock,
-                  cli_skill_scripts_run, cli_errors,
-                  cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                  cli_skill_scripts_run, cli_errors, cli_gateway_mcp_snapshot,
                   effect_status, effect_continuation, program_halted,
                   always_after_ran, rollback_journal, gateway_catalog,
                   gateway_dynamic_servers, gateway_global_deployments,
                   gateway_session_deployments, gateway_tools,
                   gateway_disclosures, gateway_errors, gateway_last_init,
-                  server_registry_units, server_versions, server_packages,
-                  server_authenticated_users >>
+                  source_resolvable_units >>
 
 \* @command InstallUnit
 \* @result InstallResult
@@ -563,15 +508,13 @@ InstallUnit(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
-  ELSE IF ~(install_set \subseteq server_registry_units)
+                    source_resolvable_units >>
+  ELSE IF ~(install_set \subseteq source_resolvable_units)
   THEN
     /\ EffectHalt("RESOLVE_FAILED")
     /\ cli_errors' = cli_errors \cup {u}
@@ -581,13 +524,12 @@ InstallUnit(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, always_after_ran,
                     rollback_journal, gateway_catalog, gateway_dynamic_servers,
                     gateway_global_deployments, gateway_session_deployments,
                     gateway_tools, gateway_disclosures, gateway_errors,
-                    gateway_last_init, server_registry_units, server_versions,
-                    server_packages, server_authenticated_users >>
+                    gateway_last_init, source_resolvable_units >>
   ELSE
     /\ cli_store_units' = cli_store_units \cup install_set
     /\ cli_installed_records' = cli_installed_records \cup install_set
@@ -607,12 +549,11 @@ InstallUnit(u) ==
 	                    cli_harness_instances, cli_projection_rows,
 	                    cli_managed_copies, cli_import_directives,
 	                    cli_projection_conflicts, cli_errors,
-	                    cli_gateway_url_configured, cli_registry_url_configured,
+	                    cli_gateway_url_configured,
 	                    cli_gateway_mcp_snapshot, always_after_ran,
 	                    gateway_global_deployments, gateway_session_deployments,
 	                    gateway_tools, gateway_disclosures, gateway_errors,
-	                    gateway_last_init, server_registry_units, server_versions,
-	                    server_packages, server_authenticated_users >>
+	                    gateway_last_init, source_resolvable_units >>
 
 \* @command InstallUnitForceScripts
 \* @result InstallResult
@@ -628,15 +569,13 @@ InstallUnitForceScripts(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
-  ELSE IF ~(install_set \subseteq server_registry_units)
+                    source_resolvable_units >>
+  ELSE IF ~(install_set \subseteq source_resolvable_units)
   THEN
     /\ EffectHalt("RESOLVE_FAILED")
     /\ cli_errors' = cli_errors \cup {u}
@@ -646,13 +585,12 @@ InstallUnitForceScripts(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, always_after_ran,
                     rollback_journal, gateway_catalog, gateway_dynamic_servers,
                     gateway_global_deployments, gateway_session_deployments,
                     gateway_tools, gateway_disclosures, gateway_errors,
-                    gateway_last_init, server_registry_units, server_versions,
-                    server_packages, server_authenticated_users >>
+                    gateway_last_init, source_resolvable_units >>
   ELSE
     /\ cli_store_units' = cli_store_units \cup install_set
     /\ cli_installed_records' = cli_installed_records \cup install_set
@@ -671,12 +609,11 @@ InstallUnitForceScripts(u) ==
                     cli_harness_instances, cli_projection_rows,
                     cli_managed_copies, cli_import_directives,
                     cli_projection_conflicts, cli_errors,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, always_after_ran,
                     gateway_global_deployments, gateway_session_deployments,
                     gateway_tools, gateway_disclosures, gateway_errors,
-                    gateway_last_init, server_registry_units, server_versions,
-                    server_packages, server_authenticated_users >>
+                    gateway_last_init, source_resolvable_units >>
 
 \* @command SyncUnit
 \* @result SyncResult
@@ -692,15 +629,13 @@ SyncUnit(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
-  ELSE IF ~(surfaced \subseteq server_registry_units)
+                    source_resolvable_units >>
+  ELSE IF ~(surfaced \subseteq source_resolvable_units)
   THEN
     /\ effect_status' = "PARTIAL"
     /\ effect_continuation' = "CONTINUE"
@@ -713,13 +648,12 @@ SyncUnit(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, always_after_ran,
                     rollback_journal, gateway_catalog, gateway_dynamic_servers,
                     gateway_global_deployments, gateway_session_deployments,
                     gateway_tools, gateway_disclosures, gateway_errors,
-                    gateway_last_init, server_registry_units, server_versions,
-                    server_packages, server_authenticated_users >>
+                    gateway_last_init, source_resolvable_units >>
   ELSE
     /\ cli_store_units' = cli_store_units \cup surfaced
     /\ cli_installed_records' = cli_installed_records \cup surfaced
@@ -743,13 +677,12 @@ SyncUnit(u) ==
                     cli_harness_instances, cli_projection_rows,
                     cli_managed_copies, cli_import_directives,
                     cli_projection_conflicts,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, always_after_ran,
                     rollback_journal, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
 
 \* @command SyncUnitForceScripts
 \* @result SyncResult
@@ -765,15 +698,13 @@ SyncUnitForceScripts(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
-  ELSE IF ~(surfaced \subseteq server_registry_units)
+                    source_resolvable_units >>
+  ELSE IF ~(surfaced \subseteq source_resolvable_units)
   THEN
     /\ effect_status' = "PARTIAL"
     /\ effect_continuation' = "CONTINUE"
@@ -786,13 +717,12 @@ SyncUnitForceScripts(u) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, always_after_ran,
                     rollback_journal, gateway_catalog, gateway_dynamic_servers,
                     gateway_global_deployments, gateway_session_deployments,
                     gateway_tools, gateway_disclosures, gateway_errors,
-                    gateway_last_init, server_registry_units, server_versions,
-                    server_packages, server_authenticated_users >>
+                    gateway_last_init, source_resolvable_units >>
   ELSE
     /\ cli_store_units' = cli_store_units \cup surfaced
     /\ cli_installed_records' = cli_installed_records \cup surfaced
@@ -815,13 +745,12 @@ SyncUnitForceScripts(u) ==
                     cli_harness_instances, cli_projection_rows,
                     cli_managed_copies, cli_import_directives,
                     cli_projection_conflicts,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, always_after_ran,
                     rollback_journal, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
 
 \* @command RemoveUnit
 \* @result RemoveResult
@@ -866,12 +795,11 @@ RemoveUnit(u) ==
     /\ UNCHANGED << cli_doc_repos, cli_harness_templates,
                     cli_harness_instances, cli_managed_copies, cli_import_directives,
                     cli_projection_conflicts, cli_errors,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, effect_status,
                     effect_continuation, program_halted, always_after_ran,
                     rollback_journal, gateway_disclosures, gateway_errors,
-                    gateway_last_init, server_registry_units, server_versions,
-                    server_packages, server_authenticated_users >>
+                    gateway_last_init, source_resolvable_units >>
 
 \* @command BindDocRepo
 \* @result BindingResult
@@ -887,15 +815,13 @@ BindDocRepo(doc) ==
                   cli_harness_instances, cli_installed_records, cli_lock_units,
                   cli_agent_projections, cli_projection_conflicts,
                   cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                  cli_errors, cli_gateway_url_configured,
-                  cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                  cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                   effect_status, effect_continuation, program_halted,
                   always_after_ran, rollback_journal, gateway_catalog,
                   gateway_dynamic_servers, gateway_global_deployments,
                   gateway_session_deployments, gateway_tools,
                   gateway_disclosures, gateway_errors, gateway_last_init,
-                  server_registry_units, server_versions, server_packages,
-                  server_authenticated_users >>
+                  source_resolvable_units >>
 
 \* @command SyncDocRepo
 \* @result BindingResult
@@ -915,14 +841,13 @@ SyncDocRepo(doc) ==
                     cli_lock_units, cli_agent_projections, cli_bindings,
                     cli_projection_rows, cli_tool_records, cli_cli_lock,
                     cli_skill_scripts_run, cli_errors,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, effect_status,
                     effect_continuation, program_halted, always_after_ran,
                     rollback_journal, gateway_catalog, gateway_dynamic_servers,
                     gateway_global_deployments, gateway_session_deployments,
                     gateway_tools, gateway_disclosures, gateway_errors,
-                    gateway_last_init, server_registry_units, server_versions,
-                    server_packages, server_authenticated_users >>
+                    gateway_last_init, source_resolvable_units >>
 
 \* @command SyncHarness
 \* @result HarnessResult
@@ -943,15 +868,13 @@ SyncHarness(template, instance) ==
                     cli_lock_units, cli_agent_projections, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     effect_status, effect_continuation, program_halted,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
 
 \* @command RunEffectProgramFailure
 \* @result ProgramResult
@@ -987,11 +910,10 @@ RunEffectProgramFailure ==
   /\ UNCHANGED << cli_doc_repos, cli_harness_templates,
                   cli_harness_instances, cli_managed_copies, cli_import_directives,
                   cli_projection_conflicts, cli_errors,
-                  cli_gateway_url_configured, cli_registry_url_configured,
+                  cli_gateway_url_configured,
                   cli_gateway_mcp_snapshot, always_after_ran,
                   gateway_disclosures, gateway_errors, gateway_last_init,
-                  server_registry_units, server_versions, server_packages,
-                  server_authenticated_users >>
+                  source_resolvable_units >>
 
 \* @command RunAlwaysAfterCleanup
 \* @result ProgramResult
@@ -1005,14 +927,13 @@ RunAlwaysAfterCleanup ==
                   cli_managed_copies, cli_import_directives,
                   cli_projection_conflicts, cli_tool_records, cli_cli_lock,
                   cli_skill_scripts_run, cli_errors,
-                  cli_gateway_url_configured, cli_registry_url_configured,
+                  cli_gateway_url_configured,
                   cli_gateway_mcp_snapshot, effect_status,
                   effect_continuation, program_halted, rollback_journal,
                   gateway_catalog, gateway_dynamic_servers,
                   gateway_global_deployments, gateway_session_deployments,
                   gateway_tools, gateway_disclosures, gateway_errors,
-                  gateway_last_init, server_registry_units, server_versions,
-                  server_packages, server_authenticated_users >>
+                  gateway_last_init, source_resolvable_units >>
 
 \* @command RegisterGatewayServer
 \* @result GatewayResult
@@ -1030,13 +951,12 @@ RegisterGatewayServer(server) ==
                   cli_managed_copies, cli_import_directives,
                   cli_projection_conflicts, cli_tool_records, cli_cli_lock,
                   cli_skill_scripts_run, cli_errors,
-                  cli_gateway_url_configured, cli_registry_url_configured,
+                  cli_gateway_url_configured,
                   cli_gateway_mcp_snapshot, effect_status,
                   effect_continuation, program_halted, always_after_ran,
                   rollback_journal, gateway_session_deployments,
                   gateway_disclosures, gateway_errors, gateway_last_init,
-                  server_registry_units, server_versions, server_packages,
-                  server_authenticated_users >>
+                  source_resolvable_units >>
 
 \* @command DeployGatewayGlobal
 \* @result GatewayResult
@@ -1052,15 +972,13 @@ DeployGatewayGlobal(server) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     effect_status, effect_continuation, program_halted,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
   ELSE
     /\ gateway_global_deployments' = gateway_global_deployments \cup {server}
     /\ gateway_tools' = ToolsFor(DeployedServers \cup {server})
@@ -1073,14 +991,11 @@ DeployGatewayGlobal(server) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     effect_status, effect_continuation, program_halted,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_session_deployments,
-                    gateway_disclosures, server_registry_units,
-                    server_versions, server_packages,
-                    server_authenticated_users >>
+                    gateway_disclosures, source_resolvable_units >>
 
 \* @command DeployGatewaySession
 \* @result GatewayResult
@@ -1096,15 +1011,13 @@ DeployGatewaySession(session, server) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     effect_status, effect_continuation, program_halted,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
   ELSE
     /\ gateway_session_deployments' = gateway_session_deployments \cup {<<session, server>>}
     /\ gateway_tools' = ToolsFor(DeployedServers \cup {server})
@@ -1116,14 +1029,12 @@ DeployGatewaySession(session, server) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     effect_status, effect_continuation, program_halted,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_disclosures, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
 
 \* @command DescribeGatewayTool
 \* @result GatewayResult
@@ -1142,15 +1053,12 @@ DescribeGatewayTool(session, tool) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     effect_status, effect_continuation, program_halted,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
-                    gateway_errors, gateway_last_init, server_registry_units,
-                    server_versions, server_packages,
-                    server_authenticated_users >>
+                    gateway_errors, gateway_last_init, source_resolvable_units >>
 
 \* @command InvokeGatewayTool
 \* @result GatewayResult
@@ -1172,15 +1080,13 @@ InvokeGatewayTool(session, tool) ==
                     cli_projection_rows, cli_managed_copies,
                     cli_import_directives, cli_projection_conflicts,
                     cli_tool_records, cli_cli_lock, cli_skill_scripts_run,
-                    cli_errors, cli_gateway_url_configured,
-                    cli_registry_url_configured, cli_gateway_mcp_snapshot,
+                    cli_errors, cli_gateway_url_configured, cli_gateway_mcp_snapshot,
                     effect_status, effect_continuation, program_halted,
                     always_after_ran, rollback_journal, gateway_catalog,
                     gateway_dynamic_servers, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
 
 \* @command RegisterProjectManifest
 \* @result ProjectResult
@@ -1244,14 +1150,13 @@ ResolveProjectDependencies(project) ==
     /\ result' = Ok
     /\ UNCHANGED << cli_harness_instances, cli_agent_projections,
                     cli_projection_conflicts, cli_errors,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, effect_status,
                     effect_continuation, program_halted, always_after_ran,
                     rollback_journal, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
 
 \* @command MaterializeProjectEnv
 \* @result ProjectResult
@@ -1403,14 +1308,13 @@ ResolveProjectProfile(project, profile, home, parent_home) ==
     /\ result' = Ok
     /\ UNCHANGED << cli_harness_instances, cli_agent_projections,
                     cli_projection_conflicts, cli_errors,
-                    cli_gateway_url_configured, cli_registry_url_configured,
+                    cli_gateway_url_configured,
                     cli_gateway_mcp_snapshot, effect_status,
                     effect_continuation, program_halted, always_after_ran,
                     rollback_journal, gateway_global_deployments,
                     gateway_session_deployments, gateway_tools,
                     gateway_disclosures, gateway_errors, gateway_last_init,
-                    server_registry_units, server_versions, server_packages,
-                    server_authenticated_users >>
+                    source_resolvable_units >>
 
 \* @command SyncClaimingProjectChildHomes
 \* @result ProjectResult
@@ -1490,6 +1394,74 @@ RenderProjectProfilesListHelp ==
   /\ project_model' = project_model
   /\ UNCHANGED state_vars
 
+\* MRC-1: one help transition per command family the catalog gained.
+\* @command RenderArtifactsCommandHelp
+\* @result CliDisclosureResult
+\* @port SkillManagerCli.render_command_help
+RenderArtifactsCommandHelp ==
+  /\ "artifacts" \in project_model.cli_command_catalog
+  /\ "artifacts" \in project_model.cli_command_help_topics
+  /\ result' = Ok
+  /\ project_model' = project_model
+  /\ UNCHANGED state_vars
+
+\* A family with no subcommands.
+\* @command RenderBuildCommandHelp
+\* @result CliDisclosureResult
+\* @port SkillManagerCli.render_command_help
+RenderBuildCommandHelp ==
+  /\ "build" \in project_model.cli_command_catalog
+  /\ "build" \in project_model.cli_command_help_topics
+  /\ result' = Ok
+  /\ project_model' = project_model
+  /\ UNCHANGED state_vars
+
+\* A family with no subcommands.
+\* @command RenderExecCommandHelp
+\* @result CliDisclosureResult
+\* @port SkillManagerCli.render_command_help
+RenderExecCommandHelp ==
+  /\ "exec" \in project_model.cli_command_catalog
+  /\ "exec" \in project_model.cli_command_help_topics
+  /\ result' = Ok
+  /\ project_model' = project_model
+  /\ UNCHANGED state_vars
+
+\* The largest family the catalog was missing: ten subcommands.
+\* @command RenderHomeCommandHelp
+\* @result CliDisclosureResult
+\* @port SkillManagerCli.render_command_help
+RenderHomeCommandHelp ==
+  /\ "home" \in project_model.cli_command_catalog
+  /\ "home" \in project_model.cli_command_help_topics
+  /\ result' = Ok
+  /\ project_model' = project_model
+  /\ UNCHANGED state_vars
+
+\* A family with one subcommand.
+\* @command RenderSandboxCommandHelp
+\* @result CliDisclosureResult
+\* @port SkillManagerCli.render_command_help
+RenderSandboxCommandHelp ==
+  /\ "sandbox" \in project_model.cli_command_catalog
+  /\ "sandbox" \in project_model.cli_command_help_topics
+  /\ result' = Ok
+  /\ project_model' = project_model
+  /\ UNCHANGED state_vars
+
+\* The two subcommands an already-catalogued family gained.
+\* @command RenderGatewayAttachDetachHelp
+\* @result CliDisclosureResult
+\* @port SkillManagerCli.render_command_help
+RenderGatewayAttachDetachHelp ==
+  /\ "gateway attach" \in project_model.cli_command_catalog
+  /\ "gateway attach" \in project_model.cli_command_help_topics
+  /\ "gateway detach" \in project_model.cli_command_catalog
+  /\ "gateway detach" \in project_model.cli_command_help_topics
+  /\ result' = Ok
+  /\ project_model' = project_model
+  /\ UNCHANGED state_vars
+
 \* @command ExposeInstallLocalUnitWorkflowDocs
 \* @result CliDisclosureResult
 \* @port SkillManagerCli.expose_skill_workflow_docs
@@ -1541,11 +1513,7 @@ EmitProjectEnvAgentContext ==
   /\ UNCHANGED state_vars
 
 CoreNext ==
-  \/ \E user \in Users: ServerAuthenticate(user)
-  \/ \E user \in Users, unit \in Units, version \in Versions:
-      ServerPublishTarball(user, unit, version)
-  \/ ServerSearch
-  \/ ConfigureRegistry
+  \/ \E unit \in Units: ExposeUnitSource(unit)
   \/ EnsureGateway
   \/ \E u \in Units: InstallUnit(u)
   \/ \E u \in Units: InstallUnitForceScripts(u)
@@ -1587,6 +1555,12 @@ CliDisclosureNext ==
   \/ RenderInstallCommandHelp
   \/ RenderSyncCommandHelp
   \/ RenderProjectProfilesListHelp
+  \/ RenderArtifactsCommandHelp
+  \/ RenderBuildCommandHelp
+  \/ RenderExecCommandHelp
+  \/ RenderHomeCommandHelp
+  \/ RenderSandboxCommandHelp
+  \/ RenderGatewayAttachDetachHelp
   \/ ExposeInstallLocalUnitWorkflowDocs
   \/ ExposeSkillScriptsWorkflowDocs
   \/ ExposeProjectEnvWorkflowDocs
@@ -1892,15 +1866,6 @@ GatewayToolsComeFromDeployments ==
 GatewayDisclosuresReferenceKnownTools ==
   \A disclosure \in gateway_disclosures:
     disclosure[2] \in Tools
-
-\* @invariant ServerVersionsHaveRegistryUnit
-ServerVersionsHaveRegistryUnit ==
-  \A version_entry \in server_versions:
-    version_entry[1] \in server_registry_units
-
-\* @invariant ServerPackagesHaveVersion
-ServerPackagesHaveVersion ==
-  server_packages \subseteq server_versions
 
 Spec ==
   Init /\ [][Next]_vars
