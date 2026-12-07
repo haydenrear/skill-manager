@@ -211,12 +211,28 @@ class CliSkillDocsAdapter:
         return {"output": case.output, "after": case.after}
 
 
+# MRC-1 (#464): the help transitions for the command families the catalog
+# gained. Each action names the command paths it renders help for and the
+# source file whose picocli annotation declares them.
+FAMILY_HELP_CASES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "RenderArtifactsCommandHelp": ("ArtifactsCommand.java", ("artifacts",)),
+    "RenderBuildCommandHelp": ("BuildCommand.java", ("build",)),
+    "RenderExecCommandHelp": ("ExecCommand.java", ("exec",)),
+    "RenderHomeCommandHelp": ("HomeCommand.java", ("home",)),
+    "RenderSandboxCommandHelp": ("SandboxCommand.java", ("sandbox",)),
+    "RenderGatewayAttachDetachHelp": ("GatewayCommand.java", ("gateway attach", "gateway detach")),
+}
+
+
 @dataclass(frozen=True)
 class CliHelpSnapshot:
     inherited_help: bool
     root_version_local: bool
     install_footer: bool
     sync_footer: bool
+    #: Command paths of FAMILY_HELP_CASES that have what `--help` renders: a
+    #: picocli `@Command` with a description, and a CliMetadata catalog entry.
+    family_help: frozenset[str] = frozenset()
 
 
 def load_cli_help_source(repo_root: str | Path) -> CliHelpSnapshot:
@@ -224,11 +240,21 @@ def load_cli_help_source(repo_root: str | Path) -> CliHelpSnapshot:
     cli = (root / "src/main/java/dev/skillmanager/cli/SkillManagerCli.java").read_text(encoding="utf-8")
     install = (root / "src/main/java/dev/skillmanager/commands/InstallCommand.java").read_text(encoding="utf-8")
     sync = (root / "src/main/java/dev/skillmanager/commands/SyncCommand.java").read_text(encoding="utf-8")
+    catalog = load_cli_metadata_source(root).command_paths
+    family_help: set[str] = set()
+    for source, paths in FAMILY_HELP_CASES.values():
+        text = (root / "src/main/java/dev/skillmanager/commands" / source).read_text(encoding="utf-8")
+        for path in paths:
+            leaf = path.rsplit(" ", 1)[-1]
+            described = re.search(rf'@Command\(name = "{re.escape(leaf)}",\s*description = "', text)
+            if described and path in catalog:
+                family_help.add(path)
     return CliHelpSnapshot(
         inherited_help="usageHelp = true" in cli and "scope = CommandLine.ScopeType.INHERIT" in cli,
         root_version_local="versionHelp = true" in cli and "scope = CommandLine.ScopeType.LOCAL" in cli,
         install_footer="What install does:" in install,
         sync_footer="Sync modes:" in sync,
+        family_help=frozenset(family_help),
     )
 
 
@@ -253,6 +279,12 @@ class CliHelpAdapter:
             raise AssertionError("install command is missing progressive footer")
         if not self.snapshot.sync_footer:
             raise AssertionError("sync command is missing progressive footer")
+        for label in sorted(case_labels(case) & FAMILY_HELP_CASES.keys()):
+            missing = [p for p in FAMILY_HELP_CASES[label][1] if p not in self.snapshot.family_help]
+            if missing:
+                raise AssertionError(
+                    f"{label}: no described command or no catalog entry for " + ", ".join(missing)
+                )
 
     def run(self, case, work_dir=None):
         self.validate(case)

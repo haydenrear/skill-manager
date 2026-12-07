@@ -1,25 +1,70 @@
-# Accepted Program Model
+# Desired Program Model (monorepo-cache, #463)
 
-This directory is the durable whole-program semantic model for Skill Manager.
-Feature-ticket workflows should start from this baseline, create temporary
-`specs/current` and `specs/desired_program_model` directories, then promote the
-converged model back here when the workflow closes.
+This directory is the desired whole-program semantic model for the
+`monorepo-cache` epic: the successor of the accepted model in
+`../program_model`, promoted back there when the workflow closes.
 
-## CLI Progressive Disclosure
+`spec_manifest.yaml` is the full manifest, not the stub `scaffold workflow`
+writes. It declares every module in `model.module_files` and every `.cfg` as
+one row of `catalog_model` or `slice_models` with its expectation: `pass`,
+`regression-fails:<Invariant>`, `finding-fails:<Invariant>` or
+`probe-N-violations`. A module or configuration added here needs its row in
+the same change.
 
-The accepted model includes the progressive-disclosure CLI workflow promoted on
-2026-06-28:
+```
+python3 scripts/model_currency.py --counts --model-dir specs/desired_program_model   # about a second
+python3 scripts/model_currency.py --model-dir specs/desired_program_model            # every .cfg through TLC
+```
+
+The harness discovers the `.tla` and `.cfg` files on disk and compares them
+with the manifest, so an undeclared file is counted, not skipped. Probe
+configurations are run with `-continue`.
+
+## The catalog module
+
+`SkillManager.tla` models the CLI command catalog, aliases, workflow links,
+root-help scope, command-help coverage, bundled skill documentation coverage,
+and opt-in agent-context coverage, beside the whole-program install, sync,
+project, child-home and gateway state.
 
 - `MC.cfg` is the bounded TLC and case-generation config for the CLI disclosure
-  contract. It is intentionally small enough for the ticket/spec unit loop.
-- `MC_program_promotion.cfg` preserves the broader whole-program TLC config for
-  promotion-level checks.
-- `SkillManager.tla` models the CLI command catalog, aliases, workflow links,
-  root-help scope, command-help coverage, bundled skill documentation coverage,
-  and opt-in agent-context coverage.
-- `production_adapters.py`, `case_adapters.toml`, and `tests/` validate the
-  accepted model against production CLI metadata, help hooks, bundled skill
-  docs, and agent-context hooks.
+  contract (`CliDisclosureSpec`). It is small enough for the ticket loop.
+- `MC_program_promotion.cfg` is the whole-program config (`Spec`, 54
+  invariants). It does not finish inside the harness's ten minutes; see
+  `spec_manifest.yaml` `catalog_model`.
+- `production_adapters.py`, `case_adapters.toml` and `../program_model/tests`
+  validate the model against production CLI metadata, help hooks, bundled
+  skill docs, and agent-context hooks.
+
+MRC-1 (#464) made the module describe what is on main:
+
+- The registry server was removed by #427. `ServerAuthenticate`,
+  `ServerPublishTarball`, `ServerSearch` and `ConfigureRegistry` are gone with
+  the four variables only they used and the two invariants over them.
+  `server_registry_units` is now `source_resolvable_units`, written by one
+  environment action, `ExposeUnitSource`: a unit resolves from its own git or
+  directory source, and install and sync still fail when it cannot be reached.
+- The catalog holds every visible command path of the picocli tree. It gained
+  the `artifacts`, `build`, `exec`, `home` and `sandbox` families and
+  `gateway attach` / `gateway detach`, each with a `Render...Help` action and a
+  `CliHelpAdapter` row.
+
+## Child-home materialization, claimant refresh and home integrity
+
+Slice modules beside the catalog module. Each is declared in
+`spec_manifest.yaml` `slice_models` with its healthy, regression, guard and
+probe configurations; the header of every `.cfg` says why it exists.
+
+- `Core.tla`, `Internal.tla`, `External.tla`: child-home materialization.
+  `Core` holds the shared constants and operators, `Internal` the per-unit
+  program state of a `project resolve` pass, `External` the publicly
+  observable behaviour of a child home and of home sync. A `_guard_` or
+  negative-result config MUST keep returning "No error has been found" while
+  modelling a defect: it records what its invariants cannot see.
+  `External_sync_roundtrip.cfg` is a reach probe and MUST FAIL.
+- `ClaimantRefreshInternal.tla`, `ClaimantRefreshExternal.tla`: the automatic
+  claimant-project refresh after a named sync (ISSUE-166).
+- `HomeIntegrityInternal.tla`: what makes a home healthy (ARTI-22, #124).
 
 ## Home verdicts (one-home-one-verdict, #337)
 
@@ -90,6 +135,25 @@ handled by `CliPin.sharedConflict` (a moved pin another claimant does not
 share is a reported conflict, not a reinstall), pinned by `CliPinTest`'s
 shared-CLI cases rather than by TLC. Closed as spec ticket 404-cli-version-pin
 (`../.history/desired-ticket-workflow/closed-snapshot-404-cli-version-pin/`).
+
+## Mono-repo units (monorepo-cache, #463)
+
+Three sibling slices, split by state space rather than by ticket. Their
+invariants, the tickets that must make each true, and the points where the
+plan was ambiguous are in `MONOREPO_MODEL_NOTES.md`.
+
+- `MonoRepoInternal.tla`: one home's records. Membership, names, member
+  commits, derived data, hook count. `MonoRepoInternal.cfg` passes; six
+  `_regression_*.cfg` MUST FAIL the invariant the manifest names.
+- `MonoRepoSyncInternal.tla`: where the checkout lives in root > project >
+  worktree and how edits travel. `MonoRepoSyncInternal.cfg` and
+  `_projectisrepo.cfg` pass; three `_regression_*.cfg` MUST FAIL.
+- `MonoRepoBuildInternal.tla`: the pinned runner, targets as artifacts, and
+  the runner output store across two checkouts. The healthy config and the
+  `_link`, `_private` and `_none` modes pass; two `_regression_*.cfg` MUST
+  FAIL; `_probe_concurrent.cfg` is a reach probe and MUST report 1 violation.
+
+No case adapters.
 
 Workflow history is append-only under `../.history/desired-ticket-workflow/`.
 The closed progressive-disclosure workflow snapshot is recorded at
