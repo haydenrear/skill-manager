@@ -2610,7 +2610,8 @@ public final class HomeCommand {
             int registered = 0;
             int attempted = 0;
             List<String> notes = new ArrayList<>();
-            for (var driver : dev.skillmanager.project.HarnessPluginCli.defaultDrivers()) {
+            var drivers = dev.skillmanager.project.HarnessPluginCli.defaultDrivers();
+            for (var driver : drivers) {
                 if (!driver.available()) {
                     notes.add(driver.agentId() + ": CLI not on PATH (" + driver.installHint()
                             + ") — registration skipped, non-fatal");
@@ -2644,15 +2645,28 @@ public final class HomeCommand {
                     notes.add(driver.agentId() + ": " + ex.getMessage());
                 }
             }
+            // MRC-4 (#467, #460): after the registrations, so it judges the config
+            // the drivers just wrote. It needs no agent CLI.
+            var reconciled = dev.skillmanager.project.PluginEnablements.reconcile(store, plugins, drivers);
+            notes.addAll(reconciled.notes());
             if (json) {
                 System.out.println("""
-                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"notes":[%s]}"""
+                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"pruned":[%s],"disabled":[%s],"released":[%s],"notes":[%s]}"""
                         .formatted(esc(marketplaceName), plugins.size(), registered, attempted,
-                                notes.stream().map(n -> "\"" + esc(n) + "\"")
-                                        .collect(java.util.stream.Collectors.joining(","))));
+                                jsonStrings(reconciled.pruned()), jsonStrings(reconciled.disabled()),
+                                jsonStrings(reconciled.released()), jsonStrings(notes)));
             } else {
                 Log.ok("marketplace '%s' regenerated with %d plugin(s); %d/%d harness driver(s) registered",
                         marketplaceName, plugins.size(), registered, attempted);
+                for (String key : reconciled.pruned()) {
+                    Log.ok("pruned %s: %s no longer lists that plugin", key, marketplaceName);
+                }
+                for (String key : reconciled.disabled()) {
+                    Log.ok("disabled %s in this home's config: this home's own copy is the one in force here", key);
+                }
+                for (String key : reconciled.released()) {
+                    Log.ok("released %s: this home no longer enables that plugin", key);
+                }
                 for (String note : notes) Log.warn("%s", note);
             }
             // Missing/failed harness CLIs are non-fatal by design (matching the
@@ -2660,6 +2674,11 @@ public final class HomeCommand {
             // durable outcome; registration is re-attemptable.
             return 0;
         }
+    }
+
+    private static String jsonStrings(List<String> values) {
+        return values.stream().map(v -> "\"" + esc(v) + "\"")
+                .collect(java.util.stream.Collectors.joining(","));
     }
 
     private static String esc(String s) {

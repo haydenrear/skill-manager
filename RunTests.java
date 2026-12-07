@@ -226,6 +226,7 @@ public class RunTests {
         failures += PluginMarketplaceTest.run();
         failures += HarnessPluginCliTest.run();
         failures += dev.skillmanager.project.MarketplaceRegistrationsTest.run();
+        failures += dev.skillmanager.project.PluginEnablementsTest.run();
         failures += HomeRefreshPluginsTest.run();
         failures += RefreshHarnessPluginsTest.run();
         failures += MarkdownImportValidatorTest.run();
