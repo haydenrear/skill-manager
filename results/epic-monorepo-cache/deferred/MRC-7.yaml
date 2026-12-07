@@ -80,21 +80,15 @@ findings:
   - id: MRC-7-DF-04
     found_at: "2026-12-07"
     severity: minor
-    disposition: deferred
+    disposition: resolved
     owner: MRC-8
     summary: >
-      The shared-store graph node removes `lazy_artifacts` from each clone by
-      hand, as MRC-5's node does, because of MRC-5-DF-01. Until the cloner
-      stops writing the key, a project that says `skill-script = "shared"`
-      gets no sharing in a cloned worktree home unless the home layer says so
-      too.
+      The shared-store graph node removed `lazy_artifacts` from each clone by
+      hand because of MRC-5-DF-01. MRC-8 (#471) merged ahead of this ticket and
+      the cloner no longer writes the key, so the rewrite was deleted in the
+      merge: the node sets `skill-script = "shared"` at the project layer only.
     reproduction: >
-      MRC-5-DF-01. Reproduced on this branch with scratch homes: after `home
-      clone` and `home policy live` the clone's `home.policy.toml` holds
-      `lazy_artifacts = true`.
+      MRC-5-DF-01, before MRC-8.
     why_deferred: >
-      `store/HomeCloner` is MRC-8's. When it lands, delete the rewrite in
-      `AgenticCacheSharedStore` (marked with the finding id). Origin:
-      HomeCloner. Channel: CLI walk. Effect: project-layer `shared` does not
-      reach a clone. Cost: product repair in MRC-8, one line of validation
-      repair after.
+      Not deferred any more. Kept as a record that the first commit of this
+      branch carried the workaround.

@@ -55,7 +55,9 @@
 # PluginEnablementInternal, MonoRepoInternal, MonoRepoSyncInternal,
 # MonoRepoBuildInternal), not in SkillManager.tla or External.tla. The epic
 # agent dispatches ticket agents itself and hands graph regression to skt
-# regress (owner direction 2026-12-07). MRC-1 and MRC-2 author their own model
+# regress (owner direction 2026-12-07). Promotion order of MRC-7 and MRC-8
+# swapped 2026-12-07 (MRC-8 was ready first and MRC-10, dispatched early,
+# needs it); MRC-7 reconciles against MRC-8. MRC-1 and MRC-2 author their own model
 # change by delegation.
 version: 1
 schedule_revision: 3
@@ -588,7 +590,7 @@ tickets:
   - id: MRC-5
     github_issue: https://github.com/haydenrear/skill-manager/issues/468
     title: "Anything that can create a worktree or use a cache carries a cache description, and one command says what it resolves to"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 2
@@ -646,7 +648,7 @@ tickets:
   - id: MRC-6
     github_issue: https://github.com/haydenrear/skill-manager/issues/469
     title: "A unit can be installed from a subdirectory of a git repository and keeps its git identity"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 2
@@ -699,8 +701,8 @@ tickets:
     wave: 3
     depends_on: ["MRC-2", "MRC-5"]
     blocks: ["MRC-9", "MRC-15"]
-    promotion_order: 7
-    promotion_predecessor: MRC-6
+    promotion_order: 8
+    promotion_predecessor: MRC-8
     feature_branch: feature/mrc-7-shared-store-skill-script
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-7
     objective: >
@@ -752,14 +754,14 @@ tickets:
   - id: MRC-8
     github_issue: https://github.com/haydenrear/skill-manager/issues/471
     title: "Creating a worktree home applies a cache profile the agent chooses, including links and classes left out"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 2
     wave: 3
     depends_on: ["MRC-4", "MRC-5"]
     blocks: ["MRC-10", "MRC-11", "MRC-15"]
-    promotion_order: 8
-    promotion_predecessor: MRC-7
+    promotion_order: 7
+    promotion_predecessor: MRC-6
     feature_branch: feature/mrc-8-clone-cache-profile
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-8
     objective: >
@@ -821,7 +823,7 @@ tickets:
     depends_on: ["MRC-7"]
     blocks: ["MRC-11", "MRC-13", "MRC-15"]
     promotion_order: 9
-    promotion_predecessor: MRC-8
+    promotion_predecessor: MRC-7
     feature_branch: feature/mrc-9-shared-store-uv-npm
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-9
     objective: >

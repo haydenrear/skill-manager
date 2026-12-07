@@ -167,6 +167,9 @@ public final class CliArtifact {
             return null;   // dangling or unreadable; the branches above own it
         }
         if (resolved.startsWith(here)) return null;
+        // MRC-8 (#471): through a declared cache-class link is not foreign.
+        // Same exemption, same reader, as HomeCloner.foreignHomeReachedBy.
+        if (dev.skillmanager.policy.CacheShape.reachedThroughDeclaredLink(here, resolved)) return null;
         for (Path parent = resolved; parent != null; parent = parent.getParent()) {
             if (parent.startsWith(here)) return null;
             if (LaunchEnv.looksLikeStoreRoot(parent)) return parent;

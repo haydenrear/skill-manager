@@ -1,4 +1,4 @@
-model currency: specs/program_model at 5ccbb70a85d4
+model currency: specs/program_model at c5128ffa81e7
 (a) modules declared by the manifest: 1 of 10
     undeclared: ClaimantRefreshExternal.tla, ClaimantRefreshInternal.tla, CliPinInternal.tla, Core.tla, External.tla, GitHistoryInternal.tla, HomeIntegrityInternal.tla, HomeVerdictsInternal.tla, Internal.tla
 (b) removed behaviour still modelled: 4 actions, 5 variables

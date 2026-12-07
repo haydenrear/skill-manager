@@ -196,6 +196,16 @@ final class AgenticCacheSupport {
      */
     static final String SHARED_STORE_ENV = "SKILL_MANAGER_SHARED_STORE";
 
+    /** Give the owner write permission on every directory and file under {@code dir}. */
+    static void makeWritable(Path dir) throws IOException {
+        if (!Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+        try (var walk = Files.walk(dir)) {
+            for (Path each : (Iterable<Path>) walk::iterator) {
+                if (!Files.isSymbolicLink(each)) each.toFile().setWritable(true, true);
+            }
+        }
+    }
+
     static Path sharedStore(NodeContext ctx) throws IOException {
         return root(ctx).resolve("shared-store");
     }
@@ -318,6 +328,13 @@ final class AgenticCacheSupport {
      */
     static ProcessRecord sm(NodeContext ctx, String label, Path envStore, String... args)
             throws IOException {
+        return smWith(ctx, label, envStore, Map.of(), args);
+    }
+
+    /** {@link #sm} with {@code extraEnv} added to the process environment. */
+    static ProcessRecord smWith(NodeContext ctx, String label, Path envStore,
+                                Map<String, String> extraEnv, String... args)
+            throws IOException {
         List<String> command = new ArrayList<>();
         command.add(SmEnv.cli().toString());
         command.addAll(List.of(args));
@@ -329,6 +346,7 @@ final class AgenticCacheSupport {
         pb.environment().put("npm_config_cache", cache.resolve("npm").toString());
         pb.environment().put("PIP_CACHE_DIR", cache.resolve("pip").toString());
         pb.environment().put(SHARED_STORE_ENV, sharedStore(ctx).toString());
+        pb.environment().putAll(extraEnv);
         return Procs.run(ctx, label, pb);
     }
 
@@ -357,8 +375,15 @@ final class AgenticCacheSupport {
      */
     static Step step(NodeContext ctx, String name, long freeBeforeKib, Path volume,
                      Path envStore, String... args) throws IOException {
+        return stepWith(ctx, name, freeBeforeKib, volume, envStore, Map.of(), args);
+    }
+
+    /** {@link #step} with {@code extraEnv} added to the process environment. */
+    static Step stepWith(NodeContext ctx, String name, long freeBeforeKib, Path volume,
+                         Path envStore, Map<String, String> extraEnv, String... args)
+            throws IOException {
         long started = System.nanoTime();
-        ProcessRecord record = sm(ctx, name, envStore, args);
+        ProcessRecord record = smWith(ctx, name, envStore, extraEnv, args);
         long wallMs = (System.nanoTime() - started) / 1_000_000L;
         return new Step(name, record, wallMs, freeBeforeKib, freeKib(volume));
     }
@@ -488,6 +513,9 @@ final class AgenticCacheSupport {
             out.put("reason", "refused: not provably this run's root");
             return out;
         }
+        // MRC-7 (#470): store entries are sealed read-only, directories
+        // included, and a directory without its write bit cannot be emptied.
+        makeWritable(root.resolve("shared-store"));
         ArtifactDagSupport.deleteTree(root);
         out.put("deleted", !Files.exists(root));
         return out;

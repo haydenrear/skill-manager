@@ -1160,7 +1160,9 @@ public final class HomeRepair {
         // guess, and guessing in the direction of "damage" is the spurious
         // hold-back this ticket's own clause 3 forbids.
         try {
-            if (HomePolicy.lazyArtifacts(new SkillStore(store))) return 0;
+            // MRC-5-DF-02: the same question partitionDeclared asks, of the
+            // description rather than of the one key.
+            if (dev.skillmanager.policy.CacheResolver.defersArtifacts(new SkillStore(store))) return 0;
         } catch (IOException unreadablePolicy) {
             // Symmetrical with partitionDeclared's "an unreadable policy is not
             // a licence to excuse anything", inverted for a method that

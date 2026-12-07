@@ -5,7 +5,7 @@ Ticket MRC-7 (#470) of epic `monorepo-cache` (#463), branch
 
 | File | Command | Result |
 | --- | --- | --- |
-| `unit-suite.txt` | `jbang RunTests.java` (CLAUDE_HOME, CLAUDE_CONFIG_DIR, GEMINI_HOME and SKILL_MANAGER_HOME not exported) | ALL PASSED: 182 suites, 1858 `[PASS]`, 0 `[FAIL]`, exit 0. New: `SharedStoreTest` 18, `SkillScriptSharedStoreTest` 12 |
+| `unit-suite.txt` | `jbang RunTests.java` (CLAUDE_HOME, CLAUDE_CONFIG_DIR, GEMINI_HOME and SKILL_MANAGER_HOME not exported) | ALL PASSED on the tree merged with MRC-8: 183 suites, 1874 `[PASS]`, 0 `[FAIL]`, exit 0 (before the merge: 182 suites, 1858). New: `SharedStoreTest` 18, `SkillScriptSharedStoreTest` 12 |
 | `model-currency-counts.txt` | `python3 scripts/model_currency.py --counts --model-dir specs/desired_program_model --check` | clause (c): 1 of 29 families, 3 of 86 command paths; exit 1 |
 | `model-currency-counts-accepted-model.txt` | `python3 scripts/model_currency.py --counts` | clause (c): 7 of 29 families, 30 of 86 paths; exit 0 |
 | `cli-walk.txt` | a CLI walk in scratch homes with a scratch store (header of the file) | first shared home built two entries; the second materialized both and ran no install script; both tools ran; prune removed nothing |
@@ -27,5 +27,6 @@ Ticket MRC-7 (#470) of epic `monorepo-cache` (#463), branch
 No test graph, no TLC and no spec-unit command (`validation.when: step`). The
 node `agentic.cache.shared.store` and the changed
 `agentic.cache.reading.recorded` were compiled with `jbang build` and have not
-been executed. The CLI walk was made before `.venv/` and `node_modules/` were
-left out of the store key; the unit suite ran after.
+been executed. The CLI walk was repeated on the merged tree, with no edit of
+`home.policy.toml`: a plain clone beside a `skill-project.toml` that says
+`skill-script = "shared"` resolves `shared` at the project layer.

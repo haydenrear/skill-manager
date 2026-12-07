@@ -1,4 +1,4 @@
-model currency: specs/desired_program_model at 5ccbb70a85d4
+model currency: specs/desired_program_model at c5128ffa81e7
 (a) modules declared by the manifest: 16 of 16
 (b) removed behaviour still modelled: 0 actions, 0 variables
 (c) command families with no catalog entry: 1 of 29 (3 of 86 command paths)

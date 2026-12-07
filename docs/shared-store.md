@@ -183,6 +183,8 @@ removed.
   build; one rename wins, the other build is discarded, and both callers get
   the published entry.
 - After the rename every file and directory of the entry has no write bit.
+  A plain `rm -rf` of a store therefore fails on its directories; use `cache
+  store prune`, or `chmod -R u+w` first.
 
 ### Materialize
 

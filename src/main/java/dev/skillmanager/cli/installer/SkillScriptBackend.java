@@ -202,6 +202,16 @@ public final class SkillScriptBackend implements InstallerBackend {
         if (force) {
             Log.step("cli: skill-script %s - force rerun requested", dep.name());
         }
+        // MRC-8 (#471): the script is about to run. Its environment under
+        // cache/ linked to the parent home, or left out, is not written; and
+        // because a script is unbounded and tools/ is where one may write, a
+        // linked tools/ refuses it too.
+        dev.skillmanager.policy.CacheGuard.requireWritable(store,
+                "skill-script install of " + dep.name(),
+                dev.skillmanager.policy.CacheDescription.CacheClass.SKILL_SCRIPT);
+        dev.skillmanager.policy.CacheGuard.requireNotLinked(store,
+                "skill-script install of " + dep.name(),
+                dev.skillmanager.policy.CacheDescription.CacheClass.TOOLS);
 
         String slot = slot(skillName, dep);
         if (resolvesShared(store, skillName, dep)) {

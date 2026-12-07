@@ -38,17 +38,14 @@ import java.util.Map;
  * ({@code AgenticCacheSupport.sm}), on the measuring volume, so a clone from
  * the store into a home can share blocks. The user's store is never opened.
  *
- * <h2>One thing done by hand: the legacy key is removed</h2>
+ * <h2>The project layer decides, with nothing done by hand</h2>
  *
- * <p>{@code home clone} writes {@code lazy_artifacts} into every copy, and that
- * key is the home's own layer for {@code skill-script}; with it in place the
- * project layer below never decides (MRC-5-DF-01, MRC-8's to fix in the
- * cloner). So after {@code home policy live} this node rewrites the clone's
- * {@code home.policy.toml} to the policy line alone, as
- * {@code agentic.cache.description.layers} does, and asserts from
+ * <p>Since MRC-8 (#471) {@code home clone} no longer writes
+ * {@code lazy_artifacts} into a copy (MRC-5-DF-01), so the clone's home layer
+ * says nothing about {@code skill-script} and the project layer below it
+ * decides. The node touches no policy file; it asserts from
  * {@code cache describe --json} that the PROJECT layer is the one that decided
- * {@code shared}. When MRC-8 lands, the rewrite becomes a no-op and should be
- * deleted.
+ * {@code shared}.
  *
  * <h2>What is asserted, and what is only recorded</h2>
  *
@@ -125,8 +122,6 @@ public class AgenticCacheSharedStore {
                 steps.add(AgenticCacheSupport.step(ctx, "shared-" + key + "-home-policy-live",
                         last(steps).freeAfterKib(), volume, store,
                         "home", "policy", "live", "--home", store.toString()));
-                // MRC-5-DF-01: see the class javadoc.
-                Files.writeString(store.resolve("home.policy.toml"), "policy = \"live\"\n");
 
                 ProcessRecord describe = AgenticCacheSupport.sm(ctx,
                         "shared-" + key + "-cache-describe", store,
@@ -299,7 +294,6 @@ public class AgenticCacheSharedStore {
             Map<String, Object> fragment = new LinkedHashMap<>();
             fragment.put("store", sharedStore.toString());
             fragment.put("project_layer", "skill-project.toml [cache] skill-script = \"shared\"");
-            fragment.put("legacy_key_removed_for_the_probe", true);
             fragment.put("homes", homes);
             fragment.put("entries", entries.size());
             fragment.put("first_home_installs_run", firstRuns);
