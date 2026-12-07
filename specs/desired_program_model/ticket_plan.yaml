@@ -556,7 +556,7 @@ tickets:
     implementation_scope: ["project/PluginMarketplace", "project/HarnessPluginCli", "project/MarketplaceRegistrations", "commands/HomeCommand (refresh-plugins)", "tla-spec-dev plugin: hooks/skt-session-start.sh, hooks/skt-post-tool.sh, hooks/hooks.json", "test_graph/sources/session-hooks", "test_graph/build.gradle.kts", "CLAUDE.md"]
     conflict_keys:
       production: ["plugins/marketplace-registration", "commands/home-refresh-plugins", "tla-spec-dev/hooks"]
-      tla: ["External.tla/plugin-enablement"]
+      tla: ["PluginEnablementInternal.tla"]
       adapters: []
       test_graph: ["graph/session-hooks", "build.gradle.kts/session-hooks-registration"]
       workflow: ["CLAUDE.md/graph-count-session-hooks"]
@@ -611,7 +611,7 @@ tickets:
     implementation_scope: ["policy/HomePolicy", "policy/CacheDescription (new)", "model/SkillParser", "model/PluginParser", "model/SkillProjectParser", "commands/CacheCommand (new)", "commands/HomeCommand (describe)", "commands/ArtifactsCommand (show)"]
     conflict_keys:
       production: ["policy/cache-description", "model/manifest-cache-table", "commands/cache-command", "commands/home-describe", "commands/artifacts-show"]
-      tla: ["External.tla/cache-description"]
+      tla: ["CacheInternal.tla/description"]
       adapters: ["case_adapters/cli-help-catalog/cache"]
       test_graph: ["graph/agentic-cache-node-description-layers"]
       workflow: []
@@ -661,7 +661,7 @@ tickets:
     implementation_scope: ["model/Coord", "source/InstalledUnit", "source/UnitStore", "store/Fetcher", "resolve/Resolver", "effects/SourceProvenanceRecorder", "lock/units.lock"]
     conflict_keys:
       production: ["model/coord-subpath", "source/installed-record-repo-fields", "store/fetcher-locate-root", "effects/source-provenance"]
-      tla: ["SkillManager.tla/unit-source"]
+      tla: ["MonoRepoInternal.tla/subpath-install"]
       adapters: []
       test_graph: ["graph/source-tracking-node-subpath"]
       workflow: []
@@ -717,7 +717,7 @@ tickets:
     implementation_scope: ["store/SharedStore (new)", "cli/installer/SkillScriptBackend", "artifacts/ArtifactBackfill", "artifacts/ArtifactBuild", "commands/CacheCommand (store)", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["store/shared-store", "pm/skill-script-backend", "artifacts/store-entry-input", "commands/cache-store"]
-      tla: ["External.tla/toolchain-policy"]
+      tla: ["CacheInternal.tla/store"]
       adapters: []
       test_graph: ["graph/agentic-cache-node-shared-store"]
       workflow: []
@@ -778,7 +778,7 @@ tickets:
     implementation_scope: ["store/HomeCloner", "commands/HomeCommand (clone, close-out)", "policy/CacheDescription", "tla-spec-dev plugin: skills/skt/src/skt/ticket.py, bootstrap-home.sh", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["store/home-cloner", "commands/home-clone-closeout", "tla-spec-dev/skt-ticket-new", "tla-spec-dev/bootstrap-home"]
-      tla: ["External.tla/home-clone-and-ownership"]
+      tla: ["CacheInternal.tla/clone-and-links"]
       adapters: []
       test_graph: ["graph/agentic-cache-node-clone-profile"]
       workflow: []
@@ -837,7 +837,7 @@ tickets:
     implementation_scope: ["cli/installer/PipBackend", "cli/installer/NpmBackend", "pm/PackageManagerRuntime", "pm/PackageCaches", "store/SharedStore", "lock/cli-lock", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["pm/pip-backend", "pm/npm-backend", "pm/package-manager-runtime", "store/shared-store-keys"]
-      tla: ["CliPinInternal.tla/provisioned-from-store"]
+      tla: ["CacheInternal.tla/store-classes"]
       adapters: []
       test_graph: ["graph/agentic-cache-node-uv-npm"]
       workflow: []
@@ -905,7 +905,7 @@ tickets:
     implementation_scope: ["model/UnitKind", "model/AgentUnit", "model/MonoRepoParser (new)", "store/SkillStore", "store/UnitLocator (new)", "store/Fetcher", "resolve/Resolver", "effects/LiveInterpreter (install, nested-repo refusal)", "bindings/ChildHomeMaterializer", "store/HomeCloner (repos class)", "commands/RepoCommand (new)", "examples/hello-mono-repo", "test_graph/sources/mono-repo", "test_graph/build.gradle.kts", "CLAUDE.md"]
     conflict_keys:
       production: ["model/mono-repo-kind", "model/mono-repo-manifest", "store/shared-checkout-layout", "store/unit-locator", "effects/install-mono-repo", "bindings/child-home-members", "commands/repo-command", "examples/hello-mono-repo"]
-      tla: ["SkillManager.tla/unit-containment", "Core.tla/store-body"]
+      tla: ["MonoRepoInternal.tla/membership", "MonoRepoSyncInternal.tla/layout"]
       adapters: ["case_adapters/cli-help-catalog/repo"]
       test_graph: ["graph/mono-repo", "build.gradle.kts/mono-repo-registration"]
       workflow: ["CLAUDE.md/graph-count-mono-repo"]
@@ -961,7 +961,7 @@ tickets:
     implementation_scope: ["commands/CacheCommand (apply, report)", "policy/CacheReshaper (new)", "store/SharedStore", "tla-spec-dev plugin: skills/skt/src/skt (check)", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["commands/cache-apply-report", "policy/cache-reshaper"]
-      tla: ["External.tla/cache-reshape"]
+      tla: ["CacheInternal.tla/apply"]
       adapters: []
       test_graph: ["graph/agentic-cache-node-apply"]
       workflow: []
@@ -1019,7 +1019,7 @@ tickets:
     implementation_scope: ["source/GitOps", "effects/SyncGitHandler", "effects/SyncGitPin", "project/UnitTrunkPull", "project/UnitPublisher", "source/RecordVersionRefresh", "commands/HomeCommand (sync, close-out)", "commands/UnitCommand", "commands/RepoCommand (publish)", "test_graph/sources/mono-repo"]
     conflict_keys:
       production: ["source/git-ops-inside-repo", "effects/sync-mono-repo", "project/unit-publisher-paths", "commands/home-sync-closeout-custody", "commands/repo-publish"]
-      tla: ["GitHistoryInternal.tla/publish-and-sync"]
+      tla: ["MonoRepoSyncInternal.tla/publish-and-sync"]
       adapters: []
       test_graph: ["graph/mono-repo-node-publish"]
       workflow: []
@@ -1120,7 +1120,7 @@ tickets:
     implementation_scope: ["model/MonoRepoParser", "repo/BuildRunner (new)", "artifacts/ArtifactKind", "artifacts/ArtifactFreshness (delegated)", "policy/CacheDescription (runner cache class)", "tla-spec-dev plugin: skills/skt/src/skt (moon pass-through)", "examples/hello-mono-repo", "test_graph/sources/mono-repo", "test_graph/sources/agentic-cache"]
     conflict_keys:
       production: ["model/mono-repo-manifest/build-table", "repo/build-runner", "artifacts/repo-build-artifact", "tla-spec-dev/skt-moon", "examples/hello-mono-repo/build"]
-      tla: ["External.tla/artifact-dag-repo-build"]
+      tla: ["MonoRepoBuildInternal.tla"]
       adapters: []
       test_graph: ["graph/mono-repo-node-build", "graph/agentic-cache-node-mono-repo-build"]
       workflow: []
@@ -1192,7 +1192,7 @@ tickets:
     implementation_scope: ["model/MonoRepoParser", "artifacts/ArtifactKind (derived skill)", "repo/MonoRepoDataGenerator (new)", "tla-spec-dev plugin: skills/mono-repo (new static skill), skills/skt/src/skt (status), hooks/skt-session-start.sh", "examples/hello-mono-repo", "test_graph/sources/mono-repo"]
     conflict_keys:
       production: ["model/mono-repo-manifest/agent-table", "repo/derived-data", "tla-spec-dev/mono-repo-skill", "tla-spec-dev/skt-status", "examples/hello-mono-repo/workflow"]
-      tla: ["SkillManager.tla/derived-repo-skill"]
+      tla: ["MonoRepoInternal.tla/derived-data"]
       adapters: []
       test_graph: ["graph/mono-repo-node-derived-skill"]
       workflow: []
