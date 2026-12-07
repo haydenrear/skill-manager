@@ -236,6 +236,10 @@ public final class PackageManagerRuntime {
                             + "\") for a presence-check that works for both kinds.)");
         }
         if (version == null || version.isBlank()) version = pm.defaultVersion;
+        // MRC-9 (#472): mode shared is accepted for pm and changes nothing
+        // here. `home clone` carries pm/ and shares its blocks with the parent
+        // home, so the store would save no disk; `cache describe` says so
+        // (CacheCommand.sharedEffect).
         // MRC-8 (#471): pm/ linked to the parent home, or left out, is not
         // written. Before the "already installed" arm, which stamps the tree
         // and moves `current` and would do both through a link.

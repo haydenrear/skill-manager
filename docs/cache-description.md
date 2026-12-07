@@ -220,6 +220,7 @@ skill-manager cache profile <name> [--home <dir>]
       "declared": {"creation": null, "home": "lazy", "project": "link",
                    "monorepo": null, "unit": "shared", "default": "private"},
       "units": {"alpha": "shared"},
+      "shared_effect": "built once per fingerprint in the per-user shared store and copied into this home",
       "occupies": [
         {"path": "cache/skill-script-alpha-tool", "kind": "directory", "entries": 3, "link_target": null}
       ]
@@ -240,6 +241,10 @@ skill-manager cache profile <name> [--home <dir>]
 ```
 
 `classes` always holds the seven classes in the order of the table above.
+`shared_effect` (MRC-9) is a sentence saying what `shared` does for the class,
+present when the home or one of its units says `shared` for it and null
+otherwise. For `pm` it says that `shared` has no effect and why; for `tools`,
+that it follows the unit's `skill-script` class.
 `kind` is `absent`, `directory`, `link` or `file`. `occupies` reports paths and
 entry counts, not bytes; bytes are `cache report` (MRC-11). On failure with
 `--json` the document is `{"error": "<code>", "message": "..."}`.
@@ -279,7 +284,7 @@ parent said nothing about, and the project layer decides
 | Mode | `skill-script`, `uv-tools`, `npm`, `tools` | `pm` | `units` | `repos` |
 | --- | --- | --- | --- | --- |
 | `private` | left out, provisioned here | carried | carried | carried |
-| `shared` | as `private` (the shared store is MRC-7) | as `private` | n/a | as `private` |
+| `shared` | left out, then taken from the shared store by the install (`docs/shared-store.md`) | as `private`: `shared` does nothing for `pm` | n/a | as `private` |
 | `link` | symbolic link to the parent home's tree | link | n/a | link |
 | `lazy` | left out; entry points become cold shims | left out | n/a | n/a |
 | `none` | left out; a use that needs it is refused | left out | n/a | left out |
