@@ -1,1 +1,11 @@
 findings: []
+# Epic-agent findings (not from a ticket inbox)
+# - id: DEF-EPIC-001
+#   observed: 2026-12-07, CI run 47889473969 on PR 483 (also doc-smoke): every touched graph fails at
+#     :validationPlanGraph with "describe failed for monitoring_cluster_assert_ready.py (exit=1)", a
+#     standard node from the tla-spec-dev plugin. Not caused by the PR's change.
+#   origin: instrument (CI / plugin standard-nodes)   effect: false red on every PR graph job
+#   disposition: recorded; read at the step boundary before trusting any CI graph verdict
+# - id: DEF-EPIC-002
+#   observed: MRC-1: MC_program_promotion.cfg gives TLC no verdict in 1800 s on the accepted or desired model.
+#   disposition: needs a follow-up ticket to bound the configuration before MRC-15 reads clause (d)
