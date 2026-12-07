@@ -62,7 +62,7 @@
 # MRC-11 (ready first; disjoint slices). MRC-1 and MRC-2 author their own model
 # change by delegation.
 version: 1
-schedule_revision: 3
+schedule_revision: 4
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -1171,7 +1171,7 @@ tickets:
     schedule_revision: 2
     wave: 6
     depends_on: ["MRC-4", "MRC-10", "MRC-13"]
-    blocks: ["MRC-15"]
+    blocks: ["MRC-15", "MRC-16"]
     promotion_order: 14
     promotion_predecessor: MRC-13
     feature_branch: feature/mrc-14-mono-repo-skill-skt
@@ -1235,6 +1235,61 @@ tickets:
         local_signal: "python3 test_graph/run-graphs.py --only session-hooks"
 
   # ---------------------------------------------------------------- wave 7
+  - id: MRC-16
+    github_issue: https://github.com/haydenrear/skill-manager/issues/493
+    title: "The graphs this epic wrote run green on the integrated tree"
+    status: planned
+    role: implementation
+    schedule_revision: 4
+    wave: 7
+    depends_on: ["MRC-14"]
+    blocks: ["MRC-15"]
+    promotion_order: 15
+    promotion_predecessor: MRC-14
+    feature_branch: feature/mrc-16-integration-fixes
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-16
+    objective: >
+      Every graph this epic added or touched passes on the integrated epic tip,
+      with each first-run red attributed to the node or to the product and fixed
+      on that side.
+    slice: >
+      ADDED 2026-12-07 at the step boundary. Tickets MRC-3..MRC-14 wrote nodes
+      without running them. skt regress w6 (attempts 1-2, attribution under
+      .git/skt-regress/w6) found node defects it fixed on regress/w6 (merged into
+      this ticket's branch), node defects beyond its line limit, and product
+      defects it may not fix: home clone refusing its copy over a mono-repo
+      member's projections record; the flat-name link moving when a second
+      mono-repo is installed in a home sharing an agent home. This ticket runs
+      mono-repo, agentic-cache, onboarding, artifact-dag, home-clone,
+      sync-settles, session-hooks and the rest of the touched set, and fixes
+      either side.
+    desired_actions: []
+    implementation_scope: ["test_graph/sources/mono-repo", "test_graph/sources/agentic-cache", "test_graph/sources/onboarding", "test_graph/sources/artifact-dag", "project/HomeCloner", "store/MonoRepos"]
+    conflict_keys:
+      production: ["integration/first-run-fixes"]
+      tla: []
+      adapters: []
+      test_graph: ["graph/first-run-fixes"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["mono-repo", "agentic-cache", "onboarding", "artifact-dag", "home-clone", "sync-settles", "session-hooks"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-16/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: enabling
+        expected_effect: "the mono-repo graph runs to its last node, so the goal's metric can be read"
+        local_signal: "python3 test_graph/run-graphs.py --only mono-repo"
+      - goal: GOAL-worktree-home-costs-less
+        contribution: enabling
+        expected_effect: "the agentic-cache graph runs to its reading, so the goal's metric can be read"
+        local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
+
   - id: MRC-15
     github_issue: https://github.com/haydenrear/skill-manager/issues/478
     title: "Evaluate the four goals on the integrated epic"
@@ -1242,11 +1297,11 @@ tickets:
     role: evaluation
     owns_goals: ["GOAL-one-repo-one-commit", "GOAL-worktree-home-costs-less", "GOAL-one-hook-per-session", "GOAL-model-is-current"]
     schedule_revision: 2
-    wave: 7
-    depends_on: ["MRC-1", "MRC-2", "MRC-3", "MRC-4", "MRC-5", "MRC-6", "MRC-7", "MRC-8", "MRC-9", "MRC-10", "MRC-11", "MRC-12", "MRC-13", "MRC-14"]
+    wave: 8
+    depends_on: ["MRC-1", "MRC-2", "MRC-3", "MRC-4", "MRC-5", "MRC-6", "MRC-7", "MRC-8", "MRC-9", "MRC-10", "MRC-11", "MRC-12", "MRC-13", "MRC-14", "MRC-16"]
     blocks: []
-    promotion_order: 15
-    promotion_predecessor: MRC-14
+    promotion_order: 16
+    promotion_predecessor: MRC-16
     feature_branch: feature/mrc-15-evaluate-goals
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-15
     objective: >
