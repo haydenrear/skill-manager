@@ -441,6 +441,13 @@ public final class LazyHomeScaffoldTest {
         m.put("bindings", new String[]{"bindings"});
         m.put("bindings list", new String[]{"bindings", "list"});
         m.put("bindings show", new String[]{"bindings", "show", "no-such-binding"});
+        // MRC-5 (#468). `cache set` and `cache profile` are here too: against a
+        // path that is not a home they refuse and write nothing, and against a
+        // home they write home.policy.toml only (CacheCommandTest).
+        m.put("cache", new String[]{"cache"});
+        m.put("cache describe", new String[]{"cache", "describe"});
+        m.put("cache set", new String[]{"cache", "set", "npm", "none"});
+        m.put("cache profile", new String[]{"cache", "profile", "full"});
         m.put("cli", new String[]{"cli"});
         m.put("cli list", new String[]{"cli", "list"});
         m.put("cli show", new String[]{"cli", "show", "no-such-tool"});

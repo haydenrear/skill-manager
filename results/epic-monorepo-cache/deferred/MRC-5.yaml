@@ -1,0 +1,75 @@
+# Deferred findings of MRC-5 (#468). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-5
+findings:
+  - id: MRC-5-DF-01
+    found_at: "2026-12-07"
+    severity: major
+    disposition: deferred
+    owner: MRC-8
+    summary: >
+      `home clone` writes `lazy_artifacts` into every copy, and that key is the
+      home's own layer for skill-script, uv-tools, npm, tools and pm. In a
+      cloned home the project, mono-repo and unit layers therefore never decide
+      those five classes, whatever they say.
+    reproduction: >
+      `skill-manager home clone --from <home> --to <dir>/.skill-manager`, then
+      put `[cache] skill-script = "shared"` in `<dir>/skill-project.toml` and
+      run `skill-manager cache describe --home <dir>/.skill-manager`: the row
+      reads `skill-script lazy home home.policy.toml lazy_artifacts = true`,
+      with `"declared": {"project": "shared"}` beside it in `--json`.
+      `HomeCloner.build` calls `HomePolicy.writeLazyArtifacts(dst, lazyArtifacts)`
+      unconditionally. The agentic-cache node records what an untouched clone
+      resolves to as `description.clone` and removes the key for its probe.
+    why_deferred: >
+      `store/HomeCloner` is MRC-8's surface, and what the cloner writes is the
+      decision MRC-8 makes ("HomeCloner.SKIPPED_DIRS becomes the description's
+      answer"). The resolver reads the key the way the plan states (it "keeps
+      working and reads as mode lazy") and the model requires (a statement in
+      the home's file is the home layer). MRC-8 has to stop writing the key
+      when it was not asked for, or write `[cache]` instead; otherwise the
+      project default the plan gives `skt ticket new` cannot take effect.
+  - id: MRC-5-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-8 / MRC-11
+    summary: >
+      The tier default of `lazy_artifacts` (on for every home but the operator
+      root when the key is not declared) is not a description layer. A non-root
+      home with no `home.policy.toml` reports its provisioned classes as
+      `private (default)` while `HomeRepair` and `HomeCloner.partitionDeclared`
+      still treat its declared-and-not-built artifacts as normal.
+    reproduction: >
+      In a project home made by `project resolve` (no clone, no
+      home.policy.toml): `skill-manager cache describe --json` gives
+      `"lazy_artifacts": {"declared": null, "effective": true}` and
+      `skill-script` `private` / `default`.
+    why_deferred: >
+      The model fixes the default layer at `private`
+      (`ProfileFullIsTodaysBehaviour`), and making the tier default a layer
+      would let it outrank the project. The two readers of
+      `HomePolicy.lazyArtifacts` are outside this ticket's conflict keys; they
+      should ask the resolver once something acts on the description. The
+      report states both values so the difference is visible.
+  - id: MRC-5-DF-03
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The issue's assignment block and the canonical plan disagree about this
+      ticket's model surface, and there is no ticket-local spec workspace.
+    reproduction: >
+      Issue #468: `conflict_keys.tla: External.tla/cache-description` and
+      `validation.tlc: bash specs/program_model/run_tlc.sh External.tla
+      External.cfg`. Plan (`ticket_plan.yaml`, MRC-5):
+      `tla: ["CacheInternal.tla/description"]` with the same `tlc` line.
+      `ls specs/tickets` fails: no `specs/tickets/MRC-5/{desired,current}`
+      exists, so `validation.spec_unit`'s second target has nothing to run and
+      there is no ticket-local `current/` to move.
+    why_deferred: >
+      Plan and model are the epic agent's. `CACHE_MODEL_NOTES.md` already says
+      the `tlc` lines need updating for the new module. Nothing here blocked
+      the ticket's required validation.

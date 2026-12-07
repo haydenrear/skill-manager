@@ -220,6 +220,8 @@ FAMILY_HELP_CASES: dict[str, tuple[str, tuple[str, ...]]] = {
     "RenderExecCommandHelp": ("ExecCommand.java", ("exec",)),
     "RenderHomeCommandHelp": ("HomeCommand.java", ("home",)),
     "RenderSandboxCommandHelp": ("SandboxCommand.java", ("sandbox",)),
+    # MRC-5 (#468).
+    "RenderCacheCommandHelp": ("CacheCommand.java", ("cache",)),
     "RenderGatewayAttachDetachHelp": ("GatewayCommand.java", ("gateway attach", "gateway detach")),
 }
 

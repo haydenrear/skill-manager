@@ -124,7 +124,46 @@ public enum HomePolicy {
      * has to read before it writes.
      */
     public static void write(SkillStore store, HomePolicy policy) throws IOException {
-        writeFile(store, policy, declaredLazyArtifacts(store));
+        writeFile(store, policy, declaredLazyArtifacts(store), tablesOf(store));
+    }
+
+    // ------------------------------------------------------------ the tables
+
+    /**
+     * Everything in the file from its first table header on, verbatim.
+     *
+     * <p>MRC-5 (#468) put the home's cache description in this file as
+     * {@code [cache]} tables ({@link CacheDescription.HomeFile}). The two keys
+     * above are rewritten from a template, so a rewrite that did not carry the
+     * tables would drop a home's description on the next {@code home policy}
+     * call, the same loss the class javadoc describes for
+     * {@code lazy_artifacts}. TOML puts every top-level key before the first
+     * table, so "from the first header on" is exactly what this enum does not
+     * own.
+     */
+    static String tablesOf(SkillStore store) throws IOException {
+        Path f = file(store);
+        if (!Files.isRegularFile(f)) return "";
+        String text = Files.readString(f);
+        int at = 0;
+        while (at < text.length()) {
+            int end = text.indexOf('\n', at);
+            String line = text.substring(at, end < 0 ? text.length() : end);
+            if (line.stripLeading().startsWith("[")) return text.substring(at);
+            if (end < 0) break;
+            at = end + 1;
+        }
+        return "";
+    }
+
+    /**
+     * Replace the file's tables with {@code tables}, keeping the declared
+     * policy and {@code lazy_artifacts}. A home with no file yet gets one
+     * declaring {@link #LIVE}, which is what its absence already meant.
+     */
+    static void writeTables(SkillStore store, String tables) throws IOException {
+        HomePolicy current = Files.isRegularFile(file(store)) ? load(store) : LIVE;
+        writeFile(store, current, declaredLazyArtifacts(store), tables);
     }
 
     // ------------------------------------------------------- lazy artifacts
@@ -220,10 +259,10 @@ public enum HomePolicy {
             // laziness decision; the load path still fails loudly for readers.
             current = LIVE;
         }
-        writeFile(store, current, lazy);
+        writeFile(store, current, lazy, tablesOf(store));
     }
 
-    private static void writeFile(SkillStore store, HomePolicy policy, Boolean lazy)
+    private static void writeFile(SkillStore store, HomePolicy policy, Boolean lazy, String tables)
             throws IOException {
         Fs.ensureDir(store.root());
         StringBuilder sb = new StringBuilder("""
@@ -255,6 +294,9 @@ public enum HomePolicy {
                     # by naming `skill-manager build <id>`.
                     %s = %s
                     """.formatted(LAZY_ARTIFACTS_KEY, lazy));
+        }
+        if (tables != null && !tables.isBlank()) {
+            sb.append('\n').append(tables.stripTrailing()).append('\n');
         }
         Files.writeString(file(store), sb.toString());
     }

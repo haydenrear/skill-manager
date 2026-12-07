@@ -47,7 +47,8 @@ MRC-1 (#464) made the module describe what is on main:
 - The catalog holds every visible command path of the picocli tree. It gained
   the `artifacts`, `build`, `exec`, `home` and `sandbox` families and
   `gateway attach` / `gateway detach`, each with a `Render...Help` action and a
-  `CliHelpAdapter` row.
+  `CliHelpAdapter` row. MRC-5 (#468) added the `cache` family (`describe`,
+  `set`, `profile`) the same way.
 
 ## Child-home materialization, claimant refresh and home integrity
 

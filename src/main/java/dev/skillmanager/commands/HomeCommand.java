@@ -884,8 +884,8 @@ public final class HomeCommand {
      */
     @Command(name = "describe",
             description = "Print the home.runtime.json interop descriptor for a home: the env to "
-                    + "export, the resolved CLI, the gateway, the installed-unit snapshot, and "
-                    + "the home policy.")
+                    + "export, the resolved CLI, the gateway, the installed-unit snapshot, the "
+                    + "home policy and the effective cache mode of each class.")
     public static final class DescribeCmd implements Callable<Integer> {
 
         @Option(names = "--home",
@@ -1946,6 +1946,18 @@ public final class HomeCommand {
             d.envContributions().forEach((k, v) -> Log.info("    %-18s %s", k, v));
         }
         Log.info("  units:       %d", d.units().size());
+        // MRC-5 (#468): the effective cache mode of each class and the layer
+        // that decided it. Human surface only, for the reason the javadoc above
+        // gives for the JSON; `cache describe --json` is the machine form.
+        try {
+            dev.skillmanager.policy.CacheResolver cache =
+                    dev.skillmanager.policy.CacheResolver.forHome(store);
+            Log.info("  cache:       (effective mode per class; `skill-manager cache describe` "
+                    + "for what each occupies)");
+            for (String line : CacheCommand.summaryLines(cache)) Log.info("    %s", line);
+        } catch (IOException unreadable) {
+            Log.info("  cache:       (unreadable: %s)", unreadable.getMessage());
+        }
         if (wrote) Log.ok("wrote %s", HomeDescriptor.file(store.root()));
     }
 

@@ -40,7 +40,7 @@ public class AgenticCacheReadingRecorded {
 
     static final NodeSpec SPEC = NodeSpec.of("agentic.cache.reading.recorded")
             .kind(NodeSpec.Kind.REPORT)
-            .dependsOn("agentic.cache.worktree.b.built")
+            .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers")
             .tags("agentic-cache", "report")
             .timeout("120s")
             .output("reading", "string");
@@ -111,6 +111,27 @@ public class AgenticCacheReadingRecorded {
                         wt + ".build.growth." + name + ".private_bytes"));
             }
         }
+        // GOAL-worktree-home-costs-less clause (b), MRC-5 (#468): which layer of
+        // the cache description decided, per layer. `decides` is null for a
+        // layer that was not exercised (monorepo, until MRC-10).
+        out.addAll(List.of(
+                "description.probe_class",
+                "description.layers_exercised",
+                "description.layers_deciding",
+                "description.every_exercised_layer_decides",
+                "description.cache_set_replaces_the_creation_choice",
+                "description.unhonourable_mode_refused",
+                "description.profile_full_every_class_private",
+                "description.description_change_moved_nothing",
+                "description.clone.lazy_artifacts_declared",
+                "description.clone.classes",
+                "summary.description_layers_exercised",
+                "summary.description_layers_deciding"));
+        for (String layer : AgenticCacheSupport.DESCRIPTION_LAYERS) {
+            String base = "description.layers." + layer;
+            out.addAll(List.of(base + ".exercised", base + ".expected_mode", base + ".mode",
+                    base + ".decided_by", base + ".decides"));
+        }
         // Only the second home has a sibling to be shared with.
         for (String name : AgenticCacheSupport.CLASSES) {
             out.add("worktrees.b.build.census.classes." + name + ".shared_with_sibling_bytes");
@@ -124,7 +145,10 @@ public class AgenticCacheReadingRecorded {
             Map<String, Object> fixture = AgenticCacheSupport.readFragment(ctx, "fixture");
             Map<String, Object> worktrees = new LinkedHashMap<>();
             Map<String, Object> summary = new LinkedHashMap<>();
+            Map<String, Object> description =
+                    AgenticCacheSupport.readFragment(ctx, "description-layers");
             List<String> missingFragments = new ArrayList<>();
+            if (description == null) missingFragments.add("description-layers");
             if (instrument == null) missingFragments.add("instrument");
             if (fixture == null) missingFragments.add("fixture");
 
@@ -171,6 +195,10 @@ public class AgenticCacheReadingRecorded {
             // read as the workload's.
             summary.put("max_idle_spread_kib", maxIdleSpread);
             summary.put("volume_kind", instrument == null ? null : at(instrument, "volume.kind"));
+            summary.put("description_layers_exercised",
+                    description == null ? null : description.get("layers_exercised"));
+            summary.put("description_layers_deciding",
+                    description == null ? null : description.get("layers_deciding"));
 
             Map<String, Object> method = new LinkedHashMap<>();
             method.put("cli", "the checkout's raw build (./skill-manager), never skt and never "
@@ -194,7 +222,14 @@ public class AgenticCacheReadingRecorded {
                     + "exec --print-env");
             method.put("not_measured", "git worktree add and the project's [worktree] "
                     + "provision hook, which skt ticket new also runs");
-            method.put("thresholds", "none: this graph records");
+            method.put("description_layers", "a probe home cloned from the project home; one "
+                    + "layer set at a time from least to most specific, each to a different "
+                    + "mode, and `cache describe --json` asked which layer decided "
+                    + "skill-script. The clone's lazy_artifacts key is removed for the probe "
+                    + "(description.clone is the untouched clone); [cache.creation] is written "
+                    + "by the node; the mono-repo layer is not exercised until MRC-10");
+            method.put("thresholds", "none on cost: this graph records. Clause (b) is "
+                    + "asserted by agentic.cache.description.layers");
 
             Map<String, Object> reading = new LinkedHashMap<>();
             reading.put("schema", AgenticCacheSupport.SCHEMA);
@@ -207,6 +242,7 @@ public class AgenticCacheReadingRecorded {
             reading.put("instrument", instrument);
             reading.put("fixture", fixture);
             reading.put("worktrees", worktrees);
+            reading.put("description", description);
 
             List<String> missingFields = new ArrayList<>();
             for (String path : STABLE_FIELDS) {
@@ -381,6 +417,34 @@ public class AgenticCacheReadingRecorded {
             md.append("\n`home verify` after the build exited ")
                     .append(at(reading, wt + ".build.home_verify_exit")).append(".\n");
         }
+
+        md.append("\n## Cache description: which layer decided (clause b)\n\n");
+        md.append("Probe class `").append(at(reading, "description.probe_class"))
+                .append("`. Layers exercised: ").append(at(reading, "description.layers_exercised"))
+                .append("; deciding as declared: ").append(at(reading, "description.layers_deciding"))
+                .append(".\n\n");
+        md.append("| Layer set (most specific) | Exercised | Expected mode | Mode | Decided by | Decides |\n");
+        md.append("| --- | --- | --- | --- | --- | --- |\n");
+        for (String layer : AgenticCacheSupport.DESCRIPTION_LAYERS) {
+            String base = "description.layers." + layer;
+            md.append("| ").append(layer).append(" | ").append(at(reading, base + ".exercised"))
+                    .append(" | ").append(at(reading, base + ".expected_mode"))
+                    .append(" | ").append(at(reading, base + ".mode"))
+                    .append(" | ").append(at(reading, base + ".decided_by"))
+                    .append(" | ").append(at(reading, base + ".decides")).append(" |\n");
+        }
+        md.append("\n`cache set` replaces the creation-time choice: ")
+                .append(at(reading, "description.cache_set_replaces_the_creation_choice"))
+                .append("; a mode the class cannot honour is refused: ")
+                .append(at(reading, "description.unhonourable_mode_refused"))
+                .append("; profile `full` is every class private: ")
+                .append(at(reading, "description.profile_full_every_class_private"))
+                .append("; changing the description moved nothing: ")
+                .append(at(reading, "description.description_change_moved_nothing"))
+                .append(".\n\nAn untouched clone (lazy_artifacts declared: ")
+                .append(at(reading, "description.clone.lazy_artifacts_declared"))
+                .append(") resolves to: ").append(at(reading, "description.clone.classes"))
+                .append("\n");
 
         md.append("\n## Method\n\n");
         Map<String, Object> method = (Map<String, Object>) reading.get("method");

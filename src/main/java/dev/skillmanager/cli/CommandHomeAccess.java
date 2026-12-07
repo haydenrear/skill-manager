@@ -214,6 +214,16 @@ public final class CommandHomeAccess {
         m.put("bindings", READ);
         m.put("bindings list", READ);
         m.put("bindings show", READ);
+        // MRC-5 (#468). `cache set` and `cache profile` write ONE file, the
+        // [cache] table of home.policy.toml, and their contract is that the
+        // description changes and nothing in the home moves. READ here means
+        // "does not scaffold", which is that contract: a WRITE row would lay
+        // out venvs/, npm/ and the rest in a home whose description may say
+        // those classes are absent.
+        m.put("cache", READ);
+        m.put("cache describe", READ);
+        m.put("cache set", READ);
+        m.put("cache profile", READ);
         m.put("cli", READ);
         m.put("cli list", READ);
         m.put("cli show", READ);

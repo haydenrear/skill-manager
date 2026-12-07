@@ -1,0 +1,17 @@
+model currency: specs/program_model at eee310692cd1
+(a) modules declared by the manifest: 1 of 10
+    undeclared: ClaimantRefreshExternal.tla, ClaimantRefreshInternal.tla, CliPinInternal.tla, Core.tla, External.tla, GitHistoryInternal.tla, HomeIntegrityInternal.tla, HomeVerdictsInternal.tla, Internal.tla
+(b) removed behaviour still modelled: 4 actions, 5 variables
+    SkillManager.tla:ServerAuthenticate, SkillManager.tla:ServerPublishTarball, SkillManager.tla:ServerSearch, SkillManager.tla:ConfigureRegistry, SkillManager.tla:cli_registry_url_configured, SkillManager.tla:server_registry_units, SkillManager.tla:server_versions, SkillManager.tla:server_packages, SkillManager.tla:server_authenticated_users
+(c) command families with no catalog entry: 7 of 29 (27 of 83 command paths)
+    artifacts: artifacts, artifacts list, artifacts prune, artifacts record, artifacts show, artifacts stale
+    build: build
+    cache: cache, cache describe, cache profile, cache set
+    exec: exec
+    gateway: gateway attach, gateway detach
+    home: home, home clone, home close-out, home describe, home drift, home policy, home refresh-plugins, home repair, home shims, home sync, home verify
+    sandbox: sandbox, sandbox status
+(d) configurations declared: 0 of 99
+    undeclared: ClaimantRefreshExternal.cfg, ClaimantRefreshExternal_regression.cfg, ClaimantRefreshInternal.cfg, ClaimantRefreshInternal_regression.cfg, CliPinInternal.cfg, CliPinInternal_regression_presence.cfg, ... 93 more
+    TLC and tests: not run (--counts)
+rc=0
