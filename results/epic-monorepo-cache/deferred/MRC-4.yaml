@@ -62,3 +62,25 @@ findings:
     why_deferred: >
       A measurement gap, not a defect. The hook's per-session claim covers the
       case where an agent does run both.
+  - id: MRC-4-DF-04
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: fixed-inline
+    summary: >
+      Both hook scripts read the session id from `$CLAUDE_SESSION_ID`, which the
+      agent does not set (the id is in the hook input on stdin). Every line in
+      `<home>/logs/skt/hook.log` said `session=unknown`, and the PostToolUse
+      dedup, keyed on (session, checked_at), was keyed on the one word
+      `unknown` for every session: a second session in one home was not told
+      about a check result the first had already been told about.
+    reproduction: >
+      `grep -c 'session=unknown' <home>/logs/skt/hook.log` equals the line count
+      on a machine that has only run real agent sessions. At the baseline, the
+      session-hooks fixture's hook.log lines read `session=unknown` although
+      the hook input carried `session_id`.
+    fix: >
+      Inside conflict key `tla-spec-dev/hooks`: both scripts take `session_id`
+      from the hook input and fall back to the variable. Pinned by
+      `test_post_tool_runs_the_owning_home_s_skt_and_keys_on_the_input_session`
+      and `test_session_start_runs_the_skt_of_the_home_that_owns_the_directory`
+      in the plugin's `skills/skt/tests/test_hooks.py`.

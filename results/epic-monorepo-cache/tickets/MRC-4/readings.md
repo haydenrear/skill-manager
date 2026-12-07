@@ -41,6 +41,15 @@ the graph reads the hooks from.
   new, 11 cases. The checksums of the operator's Claude settings, Claude
   marketplace list and Codex config were the same before and after the run.
 - Plugin, `uv run --with pytest --with pyyaml python -m pytest skills/skt/tests`:
-  see the pull request for the count. Four of the new cases fail on the
+  618 passed, 3 skipped (haydenrear/tla-spec-dev-plugin#305, commit
+  `4282c989`). Four of the nine new cases fail on the
   unmodified hooks (owning-home skt for both hooks, second load silent, four
   concurrent loads report once).
+
+## home close-out
+
+`home close-out --home <worktree home> --into <main checkout home>` exits 1:
+`plugin:tla-spec-dev would-update`, 1 unit would be lost. Not custody only: the
+plugin branch of this ticket (`mrc-4-one-hook-per-session`, pushed, pull request
+305) is checked out in the worktree home. The remedy it prints is `home sync`,
+which this ticket does not run; the epic agent propagates the plugin.
