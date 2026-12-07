@@ -2024,5 +2024,10 @@ validationGraph {
         node("sources/mono-repo/MonoRepoWorktreeHome.java")
         node("sources/mono-repo/MonoRepoProjectIsTheRepo.java")
         node("sources/mono-repo/MonoRepoBareNameAmbiguous.java")
+        // MRC-12 (#475): publish as one commit, sync <repo>, custody between
+        // homes. Homes and a bare remote of their own under <scratch>/mrc12/.
+        node("sources/mono-repo/MonoRepoPublishOneCommit.java")
+        node("sources/mono-repo/MonoRepoSyncRestatesMembers.java")
+        node("sources/mono-repo/MonoRepoCloseOutCustody.java")
     }
 }
