@@ -176,7 +176,14 @@ public class OnboardingWtContractLines {
             // — it takes the worktree path from `wt info`, because the summary is
             // prose — so without this assertion nothing in the graph would
             // notice `wt new` going back to printing five lines.
-            List<String> newLines = nonBlankLines(newLog);
+            //
+            // The count is of what `wt new` ANSWERS. A run slower than
+            // WT_PROGRESS_AFTER (25 s) also prints one line on stderr naming
+            // the log to watch (`wt --help`); the captured log holds both
+            // streams, and on a loaded host that line made a correct run read
+            // as two lines (MRC-16, #493). At most one such line is set aside,
+            // by its full shape; anything else still counts.
+            List<String> newLines = withoutTheSlowRunNotice(nonBlankLines(newLog));
             java.util.regex.Matcher summary = newLines.size() == 1
                     ? NEW_SUMMARY.matcher(newLines.get(0)) : null;
             boolean summaryMatched = summary != null && summary.matches();
@@ -341,6 +348,21 @@ public class OnboardingWtContractLines {
      * assertion that failed over whitespace would be about formatting rather
      * than about what a caller has to read.
      */
+    private static final java.util.regex.Pattern SLOW_RUN_NOTICE = java.util.regex.Pattern.compile(
+            "^still running after \\d+s \\(new \\S+\\) \u2014 watch: tail -f \\S+$");
+
+    /** {@code lines} without the first slow-run notice {@code wt} printed on stderr, if there is one. */
+    private static List<String> withoutTheSlowRunNotice(List<String> lines) {
+        List<String> out = new ArrayList<>(lines);
+        for (int i = 0; i < out.size(); i++) {
+            if (SLOW_RUN_NOTICE.matcher(out.get(i)).matches()) {
+                out.remove(i);
+                break;
+            }
+        }
+        return out;
+    }
+
     private static List<String> nonBlankLines(String log) {
         List<String> out = new ArrayList<>();
         for (String raw : log.split("\n", -1)) {
