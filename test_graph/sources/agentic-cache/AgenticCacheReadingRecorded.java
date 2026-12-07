@@ -40,7 +40,8 @@ public class AgenticCacheReadingRecorded {
 
     static final NodeSpec SPEC = NodeSpec.of("agentic.cache.reading.recorded")
             .kind(NodeSpec.Kind.REPORT)
-            .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers")
+            .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers",
+                    "agentic.cache.shared.store")
             .tags("agentic-cache", "report")
             .timeout("120s")
             .output("reading", "string");
@@ -132,6 +133,27 @@ public class AgenticCacheReadingRecorded {
             out.addAll(List.of(base + ".exercised", base + ".expected_mode", base + ".mode",
                     base + ".decided_by", base + ".decides"));
         }
+        // GOAL-worktree-home-costs-less clause (a), MRC-7 (#470): two homes
+        // whose project layer says skill-script = "shared".
+        out.addAll(List.of(
+                "shared_store.store",
+                "shared_store.entries",
+                "shared_store.first_home_installs_run",
+                "shared_store.second_home_installs_run",
+                "shared_store.profile_full_wrote_nothing_to_the_store",
+                "shared_store.cost.second_home_cache_measurable_bytes",
+                "shared_store.cost.second_home_cache_private_bytes",
+                "shared_store.cost.second_home_cache_shared_with_first_home_bytes",
+                "shared_store.cost.second_home_cache_shared_with_store_bytes",
+                "shared_store.cost.cost_assertion_applies",
+                "summary.shared_store_second_home_installs_run",
+                "summary.shared_store_second_home_skill_script_private_bytes"));
+        for (String key : List.of("a", "b")) {
+            String home = "shared_store.homes." + key;
+            out.addAll(List.of(home + ".skill_script_mode", home + ".skill_script_decided_by",
+                    home + ".wall_ms", home + ".df_delta_kib", home + ".steps",
+                    home + ".skill_script_installs_run", home + ".every_declared_artifact_built"));
+        }
         // Only the second home has a sibling to be shared with.
         for (String name : AgenticCacheSupport.CLASSES) {
             out.add("worktrees.b.build.census.classes." + name + ".shared_with_sibling_bytes");
@@ -149,6 +171,9 @@ public class AgenticCacheReadingRecorded {
                     AgenticCacheSupport.readFragment(ctx, "description-layers");
             List<String> missingFragments = new ArrayList<>();
             if (description == null) missingFragments.add("description-layers");
+            Map<String, Object> sharedStore =
+                    AgenticCacheSupport.readFragment(ctx, "shared-store");
+            if (sharedStore == null) missingFragments.add("shared-store");
             if (instrument == null) missingFragments.add("instrument");
             if (fixture == null) missingFragments.add("fixture");
 
@@ -199,6 +224,11 @@ public class AgenticCacheReadingRecorded {
                     description == null ? null : description.get("layers_exercised"));
             summary.put("description_layers_deciding",
                     description == null ? null : description.get("layers_deciding"));
+            summary.put("shared_store_second_home_installs_run",
+                    sharedStore == null ? null : sharedStore.get("second_home_installs_run"));
+            summary.put("shared_store_second_home_skill_script_private_bytes",
+                    sharedStore == null ? null
+                            : at(sharedStore, "cost.second_home_cache_private_bytes"));
 
             Map<String, Object> method = new LinkedHashMap<>();
             method.put("cli", "the checkout's raw build (./skill-manager), never skt and never "
@@ -222,6 +252,13 @@ public class AgenticCacheReadingRecorded {
                     + "exec --print-env");
             method.put("not_measured", "git worktree add and the project's [worktree] "
                     + "provision hook, which skt ticket new also runs");
+            method.put("shared_store", "two worktree homes of their own (shared-a, shared-b) "
+                    + "cloned from the project home, each beside a skill-project.toml whose "
+                    + "[cache] says skill-script = \"shared\"; home clone, home policy live, "
+                    + "sync --skip-mcp, build --all --yes. The store is the run's own "
+                    + "(SKILL_MANAGER_SHARED_STORE = <run root>/shared-store). lazy_artifacts "
+                    + "is removed from each clone's home.policy.toml so the project layer "
+                    + "decides (MRC-5-DF-01); asserted by agentic.cache.shared.store");
             method.put("description_layers", "a probe home cloned from the project home; one "
                     + "layer set at a time from least to most specific, each to a different "
                     + "mode, and `cache describe --json` asked which layer decided "
@@ -243,6 +280,7 @@ public class AgenticCacheReadingRecorded {
             reading.put("fixture", fixture);
             reading.put("worktrees", worktrees);
             reading.put("description", description);
+            reading.put("shared_store", sharedStore);
 
             List<String> missingFields = new ArrayList<>();
             for (String path : STABLE_FIELDS) {
@@ -445,6 +483,41 @@ public class AgenticCacheReadingRecorded {
                 .append(at(reading, "description.clone.lazy_artifacts_declared"))
                 .append(") resolves to: ").append(at(reading, "description.clone.classes"))
                 .append("\n");
+
+        md.append("\n## Shared store: skill-script in mode shared (clause a)\n\n");
+        md.append("Two more worktree homes from the same project home, the project layer saying ")
+                .append("`skill-script = \"shared\"`; store `")
+                .append(at(reading, "shared_store.store")).append("`, ")
+                .append(at(reading, "shared_store.entries")).append(" entries.\n\n");
+        md.append("| Home | Mode | Decided by | Install scripts run | Wall ms | Free-space delta KiB | Every artifact built |\n");
+        md.append("| --- | --- | --- | --- | --- | --- | --- |\n");
+        for (String key : List.of("a", "b")) {
+            String home = "shared_store.homes." + key;
+            md.append("| shared-").append(key)
+                    .append(" | ").append(at(reading, home + ".skill_script_mode"))
+                    .append(" | ").append(at(reading, home + ".skill_script_decided_by"))
+                    .append(" | ").append(at(reading, home + ".skill_script_installs_run"))
+                    .append(" | ").append(at(reading, home + ".wall_ms"))
+                    .append(" | ").append(at(reading, home + ".df_delta_kib"))
+                    .append(" | ").append(at(reading, home + ".every_declared_artifact_built"))
+                    .append(" |\n");
+        }
+        md.append("\nSecond home, `cache/`: ")
+                .append(at(reading, "shared_store.cost.second_home_cache_measurable_bytes"))
+                .append(" measurable bytes, ")
+                .append(at(reading, "shared_store.cost.second_home_cache_shared_with_first_home_bytes"))
+                .append(" backed by the first home, ")
+                .append(at(reading, "shared_store.cost.second_home_cache_shared_with_store_bytes"))
+                .append(" by the store, ")
+                .append(at(reading, "shared_store.cost.second_home_cache_private_bytes"))
+                .append(" by neither. The same class under profile full: ")
+                .append(at(reading, "shared_store.cost.profile_full_second_home_skill_script_private_bytes"))
+                .append(" private bytes. The near-zero bound was asserted: ")
+                .append(at(reading, "shared_store.cost.cost_assertion_applies"))
+                .append(" (it applies where a JDK copy shares blocks on this volume). ")
+                .append("The profile-full homes wrote nothing to the store: ")
+                .append(at(reading, "shared_store.profile_full_wrote_nothing_to_the_store"))
+                .append(".\n");
 
         md.append("\n## Method\n\n");
         Map<String, Object> method = (Map<String, Object>) reading.get("method");

@@ -236,7 +236,9 @@ public final class ArtifactGraph {
     /** Whether an unresolved reference is expected to be unresolved. */
     private static boolean terminal(String input) {
         return input != null && (input.startsWith("spec:") || input.startsWith("git:")
-                || input.startsWith("binding:") || input.startsWith("record:"));
+                || input.startsWith("binding:") || input.startsWith("record:")
+                // Outside every home: the per-user store's entry, not an artifact of this one.
+                || input.startsWith("shared-store:"));
     }
 
     private static String normalize(String path) {

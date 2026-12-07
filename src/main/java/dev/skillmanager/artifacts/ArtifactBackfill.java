@@ -28,6 +28,7 @@ import dev.skillmanager.project.MarketplaceInputs;
 import dev.skillmanager.source.GitOps;
 import dev.skillmanager.source.InstalledUnit;
 import dev.skillmanager.source.UnitStore;
+import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.HomeCloner;
 import dev.skillmanager.store.HomeDigest;
 import dev.skillmanager.store.SkillStore;
@@ -248,6 +249,7 @@ public final class ArtifactBackfill {
             String onPath = producer.dep().onPath();
             if (onPath != null && !onPath.isBlank()) declaredOnPath.put(key, onPath);
         });
+        Map<String, SharedStore.HomeSlot> materialized = materializedOutputs();
         List<Artifact> out = new ArrayList<>();
         for (CliLock.Entry entry : lock.all()) {
             List<String> inputs = new ArrayList<>();
@@ -271,6 +273,11 @@ public final class ArtifactBackfill {
             boolean nameIsTheArtifact =
                     "tar".equals(entry.backend()) || "skill-script".equals(entry.backend());
             if (binary == null && nameIsTheArtifact) binary = entry.tool();
+            // MRC-7: a shim this home took from the shared store was derived
+            // from that entry, so the entry is one of its inputs.
+            SharedStore.HomeSlot fromStore =
+                    binary == null ? null : materialized.get("bin/cli/" + binary);
+            if (fromStore != null) inputs.add(storeEntryInput(fromStore));
 
             List<Artifact.Output> outputs;
             List<String> observed = List.of();
@@ -294,7 +301,7 @@ public final class ArtifactBackfill {
                     // linked, so bin/cli/<binary> is not this artifact's output
                     // and its absence is not a fact about this home. No output
                     // is expected; the row (its source) is the whole artifact.
-                    out.add(cliShimArtifact(entry, inputs, List.of(),
+                    out.add(cliShimArtifact(entry, fromStore, inputs, List.of(),
                             Artifact.facts("provided_by", system.toString(),
                                     "provided_basis", entry.providedBySystem()
                                             ? "cli-lock.toml records provided = \"system\""
@@ -313,9 +320,26 @@ public final class ArtifactBackfill {
                 observed = referencedTreePaths(shim);
             }
 
-            out.add(cliShimArtifact(entry, inputs, outputs, actual, observed));
+            out.add(cliShimArtifact(entry, fromStore, inputs, outputs, actual, observed));
         }
         return out;
+    }
+
+    /**
+     * Home-relative output path to the shared store materialization that put
+     * it there (MRC-7), read from the home's own record. Empty in a home that
+     * took nothing from the store, which is every home in mode private.
+     */
+    private Map<String, SharedStore.HomeSlot> materializedOutputs() {
+        Map<String, SharedStore.HomeSlot> out = new LinkedHashMap<>();
+        for (SharedStore.HomeSlot slot : SharedStore.materialized(root)) {
+            for (String output : slot.outputs()) out.put(output, slot);
+        }
+        return out;
+    }
+
+    private static String storeEntryInput(SharedStore.HomeSlot slot) {
+        return ArtifactIds.sharedStoreInput(slot.key().cacheClass(), slot.key().fingerprint());
     }
 
     /**
@@ -359,7 +383,8 @@ public final class ArtifactBackfill {
      * its unit with nothing in the home able to name it.
      */
     /** One cli-lock row as a {@link ArtifactKind#CLI_SHIM} artifact. */
-    private static Artifact cliShimArtifact(CliLock.Entry entry, List<String> inputs,
+    private static Artifact cliShimArtifact(CliLock.Entry entry, SharedStore.HomeSlot fromStore,
+                                            List<String> inputs,
                                             List<Artifact.Output> outputs,
                                             Map<String, String> actual,
                                             List<String> observed) {
@@ -383,7 +408,12 @@ public final class ArtifactBackfill {
                         entry.fingerprint() == null ? null : entry.fingerprint().basis(),
                         "install_fingerprint_gap",
                         entry.fingerprint() == null ? null : entry.fingerprint().gap(),
-                        "install_git_inputs", entry.gitInputs()),
+                        "install_git_inputs", entry.gitInputs(),
+                        // Null in a home that built the tree itself, and
+                        // Artifact.facts drops a null value.
+                        "store_entry", fromStore == null ? null : fromStore.key().toString(),
+                        "store_entry_install_fingerprint", fromStore == null ? null
+                                : fromStore.facts().get("install_fingerprint")),
                 actual,
                 // The fingerprint is over the artifact's declared INPUTS,
                 // so re-deriving it is the backend's job and not a read
@@ -506,6 +536,7 @@ public final class ArtifactBackfill {
         }
 
         Map<String, Artifact> producerByTree = producersOf(treePaths, shims);
+        Map<String, SharedStore.HomeSlot> materialized = materializedOutputs();
         for (String treePath : treePaths) {
             Artifact shim = producerByTree.get(treePath);
             int slash = treePath.indexOf('/');
@@ -537,6 +568,11 @@ public final class ArtifactBackfill {
             } else {
                 agreement = Artifact.Agreement.UNRECORDED;
             }
+            // MRC-7: the tree is a copy of a shared store entry, by the home's
+            // own record of what it materialized at this path. Not by the shim
+            // that runs out of it: the record names the tree directly.
+            SharedStore.HomeSlot fromStore = materialized.get(treePath);
+            if (fromStore != null) inputs.add(storeEntryInput(fromStore));
             out.add(new Artifact(id, ArtifactKind.PROVISIONED_TREE, owner, inputs,
                     List.of(Artifact.Output.inHome(treePath, presenceOf(directories.get(treePath)))),
                     source, recorded, actual, agreement, Artifact.Origin.HOME));

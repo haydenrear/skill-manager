@@ -9,6 +9,7 @@ import dev.skillmanager.policy.CacheResolver.DirDecision;
 import dev.skillmanager.policy.CacheResolver.Layer;
 import dev.skillmanager.policy.HomePolicy;
 import dev.skillmanager.store.NotAHomeException;
+import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.SkillStore;
 import dev.skillmanager.util.Log;
 import picocli.CommandLine.Command;
@@ -38,6 +39,10 @@ import java.util.stream.Stream;
  * what a class resolves to; making the home match is {@code home clone}
  * (MRC-8) and {@code cache apply} (MRC-11).
  *
+ * <p>{@code cache store} (MRC-7) is about the per-user {@link SharedStore}, not
+ * a home: {@code list} reads it and {@code prune} removes the entries no home
+ * references.
+ *
  * @see CacheDescription
  * @see CacheResolver
  */
@@ -47,7 +52,8 @@ import java.util.stream.Stream;
         subcommands = {
                 CacheCommand.DescribeCmd.class,
                 CacheCommand.SetCmd.class,
-                CacheCommand.ProfileCmd.class
+                CacheCommand.ProfileCmd.class,
+                CacheCommand.StoreCmd.class
         })
 public final class CacheCommand implements Callable<Integer> {
 
@@ -251,6 +257,179 @@ public final class CacheCommand implements Callable<Integer> {
                 return REFUSED_EXIT_CODE;
             }
         }
+    }
+
+    // ------------------------------------------------------------------ store
+
+    /** {@code cache store list --json} and {@code cache store prune --json}. */
+    public static final int STORE_SCHEMA = 1;
+
+    @Command(name = "store",
+            description = "The per-user shared store: entries a cache class in mode shared was "
+                    + "built into once, and the homes that hold a copy of each.",
+            subcommands = {
+                    CacheCommand.StoreListCmd.class,
+                    CacheCommand.StorePruneCmd.class
+            })
+    public static final class StoreCmd implements Callable<Integer> {
+
+        @Spec CommandSpec spec;
+
+        @Override
+        public Integer call() {
+            spec.commandLine().usage(System.out);
+            return 0;
+        }
+    }
+
+    @Command(name = "list",
+            description = "List the shared store's entries: class, fingerprint, size, and the "
+                    + "homes that materialized each. Reads only.")
+    public static final class StoreListCmd implements Callable<Integer> {
+
+        @Option(names = "--store",
+                description = "Shared store directory. Defaults to $" + SharedStore.ENV
+                        + ", then the user's cache directory.")
+        Path storeDir;
+
+        @Option(names = "--json", description = "Emit machine-readable JSON.")
+        boolean json;
+
+        @Override
+        public Integer call() {
+            SharedStore shared = storeDir != null ? SharedStore.at(storeDir) : SharedStore.open();
+            Map<String, Object> report = new LinkedHashMap<>();
+            report.put("schema", STORE_SCHEMA);
+            report.put("store", shared.root().toString());
+            List<Map<String, Object>> entries = new ArrayList<>();
+            for (SharedStore.Entry entry : shared.list()) {
+                entries.add(storeEntry(shared, entry));
+            }
+            report.put("entries", entries);
+            if (json) return JsonOutput.print(report) ? 0 : 2;
+            System.out.println("store: " + shared.root());
+            if (entries.isEmpty()) {
+                System.out.println("(no entries)");
+                return 0;
+            }
+            for (Map<String, Object> entry : entries) {
+                System.out.printf("%s/%s  %d files  %d bytes  built %s%n",
+                        entry.get("class"), entry.get("fingerprint"), entry.get("files"),
+                        entry.get("bytes"), entry.get("built_at"));
+                System.out.println("  provides:   " + entry.get("outputs"));
+                if (!((Map<?, ?>) entry.get("facts")).isEmpty()) {
+                    System.out.println("  facts:      " + entry.get("facts"));
+                }
+                List<?> references = (List<?>) entry.get("references");
+                if (references.isEmpty()) {
+                    System.out.println("  referenced: by no home (cache store prune removes it)");
+                }
+                for (Object each : references) {
+                    Map<?, ?> reference = (Map<?, ?>) each;
+                    System.out.println("  referenced: " + reference.get("home") + " ("
+                            + reference.get("slot") + ")"
+                            + (Boolean.TRUE.equals(reference.get("live")) ? ""
+                                    : " — stale: that home no longer holds the copy"));
+                }
+            }
+            return 0;
+        }
+    }
+
+    @Command(name = "prune",
+            description = "Remove shared store entries no home references. An entry a home "
+                    + "materialized stays for as long as that home's copy stands.")
+    public static final class StorePruneCmd implements Callable<Integer> {
+
+        @Option(names = "--store",
+                description = "Shared store directory. Defaults to $" + SharedStore.ENV
+                        + ", then the user's cache directory.")
+        Path storeDir;
+
+        @Option(names = "--dry-run", description = "Report what would be removed; remove nothing.")
+        boolean dryRun;
+
+        @Option(names = "--json", description = "Emit machine-readable JSON.")
+        boolean json;
+
+        @Override
+        public Integer call() {
+            SharedStore shared = storeDir != null ? SharedStore.at(storeDir) : SharedStore.open();
+            SharedStore.PruneReport pruned;
+            try {
+                pruned = shared.prune(dryRun);
+            } catch (IOException failed) {
+                Log.error("cache store prune: %s", failed.getMessage());
+                if (json) JsonOutput.print(error("prune_failed", failed.getMessage()));
+                return REFUSED_EXIT_CODE;
+            }
+            Map<String, Object> report = new LinkedHashMap<>();
+            report.put("schema", STORE_SCHEMA);
+            report.put("store", shared.root().toString());
+            report.put("dry_run", pruned.dryRun());
+            report.put("removed", pruned.removed().stream().map(CacheCommand::storeKey).toList());
+            report.put("kept", pruned.kept().stream().map(CacheCommand::storeKey).toList());
+            List<Map<String, Object>> stale = new ArrayList<>();
+            for (SharedStore.Reference reference : pruned.staleReferences()) {
+                Map<String, Object> row = storeReference(reference);
+                row.put("class", reference.key().cacheClass());
+                row.put("fingerprint", reference.key().fingerprint());
+                stale.add(row);
+            }
+            report.put("stale_references", stale);
+            report.put("bytes_removed", pruned.bytesRemoved());
+            if (json) return JsonOutput.print(report) ? 0 : 2;
+            String verb = pruned.dryRun() ? "would remove" : "removed";
+            System.out.println("store: " + shared.root());
+            for (SharedStore.Entry entry : pruned.removed()) {
+                System.out.println(verb + " " + entry.key() + " (" + entry.bytes() + " bytes)");
+            }
+            for (SharedStore.Entry entry : pruned.kept()) {
+                System.out.println("kept " + entry.key() + " (referenced)");
+            }
+            System.out.println(verb + " " + pruned.removed().size() + " entr"
+                    + (pruned.removed().size() == 1 ? "y" : "ies") + ", " + pruned.bytesRemoved()
+                    + " bytes; kept " + pruned.kept().size() + "; "
+                    + pruned.staleReferences().size() + " stale reference record(s)");
+            return 0;
+        }
+    }
+
+    private static Map<String, Object> storeKey(SharedStore.Entry entry) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("class", entry.key().cacheClass());
+        out.put("fingerprint", entry.key().fingerprint());
+        out.put("bytes", entry.bytes());
+        return out;
+    }
+
+    private static Map<String, Object> storeReference(SharedStore.Reference reference) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("home", reference.home().toString());
+        out.put("slot", reference.slot());
+        out.put("live", reference.live());
+        out.put("materialized_at", reference.materializedAt());
+        return out;
+    }
+
+    private static Map<String, Object> storeEntry(SharedStore shared, SharedStore.Entry entry) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("class", entry.key().cacheClass());
+        out.put("fingerprint", entry.key().fingerprint());
+        out.put("built_at", entry.builtAt());
+        out.put("files", entry.files());
+        out.put("bytes", entry.bytes());
+        out.put("outputs", entry.outputs());
+        out.put("facts", entry.facts());
+        List<Map<String, Object>> references = new ArrayList<>();
+        boolean referenced = false;
+        for (SharedStore.Reference reference : shared.references(entry.key())) {
+            references.add(storeReference(reference));
+            referenced |= reference.live();
+        }
+        out.put("referenced", referenced);
+        out.put("references", references);
+        return out;
     }
 
     // ---------------------------------------------------------------- shared

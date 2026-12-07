@@ -1881,6 +1881,13 @@ validationGraph {
      *                         own, each layer of the cache description is set in
      *                         turn and `cache describe --json` is asked which
      *                         one decided (asserted)
+     *   shared.store          clause (a), MRC-7 (#470): two more worktree homes
+     *                         whose project layer says skill-script = "shared".
+     *                         The first builds each environment into the run's
+     *                         own store; the second materializes and runs no
+     *                         install script (asserted). Its private bytes are
+     *                         asserted near zero only where a JDK copy shares
+     *                         blocks on the volume, and recorded otherwise
      *   reading.recorded      one reading.json / reading.md per run, and the
      *                         list of field names later tickets may assert on
      *   torn.down             stops the fixture's gateway; on a dedicated
@@ -1922,6 +1929,7 @@ validationGraph {
         node("sources/agentic-cache/AgenticCacheWorktreeBCreated.java")
         node("sources/agentic-cache/AgenticCacheWorktreeBBuilt.java")
         node("sources/agentic-cache/AgenticCacheDescriptionLayers.java")
+        node("sources/agentic-cache/AgenticCacheSharedStore.java")
         node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
         node("sources/agentic-cache/AgenticCacheTornDown.java")
     }

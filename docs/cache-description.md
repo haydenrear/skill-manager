@@ -2,9 +2,11 @@
 
 MRC-5 (#468) of epic `monorepo-cache` (#463). A home's cache description says,
 per cache class, how that class is held in the home. This ticket parses,
-resolves and reports it. **Nothing acts on it yet**: `cache set` changes what a
-class resolves to and moves nothing on disk. Shapes are made by `home clone`
-(MRC-8) and `cache apply` (MRC-11); the shared store is MRC-7.
+resolves and reports it. `cache set` changes what a class resolves to and moves
+nothing on disk. Shapes are made by `home clone` (MRC-8) and `cache apply`
+(MRC-11). Since MRC-7 one thing acts on it: a `skill-script` install that is
+not skipped takes its tree from the shared store when the class resolves to
+`shared` (`docs/shared-store.md`).
 
 Model: `specs/desired_program_model/CacheInternal.tla`, actions
 `SetHomeCacheDescription` and `ResolveEffectiveCacheMode`, invariant
