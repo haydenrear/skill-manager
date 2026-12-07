@@ -53,7 +53,7 @@ slug: monorepo-cache
 branch: epic/monorepo-cache
 base: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
 repository: haydenrear/skill-manager
-epic_issue: null
+epic_issue: https://github.com/haydenrear/skill-manager/issues/463
 ticket_prefix: MRC
 updated: "2026-12-03"
 
@@ -354,7 +354,7 @@ epic_goals:
 tickets:
   # ---------------------------------------------------------------- wave 1
   - id: MRC-1
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/464
     title: "The program model's catalog and manifest describe what is on main"
     status: planned
     role: implementation
@@ -364,8 +364,8 @@ tickets:
     blocks: ["MRC-5", "MRC-6", "MRC-15"]
     promotion_order: 1
     promotion_predecessor: null
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-1-model-catalog-manifest
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-1
     objective: >
       SkillManager.tla stops modelling the registry server removed by #427, its
       command catalog covers every top-level command family in src/, and
@@ -402,7 +402,7 @@ tickets:
         local_signal: "python3 scripts/model_currency.py --counts"
 
   - id: MRC-2
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/465
     title: "The program model covers the behaviour the last three epics shipped"
     status: planned
     role: implementation
@@ -412,8 +412,8 @@ tickets:
     blocks: ["MRC-7", "MRC-12", "MRC-15"]
     promotion_order: 2
     promotion_predecessor: MRC-1
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-2-model-shipped-behaviour
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-2
     objective: >
       Git identity, named-unit sync and projection, install-path exclusion,
       shared CLI rows and unit publish are actions and invariants of the model,
@@ -453,7 +453,7 @@ tickets:
         local_signal: "N/A: validation.when is step; TLC runs at the boundary"
 
   - id: MRC-3
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/466
     title: "A graph measures what a worktree home costs to create and to build, and records it at the epic base"
     status: planned
     role: implementation
@@ -463,8 +463,8 @@ tickets:
     blocks: ["MRC-5", "MRC-15"]
     promotion_order: 3
     promotion_predecessor: MRC-2
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-3-agentic-cache-baseline
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-3
     objective: >
       There is a reproducible instrument for the real disk and time cost of a
       worktree home, per cache class, and its reading at the epic base is
@@ -505,7 +505,7 @@ tickets:
         local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
 
   - id: MRC-4
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/467
     title: "A session loads the skt hooks once and is told about the home it is in"
     status: planned
     role: implementation
@@ -515,8 +515,8 @@ tickets:
     blocks: ["MRC-8", "MRC-14", "MRC-15"]
     promotion_order: 4
     promotion_predecessor: MRC-3
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-4-one-hook-per-session
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-4
     objective: >
       However many homes and plugin copies exist on the machine, one session
       fires one SessionStart and one PostToolUse skt hook, from the copy that
@@ -565,7 +565,7 @@ tickets:
 
   # ---------------------------------------------------------------- wave 2
   - id: MRC-5
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/468
     title: "Anything that can create a worktree or use a cache carries a cache description, and one command says what it resolves to"
     status: planned
     role: implementation
@@ -575,8 +575,8 @@ tickets:
     blocks: ["MRC-7", "MRC-8", "MRC-10", "MRC-15"]
     promotion_order: 5
     promotion_predecessor: MRC-4
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-5-cache-description
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-5
     objective: >
       The cache description of `definitions.cache_description` exists as a
       parsed, layered, reportable thing. This ticket describes and reports;
@@ -623,7 +623,7 @@ tickets:
         local_signal: "python3 scripts/model_currency.py --counts"
 
   - id: MRC-6
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/469
     title: "A unit can be installed from a subdirectory of a git repository and keeps its git identity"
     status: planned
     role: implementation
@@ -633,8 +633,8 @@ tickets:
     blocks: ["MRC-10", "MRC-15"]
     promotion_order: 6
     promotion_predecessor: MRC-5
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-6-git-subpath-install
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-6
     objective: >
       A git coordinate may name a path inside the repository, and the installed
       record says which repository and which path the unit came from.
@@ -670,7 +670,7 @@ tickets:
 
   # ---------------------------------------------------------------- wave 3
   - id: MRC-7
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/470
     title: "A class in shared mode is built once into a read-only store and materialized into each home, starting with skill-script environments"
     status: planned
     role: implementation
@@ -680,8 +680,8 @@ tickets:
     blocks: ["MRC-9", "MRC-15"]
     promotion_order: 7
     promotion_predecessor: MRC-6
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-7-shared-store-skill-script
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-7
     objective: >
       The store exists, and the first class uses it: a skill-script environment
       whose effective mode is shared is built once per install fingerprint and
@@ -729,7 +729,7 @@ tickets:
         local_signal: "python3 scripts/model_currency.py --counts"
 
   - id: MRC-8
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/471
     title: "Creating a worktree home applies a cache profile the agent chooses, including links and classes left out"
     status: planned
     role: implementation
@@ -739,8 +739,8 @@ tickets:
     blocks: ["MRC-10", "MRC-11", "MRC-15"]
     promotion_order: 8
     promotion_predecessor: MRC-7
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-8-clone-cache-profile
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-8
     objective: >
       home clone and skt ticket new shape the new home from the effective cache
       description, so an agent that knows a worktree will barely be used pays
@@ -791,7 +791,7 @@ tickets:
 
   # ---------------------------------------------------------------- wave 4
   - id: MRC-9
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/472
     title: "uv tool environments and npm trees come from the shared store"
     status: planned
     role: implementation
@@ -801,8 +801,8 @@ tickets:
     blocks: ["MRC-11", "MRC-13", "MRC-15"]
     promotion_order: 9
     promotion_predecessor: MRC-8
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-9-shared-store-uv-npm
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-9
     objective: >
       The uv-tools, npm, tools and pm classes honour shared mode through
       MRC-7's store, so the uv and node trees stop being installed once per
@@ -845,7 +845,7 @@ tickets:
         local_signal: "jbang RunTests.java"
 
   - id: MRC-10
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/473
     title: "A mono-repo is one checkout an agent can find, whose member units are loaded from inside it"
     status: planned
     role: implementation
@@ -855,8 +855,8 @@ tickets:
     blocks: ["MRC-12", "MRC-13", "MRC-14", "MRC-15"]
     promotion_order: 10
     promotion_predecessor: MRC-9
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-10-mono-repo-checkout
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-10
     objective: >
       A repository declares itself a mono-repo and names its member units and
       its built source; installing it produces one checkout, every member is an
@@ -918,7 +918,7 @@ tickets:
 
   # ---------------------------------------------------------------- wave 5
   - id: MRC-11
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/474
     title: "Changing a home's cache description reshapes the home, and a report says what each choice costs"
     status: planned
     role: implementation
@@ -928,8 +928,8 @@ tickets:
     blocks: ["MRC-15"]
     promotion_order: 11
     promotion_predecessor: MRC-10
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-11-cache-apply-report
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-11
     objective: >
       The description stays refinable for the life of a home: an agent can see
       what each class costs here, change a mode, and have the home made to match
@@ -969,7 +969,7 @@ tickets:
         local_signal: "jbang RunTests.java"
 
   - id: MRC-12
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/475
     title: "A mono-repo syncs once and publishes an edit across source and several units as one commit"
     status: planned
     role: implementation
@@ -979,8 +979,8 @@ tickets:
     blocks: ["MRC-15"]
     promotion_order: 12
     promotion_predecessor: MRC-11
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-12-mono-repo-sync-publish
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-12
     objective: >
       The unit of change management for a mono-repo is the repository: its
       members move together on sync, and one publish carries one commit.
@@ -1027,7 +1027,7 @@ tickets:
         local_signal: "jbang RunTests.java"
 
   - id: MRC-13
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/476
     title: "A mono-repo's builds run through an existing polyglot task runner, which does the caching and dirty checking"
     status: planned
     role: implementation
@@ -1037,8 +1037,8 @@ tickets:
     blocks: ["MRC-14", "MRC-15"]
     promotion_order: 13
     promotion_predecessor: MRC-12
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-13-mono-repo-moon-build
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-13
     objective: >
       skill-manager shows an agent the build steps of a mono-repo and runs them,
       while an existing tool decides what is dirty and caches the outputs. The
@@ -1133,7 +1133,7 @@ tickets:
 
   # ---------------------------------------------------------------- wave 6
   - id: MRC-14
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/477
     title: "skt and one mono-repo skill tell a session what each mono-repo holds, with no new hooks, and workflows are moon tasks"
     status: planned
     role: implementation
@@ -1143,8 +1143,8 @@ tickets:
     blocks: ["MRC-15"]
     promotion_order: 14
     promotion_predecessor: MRC-13
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-14-mono-repo-skill-skt
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-14
     objective: >
       An agent that opens a session in a home with a mono-repo knows, without
       searching, what the repository contains, where its source is, how to build
@@ -1205,7 +1205,7 @@ tickets:
 
   # ---------------------------------------------------------------- wave 7
   - id: MRC-15
-    github_issue: null
+    github_issue: https://github.com/haydenrear/skill-manager/issues/478
     title: "Evaluate the four goals on the integrated epic"
     status: planned
     role: evaluation
@@ -1216,8 +1216,8 @@ tickets:
     blocks: []
     promotion_order: 15
     promotion_predecessor: MRC-14
-    feature_branch: null
-    worktree: null
+    feature_branch: feature/mrc-15-evaluate-goals
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-15
     objective: >
       Each goal is reported as baseline, measured, target and a verdict per
       clause, from a fresh run on the integrated epic tip.
