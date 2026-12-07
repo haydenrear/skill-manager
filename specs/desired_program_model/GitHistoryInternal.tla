@@ -48,9 +48,27 @@
 \*                      replacing a destination that is AHEAD of the source;
 \*                      "NOT_WHEN_AHEAD" never does.
 \*
+\* THE PUBLISH SLICE (PublishSpec, MRC-2 #465). Publish(h, c) above the line
+\* says only that a side branch reaches the remote. WHAT a `unit publish`
+\* commits was unmodelled, and three findings sat there (#400, DEF-HP6-001,
+\* DEF-HP6-002). The slice has its own variables (pb_*) and its own
+\* specification, so it ADDS its states to this module's instead of multiplying
+\* them: Spec pins every pb_* variable and PublishSpec pins the ref variables.
+\*   PublishStaging -- "ADD_ALL" (pre-#421): GitOps.commitAll ran `git add -A`
+\*                     and pushed untracked __pycache__ bytecode upstream.
+\*                     "EXCLUDE_GENERATED": the add carries
+\*                     GeneratedContent.EXCLUDE_PATHSPECS.
+\* Two FINDING configurations run the healthy constants against a property the
+\* shipped code does not have, and MUST FAIL: they keep an open finding
+\* executable rather than describing it as fixed.
+\*
 \* HOW TO RUN:
 \*   run_tlc.sh GitHistoryInternal.tla GitHistoryInternal.cfg             -> No error
 \*   run_tlc.sh GitHistoryInternal.tla GitHistoryInternal_regression_*.cfg -> MUST FAIL
+\*   run_tlc.sh GitHistoryInternal.tla GitHistoryInternal_publish.cfg     -> No error
+\*   run_tlc.sh GitHistoryInternal.tla GitHistoryInternal_finding_*.cfg   -> MUST FAIL
+\*   tlc2 -continue -config GitHistoryInternal_probe_publish.cfg GitHistoryInternal.tla
+\*                                                    -> all 3 probes violated
 
 EXTENDS Naturals, FiniteSets
 
@@ -61,13 +79,15 @@ CONSTANTS
   FastForward,      \* "ANY_SOURCE_REF" (pre-#390) | "HEAD_ANCESTOR"
   RemedyPolicy,     \* "SYNC_REGARDLESS" (pre-#390) | "NEVER_BACKWARDS"
   RecordRefs,       \* "ALL_REFS_DIGEST" (pre-#390) | "PUBLISHED_EXEMPT"
-  DisposalGuard     \* "NONE" (pre-#390) | "NOT_WHEN_AHEAD"
+  DisposalGuard,    \* "NONE" (pre-#390) | "NOT_WHEN_AHEAD"
+  PublishStaging    \* "ADD_ALL" (pre-#421) | "EXCLUDE_GENERATED"   (publish slice)
 
 ASSUME RefContainment \in {"ALL_REFS", "UNPUBLISHED_REFS"}
 ASSUME FastForward \in {"ANY_SOURCE_REF", "HEAD_ANCESTOR"}
 ASSUME RemedyPolicy \in {"SYNC_REGARDLESS", "NEVER_BACKWARDS"}
 ASSUME RecordRefs \in {"ALL_REFS_DIGEST", "PUBLISHED_EXEMPT"}
 ASSUME DisposalGuard \in {"NONE", "NOT_WHEN_AHEAD"}
+ASSUME PublishStaging \in {"ADD_ALL", "EXCLUDE_GENERATED"}
 
 Homes == {"Src", "Dst"}
 Trunk == 0..MaxTrunk
@@ -89,6 +109,22 @@ VARIABLES
 
 vars == << head, local, tracked, ttrunk, rtrunk, published, created, gone, rewound, rec,
           dstClean >>
+
+\* The publish slice's variables; see PUBLISH CONTENT below.
+VARIABLES
+  pb_work,      \* SUBSET Kinds   paths whose bytes differ from the checkout's HEAD
+  pb_branch,    \* SUBSET Kinds   committed on skill/<ticket>-<unit>, beyond the base
+  pb_remote,    \* SUBSET Kinds   on the remote's publish branch
+  pb_trunk,     \* SUBSET Kinds   pushed straight to the trunk
+  pb_status,    \* the last publish's UnitPublisher.Status, or "none"
+  pb_promised,  \* what the last --dry-run said it would do
+  pb_direct,    \* BOOLEAN        --direct was ever asked for
+  pb_frozen     \* BOOLEAN, fixed the home is frozen (HomePolicy.requireLive)
+
+pub_vars == << pb_work, pb_branch, pb_remote, pb_trunk, pb_status, pb_promised,
+               pb_direct, pb_frozen >>
+
+all_vars == << vars, pub_vars >>
 
 \* ------------------------------------------------------------- reachability
 
@@ -263,7 +299,154 @@ Next ==
   \/ SyncApply
   \/ CloseOut
 
-Spec == Init /\ [][Next /\ UNCHANGED dstClean]_vars
+\* ---------------------------------------------------------- PUBLISH CONTENT
+\* One unit checkout in one home, and its remote. Executable pins: the unit
+\* tests of #421 (GeneratedContent) and UnitPublisherTest.
+\*
+\* A path is one of three kinds, by who made it and whether git tracks it:
+\*   authored      -- a file an agent wrote or edited
+\*   new_cache     -- UNTRACKED bytecode a local test run left (__pycache__, *.pyc)
+\*   tracked_cache -- bytecode ALREADY tracked upstream, rewritten by a test run
+Kinds == {"authored", "new_cache", "tracked_cache"}
+Generated == {"new_cache", "tracked_cache"}
+PubStatuses == {"none", "PUBLISHED", "PUSHED_DIRECT", "NOTHING_TO_PUBLISH",
+                "PLANNED", "REFUSED_FROZEN"}
+
+PublishIdle ==
+  /\ pb_work = {}
+  /\ pb_branch = {}
+  /\ pb_remote = {}
+  /\ pb_trunk = {}
+  /\ pb_status = "none"
+  /\ pb_promised = "none"
+  /\ pb_direct = FALSE
+  /\ pb_frozen = FALSE
+
+PublishTypeOK ==
+  /\ pb_work \subseteq Kinds
+  /\ pb_branch \subseteq Kinds
+  /\ pb_remote \subseteq Kinds
+  /\ pb_trunk \subseteq Kinds
+  /\ pb_status \in PubStatuses
+  /\ pb_promised \in {"none", "commit", "push"}
+  /\ pb_direct \in BOOLEAN
+  /\ pb_frozen \in BOOLEAN
+
+\* An agent edits the unit, or a local test run leaves bytecode behind.
+ChangeWorktree(k) ==
+  /\ k \notin pb_work
+  /\ pb_work' = pb_work \cup {k}
+  /\ pb_status' = "none"
+  /\ pb_promised' = "none"
+  /\ UNCHANGED << pb_branch, pb_remote, pb_trunk, pb_direct, pb_frozen >>
+
+\* GitOps.commitAll: `git add -A -- :/` plus, since #421, the exclusion
+\* pathspecs. They exclude a tracked *.pyc as well as an untracked one.
+Staged ==
+  IF PublishStaging = "ADD_ALL" THEN pb_work ELSE pb_work \ Generated
+
+\* @command PublishUnit
+\* @result UnitPublisher.Status
+\* @port UnitPublisher.publish (GitOps.switchToBranch, commitAll, push)
+\* `skill-manager unit publish <unit> --ticket <t> [--direct] [--dry-run]`.
+\* The commit lands on skill/<ticket>-<unit>; only --direct writes the trunk.
+\* The branch is entered with `git switch`, so a re-publish ADDS to pb_branch.
+PublishUnit(direct, dry) ==
+  IF pb_frozen
+    THEN \* a frozen home's contents are evidence: nothing is committed into it
+         /\ pb_status' = "REFUSED_FROZEN"
+         /\ UNCHANGED << pb_work, pb_branch, pb_remote, pb_trunk, pb_promised,
+                         pb_direct, pb_frozen >>
+  ELSE IF dry
+    THEN \* `dirty` is GitOps.hasWorktreeChanges: raw `git status --porcelain`
+         /\ pb_status' = "PLANNED"
+         /\ pb_promised' = IF pb_work # {} THEN "commit" ELSE "push"
+         /\ UNCHANGED << pb_work, pb_branch, pb_remote, pb_trunk, pb_direct, pb_frozen >>
+  ELSE LET branch == pb_branch \cup Staged IN
+       /\ pb_promised' = "none"
+       /\ pb_work' = pb_work \ Staged
+       /\ pb_branch' = branch
+       /\ pb_direct' = (pb_direct \/ direct)
+       /\ UNCHANGED pb_frozen
+       /\ IF branch = {}
+            THEN \* nothing staged and no commits beyond the base
+                 /\ pb_status' = "NOTHING_TO_PUBLISH"
+                 /\ UNCHANGED << pb_remote, pb_trunk >>
+            ELSE IF direct
+            THEN /\ pb_status' = "PUSHED_DIRECT"
+                 /\ pb_trunk' = pb_trunk \cup branch
+                 /\ UNCHANGED pb_remote
+            ELSE /\ pb_status' = "PUBLISHED"
+                 /\ pb_remote' = pb_remote \cup branch
+                 /\ UNCHANGED pb_trunk
+
+PublishNext ==
+  \/ \E k \in Kinds : ChangeWorktree(k)
+  \/ \E direct \in BOOLEAN, dry \in BOOLEAN : PublishUnit(direct, dry)
+
+\* The ref slice held at one point of its Init.
+RefIdle ==
+  /\ head = [h \in Homes |-> 0]
+  /\ local = [h \in Homes |-> {}]
+  /\ tracked = [h \in Homes |-> {}]
+  /\ ttrunk = [h \in Homes |-> 0]
+  /\ rtrunk = 0
+  /\ published = {}
+  /\ created = {}
+  /\ gone = FALSE
+  /\ rewound = FALSE
+  /\ rec = [head |-> 0, local |-> {}, tracked |-> {}, ttrunk |-> 0, about |-> TRUE]
+  /\ dstClean = TRUE
+
+PublishSpec ==
+  /\ RefIdle
+  /\ pb_work = {} /\ pb_branch = {} /\ pb_remote = {} /\ pb_trunk = {}
+  /\ pb_status = "none" /\ pb_promised = "none" /\ pb_direct = FALSE
+  /\ pb_frozen \in BOOLEAN
+  /\ [][PublishNext /\ UNCHANGED vars]_all_vars
+
+\* @invariant GeneratedBytecodeIsNeverPublished
+\* #400: nothing a test run generated reaches the unit's repository.
+GeneratedBytecodeIsNeverPublished ==
+  (pb_remote \cup pb_trunk) \cap Generated = {}
+
+\* @invariant APublishNeverWritesTheTrunkUnasked
+APublishNeverWritesTheTrunkUnasked == pb_trunk # {} => pb_direct
+
+\* @invariant AFrozenHomeIsNeverCommittedInto
+AFrozenHomeIsNeverCommittedInto ==
+  pb_frozen => pb_branch = {} /\ pb_remote = {} /\ pb_trunk = {}
+
+\* @invariant APublishedUnitLeavesNoAuthoredEditBehind
+\* A publish that reported success, or reported nothing to publish, left no
+\* authored edit uncommitted, and what it committed is where it said.
+APublishedUnitLeavesNoAuthoredEditBehind ==
+  /\ pb_status \in {"PUBLISHED", "PUSHED_DIRECT", "NOTHING_TO_PUBLISH"}
+       => "authored" \notin pb_work
+  /\ pb_status = "PUBLISHED" => pb_branch \subseteq pb_remote
+  /\ pb_status = "PUSHED_DIRECT" => pb_branch \subseteq pb_trunk
+
+\* ---- OPEN FINDINGS, healthy constants; each MUST be violated (finding cfgs)
+\* DEF-HP6-002: --dry-run reads raw porcelain, so a bytecode-only divergence
+\* is reported as "would commit local changes" and the real run commits nothing.
+ADryRunPromisesOnlyWhatAPublishWouldCommit ==
+  pb_promised = "commit" => pb_work \ Generated # {}
+
+\* DEF-HP6-001: the exclusion pathspecs also cover bytecode that is ALREADY
+\* tracked, so a rewritten tracked *.pyc is neither re-staged nor removed and
+\* the checkout stays different from the branch it just published.
+APublishLeavesNoTrackedFileDiverged ==
+  pb_status \in {"PUBLISHED", "PUSHED_DIRECT", "NOTHING_TO_PUBLISH"}
+    => "tracked_cache" \notin pb_work
+
+\* ---- reach probes, healthy constants, `tlc2 -continue`: each MUST be violated
+ProbePublishNeverPublished == pb_status # "PUBLISHED"
+ProbePublishNeverLeftBytecodeBehind ==
+  ~(pb_status = "PUBLISHED" /\ pb_work \cap Generated # {})
+ProbePublishNeverRefusedFrozen == pb_status # "REFUSED_FROZEN"
+
+\* Spec never moves the publish slice: every pb_* variable stays at PublishIdle.
+Spec == Init /\ PublishIdle /\ [][Next /\ UNCHANGED dstClean /\ UNCHANGED pub_vars]_all_vars
 
 \* --------------------------------------------------------------- invariants
 
