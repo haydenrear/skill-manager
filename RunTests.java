@@ -271,6 +271,10 @@ public class RunTests {
         // beside the repair half it had to stop disagreeing with.
         failures += dev.skillmanager.cli.HelpIsTextOnlyTest.run();
         failures += dev.skillmanager.commands.HomeReportsMarkWhatTheyInventTest.run();
+        // MRC-5 (#468): the cache description, its resolver and the cache commands.
+        failures += dev.skillmanager.policy.CacheDescriptionTest.run();
+        failures += dev.skillmanager.policy.CacheResolverTest.run();
+        failures += dev.skillmanager.commands.CacheCommandTest.run();
         failures += HomeVerifyDiagnosticTextTest.run();
         failures += dev.skillmanager.commands.HomeUnresolvedGateTest.run();
         failures += dev.skillmanager.store.ChildHomeShimIsolationTest.run();

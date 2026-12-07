@@ -57,6 +57,17 @@ public final class PluginParser {
         return Files.isRegularFile(dir.resolve(PLUGIN_JSON_PATH));
     }
 
+    /**
+     * The {@code [cache]} table of {@code pluginDir}'s
+     * {@code skill-manager-plugin.toml} (MRC-5, #468); empty when the file or
+     * the table is absent. Read apart from {@link #load}, for the reason
+     * {@link SkillParser#cacheDescription} gives.
+     */
+    public static dev.skillmanager.policy.CacheDescription cacheDescription(Path pluginDir)
+            throws IOException {
+        return dev.skillmanager.policy.CacheDescription.read(pluginDir.resolve(TOML_FILENAME));
+    }
+
     public static PluginUnit load(Path pluginDir) throws IOException {
         Path pluginJsonPath = pluginDir.resolve(PLUGIN_JSON_PATH);
         if (!Files.isRegularFile(pluginJsonPath)) {

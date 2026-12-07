@@ -116,6 +116,14 @@ final class AgenticCacheSupport {
     static final List<String> CLASSES = List.of(CLASS_SKILL_SCRIPT, CLASS_UV_TOOLS, CLASS_NPM,
             CLASS_TOOLS, CLASS_PM, CLASS_UNITS, CLASS_OTHER);
 
+    /**
+     * The cache description's layers, most specific first, as {@code cache
+     * describe} names them (MRC-5, #468). The reading carries one entry per
+     * layer under {@code description.layers}.
+     */
+    static final List<String> DESCRIPTION_LAYERS =
+            List.of("creation", "home", "project", "monorepo", "unit", "default");
+
     /** Reference names the probe is asked about. */
     static final String REF_PROJECT = "project";
     static final String REF_PACKAGE_CACHE = "package_cache";

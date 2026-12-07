@@ -178,8 +178,15 @@ public final class ArtifactsCommand implements Callable<Integer> {
                 return 1;
             }
             Artifact artifact = found.get();
+            List<java.util.Map<String, Object>> cache = cacheModes(store, artifact);
             if (json) {
-                return JsonOutput.print(ArtifactReport.of(index, List.of(artifact))) ? 0 : 2;
+                // The report's own schema is untouched; `cache` is one added
+                // top-level key (MRC-5, #468).
+                com.fasterxml.jackson.databind.node.ObjectNode doc =
+                        new com.fasterxml.jackson.databind.ObjectMapper()
+                                .valueToTree(ArtifactReport.of(index, List.of(artifact)));
+                doc.putPOJO("cache", cache);
+                return JsonOutput.print(doc) ? 0 : 2;
             }
             System.out.println("id:              " + artifact.id());
             System.out.println("kind:            " + artifact.kind().id());
@@ -206,6 +213,12 @@ public final class ArtifactsCommand implements Callable<Integer> {
             for (Artifact.Output output : artifact.outputs()) {
                 System.out.printf("  %-10s %-8s %s%n",
                         lower(output.presence().name()), lower(output.scope().name()), output.path());
+            }
+            System.out.println("cache:");
+            if (cache.isEmpty()) System.out.println("  (no output under a cache class)");
+            for (java.util.Map<String, Object> row : cache) {
+                System.out.printf("  %-13s %-8s decided by %s: %s%n", row.get("class"),
+                        row.get("mode"), row.get("layer"), row.get("source"));
             }
             if (!artifact.recorded().isEmpty()) {
                 System.out.println("recorded:");
@@ -511,6 +524,47 @@ public final class ArtifactsCommand implements Callable<Integer> {
      * a path that is not a home reads exactly like a report about an empty one,
      * and the wrong path is usually the one already in the operator's hand.
      */
+    /**
+     * The cache class each of {@code artifact}'s in-home outputs falls under
+     * (for a CLI shim, the class of the tree it runs out of), with its
+     * effective mode and the layer that decided it (MRC-5, #468). An
+     * artifact owned by a unit is asked through that unit's own description.
+     */
+    static List<java.util.Map<String, Object>> cacheModes(SkillStore store, Artifact artifact) {
+        List<java.util.Map<String, Object>> out = new ArrayList<>();
+        dev.skillmanager.policy.CacheResolver resolver;
+        try {
+            resolver = dev.skillmanager.policy.CacheResolver.forHome(store);
+        } catch (IOException unreadable) {
+            return out;
+        }
+        java.util.Set<dev.skillmanager.policy.CacheDescription.CacheClass> seen =
+                new java.util.LinkedHashSet<>();
+        // A CLI shim lands in bin/, which is no class; what it runs out of is
+        // its backend's tree, and that is the class a reader is asking about.
+        dev.skillmanager.policy.CacheDescription.CacheClass backing =
+                CacheCommand.classOfShim(artifact.id());
+        if (backing != null) seen.add(backing);
+        for (Artifact.Output output : artifact.outputs()) {
+            if (output.scope() != Artifact.Scope.HOME) continue;
+            dev.skillmanager.policy.CacheDescription.CacheClass cls =
+                    CacheCommand.classOf(output.path());
+            if (cls != null) seen.add(cls);
+        }
+        for (dev.skillmanager.policy.CacheDescription.CacheClass cls : seen) {
+            String unit = artifact.owner() != null && resolver.units().containsKey(artifact.owner())
+                    ? artifact.owner() : null;
+            dev.skillmanager.policy.CacheResolver.Decision d = resolver.resolve(cls, unit);
+            java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("class", cls.wire());
+            row.put("mode", d.mode().wire());
+            row.put("layer", d.layer().wire());
+            row.put("source", d.source());
+            out.add(row);
+        }
+        return out;
+    }
+
     static SkillStore requireHome() {
         SkillStore store = SkillStore.defaultStore();
         if (store.isHome()) return store;

@@ -224,4 +224,19 @@ summary.worktree_<k>_build_wall_ms          _build_df_delta_kib
 summary.worktree_<k>_total_wall_ms          _total_df_delta_kib
 summary.worktree_<k>_private_bytes
 summary.worktree_<k>_private_bytes_by_class.<class>
+description.probe_class                     MRC-5 (#468), clause (b)
+description.layers.<layer>.{exercised, expected_mode, mode, decided_by, decides}
+description.layers_exercised                .layers_deciding
+description.every_exercised_layer_decides
+description.cache_set_replaces_the_creation_choice
+description.unhonourable_mode_refused
+description.profile_full_every_class_private
+description.description_change_moved_nothing
+description.clone.lazy_artifacts_declared   .clone.classes
+summary.description_layers_exercised        .description_layers_deciding
 ```
+
+`<layer>` is one of `creation`, `home`, `project`, `monorepo`, `unit`,
+`default`. The `description.*` fields were added by MRC-5 after the baseline
+run above; that run's `reading.json` does not hold them. `decides` is null for a
+layer that was not exercised (`monorepo`, until MRC-10).

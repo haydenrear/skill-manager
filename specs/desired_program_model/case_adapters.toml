@@ -27,6 +27,9 @@ adapter = "specs.program_model.production_adapters:CliHelpAdapter"
 [adapters.RenderSandboxCommandHelp]
 adapter = "specs.program_model.production_adapters:CliHelpAdapter"
 
+[adapters.RenderCacheCommandHelp]
+adapter = "specs.program_model.production_adapters:CliHelpAdapter"
+
 [adapters.RenderGatewayAttachDetachHelp]
 adapter = "specs.program_model.production_adapters:CliHelpAdapter"
 

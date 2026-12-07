@@ -569,6 +569,8 @@ public final class JsonContractTest {
                 "--from", "/nonexistent/sm-guard/a", "--to", "/nonexistent/sm-guard/b");
         expect("skill-manager home describe", Mode.FAILS,
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        expect("skill-manager cache describe", Mode.FAILS,
+                "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
         // HIS-13. The DETECT spelling, deliberately: it is the default and it
         // is the one an operator and a graph node run. `--fix` shares the
         // document shape and adds three fields, and pinning the read-only form

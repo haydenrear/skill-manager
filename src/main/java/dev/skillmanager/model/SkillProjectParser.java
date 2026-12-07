@@ -46,6 +46,19 @@ public final class SkillProjectParser {
         return null;
     }
 
+    /**
+     * The {@code [cache]} table of {@code projectDir}'s project manifest
+     * (MRC-5, #468); empty when there is no manifest or no table. Read apart
+     * from {@link #load}, so a project without the table loads exactly as it did.
+     */
+    public static dev.skillmanager.policy.CacheDescription cacheDescription(Path projectDir)
+            throws IOException {
+        Path manifest = findManifest(projectDir);
+        return manifest == null
+                ? dev.skillmanager.policy.CacheDescription.EMPTY
+                : dev.skillmanager.policy.CacheDescription.read(manifest);
+    }
+
     public static SkillProject load(Path projectDir) throws IOException {
         return loadManifest(requireManifest(projectDir), projectDir);
     }

@@ -1869,6 +1869,10 @@ validationGraph {
      *                         unit store) by the extent probe home-clone uses
      *   worktree.b.*          the same for a second worktree home, also asked
      *                         what it shares with the first
+     *   description.layers    clause (b), MRC-5 (#468): in a probe home of its
+     *                         own, each layer of the cache description is set in
+     *                         turn and `cache describe --json` is asked which
+     *                         one decided (asserted)
      *   reading.recorded      one reading.json / reading.md per run, and the
      *                         list of field names later tickets may assert on
      *   torn.down             stops the fixture's gateway; on a dedicated
@@ -1909,6 +1913,7 @@ validationGraph {
         node("sources/agentic-cache/AgenticCacheWorktreeABuilt.java")
         node("sources/agentic-cache/AgenticCacheWorktreeBCreated.java")
         node("sources/agentic-cache/AgenticCacheWorktreeBBuilt.java")
+        node("sources/agentic-cache/AgenticCacheDescriptionLayers.java")
         node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
         node("sources/agentic-cache/AgenticCacheTornDown.java")
     }
