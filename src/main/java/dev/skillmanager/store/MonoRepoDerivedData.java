@@ -1,5 +1,7 @@
 package dev.skillmanager.store;
 
+import dev.skillmanager.util.Log;
+
 import java.nio.file.Path;
 
 /**
@@ -15,10 +17,14 @@ import java.nio.file.Path;
  * {@link MonoRepos#forget} (uninstall, release). Both call here, last, after
  * the records are on disk. Nothing else needs to remember to.
  *
- * <p>Today both methods do nothing: the generator is MRC-14's. It reads the
- * records and the checkout it is handed and writes its data; it must not move
- * the checkout or write a record, and a failure here must not undo the step
- * that called it (the callers do not catch on its behalf, so throw nothing).
+ * <p>The generator is {@link dev.skillmanager.repo.MonoRepoDataGenerator}
+ * (MRC-14, #477): one file per mono-repo per home,
+ * {@code <home>/cache/mono-repos/<repo>.json}, the {@code repo show --json}
+ * document as of this move. It reads the records and the checkout and writes
+ * that file; it moves no checkout and writes no record. A failure here does
+ * not undo the step that called it: it is logged as a warning, the old file
+ * (if any) is left, and {@code repo show} reports {@code derived.current:
+ * false} with the command that regenerates it. Nothing is thrown.
  */
 public final class MonoRepoDerivedData {
 
@@ -32,11 +38,22 @@ public final class MonoRepoDerivedData {
      *                 (an ancestor's, for a link)
      */
     public static void afterCheckoutMove(SkillStore store, String repo, Path checkout) {
-        // MRC-14: regenerate the per-repository derived data here.
+        try {
+            dev.skillmanager.repo.MonoRepoDataGenerator.write(store, repo);
+        } catch (java.io.IOException | RuntimeException failed) {
+            Log.warn("mono-repo %s: its derived data was not regenerated (%s). The step that moved "
+                    + "the checkout is unaffected; rewrite it with `%s`", repo, failed.getMessage(),
+                    dev.skillmanager.repo.MonoRepoDataGenerator.command(store, repo));
+        }
     }
 
     /** {@code repo} was dropped from {@code store}: its derived data goes with it. */
     public static void afterRemoval(SkillStore store, String repo) {
-        // MRC-14: delete the per-repository derived data here.
+        try {
+            dev.skillmanager.repo.MonoRepoDataGenerator.delete(store, repo);
+        } catch (java.io.IOException | RuntimeException failed) {
+            Log.warn("mono-repo %s: its derived data %s was not deleted (%s)", repo,
+                    dev.skillmanager.repo.MonoRepoDataGenerator.file(store, repo), failed.getMessage());
+        }
     }
 }

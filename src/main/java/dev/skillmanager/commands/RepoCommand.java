@@ -11,6 +11,8 @@ import dev.skillmanager.model.UnitKind;
 import dev.skillmanager.policy.CacheDescription.CacheClass;
 import dev.skillmanager.policy.CacheResolver;
 import dev.skillmanager.repo.BuildRunner;
+import dev.skillmanager.repo.MonoRepoDataGenerator;
+import dev.skillmanager.repo.RepoAgent;
 import dev.skillmanager.repo.RepoBuild;
 import dev.skillmanager.source.GitOps;
 import dev.skillmanager.source.InstalledUnit;
@@ -60,6 +62,7 @@ import java.util.concurrent.Callable;
                 RepoCommand.ShowCmd.class,
                 RepoCommand.ProvisionCmd.class,
                 RepoCommand.EnvCmd.class,
+                RepoCommand.DeriveCmd.class,
                 RepoCommand.PublishCmd.class,
                 RepoCommand.ReleaseCmd.class
         })
@@ -67,6 +70,9 @@ public final class RepoCommand implements Callable<Integer> {
 
     /** Version of the {@code --json} documents. Bumped on a breaking change. */
     public static final int SCHEMA = 1;
+
+    /** The runner project whose targets are the repository's workflows, by convention. */
+    public static final String WORKFLOWS_PROJECT = "workflows";
 
     /** The manifest or the checkout could not be read. */
     public static final int UNREADABLE_EXIT_CODE = 1;
@@ -566,6 +572,110 @@ public final class RepoCommand implements Callable<Integer> {
         }
     }
 
+    // ----------------------------------------------------------------- derive
+
+    /**
+     * {@code repo derive <name>}: rewrite the derived data by hand (MRC-14).
+     * Every move of a checkout that skill-manager makes rewrites it already;
+     * this is for the moves it does not make (a commit made in the checkout
+     * with git, a manifest edited in place, a parent's checkout that moved
+     * under a home that links to it) and for a file that was deleted.
+     */
+    @Command(name = "derive",
+            description = "Rewrite a mono-repo's derived data, the file skt and the mono-repo "
+                    + "skill read (<home>/cache/mono-repos/<name>.json): the `repo show --json` "
+                    + "document as of now. Install, sync, publish and a home sync already rewrite "
+                    + "it; run this after committing in the checkout with git or editing the "
+                    + "manifest in place. --check writes nothing and exits 1 when it is stale.")
+    public static final class DeriveCmd implements Callable<Integer> {
+
+        @Parameters(index = "0", arity = "0..1", paramLabel = "<name>", description = "The mono-repo's name.")
+        String name;
+
+        @Option(names = "--all", description = "Every mono-repo this home holds.")
+        boolean all;
+
+        @Option(names = "--check",
+                description = "Write nothing: say whether the file is current. Exit 1 when it is not.")
+        boolean check;
+
+        @Option(names = "--home",
+                description = "Skill Manager home to write. Defaults to $SKILL_MANAGER_HOME.")
+        Path home;
+
+        @Option(names = "--json", description = "Emit machine-readable JSON.")
+        boolean json;
+
+        private final SkillStore injectedStore;
+
+        public DeriveCmd() { this(null, null); }
+
+        public DeriveCmd(SkillStore injectedStore, String name) {
+            this.injectedStore = injectedStore;
+            this.name = name;
+        }
+
+        public DeriveCmd check(boolean value) { this.check = value; return this; }
+
+        public DeriveCmd all(boolean value) { this.all = value; return this; }
+
+        @Override
+        public Integer call() {
+            SkillStore store = requireHome(injectedStore, home, "repo derive");
+            if (store == null) {
+                if (json) JsonOutput.print(error("not_a_home", "not a Skill Manager home"));
+                return NotAHomeException.EXIT_CODE;
+            }
+            boolean named = name != null && !name.isBlank();
+            if (all == named) {
+                String message = "name one mono-repo, or pass --all";
+                Log.error("%s", message);
+                if (json) JsonOutput.print(error("usage", message));
+                return UNKNOWN_NAME_EXIT_CODE;
+            }
+            if (named && !MonoRepos.isInstalled(store, name)) {
+                String message = "no mono-repo named '" + name + "' is installed in " + store.root();
+                Log.error("%s", message);
+                if (json) JsonOutput.print(error("unknown_repo", message));
+                return UNKNOWN_NAME_EXIT_CODE;
+            }
+            List<Map<String, Object>> rows = new ArrayList<>();
+            int worst = 0;
+            for (String repo : all ? MonoRepos.names(store) : List.of(name)) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("name", repo);
+                try {
+                    if (!check) MonoRepoDataGenerator.write(store, repo);
+                    MonoRepoDataGenerator.Status status =
+                            MonoRepoDataGenerator.status(store, repo, describeCheckout(store, repo));
+                    row.put("written", !check);
+                    row.put("derived", status.describe());
+                    if (!status.current()) {
+                        worst = Math.max(worst, UNREADABLE_EXIT_CODE);
+                        if (!json) Log.warn("%s: %s", repo, status.problem());
+                    } else if (!json) {
+                        Log.ok("%s: %s %s", repo, check ? "current" : "wrote", status.path());
+                    }
+                } catch (IOException | RuntimeException failed) {
+                    worst = Math.max(worst, UNREADABLE_EXIT_CODE);
+                    row.put("written", false);
+                    row.put("error", String.valueOf(failed.getMessage()));
+                    if (!json) Log.error("repo derive %s: %s", repo, failed.getMessage());
+                }
+                rows.add(row);
+            }
+            if (json) {
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("schema", SCHEMA);
+                out.put("home", store.root().toString());
+                out.put("check", check);
+                out.put("repos", rows);
+                if (!JsonOutput.print(out)) return 2;
+            }
+            return worst;
+        }
+    }
+
     // ---------------------------------------------------------------- reports
 
     /** One row of {@code repo list}. */
@@ -592,6 +702,40 @@ public final class RepoCommand implements Callable<Integer> {
      *     manifest in it cannot be parsed
      */
     public static Map<String, Object> describe(SkillStore store, String name) throws IOException {
+        Map<String, Object> core = describeCheckout(store, name);
+        MonoRepoDataGenerator.Status derived = MonoRepoDataGenerator.status(store, name, core);
+        if (!derived.current()) {
+            @SuppressWarnings("unchecked")
+            List<String> problems = (List<String>) core.get("problems");
+            problems.add(derived.problem());
+        }
+        return withDerived(core, derived.describe());
+    }
+
+    /**
+     * {@code core} with a {@code derived} section, placed before {@code tables}:
+     * the one shape both {@code repo show --json} and the derived file have.
+     */
+    public static Map<String, Object> withDerived(Map<String, Object> core, Map<String, Object> derived) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : core.entrySet()) {
+            if (e.getKey().equals("tables")) out.put("derived", derived);
+            out.put(e.getKey(), e.getValue());
+        }
+        out.putIfAbsent("derived", derived);
+        return out;
+    }
+
+    /**
+     * Everything {@code repo show --json} says except the {@code derived}
+     * section: the description of the checkout as it is now. The derived
+     * data is this document, written when the checkout moves (MRC-14), so the
+     * two cannot disagree about anything but when they were computed.
+     *
+     * @throws IOException when the home has no checkout to read, or the
+     *     manifest in it cannot be parsed
+     */
+    public static Map<String, Object> describeCheckout(SkillStore store, String name) throws IOException {
         InstalledUnit record = MonoRepos.record(store, name).orElseThrow(
                 () -> new IOException("no mono-repo named '" + name + "' is installed"));
         Holding holding = MonoRepos.holding(store, name);
@@ -713,6 +857,11 @@ public final class RepoCommand implements Callable<Integer> {
 
         out.put("cache", cache(store, manifest, checkout, problems));
         out.put("build", build(store, name, true, problems));
+        // MRC-14 (#477): what the repository says to an agent. Advice, so a
+        // malformed key is a problem here and never a refusal.
+        RepoAgent agent = RepoAgent.of(manifest);
+        out.put("agent", agent.describe(checkout));
+        problems.addAll(agent.problemsIn(checkout));
         out.put("dependencies", dependencies);
         // Which top-level tables the manifest holds: [build] and [agent] are
         // read by the tickets that own them (MRC-13, MRC-14), from this parse.
@@ -879,6 +1028,12 @@ public final class RepoCommand implements Callable<Integer> {
         }
         out.put("targets", targets);
         out.put("targets_error", targetsError);
+        // A workflow is a target of the project named `workflows` (MRC-14).
+        List<String> workflows = new ArrayList<>();
+        for (Map<String, Object> t : targets) {
+            if (WORKFLOWS_PROJECT.equals(t.get("project"))) workflows.add(String.valueOf(t.get("target")));
+        }
+        out.put("workflows", workflows);
         return out;
     }
 
@@ -977,6 +1132,26 @@ public final class RepoCommand implements Callable<Integer> {
                         last == null ? "" : dash(last.get("at")) + " " + shortHash(last.get("hash"))
                                 + (last.get("cache") == null ? "" : " cache " + last.get("cache")));
             }
+        }
+        Map<String, Object> agent = (Map<String, Object>) r.get("agent");
+        if (agent != null && Boolean.TRUE.equals(agent.get("declared"))) {
+            System.out.println("agent:");
+            if (agent.get("summary") != null) System.out.println("  " + agent.get("summary"));
+            for (String line : (List<String>) agent.get("status_lines")) System.out.println("  | " + line);
+            for (Map<String, Object> e : (List<Map<String, Object>>) agent.get("entry_points")) {
+                System.out.printf("  read  %-18s %s%n", e.get("name"), e.get("absolute_path"));
+            }
+            Map<String, Object> notes = (Map<String, Object>) agent.get("notes");
+            if (notes != null) System.out.println("  notes " + notes.get("absolute_path"));
+            Map<String, Object> unknown = (Map<String, Object>) agent.get("unknown");
+            if (!unknown.isEmpty()) {
+                System.out.println("  kept, not read: " + String.join(", ", unknown.keySet()));
+            }
+        }
+        Map<String, Object> derived = (Map<String, Object>) r.get("derived");
+        if (derived != null) {
+            System.out.println("derived   " + derived.get("path") + (Boolean.TRUE.equals(derived.get("current"))
+                    ? " (current)" : " (NOT current: " + derived.get("reason") + ")"));
         }
         List<Map<String, Object>> deps = (List<Map<String, Object>>) r.get("dependencies");
         if (!deps.isEmpty()) {

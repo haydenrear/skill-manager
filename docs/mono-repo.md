@@ -37,8 +37,11 @@ path = "cli/build"
 runner = "moon"
 version = "2.6.8"
 
-# [agent] is read by a later ticket. Any other top-level table is parsed and
-# kept, never refused.
+[agent]                    # optional: what a session is told, see "For an agent" below
+summary = "…"
+status_lines = ["…"]
+
+# Any other top-level table is parsed and kept, never refused.
 ```
 
 ### Membership is the listed set
@@ -337,10 +340,19 @@ stable form, `schema: 1`:
                  "source": "…", "declared_by_repo": false}],
     "dirs": [{"name": "cli-build", "path": "cli/build", "mode": "private"}]
   },
+  "agent": {"declared": true, "summary": "…", "status_lines": ["…"],
+            "entry_points": [{"name": "cli", "path": "cli/hello_mono/__main__.py",
+                              "absolute_path": "/…", "present": true}],
+            "notes": {"path": "docs/agent-notes.md", "absolute_path": "/…", "present": true},
+            "unknown": {}, "raw": {"summary": "…", "…": "…"}},
   "dependencies": [
     {"member": "…", "kind": "cli", "name": "…", "backend": "…", "spec": "…",
      "provisioned": true, "path": "…", "resolved_path": "…"}
   ],
+  "derived": {"path": "/…/.skill-manager/cache/mono-repos/hello-mono-repo.json",
+              "exists": true, "commit": "<sha>", "generated_at": "…",
+              "current": true, "reason": null,
+              "regenerate": "skill-manager repo derive hello-mono-repo --home /…/.skill-manager"},
   "tables": ["repo", "cache"],
   "problems": []
 }
@@ -349,11 +361,125 @@ stable form, `schema: 1`:
 `holding` is one of `primary`, `worktree`, `clone`, `link`, `project`.
 `problems` lists what disagrees between the manifest and the records (a member
 listed with no record, a record the manifest no longer lists, an unreadable
-member). Exit codes: `0`; `1` the repository could not be read; `2` no
+member), a malformed `[agent]` key, and derived data that is stale or missing,
+with the command that rewrites it. Exit codes: `0`; `1` the repository could not be read; `2` no
 mono-repo of that name; and the not-a-home code for a `--home` that is not one.
 
 `repo list --json` is `{"schema": 1, "home": "…", "repos": [{name, version,
 holding, checkout, commit, origin, members}]}`.
+
+## For an agent: the derived data, `[agent]`, `skt status`
+
+A session that opens in a home holding a mono-repo is told about it by the
+tools it already has. There is no per-repository skill and no extra hook:
+
+- **one skill**, `mono-repo`, ships in the `tla-spec-dev` plugin beside `skt`
+  and holds the how-to; it carries no facts about any one repository;
+- **one file per mono-repo per home** carries the facts, and `skt status`
+  (so the existing session-start report) prints a few lines from it.
+
+### The derived data
+
+```
+<home>/cache/mono-repos/<repo>.json
+```
+
+It is the `repo show --json` document above as it was when the checkout last
+moved, written by the same code, with the `derived` section replaced by a
+header:
+
+```json
+"derived": {"schema": 1, "kind": "skill-manager/mono-repo-derived",
+            "path": "<home>/cache/mono-repos/hello-mono-repo.json",
+            "commit": "<sha the checkout was at>",
+            "manifest_sha256": "<of skill-manager-repo.toml as read>",
+            "generated_at": "2026-12-07T21:04:11.120Z",
+            "regenerate": "skill-manager repo derive hello-mono-repo --home <home>"}
+```
+
+So it holds the name, version and description, the home and what it holds,
+the checkout's path, commit, branch and whether it is writable, the source
+roots, every member with its qualified name, kind, path, contained skills and
+`holds_flat_name`, the `[agent]` table, the build runner with its exposed
+targets and `workflows` (the targets of the project named `workflows`) and
+what the runner last said of each, the cache modes in effect for every class
+and for the runner's store, and the run log's path.
+
+**It is rewritten in the step that moves the checkout**: install, `sync
+<repo>` (and a pin), `repo publish`, a `home sync` merge, provisioning a child
+home, `project resolve`. All of them restate the records through one function
+(`MonoRepos.restate`), and that function writes the file last. It is deleted
+when the repository leaves the home. Writing is atomic (a temporary file,
+then a rename), so a reader never sees half of it. A failure to write it does
+not fail the step: a warning is logged and `repo show` reports it.
+
+It lives under `cache/`, which `home clone` never copies (the file names this
+home's absolute paths; a clone's own is written when its checkout is
+provisioned) and which is not a place a mono-repo is looked for. It is never
+inside the checkout, so it is never committed.
+
+`repo show --json` says whether the file is **current**: it names this home,
+the checkout's commit and the manifest's content. A move skill-manager did not
+make leaves it stale: a commit made in the checkout with `git`, a manifest
+edited in place, or, for a home that only links, its parent's checkout
+moving. That is a `problem` naming the fix:
+
+```
+skill-manager repo derive <name> [--check] [--home <dir>] [--json]
+skill-manager repo derive --all
+```
+
+`--check` writes nothing and exits `1` when a file is stale or missing.
+
+What the runner last said about a target (`build.targets[].state`,
+`last_run`) is as of the file's `generated_at`: a run does not move the
+checkout and does not rewrite the file. `repo show` reads the runner's state
+live, and `skt repo` lays the run log over the file.
+
+### The `[agent]` table
+
+```toml
+[agent]
+summary      = "One line: what this repository is for."
+status_lines = [                      # skt status prints these, verbatim
+  "build: skt moon run cli:build   check: skt moon run workflows:smoke",
+]
+notes        = "docs/agent-notes.md"  # a markdown file in the repository
+
+[agent.entry_points]                  # what to read first, by name
+cli = "cli/hello_mono/__main__.py"
+```
+
+| key | shape | limit |
+| --- | --- | --- |
+| `summary` | one line | 160 characters |
+| `status_lines` | array of one-line strings | the first 5, each cut to 160 characters; a line holding a line break or control character is dropped |
+| `entry_points` | table of `name = "path"`, paths inside the repository | the first 12 |
+| `notes` | path of a markdown file inside the repository | one |
+
+The table is advice, so nothing in it refuses the manifest. A key of the
+wrong shape, a line over a cap, an absolute path or one holding `..` is
+dropped or cut and listed in `problems`; so is an entry point or a notes file
+that is not in the checkout. A key not in this list is kept: `repo show
+--json` reports it under `agent.unknown` and the whole table as written under
+`agent.raw`.
+
+### What `skt status` prints
+
+When the home holds a mono-repo, `skt status` adds a section read from the
+derived files, with no subprocess:
+
+```
+mono-repos 1 — how-to: the `mono-repo` skill; all of it: skt repo <name>
+  hello-mono-repo@1a2b3c4 primary, writable — 2 members; moon 2.6.8 provisioned, 2 targets, 1 workflow; cache repos=shared, moon-store=shared
+    | build: skt moon run cli:build   check: skt moon run workflows:smoke
+```
+
+A member that does not hold its flat name, a runner that is not provisioned or
+whose pin does not match, each `problem`, and derived data that is stale (with
+`skill-manager repo derive <name>`) are named on lines of their own.
+`skt repo [<name>] [--json]` prints one repository in full from the same file
+and falls back to `skill-manager repo show --json` when it is missing.
 
 ## Builds: `[build]`, `repo provision`, `skt moon`
 
@@ -373,7 +499,8 @@ wrap    = "capture --tag build --"   # optional; a command prefix every run goes
 
 Projects, tasks, inputs and outputs are moon's own files (`.moon/workspace.yml`,
 `<project>/moon.yml`). A target is moon's `<project>:<task>`. A workflow is a
-target, by convention in a project named `workflows`. A `[build]` table that
+target, by convention in a project named `workflows`; `build.workflows` lists
+those. To add one, add a task to `workflows/moon.yml`. A `[build]` table that
 cannot be read (another runner, a version range, a pattern that is not
 `<project|*>:<task|*>`) does not stop the mono-repo installing; `repo show`
 reports it as a problem.
@@ -384,6 +511,7 @@ reports it as a problem.
 | --- | --- |
 | `skill-manager repo provision <name> [--cache <mode>] [--fix]` | installs `@moonrepo/cli@<version>` through the npm backend into `<home>/npm/<name>/` when the home does not hold that version, records the `cli-lock.toml` row (`npm` / `@moonrepo/cli`, requested by the mono-repo), and places the output store for the resolved mode. `--cache` first states a mode for `moon-store` in the home's own layer. `--fix` writes the two workspace settings. Runs no target. |
 | `skill-manager repo show <name> [--json]` | the `build` section below |
+| `skill-manager repo derive <name> [--check]` | rewrites the derived data by hand; see "For an agent" above |
 | `skill-manager repo env [<name>] [--dir <path>] --json` | the same section without the target list, for the mono-repo whose checkout contains `--dir` (default: the working directory). One cheap call; it is what `skt moon` makes. Exit `2` with `{"error": "no_repo"}` outside every checkout, `1` with `{"error": "no_build"}` when there is no `[build]` table. |
 | `skt moon <moon arguments...>` | the door for an agent: runs the pinned moon in the checkout that owns the working directory (or `--repo <name>`), with the store environment and the `wrap` prefix applied, and appends to the run log. Refuses outside a mono-repo and when the pin is not provisioned. |
 | `skill-manager build repo-build-target:<name>/<project>:<task>` | the same run, by artifact id |
@@ -486,7 +614,8 @@ runner can say. `build --all` does not select these artifacts; name one.
     "last_run": {"hash": "24cd6de4…", "exit_code": 0, "at": "2026-12-07T20:12:56.791Z",
                  "cache": "hit", "commit": "cfff3e7f…", "store_holds": true, "source": "runner-state"}
   }],
-  "targets_error": null
+  "targets_error": null,
+  "workflows": ["workflows:smoke"]
 }
 ```
 
@@ -539,7 +668,9 @@ change; adding a field does not move it.
 | its member records | `MonoRepos.memberRecords(store, repo)` |
 | re-read the member list and restate the records | `MonoRepos.restate(store, manifest, checkout, place, origin, installSource)` |
 | the same, from the checkout a home holds, with what changed | `MonoRepos.restateFromCheckout(store, repo)` → `Reconciled(added, removed, changed, …)` |
-| **regenerate data derived from the checkout** | `MonoRepoDerivedData.afterCheckoutMove(store, repo, checkout)`: called by `MonoRepos.restate` after every move of a checkout (install, `sync <repo>`, pin, publish, a `home sync` merge, provisioning a child home). `afterRemoval(store, repo)` is called when the repository leaves a home. Both are empty; put regeneration there and no caller changes. |
+| **regenerate data derived from the checkout** | `MonoRepoDerivedData.afterCheckoutMove(store, repo, checkout)`: called by `MonoRepos.restate` after every move of a checkout (install, `sync <repo>`, pin, publish, a `home sync` merge, provisioning a child home). `afterRemoval(store, repo)` is called when the repository leaves a home. They write and delete the derived file through `MonoRepoDataGenerator`; neither throws. |
+| the derived file: where, write, read, is it current | `MonoRepoDataGenerator.file(store, repo)`, `.write(store, repo)`, `.read(store, repo)`, `.status(store, repo, RepoCommand.describeCheckout(store, repo))` |
+| a mono-repo's `[agent]` table | `RepoAgent.of(manifest)` (never throws; `problems()` says what was dropped) |
 | is this directory inside a repository (a member is; it is not a root) | `GitOps.isInsideRepo(dir)`, `GitOps.repoRoot(dir)`, `GitOps.pathInRepo(dir)`; `GitOps.isGitRepo(dir)` still means "is the root" |
 | a member's cheap content identity | `GitOps.cleanSubtree(dir)` (its git tree, when its subtree is exactly what HEAD holds) |
 | what a home would lose of a mono-repo | `MonoRepoCustody.inspect(home, repo)` |

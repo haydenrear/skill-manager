@@ -352,6 +352,8 @@ public final class CommandHomeAccess {
         m.put("pm install", WRITE);
         // MRC-13 (#476): installs the pinned build runner into the home and places its store.
         m.put("repo provision", WRITE);
+        // MRC-14 (#477): rewrites <home>/cache/mono-repos/<name>.json.
+        m.put("repo derive", WRITE);
         m.put("pm setup", WRITE);
         m.put("policy init", WRITE);
         m.put("project register", WRITE);

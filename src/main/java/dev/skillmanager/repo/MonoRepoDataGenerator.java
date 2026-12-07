@@ -1,0 +1,220 @@
+package dev.skillmanager.repo;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import dev.skillmanager.commands.RepoCommand;
+import dev.skillmanager.shared.util.Fs;
+import dev.skillmanager.source.UnitStore;
+import dev.skillmanager.store.MonoRepos;
+import dev.skillmanager.store.SkillStore;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The per-repository derived data (MRC-14, #477; {@code MonoRepoInternal}'s
+ * {@code DerivedFrom}, annotated {@code @command DeriveMonoRepoData}).
+ *
+ * <p>One file per mono-repo per home, at
+ * {@code <home>/cache/mono-repos/<repo>.json}: everything an agent needs to
+ * orient in the repository without running anything. It is the
+ * {@code repo show --json} document as it was when the checkout last moved,
+ * produced by the same code ({@link RepoCommand#describeCheckout}), plus a
+ * {@code derived} header saying which commit and manifest it describes.
+ *
+ * <p>Under {@code cache/} on purpose: that directory is never copied by
+ * {@code home clone} (the file names this home's absolute paths) and is not
+ * part of what a home verifies, and it is not a place {@link MonoRepos#names}
+ * or any reader of {@code repos/} looks. Never inside the checkout, so never
+ * committed.
+ *
+ * <p>Readers: {@code skt status} and {@code skt repo} read the file directly,
+ * with no subprocess. {@code repo show --json} reports whether it is current
+ * ({@code derived{path, commit, current}}).
+ */
+public final class MonoRepoDataGenerator {
+
+    /** Version of the {@code derived} header. The document's own {@code schema} is {@link RepoCommand#SCHEMA}. */
+    public static final int SCHEMA = 1;
+
+    /** What the file is, for a reader that finds it without context. */
+    public static final String KIND = "skill-manager/mono-repo-derived";
+
+    /** Directory under the home's {@code cache/} that holds the files. */
+    public static final String DIR = "mono-repos";
+
+    private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+
+    private MonoRepoDataGenerator() {}
+
+    /** {@code <home>/cache/mono-repos}. */
+    public static Path dir(SkillStore store) {
+        return store.cacheDir().resolve(DIR);
+    }
+
+    /** {@code <home>/cache/mono-repos/<repo>.json}. */
+    public static Path file(SkillStore store, String repo) {
+        return dir(store).resolve(repo + ".json");
+    }
+
+    /** The command that regenerates {@code repo}'s file by hand. */
+    public static String command(SkillStore store, String repo) {
+        return "skill-manager repo derive " + repo + " --home " + store.root();
+    }
+
+    /**
+     * Write {@code repo}'s derived data from its checkout as it is now.
+     * Atomic: a reader sees the file as it was or as it is, never half of it.
+     *
+     * @return the file written
+     * @throws IOException when the repository cannot be described or the
+     *     file cannot be written; the file that was there is left as it was
+     */
+    public static Path write(SkillStore store, String repo) throws IOException {
+        Map<String, Object> core = RepoCommand.describeCheckout(store, repo);
+        Path file = file(store, repo);
+        Map<String, Object> header = new LinkedHashMap<>();
+        header.put("schema", SCHEMA);
+        header.put("kind", KIND);
+        header.put("path", file.toString());
+        header.put("commit", commitOf(core));
+        header.put("manifest_sha256", digest(Path.of(String.valueOf(core.get("manifest")))));
+        header.put("generated_at", UnitStore.nowIso());
+        header.put("regenerate", command(store, repo));
+        byte[] bytes = (JSON.writeValueAsString(RepoCommand.withDerived(core, header)) + "\n")
+                .getBytes(StandardCharsets.UTF_8);
+        Fs.ensureDir(file.getParent());
+        Path tmp = Files.createTempFile(file.getParent(), "." + repo + ".", ".tmp");
+        try {
+            Files.write(tmp, bytes);
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+        return file;
+    }
+
+    /** Delete {@code repo}'s derived data. A file that is not there is not an error. */
+    public static void delete(SkillStore store, String repo) throws IOException {
+        Files.deleteIfExists(file(store, repo));
+    }
+
+    /** The file's document, or null when it is missing or cannot be read. */
+    public static Map<String, Object> read(SkillStore store, String repo) {
+        Path file = file(store, repo);
+        if (!Files.isRegularFile(file)) return null;
+        try {
+            return JSON.readValue(Files.readAllBytes(file), new TypeReference<LinkedHashMap<String, Object>>() {});
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the file describes the checkout as it is.
+     *
+     * @param path        the file
+     * @param exists      whether it is there and readable
+     * @param commit      the commit it was generated at, or null
+     * @param generatedAt when, or null
+     * @param current     it names this home, the checkout's commit and the manifest's content
+     * @param reason      why it is not current; null when it is
+     * @param regenerate  the command that rewrites it
+     */
+    public record Status(Path path, boolean exists, String commit, String generatedAt, boolean current,
+                         String reason, String regenerate) {
+
+        /** The {@code derived} section of {@code repo show --json}. */
+        public Map<String, Object> describe() {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("path", path.toString());
+            out.put("exists", exists);
+            out.put("commit", commit);
+            out.put("generated_at", generatedAt);
+            out.put("current", current);
+            out.put("reason", reason);
+            out.put("regenerate", regenerate);
+            return out;
+        }
+
+        /** The line {@code problems} carries when the file is not current. */
+        public String problem() {
+            return "derived data " + path + " is " + (exists ? "stale" : "missing") + " (" + reason
+                    + "): run `" + regenerate + "`";
+        }
+    }
+
+    /**
+     * Compare the file with {@code core}, the description of the checkout as
+     * it is now ({@link RepoCommand#describeCheckout}).
+     */
+    @SuppressWarnings("unchecked")
+    public static Status status(SkillStore store, String repo, Map<String, Object> core) {
+        Path file = file(store, repo);
+        String regenerate = command(store, repo);
+        Map<String, Object> doc = read(store, repo);
+        if (doc == null) {
+            return new Status(file, false, null, null, false,
+                    Files.exists(file) ? "it cannot be read" : "it was never written", regenerate);
+        }
+        Map<String, Object> header = doc.get("derived") instanceof Map<?, ?> m
+                ? (Map<String, Object>) m : Map.of();
+        String commit = header.get("commit") == null ? null : String.valueOf(header.get("commit"));
+        String at = header.get("generated_at") == null ? null : String.valueOf(header.get("generated_at"));
+        String now = commitOf(core);
+        String reason = null;
+        if (!Objects.equals(String.valueOf(header.get("schema")), String.valueOf(SCHEMA))
+                || !Objects.equals(String.valueOf(doc.get("schema")), String.valueOf(core.get("schema")))) {
+            reason = "it was written by another version of skill-manager";
+        } else if (!Objects.equals(doc.get("home"), core.get("home"))) {
+            reason = "it describes another home, " + doc.get("home");
+        } else if (!Objects.equals(commit, now)) {
+            reason = "generated at " + shortHash(commit) + ", the checkout is at " + shortHash(now);
+        } else {
+            String digest;
+            try {
+                digest = digest(Path.of(String.valueOf(core.get("manifest"))));
+            } catch (IOException unreadable) {
+                digest = null;
+            }
+            if (!Objects.equals(header.get("manifest_sha256"), digest)) {
+                reason = "the manifest was edited since it was generated";
+            }
+        }
+        return new Status(file, true, commit, at, reason == null, reason, regenerate);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String commitOf(Map<String, Object> core) {
+        Object checkout = core.get("checkout");
+        Object commit = checkout instanceof Map<?, ?> m ? ((Map<String, Object>) m).get("commit") : null;
+        return commit == null ? null : commit.toString();
+    }
+
+    private static String shortHash(String hash) {
+        return hash == null ? "no commit" : hash.substring(0, Math.min(7, hash.length()));
+    }
+
+    private static String digest(Path file) throws IOException {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IOException(impossible);
+        }
+    }
+}
