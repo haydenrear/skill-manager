@@ -571,6 +571,15 @@ public final class JsonContractTest {
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
         expect("skill-manager cache describe", Mode.FAILS,
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        // MRC-7 (#470). A store nobody has written is an empty list and an
+        // empty prune, not a failure; named explicitly so the user's own store
+        // is never opened by this guard.
+        expect("skill-manager cache store list", Mode.SUCCEEDS,
+                "a store that was never written lists no entries",
+                "--store", "/nonexistent/sm-guard/store");
+        expect("skill-manager cache store prune", Mode.SUCCEEDS,
+                "a store that was never written has nothing to prune",
+                "--dry-run", "--store", "/nonexistent/sm-guard/store");
         // HIS-13. The DETECT spelling, deliberately: it is the default and it
         // is the one an operator and a graph node run. `--fix` shares the
         // document shape and adds three fields, and pinning the read-only form

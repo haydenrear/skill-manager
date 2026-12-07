@@ -224,6 +224,12 @@ public final class CommandHomeAccess {
         m.put("cache describe", READ);
         m.put("cache set", READ);
         m.put("cache profile", READ);
+        // MRC-7 (#470). `cache store` is about the per-user shared store, not
+        // a home: neither command reads or lays out one. `prune` deletes store
+        // entries, which is not a write to any home.
+        m.put("cache store", READ);
+        m.put("cache store list", READ);
+        m.put("cache store prune", READ);
         m.put("cli", READ);
         m.put("cli list", READ);
         m.put("cli show", READ);
