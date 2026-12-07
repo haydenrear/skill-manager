@@ -1,0 +1,248 @@
+command: scratch-home CLI walk (seed a project home with two skill-script units; clone twice beside a skill-project.toml with [cache] skill-script = "shared"; home policy live; remove lazy_artifacts; sync --skip-mcp; build --all --yes; home verify; artifacts stale; cache store list; cache store prune; artifacts show)
+date:    2026-12-07
+env:     SKILL_MANAGER_SHARED_STORE=<run>/shared-store; agent homes and SKILL_MANAGER_HOME point into <run>
+paths:   <run> stands for the scratch run directory
+
+cli: rewrote bin/cli/ac-env-two-tool to resolve the home it is standing in (it had this home's absolute path baked in, which a copy of the home would not have)
+✓ cli: installed ac-env-two-tool -> <run>/project/.skill-manager/bin/cli/ac-env-two-tool
+seeded <run>/project/.skill-manager
+store after project build: 0 entries dir
+== a: clone
+  gateway:     attached to http://127.0.0.1:51717 (the source home owns it; pass --own-gateway to claim it instead)
+  baseline:    recorded for 2 unit(s), so edits made here can be merged back with `skill-manager home sync`
+  drift:       baselined against this copy's own content (2 unit(s)); a clone is not drifted
+  log: <tmp>
+== a: policy live
+✓ <run>/shared-a/.skill-manager is now live
+   policy file before rewrite:
+# How this Skill Manager home may be treated.
+#
+#   live   — the default. `sync`, `upgrade`, and push-back may
+#            mutate this home in place.
+#   frozen — refuse every in-place mutation. Use for homes whose
+#            contents are evidence: an experiment run, a bisect
+#            checkpoint, anything whose numbers stop meaning
+#            something the moment the units under it move.
+#
+# Clone a frozen home (`skill-manager home clone --to <dir>`) to get
+# a live copy; the original stays as it was.
+policy = "live"
+
+# lazy_artifacts — whether this home DECLARES its derived
+# artifacts and builds each on demand, instead of
+# materializing all of them up front. Default: on for a
+# project or worktree home, off for the operator root.
+#
+# A declared-and-not-built artifact is a normal state here,
+# not a fault: `skill-manager home verify` reports it as
+# `declared`, `skill-manager artifacts list` shows it as
+# `declared-only`, and the entry point that needs it refuses
+# by naming `skill-manager build <id>`.
+lazy_artifacts = true
+== a: describe
+skill-script  shared   project    <run>/shared-a/skill-project.toml [cache] skill-script
+== a: sync
+✓ resolve: 0 unit(s)
+→ cli: skill-script ac-env-one-tool — building shared store entry with <run>/shared-a/.skill-manager/skills/ac-env-one/skill-scripts/install-ac-env-one-tool.sh
+→ cli: skill-script ac-env-one-tool — writing output to <run>/shared-a/.skill-manager/logs/skill-scripts/20261207-185219-559-ac-env-one-ac-env-one-tool.log
+✓ cli: skill-script ac-env-one-tool — built shared store entry skill-script/891f13060a15 and materialized it into this home
+cli: rewrote bin/cli/ac-env-one-tool to resolve the home it is standing in (it had this home's absolute path baked in, which a copy of the home would not have)
+→ cli: skill-script ac-env-two-tool — building shared store entry with <run>/shared-a/.skill-manager/skills/ac-env-two/skill-scripts/install-ac-env-two-tool.sh
+→ cli: skill-script ac-env-two-tool — writing output to <run>/shared-a/.skill-manager/logs/skill-scripts/20261207-185219-705-ac-env-two-ac-env-two-tool.log
+✓ cli: skill-script ac-env-two-tool — built shared store entry skill-script/d6d46ec0c434 and materialized it into this home
+cli: rewrote bin/cli/ac-env-two-tool to resolve the home it is standing in (it had this home's absolute path baked in, which a copy of the home would not have)
+✓ units.lock.toml: wrote 2 unit(s) → <run>/shared-a/.skill-manager/units.lock.toml
+✓ synced 2 unit(s) — 2 local-only (no shared upstream)
+✓ agents: 2 unit(s) linked into claude, codex, gemini
+✓ cli: 2 installed
+  ADDED    claude (<run>/shared-a/.claude/.claude.json)  → http://127.0.0.1:51717/mcp
+  ADDED    codex (<run>/shared-a/.codex/config.toml)  → http://127.0.0.1:51717/mcp
+  ADDED    gemini (<run>/shared-a/.gemini/settings.json)  → http://127.0.0.1:51717/mcp
+agent MCP configs: ADDED 3, UPDATED 0 → http://127.0.0.1:51717/mcp
+ACTION_REQUIRED: restart Claude / Codex for the virtual-mcp-gateway entry to take effect — without a restart the agent will not see any MCP tools.
+  log: <tmp>
+sync rc=0
+== a: build
+  no-op       cli-shim:skill-script/ac-env-one-tool
+      selected by --all; it is a copy of shared store entry skill-script/891f13060a15efaa9aa2cd62f3a45dffc11e4274b6b41c4b288a280bf7394722, so the rebuild materializes the entry for its current inputs (building one only if the store has none) and never rewrites an entry in place
+      producer: skill-script:ac-env-one-tool (declared by ac-env-one)
+      now: current — its inputs still hash to the fingerprint recorded at install (skill-scripts/ tree bytes + script path + declared args)
+  no-op       cli-shim:skill-script/ac-env-two-tool
+      selected by --all; it is a copy of shared store entry skill-script/d6d46ec0c434012dfc9a68275a61dc275ff548b2d2e001f0c6a46345648192c1, so the rebuild materializes the entry for its current inputs (building one only if the store has none) and never rewrites an entry in place
+      producer: skill-script:ac-env-two-tool (declared by ac-env-two)
+      now: current — its inputs still hash to the fingerprint recorded at install (skill-scripts/ tree bytes + script path + declared args)
+
+2 selected: 0 built, 0 already current, 0 not buildable here
+✗ 2 producer(s) ran and wrote nothing — the backend reported the dependency already satisfied from outside this home
+  log: <tmp>
+== a: verify
+build: skill-manager 0.30.0+g5ccbb70a85d4 @ 5ccbb70a85d4 (refs/heads/feature/mrc-7-shared-store-skill-script)
+NOT CHECKED: whether a reference back to the home this one was copied from survives — pass `--against <source home>` for that half. Checked below: every link and generated script in <run>/shared-a/.skill-manager resolves, and no path in it reaches any other Skill Manager home (LINK targets are checked everywhere in this home; script CONTENT is read only under bin/cli and bin/mcp, so a generated script elsewhere — bin/launch, a venv console-script shebang — is not covered by this line. `home repair` reads the same two directories).
+descent: <run>/shared-a/.skill-manager records that it was cloned from <run>/project/.skill-manager, and names no parent store — so no foreign path in it is sanctioned by that record
+`home repair` finds no damage in <run>/shared-a/.skill-manager (22 entries examined)
+✓ every reference in <run>/shared-a/.skill-manager resolves, and no path in it reaches any other Skill Manager home (source-reference check not run — see NOT CHECKED above) (LINK targets are checked everywhere in this home; script CONTENT is read only under bin/cli and bin/mcp, so a generated script elsewhere — bin/launch, a venv console-script shebang — is not covered by this line. `home repair` reads the same two directories)
+verify rc=0
+== a: script logs: 2
+== a: stale
+stale artifacts — <run>/shared-a/.skill-manager
+
+  nothing recorded in this home disagrees with its inputs.
+
+0 stale, 10 unverifiable, 4 current, of 14 artifact(s)
+  (--unverifiable names the ones nothing in this home could decide; an undecided artifact is not a current one)
+ac-env-one-tool v1
+# rather than the one it was written into, so a copy of the home works.
+SKILL_MANAGER_SHIM_HOME="$(cd "$(dirname "${BASH_SOURCE:-$0}")/../.." && pwd)"
+exec "${SKILL_MANAGER_SHIM_HOME}/cache/skill-script-ac-env-one-ac-env-one-tool/bin/ac-env-one-tool" "$@"
+ac-env-two-tool v1
+# rather than the one it was written into, so a copy of the home works.
+SKILL_MANAGER_SHIM_HOME="$(cd "$(dirname "${BASH_SOURCE:-$0}")/../.." && pwd)"
+exec "${SKILL_MANAGER_SHIM_HOME}/cache/skill-script-ac-env-two-ac-env-two-tool/bin/ac-env-two-tool" "$@"
+== b: clone
+  gateway:     attached to http://127.0.0.1:51717 (the source home owns it; pass --own-gateway to claim it instead)
+  baseline:    recorded for 2 unit(s), so edits made here can be merged back with `skill-manager home sync`
+  drift:       baselined against this copy's own content (2 unit(s)); a clone is not drifted
+  log: <tmp>
+== b: policy live
+✓ <run>/shared-b/.skill-manager is now live
+   policy file before rewrite:
+# How this Skill Manager home may be treated.
+#
+#   live   — the default. `sync`, `upgrade`, and push-back may
+#            mutate this home in place.
+#   frozen — refuse every in-place mutation. Use for homes whose
+#            contents are evidence: an experiment run, a bisect
+#            checkpoint, anything whose numbers stop meaning
+#            something the moment the units under it move.
+#
+# Clone a frozen home (`skill-manager home clone --to <dir>`) to get
+# a live copy; the original stays as it was.
+policy = "live"
+
+# lazy_artifacts — whether this home DECLARES its derived
+# artifacts and builds each on demand, instead of
+# materializing all of them up front. Default: on for a
+# project or worktree home, off for the operator root.
+#
+# A declared-and-not-built artifact is a normal state here,
+# not a fault: `skill-manager home verify` reports it as
+# `declared`, `skill-manager artifacts list` shows it as
+# `declared-only`, and the entry point that needs it refuses
+# by naming `skill-manager build <id>`.
+lazy_artifacts = true
+== b: describe
+skill-script  shared   project    <run>/shared-b/skill-project.toml [cache] skill-script
+== b: sync
+✓ resolve: 0 unit(s)
+✓ cli: skill-script ac-env-one-tool — materialized from shared store entry skill-script/891f13060a15 (no install script run)
+cli: rewrote bin/cli/ac-env-one-tool to resolve the home it is standing in (it had this home's absolute path baked in, which a copy of the home would not have)
+✓ cli: skill-script ac-env-two-tool — materialized from shared store entry skill-script/d6d46ec0c434 (no install script run)
+cli: rewrote bin/cli/ac-env-two-tool to resolve the home it is standing in (it had this home's absolute path baked in, which a copy of the home would not have)
+✓ units.lock.toml: wrote 2 unit(s) → <run>/shared-b/.skill-manager/units.lock.toml
+✓ synced 2 unit(s) — 2 local-only (no shared upstream)
+✓ agents: 2 unit(s) linked into claude, codex, gemini
+✓ cli: 2 installed
+  ADDED    claude (<run>/shared-b/.claude/.claude.json)  → http://127.0.0.1:51717/mcp
+  ADDED    codex (<run>/shared-b/.codex/config.toml)  → http://127.0.0.1:51717/mcp
+  ADDED    gemini (<run>/shared-b/.gemini/settings.json)  → http://127.0.0.1:51717/mcp
+agent MCP configs: ADDED 3, UPDATED 0 → http://127.0.0.1:51717/mcp
+ACTION_REQUIRED: restart Claude / Codex for the virtual-mcp-gateway entry to take effect — without a restart the agent will not see any MCP tools.
+  log: <tmp>
+sync rc=0
+== b: build
+  no-op       cli-shim:skill-script/ac-env-one-tool
+      selected by --all; it is a copy of shared store entry skill-script/891f13060a15efaa9aa2cd62f3a45dffc11e4274b6b41c4b288a280bf7394722, so the rebuild materializes the entry for its current inputs (building one only if the store has none) and never rewrites an entry in place
+      producer: skill-script:ac-env-one-tool (declared by ac-env-one)
+      now: current — its inputs still hash to the fingerprint recorded at install (skill-scripts/ tree bytes + script path + declared args)
+  no-op       cli-shim:skill-script/ac-env-two-tool
+      selected by --all; it is a copy of shared store entry skill-script/d6d46ec0c434012dfc9a68275a61dc275ff548b2d2e001f0c6a46345648192c1, so the rebuild materializes the entry for its current inputs (building one only if the store has none) and never rewrites an entry in place
+      producer: skill-script:ac-env-two-tool (declared by ac-env-two)
+      now: current — its inputs still hash to the fingerprint recorded at install (skill-scripts/ tree bytes + script path + declared args)
+
+2 selected: 0 built, 0 already current, 0 not buildable here
+✗ 2 producer(s) ran and wrote nothing — the backend reported the dependency already satisfied from outside this home
+  log: <tmp>
+== b: verify
+build: skill-manager 0.30.0+g5ccbb70a85d4 @ 5ccbb70a85d4 (refs/heads/feature/mrc-7-shared-store-skill-script)
+NOT CHECKED: whether a reference back to the home this one was copied from survives — pass `--against <source home>` for that half. Checked below: every link and generated script in <run>/shared-b/.skill-manager resolves, and no path in it reaches any other Skill Manager home (LINK targets are checked everywhere in this home; script CONTENT is read only under bin/cli and bin/mcp, so a generated script elsewhere — bin/launch, a venv console-script shebang — is not covered by this line. `home repair` reads the same two directories).
+descent: <run>/shared-b/.skill-manager records that it was cloned from <run>/project/.skill-manager, and names no parent store — so no foreign path in it is sanctioned by that record
+`home repair` finds no damage in <run>/shared-b/.skill-manager (22 entries examined)
+✓ every reference in <run>/shared-b/.skill-manager resolves, and no path in it reaches any other Skill Manager home (source-reference check not run — see NOT CHECKED above) (LINK targets are checked everywhere in this home; script CONTENT is read only under bin/cli and bin/mcp, so a generated script elsewhere — bin/launch, a venv console-script shebang — is not covered by this line. `home repair` reads the same two directories)
+verify rc=0
+== b: script logs: 0
+== b: stale
+stale artifacts — <run>/shared-b/.skill-manager
+
+  nothing recorded in this home disagrees with its inputs.
+
+0 stale, 10 unverifiable, 4 current, of 14 artifact(s)
+  (--unverifiable names the ones nothing in this home could decide; an undecided artifact is not a current one)
+ac-env-one-tool v1
+# rather than the one it was written into, so a copy of the home works.
+SKILL_MANAGER_SHIM_HOME="$(cd "$(dirname "${BASH_SOURCE:-$0}")/../.." && pwd)"
+exec "${SKILL_MANAGER_SHIM_HOME}/cache/skill-script-ac-env-one-ac-env-one-tool/bin/ac-env-one-tool" "$@"
+ac-env-two-tool v1
+# rather than the one it was written into, so a copy of the home works.
+SKILL_MANAGER_SHIM_HOME="$(cd "$(dirname "${BASH_SOURCE:-$0}")/../.." && pwd)"
+exec "${SKILL_MANAGER_SHIM_HOME}/cache/skill-script-ac-env-two-ac-env-two-tool/bin/ac-env-two-tool" "$@"
+== list
+store: <run>/shared-store
+skill-script/891f13060a15efaa9aa2cd62f3a45dffc11e4274b6b41c4b288a280bf7394722  3 files  8388900 bytes  built 2026-12-07T18:52:19.652857Z
+  provides:   [bin/cli/ac-env-one-tool, cache/skill-script-ac-env-one-ac-env-one-tool]
+  facts:      {unit=ac-env-one, tool=ac-env-one-tool, platform=darwin-arm64, install_fingerprint=50243d5b42048583b202bf7e7c48b59986e25a955d3b7bef7bd76fd65bb0857e}
+  referenced: <run>/shared-a/.skill-manager (ac-env-one--ac-env-one-tool)
+  referenced: <run>/shared-b/.skill-manager (ac-env-one--ac-env-one-tool)
+skill-script/d6d46ec0c434012dfc9a68275a61dc275ff548b2d2e001f0c6a46345648192c1  3 files  8388900 bytes  built 2026-12-07T18:52:19.794440Z
+  provides:   [bin/cli/ac-env-two-tool, cache/skill-script-ac-env-two-ac-env-two-tool]
+  facts:      {unit=ac-env-two, tool=ac-env-two-tool, platform=darwin-arm64, install_fingerprint=201f74dc1b3b3af469edd464745d42af2e88a5c3232f3943f6a51566e2115a81}
+  referenced: <run>/shared-a/.skill-manager (ac-env-two--ac-env-two-tool)
+  referenced: <run>/shared-b/.skill-manager (ac-env-two--ac-env-two-tool)
+== list json
+{
+  "schema" : 1,
+  "store" : "<run>/shared-store",
+  "entries" : [ {
+    "class" : "skill-script",
+    "fingerprint" : "891f13060a15efaa9aa2cd62f3a45dffc11e4274b6b41c4b288a280bf7394722",
+    "built_at" : "2026-12-07T18:52:19.652857Z",
+    "files" : 3,
+    "bytes" : 8388900,
+    "outputs" : [ "bin/cli/ac-env-one-tool", "cache/skill-script-ac-env-one-ac-env-one-tool" ],
+    "facts" : {
+      "unit" : "ac-env-one",
+== prune
+store: <run>/shared-store
+kept skill-script/891f13060a15efaa9aa2cd62f3a45dffc11e4274b6b41c4b288a280bf7394722 (referenced)
+kept skill-script/d6d46ec0c434012dfc9a68275a61dc275ff548b2d2e001f0c6a46345648192c1 (referenced)
+removed 0 entries, 0 bytes; kept 2; 0 stale reference record(s)
+== grep for foreign
+<run>/shared-b/.skill-manager/cache/shared-store.json
+== artifacts show
+id:              cli-shim:skill-script/ac-env-one-tool
+kind:            cli-shim
+owner:           ac-env-one
+materialization: materialized
+agreement:       unverifiable
+origin:          ledger-and-home
+source:          cli-lock.toml
+inputs:
+  spec:skill-script:ac-env-one-tool
+  unit:ac-env-one
+  shared-store:skill-script/891f13060a15efaa9aa2cd62f3a45dffc11e4274b6b41c4b288a280bf7394722
+observed inputs (read off disk, never recorded):
+  store:cache/skill-script-ac-env-one-ac-env-one-tool/bin/ac-env-one-tool
+outputs:
+  present    home     bin/cli/ac-env-one-tool
+cache:
+  skill-script  shared   decided by project: <run>/shared-b/skill-project.toml [cache] skill-script
+recorded:
+  spec = skill-script:ac-env-one-tool
+  install_fingerprint_basis = skill-scripts/ tree bytes + script path + declared args
+  binary = ac-env-one-tool
+  install_fingerprint_kind = resolved
+  store_entry = skill-script/891f13060a15efaa9aa2cd62f3a45dffc11e4274b6b41c4b288a280bf7394722
+  backend = skill-script
+  tool = ac-env-one-tool
+  install_fingerprint = 50243d5b42048583b202bf7e7c48b59986e25a955d3b7bef7bd76fd65bb0857e
+  provided = home
+  store_entry_install_fingerprint = 50243d5b42048583b202bf7e7c48b59986e25a955d3b7bef7bd76fd65bb0857e
