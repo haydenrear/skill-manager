@@ -1,0 +1,86 @@
+# Deferred findings of MRC-4 (#467). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-4
+findings:
+  - id: MRC-4-DF-01
+    found_at: "2026-12-07"
+    severity: minor
+    summary: >
+      Claude Code applies a checkout's `.claude/settings.json` only to a session
+      started IN that directory. A session started in a subdirectory of a
+      project or worktree checkout reads the user scope alone, so the root
+      home's copy of the plugin is the one loaded there and the disabling entry
+      this ticket writes is not seen. Codex walks up to the project root and is
+      not affected.
+    reproduction: >
+      With `plugin@skill-manager` enabled at user scope and disabled in
+      `<checkout>/.claude/settings.json`: `claude plugin list --json` run in
+      `<checkout>` says `enabled: false`; run in `<checkout>/sub` it says
+      `enabled: true`. Claude Code 2.1.337, scratch `CLAUDE_CONFIG_DIR`.
+      `PluginEnablementsTest` "session report: ..." pins the report's reading.
+    why_deferred: >
+      No settings file skill-manager owns is read by such a session. The hook
+      half of this ticket covers the consequence that mattered: the loaded
+      (root) copy of the hook walks up from the working directory and runs the
+      checkout home's skt. Loading the checkout's own copy of the plugin's
+      skills from a subdirectory needs a decision about writing the operator's
+      user scope, which this ticket was told not to do.
+  - id: MRC-4-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    summary: >
+      Codex keeps hook trust state (`[hooks.state."<plugin>@<marketplace>:..."]`)
+      in the USER config even for a project home's marketplace. A project or
+      worktree refresh prunes that state from its own config file only; a stale
+      entry for its marketplace in the user config is reported
+      (`staleHookStates`) and left, because a non-root refresh does not write
+      the user scope.
+    reproduction: >
+      Put `[hooks.state."skt@skill-manager-<hash>:hooks/hooks.json:session_start:0:0"]`
+      in the user `config.toml`, run `home refresh-plugins` in the home whose
+      marketplace is `skill-manager-<hash>` and no longer lists skt, then
+      `home refresh-plugins --report --dir <checkout>`: the entry is listed.
+    why_deferred: >
+      The entry trusts a hook of a plugin that is no longer enabled, so nothing
+      runs from it. Removing it means a non-root home editing the operator's
+      user config, which needs the owner's decision.
+  - id: MRC-4-DF-03
+    found_at: "2026-12-07"
+    severity: minor
+    summary: >
+      Whether Codex runs the hooks of two enabled copies of one plugin twice was
+      not measured; it needs a model session. Claude Code registers hooks once
+      per plugin NAME and keeps the user-scope copy's, so at the baseline a
+      Claude session in a checkout fired the hook once, from the root's copy.
+      Metric (a) therefore counts enabled copies carrying the hook, which is
+      what the agent is asked to load, not how many times a hook fired.
+    reproduction: >
+      Claude: `claude --debug -p hi` in a checkout with both copies enabled logs
+      `Skipping duplicate hook registration for plugin "<name>" from
+      <name>@skill-manager-<hash> - already registered from another source`.
+    why_deferred: >
+      A measurement gap, not a defect. The hook's per-session claim covers the
+      case where an agent does run both.
+  - id: MRC-4-DF-04
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: fixed-inline
+    summary: >
+      Both hook scripts read the session id from `$CLAUDE_SESSION_ID`, which the
+      agent does not set (the id is in the hook input on stdin). Every line in
+      `<home>/logs/skt/hook.log` said `session=unknown`, and the PostToolUse
+      dedup, keyed on (session, checked_at), was keyed on the one word
+      `unknown` for every session: a second session in one home was not told
+      about a check result the first had already been told about.
+    reproduction: >
+      `grep -c 'session=unknown' <home>/logs/skt/hook.log` equals the line count
+      on a machine that has only run real agent sessions. At the baseline, the
+      session-hooks fixture's hook.log lines read `session=unknown` although
+      the hook input carried `session_id`.
+    fix: >
+      Inside conflict key `tla-spec-dev/hooks`: both scripts take `session_id`
+      from the hook input and fall back to the variable. Pinned by
+      `test_post_tool_runs_the_owning_home_s_skt_and_keys_on_the_input_session`
+      and `test_session_start_runs_the_skt_of_the_home_that_owns_the_directory`
+      in the plugin's `skills/skt/tests/test_hooks.py`.

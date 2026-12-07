@@ -1,0 +1,3 @@
+{"tier":"root","pruned":["claude:skt@skill-manager","codex:skt@skill-manager","codex:hooks.state.skt@skill-manager (1)"],"disabled":[],"released":[]}
+{"tier":"project","pruned":["claude:skt@skill-manager-afe6a9b4","codex:skt@skill-manager-afe6a9b4"],"disabled":["claude:tla-spec-dev@skill-manager","codex:tla-spec-dev@skill-manager"],"released":[]}
+{"tier":"worktree","pruned":["claude:skt@skill-manager-6c89fc0f","codex:skt@skill-manager-6c89fc0f"],"disabled":["claude:tla-spec-dev@skill-manager","codex:tla-spec-dev@skill-manager"],"released":[]}

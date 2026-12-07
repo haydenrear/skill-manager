@@ -11,12 +11,17 @@ python3 test_graph/run-graphs.py           # the 28 graphs meant to run here
 python3 test_graph/run-graphs.py --list    # classification only; runs nothing
 ```
 
-Thirty graphs are registered. Twenty-eight run; two are OPT-IN and excluded
+Thirty-one graphs are registered. Twenty-eight run; three are OPT-IN and excluded
 by default — `hyper-experiments` reaches github, npm and the live RunPod API
 (#143), and installs from a git/file coordinate since HP-12; `cheap-checks` (#414)
 is a local verdict graph, because its timing nodes need macOS `/usr/bin/time -l` and a
 checkout project home while CI runs ubuntu. Run it with
-`python3 test_graph/run-graphs.py --only cheap-checks`. `honest-pins` (#411) was
+`python3 test_graph/run-graphs.py --only cheap-checks`. `session-hooks` (#467) is
+the instrument of the monorepo-cache epic's GOAL-one-hook-per-session: it runs the
+tla-spec-dev plugin's real hook scripts from the checkout project home, which no
+CI runner has, and it asserts the target, so it is red until the plugin's hook
+change and MRC-4 are both in that home. Run it with
+`python3 test_graph/run-graphs.py --only session-hooks`. `honest-pins` (#411) was
 opt-in as that epic's red-by-design baseline until its terminal evaluation (HP-9,
 #413) read it green and moved it into the run set. `sponsored` was removed at HP-11
 (#426), and `browser-auth`, `password-reset` and `refresh-flow` at HP-12 (#427),
@@ -56,7 +61,7 @@ arbitrary set. `run-graphs.py` resolves it (standalone rung first, then
 R=.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/run.py
 python3 $R <graph>                             # one graph (smoke / plugin-smoke / ...)
 python3 $R doc-smoke artifact-dag sync-settles # several graphs
-python3 $R --all                               # EVERY registered graph, INCLUDING cheap-checks (hyper-experiments also needs HYPER_EXPERIMENTS=1)
+python3 $R --all                               # EVERY registered graph, INCLUDING cheap-checks and session-hooks (hyper-experiments also needs HYPER_EXPERIMENTS=1)
 ```
 
 A full `--all` run is ~7 minutes. Each registered graph runs as a Gradle
@@ -199,11 +204,12 @@ python3 .github/scripts/select-graph-set.py --scope full --print
 
 The selector fails if a name in `CORE` or `EXCLUDED` no longer exists in
 `test_graph/build.gradle.kts`, so renaming a graph breaks the selector
-loudly instead of shrinking the matrix silently. **Two graphs are excluded
+loudly instead of shrinking the matrix silently. **Three graphs are excluded
 from every automatic set** — `hyper-experiments` (#143, three third-party
-services) and `cheap-checks` (#414, local verdict graph: macOS `time -l` and a
-checkout project home) — and the reasons are printed into the job summary of
-every run.
+services), `cheap-checks` (#414, local verdict graph: macOS `time -l` and a
+checkout project home) and `session-hooks` (#467, runs the tla-spec-dev
+plugin's hook scripts from a checkout project home) — and the reasons are
+printed into the job summary of every run.
 
 **How many graphs did a run actually execute?** Read it, do not infer it:
 

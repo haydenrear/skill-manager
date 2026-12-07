@@ -1912,4 +1912,39 @@ validationGraph {
         node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
         node("sources/agentic-cache/AgenticCacheTornDown.java")
     }
+
+    /**
+     * session-hooks — epic monorepo-cache (#463), built by MRC-4 (#467): ONE NODE
+     * PER METRIC of GOAL-one-hook-per-session, each in a scratch root, project and
+     * worktree home of its own, with scratch agent config directories.
+     *
+     *   (a) session.hooks.one.registration ......... SessionStart skt hook
+     *       registrations a session loads in each tier
+     *   (b) session.hooks.no.stale.enablement ...... enablements naming a plugin
+     *       its marketplace does not list (#460)
+     *   (c) session.hooks.status.names.owning.home . the hook's status names the
+     *       home that owns the working directory, the skt that said so is that
+     *       home's, and a second load in one session prints nothing
+     *
+     * Every node asserts the TARGET, carries a control arm (the reading before
+     * `home refresh-plugins` runs), and names its assertions setup_* / control_*
+     * / shape_*. The baseline on the epic base is red by design
+     * (results/epic-monorepo-cache/baseline/session-hooks-baseline.md); MRC-15
+     * (#478) decides the goal from the same nodes.
+     *
+     * No agent CLI is started and nothing is installed: the agent config files
+     * are written in the shape the CLIs write them. It runs the tla-spec-dev
+     * plugin's REAL hook scripts and skt source, read from this checkout's
+     * project home, which is why it is in EXCLUDED of
+     * .github/scripts/select-graph-set.py: a CI runner has no project home.
+     *
+     * The nodes share NO state; read all three after a red with
+     * TESTGRAPH_CONTINUE_AFTER_FAILURE=1.
+     */
+    testGraph("session-hooks") {
+        node("sources/common/EnvPrepared.java")
+        node("sources/session-hooks/SessionLoadsHooksOnce.java")
+        node("sources/session-hooks/NoStaleEnablement.java")
+        node("sources/session-hooks/HookNamesOwningHome.java")
+    }
 }

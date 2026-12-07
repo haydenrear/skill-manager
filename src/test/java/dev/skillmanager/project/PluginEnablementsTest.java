@@ -1,0 +1,523 @@
+package dev.skillmanager.project;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.skillmanager._lib.harness.TestHarness;
+import dev.skillmanager._lib.test.Tests;
+import dev.skillmanager.agent.AgentHomes;
+import dev.skillmanager.commands.HomeCommand;
+import dev.skillmanager.model.UnitKind;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static dev.skillmanager._lib.test.Tests.assertEquals;
+import static dev.skillmanager._lib.test.Tests.assertTrue;
+
+/**
+ * MRC-4 (#467, #460): one enablement of a plugin in force for a checkout, no
+ * enablement of a plugin its marketplace stopped listing, and a read-only
+ * account of what a session in a directory would load.
+ *
+ * <p>Every file here is under a temp directory: the harness redirects the two
+ * agent config directories, and each case that reads the user scope redirects
+ * {@code HOME} as well.
+ */
+public final class PluginEnablementsTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** A driver that records what it was asked to prune and edits nothing. */
+    private static final class RecordingDriver implements HarnessPluginCli.Driver {
+        final String agent;
+        final boolean available;
+        final List<String> pruned = new ArrayList<>();
+
+        RecordingDriver(String agent, boolean available) {
+            this.agent = agent;
+            this.available = available;
+        }
+
+        @Override public String agentId() { return agent; }
+        @Override public String binary() { return agent; }
+        @Override public String installHint() { return "install " + agent; }
+        @Override public boolean available() { return available; }
+        @Override public HarnessPluginCli.Result ensureMarketplaceAdded(Path root, String name) { return ok(); }
+        @Override public HarnessPluginCli.Result refreshMarketplace(Path root, String name) { return ok(); }
+        @Override public HarnessPluginCli.Result reinstallPlugin(String plugin, String name) { return ok(); }
+        @Override public HarnessPluginCli.Result uninstallPlugin(String plugin, String name) { return ok(); }
+        @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
+            pruned.add(plugin + "@" + name);
+            return ok();
+        }
+        private static HarnessPluginCli.Result ok() { return new HarnessPluginCli.Result(0, "", ""); }
+    }
+
+    /** One non-root home with plugin {@code alpha}, its own agent config, and a scratch user scope. */
+    private record Fixture(TestHarness h, String identity, Path settings, Path codex, Path userHome,
+                           Path userSettings, Path userCodex, Map<String, Path> displaced) {
+
+        static Fixture create() throws IOException {
+            Map<String, Path> displaced = AgentHomes.snapshotOverrides();
+            TestHarness h = TestHarness.create();
+            h.scaffoldUnitDir("alpha", UnitKind.PLUGIN);
+            h.seedUnit("alpha", UnitKind.PLUGIN);
+            Path userHome = Files.createTempDirectory("pe-user-");
+            AgentHomes.setOverride(AgentHomes.HOME, userHome);
+            PluginMarketplace mp = new PluginMarketplace(h.store());
+            mp.regenerate();
+            return new Fixture(h, mp.name(),
+                    MarketplaceRegistrations.claudeSettings(h.claudeHome().resolve(".claude")),
+                    MarketplaceRegistrations.codexConfig(h.codexHome()),
+                    userHome,
+                    userHome.resolve(".claude/settings.json"),
+                    userHome.resolve(".codex/config.toml"),
+                    displaced);
+        }
+
+        PluginEnablements.Reconciled reconcile(HarnessPluginCli.Driver... drivers) {
+            return PluginEnablements.reconcile(h.store(), List.of("alpha"), List.of(drivers));
+        }
+
+        void close() {
+            h.close();
+            AgentHomes.restoreOverrides(displaced);
+        }
+    }
+
+    public static int run() throws Exception {
+        Tests.Suite suite = Tests.suite("PluginEnablementsTest");
+
+        suite.test("a project home switches off the root's copy of a plugin it enables, in its own config", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), """
+                        model = "gpt-5"   # the operator's own setting
+
+                        [plugins."alpha@%s"]
+                        enabled = true
+                        """.formatted(f.identity()));
+                write(f.userSettings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@skill-manager": true
+                          }
+                        }""");
+                String userBefore = Files.readString(f.userSettings());
+
+                PluginEnablements.Reconciled first = f.reconcile();
+                assertEquals(List.of("claude:alpha@skill-manager", "codex:alpha@skill-manager"),
+                        first.disabled(), "the root's copy is disabled for both agents");
+                JsonNode enabled = JSON.readTree(Files.readString(f.settings())).path("enabledPlugins");
+                assertTrue(enabled.path("alpha@" + f.identity()).asBoolean(), "this home's own stays enabled");
+                assertTrue(enabled.has("alpha@skill-manager") && !enabled.path("alpha@skill-manager").asBoolean(),
+                        "the root's is false in this home's settings: " + enabled);
+                String codex = Files.readString(f.codex());
+                assertTrue(codex.startsWith("model = \"gpt-5\"   # the operator's own setting\n"),
+                        "the operator's line and comment survive: " + codex);
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.codexPlugins(f.codex())
+                        .get("alpha@skill-manager"), "codex: the root's copy is enabled = false");
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.codexPlugins(f.codex())
+                        .get("alpha@" + f.identity()), "codex: this home's own stays enabled");
+                assertEquals(userBefore, Files.readString(f.userSettings()),
+                        "the operator's user-scope settings are not written");
+                assertTrue(!Files.exists(f.userCodex()), "no user-scope codex config is created");
+
+                PluginEnablements.Reconciled second = f.reconcile();
+                assertTrue(!second.changed(), "a second reconcile changes nothing: " + second);
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("a disabling entry is not an enablement: home repair's judge does not call it FOREIGN", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), "[plugins.\"alpha@%s\"]\nenabled = true\n".formatted(f.identity()));
+                f.reconcile();
+                List<MarketplaceRegistrations.Entry> entries = MarketplaceRegistrations.read(
+                        f.settings().getParent(), f.codex().getParent());
+                assertTrue(entries.stream().noneMatch(e -> e.key().equals("alpha@skill-manager")),
+                        "read() leaves the disabled entries out: " + entries);
+                assertEquals(2, (int) MarketplaceRegistrations.readWithDisabled(
+                                f.settings().getParent(), f.codex().getParent()).stream()
+                        .filter(e -> e.key().equals("alpha@skill-manager")).count(),
+                        "readWithDisabled() returns them");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("a plugin this config does not enable keeps the root's copy", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), "{\n  \"enabledPlugins\": {}\n}");
+                write(f.codex(), "model = \"gpt-5\"\n");
+                PluginEnablements.Reconciled r = f.reconcile();
+                assertTrue(r.disabled().isEmpty(), "nothing is switched off: " + r);
+                assertTrue(!Files.readString(f.settings()).contains("alpha@skill-manager"),
+                        "no disabling entry written");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("another home's marketplace the user scope enables the plugin from is switched off too", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.userSettings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@skill-manager-0fd46eec": true,
+                            "alpha@claude-plugins-official": true,
+                            "beta@skill-manager-0fd46eec": true
+                          }
+                        }""");
+                f.reconcile();
+                Map<String, Boolean> own = MarketplaceRegistrations.claudeEnabledPlugins(f.settings());
+                assertEquals(Boolean.FALSE, own.get("alpha@skill-manager-0fd46eec"), "the leaked copy is off");
+                assertEquals(Boolean.FALSE, own.get("alpha@skill-manager"), "the root's copy is off");
+                assertTrue(!own.containsKey("alpha@claude-plugins-official"),
+                        "another publisher's marketplace is not skill-manager's to switch off");
+                assertTrue(!own.containsKey("beta@skill-manager-0fd46eec"),
+                        "a plugin this home does not hold is left alone");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("an enablement of a plugin the marketplace no longer lists is pruned, with its hook state", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "skt@%1$s": true,
+                            "alpha@%1$s": true,
+                            "jdtls-lsp@claude-plugins-official": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), """
+                        model = "gpt-5"   # the operator's own setting
+
+                        [plugins."skt@%1$s"]
+                        enabled = true
+
+                        [plugins."alpha@%1$s"]
+                        enabled = true
+
+                        [plugins."github@openai-curated"]
+                        enabled = true
+
+                        [hooks.state."skt@%1$s:hooks/hooks.json:session_start:0:0"]
+                        trusted_hash = "sha256:aa"
+                        enabled = false
+
+                        [hooks.state."skt@%1$s:hooks/hooks.json:post_tool_use:0:0"]
+                        trusted_hash = "sha256:bb"
+
+                        [hooks.state."alpha@%1$s:hooks/hooks.json:session_start:0:0"]
+                        trusted_hash = "sha256:cc"
+
+                        [hooks.state."skt@skill-manager-919db26e:hooks/hooks.json:session_start:0:0"]
+                        trusted_hash = "sha256:dd"
+                        """.formatted(f.identity()));
+                RecordingDriver claude = new RecordingDriver("claude", true);
+                RecordingDriver codex = new RecordingDriver("codex", false);
+                PluginEnablements.Reconciled r = f.reconcile(claude, codex);
+
+                assertTrue(r.pruned().contains("claude:skt@" + f.identity()), "claude entry pruned: " + r);
+                assertTrue(r.pruned().contains("codex:skt@" + f.identity()), "codex entry pruned: " + r);
+                assertEquals(List.of("skt@" + f.identity()), claude.pruned, "the available CLI is asked first");
+                assertTrue(codex.pruned.isEmpty(), "an unavailable CLI is not started");
+
+                JsonNode enabled = JSON.readTree(Files.readString(f.settings())).path("enabledPlugins");
+                assertTrue(!enabled.has("skt@" + f.identity()), "the stale key is gone: " + enabled);
+                assertTrue(enabled.path("alpha@" + f.identity()).asBoolean()
+                                && enabled.path("jdtls-lsp@claude-plugins-official").asBoolean(),
+                        "the listed plugin and another publisher's survive: " + enabled);
+
+                String toml = Files.readString(f.codex());
+                assertTrue(!toml.contains("skt@" + f.identity()),
+                        "the plugin table and both hook states are gone:\n" + toml);
+                assertTrue(toml.startsWith("model = \"gpt-5\"   # the operator's own setting\n")
+                                && toml.contains("[plugins.\"github@openai-curated\"]")
+                                && toml.contains("[hooks.state.\"alpha@" + f.identity() + ":hooks/hooks.json:session_start:0:0\"]")
+                                && toml.contains("[hooks.state.\"skt@skill-manager-919db26e:hooks/hooks.json:session_start:0:0\"]"),
+                        "everything that is not this identity's stale plugin survives:\n" + toml);
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("a disabling entry is released when the plugin leaves this home; the operator's own is kept", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true,
+                            "iterm@skill-manager": false
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), "[plugins.\"alpha@%s\"]\nenabled = true\n".formatted(f.identity()));
+                f.reconcile();
+                assertTrue(Files.isRegularFile(new PluginMarketplace(f.h().store()).root()
+                        .resolve(PluginEnablements.OVERRIDES_FILENAME)), "what was written is recorded");
+
+                // alpha leaves the home: nothing lists it and nothing enables it.
+                PluginEnablements.Reconciled gone = PluginEnablements.reconcile(
+                        f.h().store(), List.of(), List.of());
+                assertTrue(gone.released().contains("claude:alpha@skill-manager")
+                        && gone.released().contains("codex:alpha@skill-manager"), "both released: " + gone);
+                Map<String, Boolean> own = MarketplaceRegistrations.claudeEnabledPlugins(f.settings());
+                assertTrue(!own.containsKey("alpha@skill-manager"), "the root's copy is in force again");
+                assertEquals(Boolean.FALSE, own.get("iterm@skill-manager"),
+                        "a false the operator wrote is not this home's to remove");
+                assertTrue(!Files.readString(f.codex()).contains("alpha@skill-manager"), "codex table cut");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("the root home prunes its stale enablement and writes no disabling entry", () -> {
+            Map<String, Path> displaced = AgentHomes.snapshotOverrides();
+            Path userHome = Files.createTempDirectory("pe-root-");
+            TestHarness h = TestHarness.createIn(userHome.resolve(".skill-manager"));
+            String realUserHome = System.getProperty("user.home");
+            try {
+                // PluginMarketplace.name() anchors the root on user.home.
+                System.setProperty("user.home", userHome.toString());
+                AgentHomes.setOverride(AgentHomes.HOME, userHome);
+                AgentHomes.setOverride(AgentHomes.CLAUDE_CONFIG_DIR, userHome.resolve(".claude"));
+                AgentHomes.setOverride(AgentHomes.CODEX_HOME, userHome.resolve(".codex"));
+                h.scaffoldUnitDir("alpha", UnitKind.PLUGIN);
+                h.seedUnit("alpha", UnitKind.PLUGIN);
+                assertEquals(PluginMarketplace.NAME, new PluginMarketplace(h.store()).name(), "root identity");
+                Path settings = userHome.resolve(".claude/settings.json");
+                write(settings, """
+                        {
+                          "enabledPlugins": {
+                            "skt@skill-manager": true,
+                            "alpha@skill-manager": true
+                          }
+                        }""");
+                PluginEnablements.Reconciled r = PluginEnablements.reconcile(
+                        h.store(), List.of("alpha"), List.of());
+                assertEquals(List.of("claude:skt@skill-manager"), r.pruned(), "pruned");
+                assertTrue(r.disabled().isEmpty(), "the root has nothing less specific to switch off");
+                assertEquals(Map.of("alpha@skill-manager", true),
+                        MarketplaceRegistrations.claudeEnabledPlugins(settings), "what is left");
+            } finally {
+                System.setProperty("user.home", realUserHome);
+                h.close();
+                AgentHomes.restoreOverrides(displaced);
+            }
+        });
+
+        suite.test("a non-root home whose config IS the user scope gets no disabling entry", () -> {
+            Fixture f = Fixture.create();
+            try {
+                // The operator pointed this home's agent config at their own ~/.claude.
+                AgentHomes.setOverride(AgentHomes.CLAUDE_CONFIG_DIR, f.userHome().resolve(".claude"));
+                write(f.userSettings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true,
+                            "alpha@skill-manager": true
+                          }
+                        }""".formatted(f.identity()));
+                PluginEnablements.Reconciled r = f.reconcile();
+                assertTrue(r.disabled().stream().noneMatch(k -> k.startsWith("claude:")),
+                        "nothing disabled in the user scope: " + r);
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.claudeEnabledPlugins(f.userSettings())
+                        .get("alpha@skill-manager"), "the root's plugin stays on everywhere");
+                assertTrue(r.notes().stream().anyMatch(n -> n.contains("user-scope")), "and it says why: " + r);
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("home refresh-plugins reconciles: one copy in force, the stale one gone", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "skt@%1$s": true,
+                            "alpha@%1$s": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), "[plugins.\"alpha@%s\"]\nenabled = true\n".formatted(f.identity()));
+                HarnessPluginCli.overrideDriversForTesting(List.of());
+                try {
+                    assertEquals(0, (int) new HomeCommand.RefreshPluginsCmd(f.h().store()).call(), "exit");
+                } finally {
+                    HarnessPluginCli.clearDriverOverrideForTesting();
+                }
+                Map<String, Boolean> own = MarketplaceRegistrations.claudeEnabledPlugins(f.settings());
+                assertTrue(!own.containsKey("skt@" + f.identity()), "stale pruned: " + own);
+                assertEquals(Boolean.FALSE, own.get("alpha@skill-manager"), "root copy off: " + own);
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("session report: user and project scope merge; a project false wins; stale entries are named", () -> {
+            Path tmp = Files.createTempDirectory("pe-session-");
+            Path user = tmp.resolve("user");
+            Path rootStore = user.resolve(".skill-manager");
+            Path proj = user.resolve("work/proj");
+            Path projStore = proj.resolve(".skill-manager");
+            Files.createDirectories(proj.resolve(".git"));
+            Files.createDirectories(rootStore.resolve("installed"));
+            Files.createDirectories(projStore.resolve("installed"));
+            marketplace(rootStore, "skill-manager", "tla-spec-dev");
+            marketplace(projStore, "skill-manager-aaaa1111", "tla-spec-dev");
+            write(user.resolve(".claude/settings.json"), """
+                    {
+                      "extraKnownMarketplaces": {
+                        "skill-manager": {"source": {"source": "directory", "path": "%s"}}
+                      },
+                      "enabledPlugins": {
+                        "tla-spec-dev@skill-manager": true,
+                        "skt@skill-manager": true
+                      }
+                    }""".formatted(rootStore.resolve("plugin-marketplace")));
+            write(proj.resolve(".claude/settings.json"), """
+                    {
+                      "extraKnownMarketplaces": {
+                        "skill-manager-aaaa1111": {"source": {"source": "directory", "path": "%s"}}
+                      },
+                      "enabledPlugins": {
+                        "tla-spec-dev@skill-manager-aaaa1111": true
+                      }
+                    }""".formatted(projStore.resolve("plugin-marketplace")));
+            write(user.resolve(".codex/config.toml"), """
+                    [marketplaces.skill-manager]
+                    source_type = "local"
+                    source = "%s"
+
+                    [plugins."tla-spec-dev@skill-manager"]
+                    enabled = true
+
+                    [hooks.state."skt@skill-manager:hooks/hooks.json:session_start:0:0"]
+                    trusted_hash = "sha256:aa"
+                    """.formatted(rootStore.resolve("plugin-marketplace")));
+            write(proj.resolve(".codex/config.toml"), """
+                    [marketplaces.skill-manager-aaaa1111]
+                    source_type = "local"
+                    source = "%s"
+
+                    [plugins."tla-spec-dev@skill-manager-aaaa1111"]
+                    enabled = true
+                    """.formatted(projStore.resolve("plugin-marketplace")));
+
+            PluginEnablements.Session before = PluginEnablements.session(
+                    proj, user, user.resolve(".claude"), user.resolve(".codex"));
+            assertEquals("project", before.tier(), "tier");
+            assertEquals(projStore.toAbsolutePath().normalize(), before.owningHome(), "owning home");
+            assertEquals(2L, before.sktHooks("claude", "SessionStart"), "claude loads both copies");
+            assertEquals(2L, before.sktHooks("codex", "SessionStart"), "codex loads both copies");
+            assertEquals(2L, before.sktHooks("claude", "PostToolUse"), "PostToolUse too");
+            assertEquals(1, before.staleEnablements().size(), "skt@skill-manager is stale: "
+                    + before.staleEnablements());
+            assertEquals("skt@skill-manager", before.staleEnablements().get(0).key(), "its key");
+            assertEquals(1, before.staleHookStates().size(), "and so is its codex hook state");
+
+            // The project switches the root's copy off, the way reconcile does.
+            MarketplaceRegistrations.setClaudeEnabled(proj.resolve(".claude/settings.json"),
+                    "tla-spec-dev@skill-manager", false);
+            MarketplaceRegistrations.setCodexEnabled(proj.resolve(".codex/config.toml"),
+                    "tla-spec-dev@skill-manager", false);
+            PluginEnablements.Session after = PluginEnablements.session(
+                    proj, user, user.resolve(".claude"), user.resolve(".codex"));
+            assertEquals(1L, after.sktHooks("claude", "SessionStart"), "claude: one");
+            assertEquals(1L, after.sktHooks("codex", "SessionStart"), "codex: one");
+            assertTrue(after.hooks().stream().filter(PluginEnablements.Hook::skt)
+                            .allMatch(hk -> hk.source().endsWith("@skill-manager-aaaa1111")),
+                    "and it is the project's own: " + after.hooks());
+
+            PluginEnablements.Session sub = PluginEnablements.session(
+                    Files.createDirectories(proj.resolve("src")), user, user.resolve(".claude"),
+                    user.resolve(".codex"));
+            assertEquals(1L, sub.sktHooks("codex", "SessionStart"),
+                    "codex applies the project's config in a subdirectory");
+            assertTrue(sub.hooks().stream().filter(hk -> hk.agent().equals("claude") && hk.skt())
+                            .allMatch(hk -> hk.source().endsWith("@skill-manager")),
+                    "claude does not: a subdirectory session gets the user scope only");
+
+            PluginEnablements.Session root = PluginEnablements.session(
+                    user, user, user.resolve(".claude"), user.resolve(".codex"));
+            assertEquals("root", root.tier(), "the home directory is the root tier");
+            assertEquals(1L, root.sktHooks("claude", "SessionStart"), "read once, not as user and project");
+            JsonNode json = JSON.readTree(root.toJson());
+            assertEquals(1, json.path("metrics").path("session_start_skt_hook_registrations")
+                    .path("claude").asInt(), "the metric name the graph reads");
+            assertEquals(1, json.path("metrics").path("stale_enablements").asInt(), "stale metric");
+        });
+
+        suite.test("TOML edits: enabled is set in place, appended when absent, and only that table moves", () -> {
+            String text = "a = 1\n\n[plugins.\"p@m\"]\nenabled = true\nx = 2\n\n[plugins.\"p@m2\"]\nenabled = true\n";
+            String off = MarketplaceRegistrations.setTableBoolean(text, "plugins", "p@m", "enabled", false);
+            assertEquals("a = 1\n\n[plugins.\"p@m\"]\nenabled = false\nx = 2\n\n[plugins.\"p@m2\"]\nenabled = true\n",
+                    off, "in place");
+            assertEquals(off, MarketplaceRegistrations.setTableBoolean(off, "plugins", "p@m", "enabled", false),
+                    "idempotent");
+            assertEquals("a = 1\n\n[plugins.\"q@m\"]\nenabled = false\n",
+                    MarketplaceRegistrations.setTableBoolean("a = 1\n", "plugins", "q@m", "enabled", false),
+                    "appended");
+            assertEquals("[plugins.\"p@m\"]\nenabled = false\n",
+                    MarketplaceRegistrations.setTableBoolean("[plugins.\"p@m\"]\n", "plugins", "p@m", "enabled", false),
+                    "a table with no enabled line gets one");
+        });
+
+        return suite.runAll();
+    }
+
+    private static void marketplace(Path store, String name, String plugin) throws IOException {
+        Path root = store.resolve("plugin-marketplace");
+        write(root.resolve(".claude-plugin/marketplace.json"), """
+                {"name": "%s", "plugins": [{"name": "%s", "source": "./plugins/%s"}]}
+                """.formatted(name, plugin, plugin));
+        write(store.resolve("plugins").resolve(plugin).resolve("hooks/hooks.json"), """
+                {"hooks": {
+                  "SessionStart": [{"hooks": [{"type": "command", "command": "\\"${CLAUDE_PLUGIN_ROOT}/hooks/skt-session-start.sh\\""}]}],
+                  "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "\\"${CLAUDE_PLUGIN_ROOT}/hooks/skt-post-tool.sh\\""}]}]
+                }}
+                """);
+        Files.createDirectories(root.resolve("plugins"));
+        Files.createSymbolicLink(root.resolve("plugins").resolve(plugin),
+                Path.of("../../plugins").resolve(plugin));
+    }
+
+    private static void write(Path file, String content) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+    }
+
+    private PluginEnablementsTest() {}
+}

@@ -2500,14 +2500,90 @@ public final class HomeCommand {
         @Option(names = "--json", description = "Emit machine-readable JSON.")
         boolean json;
 
+        @Option(names = "--report",
+                description = "Read-only: list every plugin copy and hook registration an agent "
+                        + "session started in --dir would load, and every enablement that names a "
+                        + "plugin its marketplace does not list. Changes nothing.")
+        boolean report;
+
+        @Option(names = "--dir",
+                description = "With --report: the directory the session starts in. Defaults to "
+                        + "the current directory.")
+        Path dir;
+
+        @Option(names = "--claude-config-dir",
+                description = "With --report: Claude's user-scope config directory. Defaults to "
+                        + "$CLAUDE_CONFIG_DIR, then ~/.claude.")
+        Path claudeConfigDir;
+
+        @Option(names = "--codex-home",
+                description = "With --report: Codex's user-scope directory. Defaults to "
+                        + "$CODEX_HOME, then ~/.codex.")
+        Path codexHome;
+
         private final SkillStore injectedStore;
 
         public RefreshPluginsCmd() { this(null); }
 
         public RefreshPluginsCmd(SkillStore injectedStore) { this.injectedStore = injectedStore; }
 
+        /**
+         * MRC-4 (#467): what a session started in {@code --dir} would load. It
+         * names no home and needs none: the question is about a directory, and
+         * the answer is read from the agents' own config files.
+         */
+        private int report() {
+            Path userHome = dev.skillmanager.agent.AgentHomes.userHome();
+            Path claude = claudeConfigDir != null ? claudeConfigDir
+                    : dev.skillmanager.agent.AgentHomes.resolveOrDefault(
+                            dev.skillmanager.agent.AgentHomes.CLAUDE_CONFIG_DIR,
+                            userHome.resolve(dev.skillmanager.agent.AgentHomes.CLAUDE_DIR_NAME));
+            Path codex = codexHome != null ? codexHome
+                    : dev.skillmanager.agent.AgentHomes.resolveOrDefault(
+                            dev.skillmanager.agent.AgentHomes.CODEX_HOME, userHome.resolve(".codex"));
+            Path start = dir != null ? dir : Path.of("").toAbsolutePath();
+            var session = dev.skillmanager.project.PluginEnablements.session(start, userHome, claude, codex);
+            if (json) {
+                System.out.println(session.toJson());
+                return 0;
+            }
+            System.out.printf("session in %s%n", session.dir());
+            System.out.printf("  owning home: %s (tier: %s)%n",
+                    session.owningHome() == null ? "none" : session.owningHome(), session.tier());
+            System.out.printf("  user scope:  claude %s, codex %s%n", claude, codex);
+            System.out.println("plugin copies");
+            for (var c : session.copies()) {
+                System.out.printf("  %-6s %-9s %s  [%s scope]%s%n", c.agent(),
+                        c.inForce() ? "LOADED" : c.enabled() ? "STALE" : "disabled", c.id(), c.scope(),
+                        c.pluginRoot() == null ? "" : "  " + c.pluginRoot());
+            }
+            if (session.copies().isEmpty()) System.out.println("  (none)");
+            System.out.println("hook registrations");
+            for (var h : session.hooks()) {
+                System.out.printf("  %-6s %-12s %s  %s%n", h.agent(), h.event(), h.source(), h.command());
+            }
+            if (session.hooks().isEmpty()) System.out.println("  (none)");
+            System.out.println("stale enablements");
+            for (var st : session.staleEnablements()) {
+                System.out.printf("  %-6s %s — %s (%s)%n", st.agent(), st.key(), st.reason(), st.file());
+            }
+            for (var st : session.staleHookStates()) {
+                System.out.printf("  %-6s %s — %s (%s)%n", st.agent(), st.key(), st.reason(), st.file());
+            }
+            if (session.staleEnablements().isEmpty() && session.staleHookStates().isEmpty()) {
+                System.out.println("  (none)");
+            }
+            for (String agent : List.of("claude", "codex")) {
+                System.out.printf("%s: %d SessionStart and %d PostToolUse skt hook registration(s)%n",
+                        agent, session.sktHooks(agent, "SessionStart"), session.sktHooks(agent, "PostToolUse"));
+            }
+            for (String note : session.notes()) System.out.println("note: " + note);
+            return 0;
+        }
+
         @Override
         public Integer call() throws Exception {
+            if (report) return report();
             SkillStore store;
             try {
                 store = requireHome(injectedStore, home, false,
@@ -2534,7 +2610,8 @@ public final class HomeCommand {
             int registered = 0;
             int attempted = 0;
             List<String> notes = new ArrayList<>();
-            for (var driver : dev.skillmanager.project.HarnessPluginCli.defaultDrivers()) {
+            var drivers = dev.skillmanager.project.HarnessPluginCli.defaultDrivers();
+            for (var driver : drivers) {
                 if (!driver.available()) {
                     notes.add(driver.agentId() + ": CLI not on PATH (" + driver.installHint()
                             + ") — registration skipped, non-fatal");
@@ -2568,15 +2645,28 @@ public final class HomeCommand {
                     notes.add(driver.agentId() + ": " + ex.getMessage());
                 }
             }
+            // MRC-4 (#467, #460): after the registrations, so it judges the config
+            // the drivers just wrote. It needs no agent CLI.
+            var reconciled = dev.skillmanager.project.PluginEnablements.reconcile(store, plugins, drivers);
+            notes.addAll(reconciled.notes());
             if (json) {
                 System.out.println("""
-                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"notes":[%s]}"""
+                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"pruned":[%s],"disabled":[%s],"released":[%s],"notes":[%s]}"""
                         .formatted(esc(marketplaceName), plugins.size(), registered, attempted,
-                                notes.stream().map(n -> "\"" + esc(n) + "\"")
-                                        .collect(java.util.stream.Collectors.joining(","))));
+                                jsonStrings(reconciled.pruned()), jsonStrings(reconciled.disabled()),
+                                jsonStrings(reconciled.released()), jsonStrings(notes)));
             } else {
                 Log.ok("marketplace '%s' regenerated with %d plugin(s); %d/%d harness driver(s) registered",
                         marketplaceName, plugins.size(), registered, attempted);
+                for (String key : reconciled.pruned()) {
+                    Log.ok("pruned %s: %s no longer lists that plugin", key, marketplaceName);
+                }
+                for (String key : reconciled.disabled()) {
+                    Log.ok("disabled %s in this home's config: this home's own copy is the one in force here", key);
+                }
+                for (String key : reconciled.released()) {
+                    Log.ok("released %s: this home no longer enables that plugin", key);
+                }
                 for (String note : notes) Log.warn("%s", note);
             }
             // Missing/failed harness CLIs are non-fatal by design (matching the
@@ -2584,6 +2674,11 @@ public final class HomeCommand {
             // durable outcome; registration is re-attemptable.
             return 0;
         }
+    }
+
+    private static String jsonStrings(List<String> values) {
+        return values.stream().map(v -> "\"" + esc(v) + "\"")
+                .collect(java.util.stream.Collectors.joining(","));
     }
 
     private static String esc(String s) {

@@ -1214,6 +1214,24 @@ public final class LiveInterpreter implements ProgramInterpreter {
             }
         }
 
+        // MRC-4 (#467, #460): after the registrations, so it judges the config the
+        // drivers just wrote. Enablements of a plugin this marketplace no longer
+        // lists go; in a project or worktree home, each less specific home's copy
+        // of a plugin this home enables is switched off in THIS home's config, so
+        // a session in the checkout loads one copy. No agent CLI is needed.
+        dev.skillmanager.project.PluginEnablements.Reconciled reconciled =
+                dev.skillmanager.project.PluginEnablements.reconcile(ctx.store(), currentPlugins, drivers);
+        for (String key : reconciled.pruned()) {
+            Log.info("agents: pruned %s — %s no longer lists that plugin", key, marketplaceName);
+        }
+        for (String key : reconciled.disabled()) {
+            Log.info("agents: disabled %s in this home's config — its own copy is the one in force here", key);
+        }
+        for (String key : reconciled.released()) {
+            Log.info("agents: released %s — this home no longer enables that plugin", key);
+        }
+        for (String note : reconciled.notes()) Log.warn("agents: %s", note);
+
         // #442: plugins this sync left alone. Nothing installs them, so nothing
         // may imply they are projected: one an available agent has not enabled
         // is named. An AGENT_SYNC_FAILED on one stays, because the loop below
