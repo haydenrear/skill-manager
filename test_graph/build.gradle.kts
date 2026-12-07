@@ -1877,6 +1877,11 @@ validationGraph {
      *                         unit store) by the extent probe home-clone uses
      *   worktree.b.*          the same for a second worktree home, also asked
      *                         what it shares with the first
+     *   mono.repo.build       MRC-13 (#476): the second mono-repo worktree's
+     *                         build of one target, the runner's store shared
+     *                         and then private; hit against rebuild is
+     *                         asserted, the free-space deltas are recorded;
+     *                         skipped when the npm registry is unreachable
      *   description.layers    clause (b), MRC-5 (#468): in a probe home of its
      *                         own, each layer of the cache description is set in
      *                         turn and `cache describe --json` is asked which
@@ -1938,6 +1943,7 @@ validationGraph {
         node("sources/agentic-cache/AgenticCacheDescriptionLayers.java")
         node("sources/agentic-cache/AgenticCacheSharedStore.java")
         node("sources/agentic-cache/AgenticCacheCloneProfile.java")
+        node("sources/agentic-cache/AgenticCacheMonoRepoBuild.java")
         node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
         node("sources/agentic-cache/AgenticCacheTornDown.java")
     }
@@ -1999,8 +2005,20 @@ validationGraph {
      *   mono.repo.bare.name.ambiguous ..... a bare name two installed units
      *       have is refused listing both; a member does not sync apart
      *
-     * No docker, no gateway, no network: every repository is a local bare
-     * repository the fixture node makes, and every home is a scratch home.
+     *   mono.repo.build.provisioned ....... MRC-13: `repo provision` installs
+     *       the runner [build] pins; each target is listed in `repo show --json`
+     *       and is one artifact
+     *   mono.repo.build.first.home ........ a target is built in one home
+     *   mono.repo.build.second.home.hit ... the second worktree home takes it
+     *       from the first one's store: no real build, a logged hit
+     *   mono.repo.build.link.read.only .... mode link reads the store and a
+     *       new key adds no entry to it
+     *   mono.repo.build.none.no.cache ..... mode none builds a stored key twice
+     *
+     * No docker and no gateway. The MRC-10 nodes reach no network: every
+     * repository is a local bare repository the fixture node makes, and every
+     * home is a scratch home. The five build nodes reach the npm registry once
+     * per home (the runner), and pass as skipped when it is unreachable.
      * The root-home nodes share the `env.prepared` home, so the ambiguity node
      * (which installs a second mono-repo into it) depends on the others.
      *
@@ -2017,5 +2035,13 @@ validationGraph {
         node("sources/mono-repo/MonoRepoWorktreeHome.java")
         node("sources/mono-repo/MonoRepoProjectIsTheRepo.java")
         node("sources/mono-repo/MonoRepoBareNameAmbiguous.java")
+        // MRC-13 (#476): builds through the pinned runner. Each provisions it
+        // with `repo provision` and is SKIPPED (green, with the reason) when the
+        // npm registry cannot be reached; see MonoRepoBuildSupport.
+        node("sources/mono-repo/MonoRepoBuildProvisioned.java")
+        node("sources/mono-repo/MonoRepoBuildFirstHome.java")
+        node("sources/mono-repo/MonoRepoBuildSecondHomeHit.java")
+        node("sources/mono-repo/MonoRepoBuildLinkReadOnly.java")
+        node("sources/mono-repo/MonoRepoBuildNoneNoCache.java")
     }
 }

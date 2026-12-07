@@ -41,7 +41,8 @@ public class AgenticCacheReadingRecorded {
     static final NodeSpec SPEC = NodeSpec.of("agentic.cache.reading.recorded")
             .kind(NodeSpec.Kind.REPORT)
             .dependsOn("agentic.cache.worktree.b.built", "agentic.cache.description.layers",
-                    "agentic.cache.shared.store", "agentic.cache.clone.profile")
+                    "agentic.cache.shared.store", "agentic.cache.clone.profile",
+                    "agentic.cache.mono.repo.build")
             .tags("agentic-cache", "report")
             .timeout("120s")
             .output("reading", "string");
@@ -172,6 +173,30 @@ public class AgenticCacheReadingRecorded {
                 "clone_profiles.project_decides.lazy_artifacts_declared",
                 "summary.cheap_create_wall_ms",
                 "summary.cheap_create_df_delta_kib"));
+        // MRC-13 (#476): the second mono-repo worktree's build of one target,
+        // with the runner's store shared and with it private. Every value is
+        // null when the node skipped (mono_repo_build.skipped says so).
+        out.addAll(List.of(
+                "mono_repo_build.skipped",
+                "mono_repo_build.skip_reason",
+                "mono_repo_build.runner_version",
+                "mono_repo_build.payload_bytes",
+                "mono_repo_build.second_worktree_build_df_delta_kib_shared_minus_private",
+                "summary.mono_repo_second_worktree_build_df_delta_kib_shared",
+                "summary.mono_repo_second_worktree_build_df_delta_kib_private",
+                "summary.mono_repo_second_worktree_build_wall_ms_shared",
+                "summary.mono_repo_second_worktree_build_wall_ms_private",
+                "summary.mono_repo_second_worktree_real_builds_shared"));
+        for (String key : List.of("first", "second_shared", "second_private")) {
+            String base = "mono_repo_build." + key;
+            out.addAll(List.of(base + ".cache_mode", base + ".cache", base + ".real_builds",
+                    base + ".output_bytes", base + ".store_in_checkout_bytes",
+                    base + ".build.wall_ms", base + ".build.df_delta_kib"));
+        }
+        for (String key : List.of("second_shared", "second_private")) {
+            String base = "mono_repo_build." + key;
+            out.addAll(List.of(base + ".provision.wall_ms", base + ".provision.df_delta_kib"));
+        }
         // Only the second home has a sibling to be shared with.
         for (String name : AgenticCacheSupport.CLASSES) {
             out.add("worktrees.b.build.census.classes." + name + ".shared_with_sibling_bytes");
@@ -195,6 +220,9 @@ public class AgenticCacheReadingRecorded {
                     AgenticCacheSupport.readFragment(ctx, "shared-store");
             if (sharedStore == null) missingFragments.add("shared-store");
             if (cloneProfiles == null) missingFragments.add("clone-profiles");
+            Map<String, Object> monoRepoBuild =
+                    AgenticCacheSupport.readFragment(ctx, "mono-repo-build");
+            if (monoRepoBuild == null) missingFragments.add("mono-repo-build");
             if (instrument == null) missingFragments.add("instrument");
             if (fixture == null) missingFragments.add("fixture");
 
@@ -250,6 +278,15 @@ public class AgenticCacheReadingRecorded {
             summary.put("shared_store_second_home_skill_script_private_bytes",
                     sharedStore == null ? null
                             : at(sharedStore, "cost.second_home_cache_private_bytes"));
+            for (String mode : List.of("shared", "private")) {
+                String base = "second_" + mode;
+                summary.put("mono_repo_second_worktree_build_df_delta_kib_" + mode,
+                        monoRepoBuild == null ? null : at(monoRepoBuild, base + ".build.df_delta_kib"));
+                summary.put("mono_repo_second_worktree_build_wall_ms_" + mode,
+                        monoRepoBuild == null ? null : at(monoRepoBuild, base + ".build.wall_ms"));
+            }
+            summary.put("mono_repo_second_worktree_real_builds_shared",
+                    monoRepoBuild == null ? null : at(monoRepoBuild, "second_shared.real_builds"));
             Map<String, Object> full = new LinkedHashMap<>();
             if (cloneProfiles != null) full.put("clone_profiles", cloneProfiles);
             summary.put("cheap_create_wall_ms", at(full, "clone_profiles.cheap.create.wall_ms"));
@@ -291,6 +328,16 @@ public class AgenticCacheReadingRecorded {
                     + "skill-script. The clone's lazy_artifacts key is removed for the probe "
                     + "(description.clone is the untouched clone); [cache.creation] is written "
                     + "by the node; the mono-repo layer is not exercised until MRC-10");
+            method.put("mono_repo_build", "a mono-repo of its own (ac-mono) with one moon "
+                    + "target whose output is 32 MiB, installed into a root home of its own; "
+                    + "the pinned runner provisioned with `repo provision`; the target built "
+                    + "once there, then once in each of two homes cloned from it (a git "
+                    + "worktree each), one with the runner store shared and one with "
+                    + "`repo provision --cache private`. The reading is the free-space delta "
+                    + "and wall time of that one `build <artifact>`; the clone and the "
+                    + "provisioning are recorded beside it. Real builds are counted by the "
+                    + "build script, not taken from the runner. Skipped, with every value "
+                    + "null, when the npm registry is unreachable");
             method.put("thresholds", "none on cost: this graph records. Clause (b) is "
                     + "asserted by agentic.cache.description.layers");
 
@@ -308,6 +355,7 @@ public class AgenticCacheReadingRecorded {
             reading.put("description", description);
             reading.put("shared_store", sharedStore);
             reading.put("clone_profiles", cloneProfiles);
+            reading.put("mono_repo_build", monoRepoBuild);
 
             List<String> missingFields = new ArrayList<>();
             for (String path : STABLE_FIELDS) {
@@ -572,6 +620,33 @@ public class AgenticCacheReadingRecorded {
                 .append("The profile-full homes wrote nothing to the store: ")
                 .append(at(reading, "shared_store.profile_full_wrote_nothing_to_the_store"))
                 .append(".\n");
+
+        md.append("\n## Mono-repo build: the second worktree, store shared against private\n\n");
+        if (Boolean.TRUE.equals(at(reading, "mono_repo_build.skipped"))) {
+            md.append("Skipped: ").append(at(reading, "mono_repo_build.skip_reason")).append("\n");
+        } else {
+            md.append("One target with a ").append(bytes(at(reading, "mono_repo_build.payload_bytes")))
+                    .append(" output, runner moon ")
+                    .append(at(reading, "mono_repo_build.runner_version")).append(".\n\n");
+            md.append("| Build | Store mode | Runner said | Real builds | Wall ms | Free-space delta KiB | Store bytes in the checkout |\n");
+            md.append("| --- | --- | --- | --- | --- | --- | --- |\n");
+            for (String key : List.of("first", "second_shared", "second_private")) {
+                String base = "mono_repo_build." + key;
+                md.append("| ").append(key).append(" | ").append(at(reading, base + ".cache_mode"))
+                        .append(" | ").append(at(reading, base + ".cache"))
+                        .append(" | ").append(at(reading, base + ".real_builds"))
+                        .append(" | ").append(at(reading, base + ".build.wall_ms"))
+                        .append(" | ").append(at(reading, base + ".build.df_delta_kib"))
+                        .append(" | ").append(at(reading, base + ".store_in_checkout_bytes")).append(" |\n");
+            }
+            md.append("\nShared minus private, free-space delta of the second worktree's build: ")
+                    .append(at(reading, "mono_repo_build.second_worktree_build_df_delta_kib_shared_minus_private"))
+                    .append(" KiB. Provisioning the runner into each second home is separate: ")
+                    .append(at(reading, "mono_repo_build.second_shared.provision.df_delta_kib"))
+                    .append(" KiB (shared), ")
+                    .append(at(reading, "mono_repo_build.second_private.provision.df_delta_kib"))
+                    .append(" KiB (private).\n");
+        }
 
         md.append("\n## Method\n\n");
         Map<String, Object> method = (Map<String, Object>) reading.get("method");

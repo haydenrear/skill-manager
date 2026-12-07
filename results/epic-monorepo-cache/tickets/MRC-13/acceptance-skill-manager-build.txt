@@ -1,0 +1,53 @@
+✓ units.lock.toml: wrote 2 unit(s) → <S>/root/.skill-manager/units.lock.toml
+== before
+{'provisioned': False, 'pin_matches': False, 'runnable': False, 'freshness': 'runner-on-run'} problems [] lock None
+cache {'mode': 'shared', 'layer': 'monorepo', 'store': '<S>/root/.skill-manager/repos/hello-mono-repo/.moon/cache', 'placed': False, 'read_only': False, 'linked_worktree': False} env {'MOON_CACHE': 'read-write', 'MOON_EXPERIMENT_CAS_OUTPUTS_CACHE': 'true', 'MOON_CACHE_SHARED_WORKTREE_CACHE': 'true'}
+targets [] not read: the runner is not provisioned in this home
+dirs ['cli-build', 'moon-store']
+== provision root rc
+0
+{'provisioned': True, 'pin_matches': True, 'runnable': True, 'freshness': 'runner-on-run'} problems [] lock {'backend': 'npm', 'tool': '@moonrepo/cli', 'version': '2.6.8', 'requested_by': ['hello-mono-repo']}
+cache {'mode': 'shared', 'layer': 'monorepo', 'store': '<S>/shared-store/moon-store/hello-mono-repo-65a20333fef5', 'placed': True, 'read_only': False, 'linked_worktree': False} env {'MOON_CACHE': 'read-write', 'MOON_EXPERIMENT_CAS_OUTPUTS_CACHE': 'true', 'MOON_CACHE_SHARED_WORKTREE_CACHE': 'true'}
+targets [('cli:build', 'never-run', None, 'repo-build-target:hello-mono-repo/cli:build'), ('workflows:smoke', 'never-run', None, 'repo-build-target:hello-mono-repo/workflows:smoke')] None
+dirs ['cli-build', 'moon-store']
+1
+== build root
+rc=0
+skill-manager build shared [('miss', '24cd6de4')]
+real=1 entries=1
+targets [('cli:build', 'passed', 'miss', 'repo-build-target:hello-mono-repo/cli:build'), ('workflows:smoke', 'never-run', None, 'repo-build-target:hello-mono-repo/workflows:smoke')] None
+== child
+rc=0
+cache {'mode': 'shared', 'layer': 'monorepo', 'store': '<S>/shared-store/moon-store/hello-mono-repo-65a20333fef5', 'placed': True, 'read_only': False, 'linked_worktree': True} env {'MOON_CACHE': 'read-write', 'MOON_EXPERIMENT_CAS_OUTPUTS_CACHE': 'true', 'MOON_CACHE_SHARED_WORKTREE_CACHE': 'true'}
+rc=0
+skill-manager build shared [('hit', '24cd6de4')]
+real=1 entries=1
+CACHEDIR.TAG
+hashes
+locks
+outputs
+runReport.json
+states
+== link
+rc=0
+cache {'mode': 'link', 'layer': 'home', 'store': '<S>/shared-store/moon-store/hello-mono-repo-65a20333fef5', 'placed': True, 'read_only': True, 'linked_worktree': True} env {'MOON_CACHE': 'read', 'MOON_EXPERIMENT_CAS_OUTPUTS_CACHE': 'true', 'MOON_CACHE_SHARED_WORKTREE_CACHE': 'true'}
+skill-manager build link [('hit', '24cd6de4')]
+real=1 entries=1
+skill-manager build link [('miss', 'd0ea763d')]
+real=2 entries=1
+CACHEDIR.TAG
+hashes
+locks
+outputs
+runReport.json
+states
+== none
+rc=0
+cache {'mode': 'none', 'layer': 'home', 'store': None, 'placed': True, 'read_only': False, 'linked_worktree': True} env {'MOON_CACHE': 'off'}
+skill-manager build none [('miss', '24cd6de4')]
+real=3 entries=1
+skill-manager build none [('miss', '24cd6de4')]
+real=4 entries=1
+== shared
+skill-manager build shared [('hit', '24cd6de4')]
+real=4 entries=1

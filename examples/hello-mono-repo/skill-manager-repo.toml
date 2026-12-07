@@ -34,5 +34,20 @@ language = "python"
 name = "cli-build"
 path = "cli/build"
 
-# [build] (build steps) and [agent] (what skt prints) are read by later
-# tickets of the mono-repo epic; this manifest leaves them out.
+# The build runner. Builds go through moon, which hashes each task's declared
+# inputs, skips a task whose hash it has seen and restores its outputs from a
+# store. This table NAMES the runner and PINS its version; projects, tasks,
+# inputs and outputs are moon's own files (.moon/workspace.yml, */moon.yml).
+#
+#   skill-manager repo provision hello-mono-repo   # install the pinned moon into this home
+#   skill-manager repo show hello-mono-repo        # the targets and what moon last said
+#   skt moon run cli:build                         # run one, from inside the checkout
+#
+# `targets` (which targets agents are shown; default all) and
+# `wrap = "<command prefix>"` (run every target under a wrapper) are optional.
+[build]
+runner = "moon"
+version = "2.6.8"
+
+# [agent] (what skt prints) is read by a later ticket of the mono-repo epic;
+# this manifest leaves it out.

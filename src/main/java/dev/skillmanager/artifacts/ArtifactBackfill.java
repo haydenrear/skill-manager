@@ -104,7 +104,80 @@ public final class ArtifactBackfill {
         add(byId, mcpRegistrations());
         add(byId, docImports());
         add(byId, unitDigests());
+        add(byId, repoBuildTargets());
         return List.copyOf(byId.values());
+    }
+
+    /**
+     * MRC-13 (#476): one artifact per target a mono-repo's build runner
+     * exposes ({@code EachTargetIsOneArtifactOfThePinnedRunner}).
+     *
+     * <p>The list is the runner's ({@code moon query tasks}); a mono-repo
+     * whose runner is not provisioned in this home has no target artifacts,
+     * and neither has a home that only links its parent's checkout.
+     *
+     * <p>What is recorded about a target is what the RUNNER last said: its
+     * input hash, exit code and whether that run was a cache hit. Nothing
+     * here hashes an input. The declared outputs are facts, not
+     * {@link Artifact#outputs()}: an output that is not on disk is restored
+     * by the runner from its store on the next run, so its absence is not by
+     * itself a verdict.
+     */
+    private List<Artifact> repoBuildTargets() {
+        List<Artifact> out = new ArrayList<>();
+        for (String repo : dev.skillmanager.store.MonoRepos.names(store)) {
+            dev.skillmanager.repo.BuildRunner.View view;
+            List<dev.skillmanager.repo.BuildRunner.Target> targets;
+            try {
+                view = dev.skillmanager.repo.BuildRunner.view(store, repo).orElse(null);
+                if (view == null || !view.provisioned()
+                        || view.holding() == dev.skillmanager.store.MonoRepos.Holding.LINK) continue;
+                targets = dev.skillmanager.repo.BuildRunner.targets(view);
+            } catch (IOException | RuntimeException unreadable) {
+                Log.warn("artifacts: could not read the build targets of mono-repo %s: %s",
+                        repo, unreadable.getMessage());
+                continue;
+            }
+            for (dev.skillmanager.repo.BuildRunner.Target target : targets) {
+                var last = dev.skillmanager.repo.BuildRunner.lastRun(view, target).orElse(null);
+                int present = 0;
+                for (String file : target.outputFiles()) {
+                    if (Files.exists(view.checkout().resolve(file))) present++;
+                }
+                String outputsPresent = target.outputFiles().isEmpty() ? "undeclared"
+                        : present == target.outputFiles().size() ? "all"
+                        : present == 0 ? "none" : "some";
+                out.add(new Artifact(
+                        ArtifactIds.repoBuildTarget(repo, target.target()),
+                        ArtifactKind.REPO_BUILD_TARGET,
+                        repo,
+                        List.of(ArtifactIds.storeInput(root.relativize(dev.skillmanager.repo.BuildRunner
+                                .prefix(store, repo).toAbsolutePath().normalize()).toString())),
+                        List.of(),
+                        "installed/" + repo + ".json",
+                        Artifact.facts("repo", repo, "target", target.target(),
+                                "runner", view.build().runner(),
+                                "runner_version", view.build().version(),
+                                "command", target.command(),
+                                "outputs", String.join(" ", target.outputFiles()),
+                                "freshness", dev.skillmanager.repo.BuildRunner.FRESHNESS,
+                                "last_run_hash", last == null ? null : last.hash(),
+                                "last_run_exit", last == null || last.exitCode() == null
+                                        ? null : String.valueOf(last.exitCode()),
+                                "last_run_at", last == null ? null : last.at(),
+                                "last_run_cache", last == null ? null : last.cache(),
+                                "last_run_source", last == null ? null : last.source()),
+                        Artifact.facts("checkout", view.checkout().toString(),
+                                "cache_mode", view.mode().wire(),
+                                "outputs_present", outputsPresent,
+                                "store_holds_last_run", last == null ? null
+                                        : String.valueOf(last.storeHolds())),
+                        // Never AGREES: skill-manager compares nothing of its own.
+                        Artifact.Agreement.UNVERIFIABLE,
+                        Artifact.Origin.HOME));
+            }
+        }
+        return out;
     }
 
     /**

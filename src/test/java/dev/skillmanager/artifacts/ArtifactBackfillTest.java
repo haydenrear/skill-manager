@@ -29,6 +29,11 @@ public final class ArtifactBackfillTest {
 
             assertFalse(index.ledgerPresent(), "no ledger file was written");
             for (ArtifactKind kind : ArtifactKind.values()) {
+                // MRC-13: a build target exists only in a home that holds a mono-repo
+                // AND its pinned runner, which this fixture does not. Its backfill from
+                // a home with no ledger is MonoRepoBuildTest's "each exposed target is
+                // ONE artifact", which also pins that there is none without the runner.
+                if (kind == ArtifactKind.REPO_BUILD_TARGET) continue;
                 assertTrue(index.artifacts().stream().anyMatch(a -> a.kind() == kind),
                         "backfilled at least one " + kind.id());
             }

@@ -40,9 +40,10 @@ public final class MonoRepoManifestTest {
                     assertEquals("cli", m.sources().get(0).path(), "source path");
                     assertEquals("python", m.sources().get(0).language(), "source language");
                     assertEquals("cli", m.sources().get(0).name(), "a source is named by its path by default");
-                    // [build] and [agent] belong to later tickets: kept, not refused.
+                    // [build] (MRC-13) and [agent] (MRC-14) are read by their owners
+                    // from this parse: kept, not refused.
                     assertTrue(m.table("build").isPresent(), "[build] is kept");
-                    assertEquals("later", m.table("build").get().getString("runner"), "[build] content is kept");
+                    assertEquals("moon", m.table("build").get().getString("runner"), "[build] content is kept");
                     assertTrue(m.table("agent").isPresent(), "[agent] is kept");
                     assertFalse(m.table("nothing").isPresent(), "an absent table is absent");
                 })

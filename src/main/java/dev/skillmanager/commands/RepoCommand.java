@@ -10,6 +10,8 @@ import dev.skillmanager.model.PluginUnit;
 import dev.skillmanager.model.UnitKind;
 import dev.skillmanager.policy.CacheDescription.CacheClass;
 import dev.skillmanager.policy.CacheResolver;
+import dev.skillmanager.repo.BuildRunner;
+import dev.skillmanager.repo.RepoBuild;
 import dev.skillmanager.source.GitOps;
 import dev.skillmanager.source.InstalledUnit;
 import dev.skillmanager.store.MonoRepos;
@@ -42,14 +44,22 @@ import java.util.concurrent.Callable;
  * versioned description an agent and an indexer read: the checkout, its
  * commit, the built-source roots, every member with its path and kind, the
  * effective cache description, and where each declared dependency was
- * provisioned. Build targets and their state are MRC-13's and are not in it.
+ * provisioned. Since MRC-13 (#476) it also holds the {@code build} section:
+ * the pinned runner, its store, its targets and what the runner last said
+ * about each.
+ *
+ * <p>{@code repo provision} installs the pinned runner and places its store;
+ * {@code repo env} is the one call {@code skt moon} makes. Nothing here runs
+ * a target: the agent's door is {@code skt moon}.
  */
 @Command(name = "repo",
         description = "List the mono-repos this home has installed and show where one's "
                 + "checkout, source roots and member units are.",
         subcommands = {
                 RepoCommand.ListCmd.class,
-                RepoCommand.ShowCmd.class
+                RepoCommand.ShowCmd.class,
+                RepoCommand.ProvisionCmd.class,
+                RepoCommand.EnvCmd.class
         })
 public final class RepoCommand implements Callable<Integer> {
 
@@ -179,6 +189,198 @@ public final class RepoCommand implements Callable<Integer> {
             if (json) return JsonOutput.print(report) ? 0 : 2;
             renderHuman(report);
             return 0;
+        }
+    }
+
+    // -------------------------------------------------------------- provision
+
+    @Command(name = "provision",
+            description = "Bring this home to what a mono-repo's [build] table and the cache "
+                    + "description say: install the pinned runner (moon, from npm) into this home "
+                    + "when it does not hold that version, record its lock row, and place the "
+                    + "runner's output store for the resolved mode. --fix also writes the two "
+                    + "workspace settings that share the store across git worktrees. Runs no target.")
+    public static final class ProvisionCmd implements Callable<Integer> {
+
+        @Parameters(index = "0", paramLabel = "<name>", description = "The mono-repo's name.")
+        String name;
+
+        @Option(names = "--home",
+                description = "Skill Manager home to write. Defaults to $SKILL_MANAGER_HOME.")
+        Path home;
+
+        @Option(names = "--fix",
+                description = "Write experiments.casOutputsCache: true and "
+                        + "cache.unstable_sharedWorktreeCache: true into the checkout's "
+                        + ".moon/workspace.yml when it does not set them. Every other line is kept.")
+        boolean fix;
+
+        @Option(names = "--cache", paramLabel = "<mode>",
+                description = "State this mode for the runner's store (cache directory moon-store) "
+                        + "in this home's own layer first: shared, link, private or none.")
+        String cacheMode;
+
+        @Option(names = "--json", description = "Emit machine-readable JSON.")
+        boolean json;
+
+        private final SkillStore injectedStore;
+
+        public ProvisionCmd() { this(null, null); }
+
+        public ProvisionCmd(SkillStore injectedStore, String name) {
+            this.injectedStore = injectedStore;
+            this.name = name;
+        }
+
+        public ProvisionCmd fix(boolean value) { this.fix = value; return this; }
+
+        public ProvisionCmd cache(String mode) { this.cacheMode = mode; return this; }
+
+        @Override
+        public Integer call() {
+            SkillStore store = requireHome(injectedStore, home, "repo provision");
+            if (store == null) {
+                if (json) JsonOutput.print(error("not_a_home", "not a Skill Manager home"));
+                return NotAHomeException.EXIT_CODE;
+            }
+            if (!MonoRepos.isInstalled(store, name)) {
+                String message = "no mono-repo named '" + name + "' is installed in " + store.root();
+                Log.error("%s", message);
+                if (json) JsonOutput.print(error("unknown_repo", message));
+                return UNKNOWN_NAME_EXIT_CODE;
+            }
+            dev.skillmanager.policy.CacheDescription.Mode mode = null;
+            if (cacheMode != null) {
+                try {
+                    mode = dev.skillmanager.policy.CacheDescription.Mode.parse(cacheMode);
+                } catch (RuntimeException unknown) {
+                    mode = null;
+                }
+                if (mode == null || mode == dev.skillmanager.policy.CacheDescription.Mode.LAZY) {
+                    String message = "--cache " + cacheMode + ": the runner's store is shared, link, "
+                            + "private or none";
+                    Log.error("%s", message);
+                    if (json) JsonOutput.print(error("unknown_mode", message));
+                    return UNKNOWN_NAME_EXIT_CODE;
+                }
+            }
+            BuildRunner.Provisioned done;
+            try {
+                dev.skillmanager.policy.HomePolicy.requireLive(store, "repo provision");
+                done = BuildRunner.provision(store, name, fix, mode);
+            } catch (dev.skillmanager.policy.FrozenHomeException frozen) {
+                Log.error("%s", frozen.getMessage());
+                if (json) JsonOutput.print(error("frozen_home", frozen.getMessage()));
+                return dev.skillmanager.policy.FrozenHomeException.EXIT_CODE;
+            } catch (IOException | RuntimeException failed) {
+                Log.error("repo provision %s: %s", name, failed.getMessage());
+                if (json) JsonOutput.print(error("not_provisioned", String.valueOf(failed.getMessage())));
+                return UNREADABLE_EXIT_CODE;
+            }
+            List<String> problems = new ArrayList<>();
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("schema", SCHEMA);
+            out.put("name", name);
+            out.put("home", store.root().toString());
+            out.put("actions", done.actions());
+            out.put("build", build(store, name, false, problems));
+            out.put("problems", problems);
+            if (json) return JsonOutput.print(out) ? 0 : 2;
+            BuildRunner.View view = done.view();
+            if (done.actions().isEmpty()) Log.ok("nothing to do for %s in %s", name, store.root());
+            for (String action : done.actions()) Log.ok("%s", action);
+            System.out.println("runner  " + view.build().runner() + "@" + view.installedVersion()
+                    + "  " + view.binary());
+            System.out.println("store   " + view.mode().wire() + "  " + dash(view.store()));
+            for (String p : problems) Log.warn("%s", p);
+            for (String n : view.notes()) Log.info("%s", n);
+            return 0;
+        }
+    }
+
+    // -------------------------------------------------------------------- env
+
+    @Command(name = "env",
+            description = "Print what a run of a mono-repo's build runner needs, as JSON: the "
+                    + "checkout to run in, the pinned runner's executable, the wrap prefix, the "
+                    + "environment the cache description gives (the runner's store mode and every "
+                    + "[[cache.dir]] env entry), the run log, and a refusal when this home may not "
+                    + "run. Names the mono-repo, or finds the one whose checkout holds --dir. This "
+                    + "is the call `skt moon` makes. Reads only.")
+    public static final class EnvCmd implements Callable<Integer> {
+
+        @Parameters(index = "0", arity = "0..1", paramLabel = "<name>",
+                description = "The mono-repo's name. Omitted: the mono-repo whose checkout holds --dir.")
+        String name;
+
+        @Option(names = "--dir", paramLabel = "<dir>",
+                description = "A directory inside the checkout. Defaults to the working directory.")
+        Path dir;
+
+        @Option(names = "--home",
+                description = "Skill Manager home to read. Defaults to $SKILL_MANAGER_HOME.")
+        Path home;
+
+        @Option(names = "--json", description = "Emit JSON. The only form; accepted for symmetry.")
+        boolean json;
+
+        private final SkillStore injectedStore;
+
+        public EnvCmd() { this(null, null, null); }
+
+        public EnvCmd(SkillStore injectedStore, String name, Path dir) {
+            this.injectedStore = injectedStore;
+            this.name = name;
+            this.dir = dir;
+        }
+
+        @Override
+        public Integer call() {
+            SkillStore store = requireHome(injectedStore, home, "repo env");
+            if (store == null) {
+                JsonOutput.print(error("not_a_home", "not a Skill Manager home"));
+                return NotAHomeException.EXIT_CODE;
+            }
+            Path at = (dir != null ? dir : Path.of("")).toAbsolutePath().normalize();
+            String repo = name;
+            if (repo == null) {
+                repo = BuildRunner.owning(store, at).orElse(null);
+                if (repo == null) {
+                    String known = String.join(", ", MonoRepos.names(store));
+                    JsonOutput.print(error("no_repo", at + " is not inside the checkout of a mono-repo "
+                            + "installed in " + store.root()
+                            + (known.isEmpty() ? " (none is installed)" : " (installed: " + known
+                                    + "; name one: repo env <name>)")));
+                    return UNKNOWN_NAME_EXIT_CODE;
+                }
+            } else if (!MonoRepos.isInstalled(store, repo)) {
+                JsonOutput.print(error("unknown_repo", "no mono-repo named '" + repo
+                        + "' is installed in " + store.root()));
+                return UNKNOWN_NAME_EXIT_CODE;
+            }
+            List<String> problems = new ArrayList<>();
+            Map<String, Object> build = build(store, repo, false, problems);
+            if (!Boolean.TRUE.equals(build.get("declared"))) {
+                JsonOutput.print(error("no_build", "mono-repo '" + repo + "' declares no [build] table "
+                        + "in " + MonoRepoParser.FILENAME + ": it has no build runner"));
+                return UNREADABLE_EXIT_CODE;
+            }
+            if (build.get("error") != null) {
+                JsonOutput.print(error("unreadable_build", String.valueOf(build.get("error"))));
+                return UNREADABLE_EXIT_CODE;
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("schema", SCHEMA);
+            out.put("name", repo);
+            out.put("home", store.root().toString());
+            out.put("holding", MonoRepos.holding(store, repo).wire());
+            Path checkout = MonoRepos.checkout(store, repo).orElse(null);
+            out.put("checkout", checkout == null ? null : checkout.toString());
+            out.put("commit", checkout != null && GitOps.isGitRepo(checkout)
+                    ? GitOps.headHash(checkout) : null);
+            out.put("build", build);
+            out.put("problems", problems);
+            return JsonOutput.print(out) ? 0 : 2;
         }
     }
 
@@ -328,6 +530,7 @@ public final class RepoCommand implements Callable<Integer> {
         out.put("members", members);
 
         out.put("cache", cache(store, manifest, checkout, problems));
+        out.put("build", build(store, name, true, problems));
         out.put("dependencies", dependencies);
         // Which top-level tables the manifest holds: [build] and [agent] are
         // read by the tickets that own them (MRC-13, MRC-14), from this parse.
@@ -373,6 +576,127 @@ public final class RepoCommand implements Callable<Integer> {
             out.put("classes", List.of());
             out.put("dirs", List.of());
         }
+        return out;
+    }
+
+    /**
+     * The {@code build} section: the pinned runner, where its store is, the
+     * environment a run gets, the run log, and (with {@code withTargets}) the
+     * runner's targets with what it last said about each.
+     *
+     * <p>{@code {"declared": false}} for a mono-repo with no {@code [build]}
+     * table. Public: {@code repo env} prints it and MRC-14 derives from it.
+     */
+    public static Map<String, Object> build(SkillStore store, String name, boolean withTargets,
+                                            List<String> problems) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        BuildRunner.View view;
+        try {
+            view = BuildRunner.view(store, name).orElse(null);
+        } catch (IOException | RuntimeException unreadable) {
+            out.put("declared", true);
+            out.put("error", unreadable.getMessage());
+            problems.add("[build]: " + unreadable.getMessage());
+            return out;
+        }
+        if (view == null) {
+            out.put("declared", false);
+            return out;
+        }
+        RepoBuild build = view.build();
+        out.put("declared", true);
+        out.put("runner", build.runner());
+        out.put("version", build.version());
+        out.put("package", build.spec());
+        out.put("wrap", build.wrap());
+        out.put("exposes", build.targets().isEmpty() ? List.of("*:*") : build.targets());
+        out.put("provisioned", view.provisioned());
+        out.put("installed_version", view.installedVersion());
+        out.put("pin_matches", view.provisioned() && view.pinMatches());
+        out.put("binary", view.binary() == null ? null : view.binary().toString());
+        Map<String, Object> lock = null;
+        if (view.lock() != null) {
+            lock = new LinkedHashMap<>();
+            lock.put("backend", view.lock().backend());
+            lock.put("tool", view.lock().tool());
+            lock.put("version", view.lock().version());
+            lock.put("requested_by", view.lock().requestedBy());
+        }
+        out.put("lock", lock);
+        out.put("run_in", view.checkout().toString());
+        out.put("runnable", view.refusal() == null);
+        out.put("refusal", view.refusal());
+        out.put("door", "skt moon");
+
+        Map<String, Object> cache = new LinkedHashMap<>();
+        cache.put("dir", BuildRunner.STORE_DIR);
+        cache.put("mode", view.mode().wire());
+        cache.put("layer", view.decision() == null ? null : view.decision().layer().wire());
+        cache.put("source", view.decision() == null ? null : view.decision().source());
+        cache.put("store", view.store() == null ? null : view.store().toString());
+        cache.put("user_store", view.userStore().toString());
+        cache.put("placed", view.placed());
+        cache.put("read_only", view.readOnly());
+        cache.put("primary_checkout", view.mainCheckout().toString());
+        cache.put("linked_worktree", view.linkedWorktree());
+        Map<String, Object> ws = new LinkedHashMap<>();
+        ws.put("file", view.workspace().file().toString());
+        ws.put("present", view.workspace().present());
+        ws.put("casOutputsCache", view.workspace().casOutputsCache());
+        ws.put("unstable_sharedWorktreeCache", view.workspace().sharedWorktreeCache());
+        cache.put("workspace_settings", ws);
+        out.put("cache", cache);
+        out.put("env", view.env());
+        out.put("run_log", view.runLog().toString());
+        out.put("run_log_schema", BuildRunner.RUN_LOG_SCHEMA);
+        out.put("freshness", BuildRunner.FRESHNESS);
+        out.put("notes", view.notes());
+        problems.addAll(view.problems());
+
+        if (!withTargets) return out;
+        List<Map<String, Object>> targets = new ArrayList<>();
+        String targetsError = null;
+        if (view.holding() == Holding.LINK) {
+            targetsError = "not read: this home reads its parent's checkout and does not run the "
+                    + "runner in it";
+        } else if (!view.provisioned()) {
+            targetsError = "not read: the runner is not provisioned in this home";
+        } else {
+            try {
+                for (BuildRunner.Target t : BuildRunner.targets(view)) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("target", t.target());
+                    row.put("project", t.project());
+                    row.put("task", t.task());
+                    row.put("type", t.type());
+                    row.put("command", t.command());
+                    row.put("inputs", t.inputs());
+                    row.put("outputs", t.outputs());
+                    row.put("artifact", dev.skillmanager.artifacts.ArtifactIds.repoBuildTarget(name, t.target()));
+                    BuildRunner.LastRun last = BuildRunner.lastRun(view, t).orElse(null);
+                    row.put("state", last == null ? "never-run"
+                            : last.exitCode() != null && last.exitCode() != 0 ? "failed" : "passed");
+                    Map<String, Object> lr = null;
+                    if (last != null) {
+                        lr = new LinkedHashMap<>();
+                        lr.put("hash", last.hash());
+                        lr.put("exit_code", last.exitCode());
+                        lr.put("at", last.at());
+                        lr.put("cache", last.cache());
+                        lr.put("commit", last.commit());
+                        lr.put("store_holds", last.storeHolds());
+                        lr.put("source", last.source());
+                    }
+                    row.put("last_run", lr);
+                    targets.add(row);
+                }
+            } catch (IOException | RuntimeException unreadable) {
+                targetsError = unreadable.getMessage();
+                problems.add("build targets: " + unreadable.getMessage());
+            }
+        }
+        out.put("targets", targets);
+        out.put("targets_error", targetsError);
         return out;
     }
 
@@ -449,6 +773,29 @@ public final class RepoCommand implements Callable<Integer> {
         for (Map<String, Object> d : (List<Map<String, Object>>) cache.get("dirs")) {
             System.out.printf("  dir %-9s %-8s %s%n", d.get("name"), d.get("mode"), d.get("absolute_path"));
         }
+        Map<String, Object> build = (Map<String, Object>) r.get("build");
+        if (build != null && Boolean.TRUE.equals(build.get("declared")) && build.get("runner") != null) {
+            Map<String, Object> bc = (Map<String, Object>) build.get("cache");
+            System.out.println("build:");
+            System.out.printf("  runner    %s@%s (%s)%n", build.get("runner"), build.get("version"),
+                    Boolean.TRUE.equals(build.get("provisioned"))
+                            ? "installed " + build.get("installed_version") + " at " + build.get("binary")
+                            : "not provisioned");
+            System.out.printf("  store     %-8s %s%s%n", bc.get("mode"), dash(bc.get("store")),
+                    Boolean.TRUE.equals(bc.get("read_only")) ? " (read-only)" : "");
+            System.out.println("  run with  skt moon run <target>   (log: " + build.get("run_log") + ")");
+            List<Map<String, Object>> targets = (List<Map<String, Object>>) build.get("targets");
+            for (String note : (List<String>) build.get("notes")) System.out.println("  note      " + note);
+            if (build.get("targets_error") != null) {
+                System.out.println("  targets   " + build.get("targets_error"));
+            }
+            for (Map<String, Object> t : targets == null ? List.<Map<String, Object>>of() : targets) {
+                Map<String, Object> last = (Map<String, Object>) t.get("last_run");
+                System.out.printf("  %-28s %-9s %s%n", t.get("target"), t.get("state"),
+                        last == null ? "" : dash(last.get("at")) + " " + shortHash(last.get("hash"))
+                                + (last.get("cache") == null ? "" : " cache " + last.get("cache")));
+            }
+        }
         List<Map<String, Object>> deps = (List<Map<String, Object>>) r.get("dependencies");
         if (!deps.isEmpty()) {
             System.out.println("dependencies:");
@@ -462,6 +809,12 @@ public final class RepoCommand implements Callable<Integer> {
             System.out.println("problems:");
             for (String p : problems) System.out.println("  " + p);
         }
+    }
+
+    private static String shortHash(Object hash) {
+        if (hash == null) return "-";
+        String h = hash.toString();
+        return h.substring(0, Math.min(8, h.length()));
     }
 
     private static String dash(Object value) {

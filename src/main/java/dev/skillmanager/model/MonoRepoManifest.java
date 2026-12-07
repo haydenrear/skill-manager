@@ -99,7 +99,25 @@ public record MonoRepoManifest(
      * it. A manifest that names {@code repos} itself is left as written.
      */
     public CacheDescription cacheForHome() {
-        if (cache.mode(CacheDescription.CacheClass.REPOS) != null) return cache;
-        return cache.withClass(CacheDescription.CacheClass.REPOS, CacheDescription.Mode.SHARED);
+        CacheDescription out = cache.mode(CacheDescription.CacheClass.REPOS) != null ? cache
+                : cache.withClass(CacheDescription.CacheClass.REPOS, CacheDescription.Mode.SHARED);
+        // MRC-13 (#476): a mono-repo with a [build] table has a build runner,
+        // and the runner's output store is a cache directory of the
+        // repository whether or not the manifest writes it down. Stated here,
+        // at the mono-repo layer, with the default `shared`; a manifest,
+        // project or home that declares the same name decides instead.
+        if (tables.containsKey("build") && out.dir(RUNNER_STORE_DIR) == null) {
+            java.util.List<CacheDescription.Dir> dirs = new java.util.ArrayList<>(out.dirs());
+            dirs.add(new CacheDescription.Dir(RUNNER_STORE_DIR, RUNNER_STORE_PATH,
+                    CacheDescription.Mode.SHARED, Map.of()));
+            out = new CacheDescription(out.use(), out.classes(), out.profiles(), dirs, out.origin());
+        }
+        return out;
     }
+
+    /** Name of the built-in cache directory that is the build runner's output store. */
+    public static final String RUNNER_STORE_DIR = "moon-store";
+
+    /** Where the runner keeps it in a checkout. */
+    public static final String RUNNER_STORE_PATH = ".moon/cache";
 }

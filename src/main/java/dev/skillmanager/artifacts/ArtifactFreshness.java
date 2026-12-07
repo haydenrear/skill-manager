@@ -241,7 +241,42 @@ public final class ArtifactFreshness {
             case HARNESS_INSTANCE -> byHarnessTemplate(artifact);
             case UNIT_DIGEST -> verdict(artifact, Freshness.UNVERIFIABLE,
                     "verifying a digest row is a full walk of the unit; this read did not do one");
+            case REPO_BUILD_TARGET -> byRunner(artifact);
         };
+    }
+
+    /**
+     * MRC-13 (#476), {@code FreshnessIsTheRunnersAnswer}: a build target's
+     * freshness is delegated to the runner, and this class computes nothing
+     * about its inputs.
+     *
+     * <p>moon answers "is it fresh" only by running the target, so a read
+     * can report two things and no more: the runner's last run FAILED, which
+     * is positive knowledge that the outputs are not built from the inputs;
+     * or what the last run said, with the verdict left undecided. It never
+     * says {@code current}: that would be a claim about inputs nothing here
+     * looked at.
+     */
+    private static Local byRunner(Artifact artifact) {
+        Map<String, String> r = artifact.recorded();
+        String target = r.getOrDefault("target", "<target>");
+        String ask = "; whether its inputs moved is the runner's answer, given by running it "
+                + "(`skt moon run " + target + "`: a cache hit restores the outputs and builds nothing)";
+        String exit = r.get("last_run_exit");
+        if (exit == null) {
+            return verdict(artifact, Freshness.UNVERIFIABLE,
+                    "the runner has not run it in this checkout" + ask);
+        }
+        if (!"0".equals(exit)) {
+            return verdict(artifact, Freshness.STALE,
+                    "the runner's last run of it failed (exit " + exit + ")");
+        }
+        String hash = r.get("last_run_hash");
+        return verdict(artifact, Freshness.UNVERIFIABLE,
+                "the runner last ran it" + (r.get("last_run_at") == null ? "" : " at " + r.get("last_run_at"))
+                        + (hash == null ? "" : " from input hash " + shortDigest(hash))
+                        + (r.get("last_run_cache") == null ? "" : " (cache " + r.get("last_run_cache") + ")")
+                        + ask);
     }
 
     /**
@@ -775,6 +810,11 @@ public final class ArtifactFreshness {
                         new CliProducer(unit.name(), dep));
             }
         }
+        // MRC-13 (#476): a mono-repo's [build] table pins its runner, which is
+        // provisioned and locked like a unit's CLI dependency.
+        dev.skillmanager.repo.BuildRunner.declared(store).forEach((repo, dep) ->
+                out.putIfAbsent(lockKey(dep.backend(), RequestedVersion.of(dep).tool()),
+                        new CliProducer(repo, dep)));
         return out;
     }
 

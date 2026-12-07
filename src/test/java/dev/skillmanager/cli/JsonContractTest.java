@@ -588,6 +588,8 @@ public final class JsonContractTest {
         expect("skill-manager home repair", Mode.FAILS,
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
         expect("skill-manager repo show", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
+        expect("skill-manager repo env", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
+        expect("skill-manager repo provision", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
         expect("skill-manager show", Mode.FAILS, "no such unit is installed", "no-such-unit");
         expect("skill-manager artifacts show", Mode.FAILS, "no such artifact", "no-such-unit");
         expect("skill-manager bindings show", Mode.FAILS, "no such binding", "no-such-unit");

@@ -30,10 +30,20 @@ final class MonoRepoFixture {
             language = "python"
 
             [build]
-            runner = "later"
+            runner = "moon"
+            version = "2.6.8"
 
             [agent]
             status = ["later"]
+            """;
+
+    static final String WORKSPACE = """
+            projects:
+              cli: 'cli'
+            experiments:
+              casOutputsCache: true
+            cache:
+              unstable_sharedWorktreeCache: true
             """;
 
     /** Write the fixture tree into {@code dir}, as mono-repo {@code name}. */
@@ -42,6 +52,10 @@ final class MonoRepoFixture {
         Files.writeString(dir.resolve("skill-manager-repo.toml"), MANIFEST.formatted(name));
         Files.createDirectories(dir.resolve("cli"));
         Files.writeString(dir.resolve("cli/main.py"), "print('hi')\n");
+        // MRC-13: [build] names moon, so the repository is a moon workspace.
+        Files.createDirectories(dir.resolve(".moon"));
+        Files.writeString(dir.resolve(".moon/workspace.yml"), WORKSPACE);
+        Files.writeString(dir.resolve(".gitignore"), ".moon/cache/\n");
         Files.writeString(dir.resolve("skills-README.md"), "not a unit\n");
         skill(dir.resolve("skills/alpha"), "alpha");
         Files.createDirectories(dir.resolve("skills/notes"));

@@ -138,6 +138,13 @@ mode = "link"              # optional; without it the layers decide, default pri
 env = { CARGO_TARGET_DIR = "target" }   # optional
 ```
 
+A mono-repo whose manifest has a `[build]` table declares one directory
+without writing it: `moon-store`, path `.moon/cache`, mode `shared`, at the
+mono-repo layer. It is the build runner's output store, and its mode is what
+decides whether worktrees of the repository share built outputs. A
+`[[cache.dir]]` named `moon-store` in the manifest or in a more specific layer
+replaces it. See [mono-repo.md](mono-repo.md), "Where the output store is".
+
 `home.policy.toml` alone may also carry the creation-time choice:
 
 ```toml
