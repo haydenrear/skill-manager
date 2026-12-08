@@ -137,6 +137,17 @@ reach back into the source home. `home verify` lists a worktree's
 purpose. When the source home's repository is its project, the copy reads the
 checkout it sits in, or carries no record when it sits in none.
 
+A home that holds a repository as a link cannot write its checkout, and the
+refusal prints the two commands that give it one of its own:
+`skill-manager cache set repos shared --home <home>` then
+`skill-manager cache apply --home <home>`. The apply provisions the checkout
+(nothing is deleted; see "`repos`: one move" in
+[cache-description.md](cache-description.md)) and takes the home off the
+primary clone's list of linkers. A clone that fails its own verification is
+left in place but does not stay on that list: its links are released, so a
+copy nobody can use does not refuse the repository's removal from the home it
+was made from.
+
 `shared` is the default for this class only, and it is stated at the mono-repo
 layer (the built-in profile `full` says `private`); a manifest, project, home
 or creation-time layer that names `repos` wins as for any class. A home below
@@ -204,6 +215,11 @@ commit**, on **one branch**, pushed once.
   this home has a record for, so a member you deleted is committed as a
   deletion). A changed path anywhere else is left uncommitted and listed;
   `--path <rel>` adds one. Nothing is ever staged with `git add -A`.
+- In a project that is the mono-repo, the project's own home (`.skill-manager`)
+  and agent directories (`.claude`, `.codex`, `.gemini`) are inside the
+  checkout. Their files are never published and are not listed one by one: the
+  result gives their count and the directories. A path under them that
+  `--path` names is still committed.
 - Generated content (`__pycache__`, `*.pyc` and the like) is never
   committed.
 - If the push is rejected, the commit stays on the checkout's branch and the
@@ -213,8 +229,9 @@ commit**, on **one branch**, pushed once.
 - `--dry-run` prints the branch and exactly the paths the commit would hold,
   computed the same way the commit is.
 - The commit is pushed to `skill/<ticket>-<repo>` and a pull request is
-  opened against `--base` (default `main`); `--no-pr` only pushes, `--direct`
-  pushes to the base branch.
+  opened against `--base` (default `main`); `--no-pr` only pushes (and the dry
+  run says no pull request will be opened), `--direct` pushes to the base
+  branch.
 - Every member record in the publishing home then names the new commit.
 
 In a child home the commit is made on the branch named for the home (next
@@ -349,11 +366,22 @@ below a home that holds it), before the unit sections are resolved. A sha
 `revision` pins the repository's one checkout and every member with it; there
 is no per-member revision.
 
-A project that **is** a mono-repo declares nothing. When the project checkout
-holds `skill-manager-repo.toml` and the home being resolved is that
-checkout's own `.skill-manager`, `project resolve` records it as the
-project-is-the-mono-repo layout: no copy, every member read from the project
-tree. Resolved into a home somewhere else, nothing is recorded, with a note.
+A project that **is** a mono-repo declares no `[repos]` entry for itself, but
+it is still a project: `project resolve` refuses a directory with no
+`skill-project.toml`, and the file needs its `[project]` table.
+
+```toml
+# skill-project.toml, beside skill-manager-repo.toml
+[project]
+name = "my-mono-repo-dev"
+```
+
+When the project checkout holds `skill-manager-repo.toml` and the home being
+resolved is that checkout's own `.skill-manager`, `project resolve` records it
+as the project-is-the-mono-repo layout: no copy, every member read from the
+project tree, and each member projected into the agent directories by that same
+resolve, with or without a gateway (`--skip-gateway` skips only the agents' MCP
+entry). Resolved into a home somewhere else, nothing is recorded, with a note.
 
 ## `repo list`, `repo show`
 
