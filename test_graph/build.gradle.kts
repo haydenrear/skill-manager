@@ -798,6 +798,10 @@ validationGraph {
         // skill-manager command calls SkillStore.init(), so a node asserting the
         // clone's layout has to run before one that drives the CLI through it.
         node("sources/home-clone/HomeCloneToolchainsReprovisionable.java")
+        // MRC-21 (#504), MAN-1: a skill-script wrapper that names its tree
+        // relative to the home is a cold shim in a clone, `build` rebuilds it
+        // without --force, and the tool then runs. Homes of its own.
+        node("sources/home-clone/HomeCloneRelativeWrapperIsBuildable.java")
         node("sources/home-clone/HomeCloneDescriptorResolves.java")
         node("sources/home-clone/HomeCloneEditStaysInClone.java")
         node("sources/home-clone/HomeCloneWorksWithSourceRenamed.java")
@@ -2045,6 +2049,12 @@ validationGraph {
      *       new key adds no entry to it
      *   mono.repo.build.none.no.cache ..... mode none builds a stored key twice
      *
+     *   mono.repo.manual.pass.remedies .... MRC-21 (#504): the write refusal's
+     *       two commands give a linking home its own worktree; repo show, cache
+     *       describe and the shape record agree before and after; project
+     *       resolve with no gateway projects the members; a case-1 publish dry
+     *       run lists no file of the project's own home
+     *
      * No docker and no gateway. The MRC-10 nodes reach no network: every
      * repository is a local bare repository the fixture node makes, and every
      * home is a scratch home. The five build nodes reach the npm registry once
@@ -2065,6 +2075,9 @@ validationGraph {
         node("sources/mono-repo/MonoRepoWorktreeHome.java")
         node("sources/mono-repo/MonoRepoProjectIsTheRepo.java")
         node("sources/mono-repo/MonoRepoBareNameAmbiguous.java")
+        // MRC-21 (#504): the remedies and summary lines the manual pass ran
+        // (MAN-3, MAN-4, MAN-5, MAN-10). Homes of its own under <scratch>/mrc21/.
+        node("sources/mono-repo/MonoRepoManualPassRemedies.java")
         // MRC-12 (#475): publish as one commit, sync <repo>, custody between
         // homes. Homes and a bare remote of their own under <scratch>/mrc12/.
         node("sources/mono-repo/MonoRepoPublishOneCommit.java")
