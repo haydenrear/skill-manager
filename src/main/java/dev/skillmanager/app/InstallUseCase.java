@@ -414,8 +414,15 @@ public final class InstallUseCase {
         java.util.function.Function<EffectContext, Program<?>> stage2Builder = ctx -> {
             List<dev.skillmanager.model.AgentUnit> tailUnits = graph.units();
             List<SkillEffect> stage2Effects = new ArrayList<>();
-            if (bindDefault && withGateway) {
-                stage2Effects.add(new SkillEffect.SyncAgents(tailUnits, gw));
+            if (bindDefault) {
+                // MRC-21 (#504), MAN-4. The members of a mono-repo are placed
+                // units: nothing else projects them. With no gateway
+                // (`project resolve --skip-gateway`) the projection used to be
+                // skipped with the gateway's agent-config write, so the
+                // repository was recorded and its members reached no agent
+                // until a later `sync`. A null gateway projects and writes no
+                // MCP entry.
+                stage2Effects.add(new SkillEffect.SyncAgents(tailUnits, withGateway ? gw : null));
             }
             if (bindDefault) {
                 stage2Effects.add(SkillEffect.RefreshHarnessPlugins.reinstallAll(pluginNames(tailUnits)));

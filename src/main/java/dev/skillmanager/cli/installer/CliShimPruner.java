@@ -194,7 +194,9 @@ public final class CliShimPruner {
     private static boolean refusedByVerify(Path entry, Path homeRoot) {
         if (Files.isSymbolicLink(entry)) return !Files.exists(entry);
         if (!Files.isRegularFile(entry) || !Files.isExecutable(entry)) return false;
-        return !HomeCloner.missingReferencesIn(entry, homeRoot).isEmpty();
+        // MRC-21 (#504): the pre-MRC-21 scan. A relative reference is read
+        // from an assignment; it is reported and rebuilt, not deleted on.
+        return !HomeCloner.missingAbsoluteReferencesIn(entry, homeRoot).isEmpty();
     }
 
     /**

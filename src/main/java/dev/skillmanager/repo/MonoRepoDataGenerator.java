@@ -293,6 +293,8 @@ public final class MonoRepoDataGenerator {
         String clone = declaredClone == null ? null : declaredClone.toString();
         String shared = sharedStore == null ? null : sharedStore.toString();
         for (int at = text.indexOf(sourceHome); at >= 0; at = text.indexOf(sourceHome, at + sourceHome.length())) {
+            // MRC-21 (#504), MAN-6: <sourceHome>-x is another directory, not this home.
+            if (!dev.skillmanager.store.PathMention.endsSegment(text, at + sourceHome.length())) continue;
             if (clone != null && text.startsWith(clone, at) && endsPathSegment(text, at + clone.length())) {
                 continue;
             }

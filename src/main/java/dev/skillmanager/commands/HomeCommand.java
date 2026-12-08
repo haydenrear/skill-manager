@@ -2288,7 +2288,12 @@ public final class HomeCommand {
                     && shape.note() == null;
             if (asAlways) continue;
             String did = switch (shape.shape()) {
-                case LINKED -> shape.links().isEmpty() ? "nothing to link"
+                // MAN-9: repos is never a symbolic link; a linked repository is a
+                // record that reads the source home's checkout, named in the note.
+                case LINKED -> shape.cls() == dev.skillmanager.policy.CacheDescription.CacheClass.REPOS
+                        ? "each mono-repo read from the source home's checkout; this home does "
+                                + "not write through it"
+                        : shape.links().isEmpty() ? "nothing to link"
                         : "linked to the source home (" + String.join(", ", shape.links())
                                 + "); this home does not write through it";
                 case LEFT_OUT -> "left out";
@@ -2794,7 +2799,11 @@ public final class HomeCommand {
      */
     @Command(name = "refresh-plugins",
             description = "Regenerate this home's plugin marketplace and re-register its "
-                    + "plugins with the harness CLIs. No unit content is synced.")
+                    + "plugins with the harness CLIs. No unit content is synced. In a home "
+                    + "that is not the root home, an agent whose config directory "
+                    + "($CLAUDE_CONFIG_DIR, $CODEX_HOME) is the user-scope one is not "
+                    + "registered, and the command exits 1 naming the directory that is "
+                    + "this home's own.")
     public static final class RefreshPluginsCmd implements Callable<Integer> {
 
         @Option(names = "--home",
@@ -2882,6 +2891,7 @@ public final class HomeCommand {
                         agent, session.sktHooks(agent, "SessionStart"), session.sktHooks(agent, "PostToolUse"));
             }
             for (String note : session.notes()) System.out.println("note: " + note);
+            for (String several : session.severalAtUserScope()) System.out.println("STALE: " + several);
             return 0;
         }
 
@@ -2915,7 +2925,15 @@ public final class HomeCommand {
             int attempted = 0;
             List<String> notes = new ArrayList<>();
             var drivers = dev.skillmanager.project.HarnessPluginCli.defaultDrivers();
+            // MRC-21 (#504), MAN-11: an agent whose config would be the operator's
+            // user scope while this is not the root home is not registered.
+            List<String> refused = new ArrayList<>();
+            for (var m : dev.skillmanager.project.PluginEnablements.misdirected(store)) {
+                refused.add(m.agent());
+                notes.add(m.message(store.root()));
+            }
             for (var driver : drivers) {
+                if (refused.contains(driver.agentId())) continue;
                 if (!driver.available()) {
                     notes.add(driver.agentId() + ": CLI not on PATH (" + driver.installHint()
                             + ") — registration skipped, non-fatal");
@@ -2955,8 +2973,9 @@ public final class HomeCommand {
             notes.addAll(reconciled.notes());
             if (json) {
                 System.out.println("""
-                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"pruned":[%s],"disabled":[%s],"released":[%s],"notes":[%s]}"""
+                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"refused":[%s],"pruned":[%s],"disabled":[%s],"released":[%s],"notes":[%s]}"""
                         .formatted(esc(marketplaceName), plugins.size(), registered, attempted,
+                                jsonStrings(refused),
                                 jsonStrings(reconciled.pruned()), jsonStrings(reconciled.disabled()),
                                 jsonStrings(reconciled.released()), jsonStrings(notes)));
             } else {
@@ -2975,8 +2994,9 @@ public final class HomeCommand {
             }
             // Missing/failed harness CLIs are non-fatal by design (matching the
             // RefreshHarnessPlugins effect): the marketplace on disk is the
-            // durable outcome; registration is re-attemptable.
-            return 0;
+            // durable outcome; registration is re-attemptable. A refused agent
+            // is not: the command was asked to register and declined to.
+            return refused.isEmpty() ? 0 : 1;
         }
     }
 

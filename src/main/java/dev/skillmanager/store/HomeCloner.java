@@ -917,6 +917,12 @@ public final class HomeCloner {
         // as it ends up.
         List<ProvisionHomeCheckout.Outcome> repos =
                 ProvisionHomeCheckout.provisionForClone(new SkillStore(src), copy, portable);
+        // MRC-21 (#504), MAN-3. The record written above named the HOME's
+        // answer for repos, decided before any repository was read. Each
+        // repository is provisioned by its own resolution (its manifest is a
+        // layer), so the record said `private` in a home holding a git
+        // worktree. Restated from what the copy now holds.
+        recordAppliedRepos(copy);
         declareArtifacts(src, dst, deferredTrees);
         List<String> coldShims = writeColdShims(dst);
         // #289, at the moment the home is made rather than the moment somebody
@@ -945,6 +951,7 @@ public final class HomeCloner {
             if (!danglingReferences.contains(unresolved)) danglingReferences.add(unresolved);
         }
         danglingReferences.sort(String::compareTo);
+        if (!leaks.isEmpty()) releaseLinksOfFailedClone(copy, repos);
         return new Report(src, dst,
                 counters.directories, counters.files, counters.symlinks, counters.bytes,
                 counters.linksRelativized, stateReanchored, provisionedRewritten,
@@ -971,6 +978,23 @@ public final class HomeCloner {
             for (String note : outcome.notes()) line.append("; ").append(note);
             lines.add(line.toString());
         }
+        // MRC-21 (#504), MAN-9. The row used to keep the HOME's answer and the
+        // tree-shaped note beside what each repository got, so it read
+        // "repos private … worktree (shared)" and "nothing to link … link
+        // (link)". When every repository was provisioned the same way, that is
+        // the class's one statement; the per-repository lines follow it.
+        Mode uniform = null;
+        CacheResolver.Layer layer = null;
+        boolean same = true;
+        for (ProvisionHomeCheckout.Outcome outcome : repos) {
+            if (outcome.mode() == null) continue;
+            if (uniform == null) {
+                uniform = outcome.mode();
+                layer = layerOf(outcome.decision());
+            } else if (uniform != outcome.mode()) {
+                same = false;
+            }
+        }
         List<ClassShape> out = new ArrayList<>();
         for (ClassShape shape : shapes) {
             if (shape.cls() != CacheClass.REPOS) {
@@ -978,10 +1002,29 @@ public final class HomeCloner {
                 continue;
             }
             String note = String.join(" | ", lines);
+            if (same && uniform != null) {
+                CacheShape.CloneShape did = uniform == Mode.LINK ? CacheShape.CloneShape.LINKED
+                        : uniform == Mode.NONE ? CacheShape.CloneShape.LEFT_OUT
+                        : CacheShape.CloneShape.PROVISIONED;
+                out.add(new ClassShape(shape.cls(), uniform, layer == null ? shape.layer() : layer,
+                        did, shape.links(), note));
+                continue;
+            }
             out.add(new ClassShape(shape.cls(), shape.mode(), shape.layer(), shape.shape(), shape.links(),
-                    shape.note() == null ? note : shape.note() + " | " + note));
+                    note));
         }
         return out;
+    }
+
+    /** The layer a provisioning decision names ({@code "<layer>: <source>"}), or null. */
+    private static CacheResolver.Layer layerOf(String decision) {
+        if (decision == null) return null;
+        int colon = decision.indexOf(':');
+        String wire = colon < 0 ? decision : decision.substring(0, colon);
+        for (CacheResolver.Layer layer : CacheResolver.Layer.values()) {
+            if (layer.wire().equals(wire)) return layer;
+        }
+        return null;
     }
 
     /**
@@ -1045,6 +1088,53 @@ public final class HomeCloner {
         } catch (IOException | RuntimeException failed) {
             Log.warn("clone: could not record the applied cache shape in %s (%s) — `cache "
                     + "describe` falls back to what the disk shows", copy.root(), failed.getMessage());
+        }
+    }
+
+    /**
+     * MRC-21 (#504), MAN-6. A clone that failed its own verification is left
+     * in place (nothing is deleted), and it used to stay noted in the source
+     * home's clone as a home that links to it, so a copy nobody could use
+     * refused the removal of a repository from the home it was made from.
+     *
+     * <p>A link is a record and holds no bytes: the failed copy's link is
+     * released, exactly as {@code repo release} releases one. The note is
+     * dropped from the clone it named and the copy's records of the repository
+     * go with it, so no home claims to read a checkout whose owner no longer
+     * lists it. Worktrees and clones the copy was given are left: they are
+     * checkouts, and removing one is {@code repo release}'s decision.
+     */
+    private static void releaseLinksOfFailedClone(SkillStore copy, List<ProvisionHomeCheckout.Outcome> repos) {
+        for (ProvisionHomeCheckout.Outcome outcome : repos) {
+            if (outcome.holding() != MonoRepos.Holding.LINK || outcome.checkout() == null) continue;
+            try {
+                MonoRepoCustody.dropLinker(outcome.checkout(), copy);
+                MonoRepos.forget(copy, outcome.repo());
+                Log.warn("clone: verification failed, so this copy's link to mono-repo %s was "
+                        + "released: %s no longer lists it as a linker, and the copy records no "
+                        + "%s. Install it into the copy again once the copy passes `home verify`.",
+                        outcome.repo(), outcome.checkout(), outcome.repo());
+            } catch (IOException | RuntimeException failed) {
+                Log.warn("clone: could not release this copy's link to mono-repo %s (%s); "
+                        + "release it with `skill-manager repo release %s --home %s`",
+                        outcome.repo(), failed.getMessage(), outcome.repo(), copy.root());
+            }
+        }
+    }
+
+    /** Restate the {@code repos} row of the copy's applied-shape record from its holdings. */
+    private static void recordAppliedRepos(SkillStore copy) {
+        try {
+            List<dev.skillmanager.policy.ReposShape.Held> held = dev.skillmanager.policy.ReposShape.of(copy);
+            Mode uniform = dev.skillmanager.policy.ReposShape.uniformHeld(held);
+            if (uniform == null) return; // none held, or they differ: the home's answer stands
+            dev.skillmanager.policy.CacheShapeRecord record = dev.skillmanager.policy.CacheShapeRecord.read(copy);
+            record.with(CacheClass.REPOS, dev.skillmanager.policy.CacheShapeRecord.Applied.of(
+                    uniform, held.get(0).decision().layer().wire(), "home clone"));
+            record.write(copy);
+        } catch (IOException | RuntimeException failed) {
+            Log.warn("clone: could not record the applied shape of repos in %s (%s) — `cache "
+                    + "describe` reads what the home holds", copy.root(), failed.getMessage());
         }
     }
 
@@ -2283,6 +2373,8 @@ public final class HomeCloner {
      */
     private static boolean underProvisionableRoot(String candidate, String root) {
         String rel = candidate.substring(root.length());
+        // MRC-21 (#504), MAN-6: <root>cache/x is a sibling's path, not <root>/cache/x.
+        if (!rel.startsWith("/")) return false;
         while (rel.startsWith("/")) rel = rel.substring(1);
         int slash = rel.indexOf('/');
         return PROVISIONABLE_ROOTS.contains(slash < 0 ? rel : rel.substring(0, slash));
@@ -2618,10 +2710,10 @@ public final class HomeCloner {
             // With no --against there is no needle: the source-reference half
             // of the check is not narrowed here, it is skipped and REPORTED as
             // skipped by the caller.
-            boolean namesStore = needle != null && containsBytes(file, needle);
+            boolean namesStore = needle != null && containsPathMention(file, needle);
             boolean namesAgentHome = false;
             for (byte[] agentNeedle : agentNeedles) {
-                if (containsBytes(file, agentNeedle)) { namesAgentHome = true; break; }
+                if (containsPathMention(file, agentNeedle)) { namesAgentHome = true; break; }
             }
             // MRC-10 (#473). A home that holds a mono-repo as a git WORKTREE
             // has one file that names its parent on purpose: repos/<name>/.git,
@@ -3558,13 +3650,8 @@ public final class HomeCloner {
     }
 
     private static int countOccurrences(String haystack, String needle) {
-        if (needle.isEmpty()) return 0;
-        int n = 0;
-        for (int at = haystack.indexOf(needle); at >= 0;
-             at = haystack.indexOf(needle, at + needle.length())) {
-            n++;
-        }
-        return n;
+        // MRC-21 (#504), MAN-6: whole-segment mentions only, as the walk counts them.
+        return PathMention.count(haystack, needle);
     }
 
     /**
@@ -3593,10 +3680,130 @@ public final class HomeCloner {
             if (Files.size(file) > WHOLE_FILE_LIMIT) return List.of();
             byte[] content = Files.readAllBytes(file);
             if (looksBinary(content)) return List.of();
+            List<String> missing = new ArrayList<>(missingDestReferences(content, dstRoot));
+            // A cold shim NAMES the tree it stands in for, in the reason it
+            // prints; it is the declared state, not a wrapper that lost its tree.
+            if (ColdArtifactShim.isCold(file)) return missing;
+            Path root = dstRoot.toAbsolutePath().normalize();
+            for (String relative : missingRelativeReferences(
+                    new String(content, StandardCharsets.UTF_8), root)) {
+                if (!missing.contains(relative)) missing.add(relative);
+            }
+            return missing;
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    /**
+     * The scan {@link #missingReferencesIn} made before MRC-21: absolute and
+     * token-rooted paths only.
+     *
+     * <p>For {@code CliShimPruner}, which DELETES what this answers for. The
+     * relative reading below is evidence enough to report an entry point and
+     * to rebuild it; it is read from a shell assignment, and a wrapper may
+     * hold a second way to its tool that this cannot see, so it is not made
+     * the proof for removing a file.
+     */
+    public static List<String> missingAbsoluteReferencesIn(Path file, Path dstRoot) {
+        try {
+            if (Files.size(file) > WHOLE_FILE_LIMIT) return List.of();
+            byte[] content = Files.readAllBytes(file);
+            if (looksBinary(content)) return List.of();
             return missingDestReferences(content, dstRoot);
         } catch (IOException e) {
             return List.of();
         }
+    }
+
+    /**
+     * Every home-relative path a shell wrapper ASSIGNS that {@code root} does
+     * not hold, returned absolute (MRC-21 #504, MAN-1).
+     *
+     * <p>{@link ShimHomeContract} asks a generated wrapper to derive its home
+     * from its own location and name its tree relative to it:
+     * {@code rel="cache/skill-script-x-y/venv/bin/y"} beside
+     * {@code exec "$home/$rel"}. Such a wrapper holds no absolute path, so the
+     * absolute scan read it as running out of nothing — and a clone that left
+     * the tree out carried the wrapper verbatim, {@code build} called it
+     * current and {@code home verify} passed while the tool failed with
+     * {@code No such file or directory}.
+     *
+     * <p>{@link #relativeReferences} reads the same shape for trees that are
+     * PRESENT, and can afford to accept any token because existence filters
+     * the prose out. Absence filters nothing, so this is narrower on purpose:
+     *
+     * <ul>
+     *   <li>only in a file that starts with {@code #!};</li>
+     *   <li>only on a line that is not a comment;</li>
+     *   <li>only a value being assigned ({@code name="cache/…"},
+     *       {@code name='…'}, {@code name=cache/…}) or a path hung off a
+     *       variable ({@code "$home/cache/…"}, {@code "${home}/cache/…"});</li>
+     *   <li>only under a re-provisionable root, at least two segments deep,
+     *       with no expansion or glob inside it.</li>
+     * </ul>
+     *
+     * <p>A sentence mentioning {@code cache/x}, an argument to {@code echo},
+     * and another home's absolute path are none of those.
+     */
+    private static List<String> missingRelativeReferences(String text, Path root) {
+        if (!text.startsWith("#!")) return List.of();
+        String canonical = root.toString();
+        List<String> found = new ArrayList<>();
+        for (String line : text.split("\n", -1)) {
+            String trimmed = line.stripLeading();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+            for (String provisionable : PROVISIONABLE_ROOTS.stream().sorted().toList()) {
+                String needle = provisionable + "/";
+                for (int at = line.indexOf(needle); at >= 0; at = line.indexOf(needle, at + 1)) {
+                    if (!assignedOrVariableAnchored(line, at)) continue;
+                    int end = at;
+                    while (end < line.length() && "\"'\r\t :;,)".indexOf(line.charAt(end)) < 0) end++;
+                    String candidate = line.substring(at, end);
+                    while (candidate.endsWith(".") || candidate.endsWith("/")) {
+                        candidate = candidate.substring(0, candidate.length() - 1);
+                    }
+                    if (candidate.indexOf('/', needle.length()) < 0) continue; // <root>/<tree>/<more>
+                    if (candidate.indexOf('$') >= 0 || candidate.indexOf('*') >= 0
+                            || candidate.indexOf('`') >= 0 || candidate.contains("..")) continue;
+                    Path resolved = root.resolve(candidate).normalize();
+                    if (!resolved.startsWith(root)
+                            || Files.exists(resolved, LinkOption.NOFOLLOW_LINKS)) continue;
+                    String absolute = canonical + "/" + candidate;
+                    if (!found.contains(absolute)) found.add(absolute);
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Whether the token starting at {@code at} is the start of an assigned
+     * value, or hangs off a variable expansion by one slash.
+     */
+    private static boolean assignedOrVariableAnchored(String line, int at) {
+        if (at == 0) return false;
+        int before = at - 1;
+        char c = line.charAt(before);
+        if (c == '"' || c == '\'') {
+            return before > 0 && line.charAt(before - 1) == '=' && assignmentName(line, before - 1);
+        }
+        if (c == '=') return assignmentName(line, before);
+        if (c != '/') return false;
+        // "$home/cache/…" or "${home}/cache/…": the text before the slash is
+        // one expansion and nothing else.
+        int start = before;
+        while (start > 0 && "\"' \t=:;,(".indexOf(line.charAt(start - 1)) < 0) start--;
+        String anchor = line.substring(start, before);
+        return anchor.matches("\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?");
+    }
+
+    /** Whether the {@code =} at {@code eq} follows a shell variable name. */
+    private static boolean assignmentName(String line, int eq) {
+        int start = eq;
+        while (start > 0 && (Character.isLetterOrDigit(line.charAt(start - 1))
+                || line.charAt(start - 1) == '_')) start--;
+        return start < eq && !Character.isDigit(line.charAt(start));
     }
 
     /**
@@ -4064,16 +4271,17 @@ public final class HomeCloner {
     }
 
     /**
-     * Whether {@code file} contains {@code needle}. Reads in chunks with an
-     * overlap so a match straddling a chunk boundary is still found — a
-     * home path is short but a venv {@code RECORD} file is not.
+     * Whether {@code file} names the directory {@code needle} spells: a hit
+     * counts only where it ends a path segment, so {@code …/home} is not named
+     * by {@code …/home-x}. MRC-21 (#504), MAN-6 — {@link PathMention}.
      */
-    private static boolean containsBytes(Path file, byte[] needle) {
+    private static boolean containsPathMention(Path file, byte[] needle) {
         try {
             long size = Files.size(file);
             if (size < needle.length) return false;
             if (size <= WHOLE_FILE_LIMIT) {
-                return indexOf(Files.readAllBytes(file), needle, 0) >= 0;
+                byte[] all = Files.readAllBytes(file);
+                return indexOfMention(all, needle, all.length, true) >= 0;
             }
             byte[] buffer = new byte[1 << 20];
             int carry = 0;
@@ -4081,15 +4289,32 @@ public final class HomeCloner {
                 int read;
                 while ((read = in.read(buffer, carry, buffer.length - carry)) > 0) {
                     int available = carry + read;
-                    if (indexOf(buffer, needle, 0, available) >= 0) return true;
-                    carry = Math.min(needle.length - 1, available);
+                    // A hit that ends exactly at the end of what has been read
+                    // cannot be judged yet: it is carried and judged with the
+                    // byte that follows, or at end of file below.
+                    if (indexOfMention(buffer, needle, available, false) >= 0) return true;
+                    carry = Math.min(needle.length, available);
                     System.arraycopy(buffer, available - carry, buffer, 0, carry);
                 }
             }
-            return false;
+            return carry == needle.length && indexOf(buffer, needle, 0, carry) == 0;
         } catch (IOException e) {
             return false;
         }
+    }
+
+    /** First whole-segment hit of {@code needle} below {@code limit}; a hit ending AT the limit counts only when {@code limitIsEnd}. */
+    private static int indexOfMention(byte[] haystack, byte[] needle, int limit, boolean limitIsEnd) {
+        for (int hit = indexOf(haystack, needle, 0, limit); hit >= 0;
+             hit = indexOf(haystack, needle, hit + 1, limit)) {
+            int after = hit + needle.length;
+            if (after >= limit) {
+                if (limitIsEnd) return hit;
+                continue;
+            }
+            if (PathMention.endsSegment(haystack, after, limit)) return hit;
+        }
+        return -1;
     }
 
     private static int indexOf(byte[] haystack, byte[] needle, int from) {

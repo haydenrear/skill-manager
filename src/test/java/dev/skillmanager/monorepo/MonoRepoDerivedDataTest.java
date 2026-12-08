@@ -183,6 +183,29 @@ public final class MonoRepoDerivedDataTest {
                     }
                 })
 
+                // MRC-21 (#504), MAN-6. The source root was matched as a string prefix,
+                // so a destination named <source>-x "named the source home" in every
+                // file that named the copy itself.
+                .test("MAN-6: a clone into a directory whose name extends the source home's name verifies", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path dest = f.root.root().resolveSibling(f.root.root().getFileName() + "-x");
+                        HomeCloner.Report report = quiet(() ->
+                                HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()));
+                        assertEquals(List.of(), report.leaks(), "the clone's own verification finds no leak");
+                        assertEquals(List.of(), HomeCloner.verify(f.root.root(), dest, false).leaks(),
+                                "nor does home verify against the source");
+                        // The rule still bites: a real mention of the source home is a leak.
+                        Path file = MonoRepoDataGenerator.file(new SkillStore(dest), REPO);
+                        Files.writeString(file, Files.readString(file).replaceFirst("\\{",
+                                java.util.regex.Matcher.quoteReplacement("{\n  \"mrc21_extra\" : \""
+                                        + f.root.root().resolve("skills/alpha") + "\",")));
+                        assertTrue(HomeCloner.verify(f.root.root(), dest, false).leaks().stream()
+                                        .anyMatch(l -> l.path().equals("cache/mono-repos/" + REPO + ".json")),
+                                "a mention of the source home itself is still a leak");
+                    }
+                })
+
                 // pr-492 #1.
                 .test("MRC-17: home verify excuses only the mention of the parent's clone; any other mention of the parent home in the file is a leak", () -> {
                     try (Fixture f = Fixture.create()) {

@@ -294,6 +294,9 @@ public class RunTests {
         // MRC-10 (#473): the mono-repo manifest, install, the one locator, both layouts, `repo show`.
         failures += dev.skillmanager.monorepo.MonoRepoManifestTest.run();
         failures += dev.skillmanager.monorepo.MonoRepoInstallTest.run();
+        // MRC-21 (#504): the repos cache class reads the same everywhere, and
+        // the remedy a linked checkout's refusal prints gives it a checkout.
+        failures += dev.skillmanager.monorepo.MonoRepoCacheClassTest.run();
         // MRC-13 (#476): [build], the pinned runner, its store per cache mode, target artifacts, the run log.
         failures += dev.skillmanager.monorepo.MonoRepoBuildTest.run();
         failures += dev.skillmanager.monorepo.MonoRepoSyncPublishTest.run();

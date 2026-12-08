@@ -152,6 +152,50 @@ public final class ArtifactBuildTest {
             }
         });
 
+        // MRC-21 (#504), MAN-1. The wrapper the shim contract asks for names its
+        // tree RELATIVE to the home it stands in. With the tree gone, nothing
+        // saw that it ran out of nothing: `build` said "already current",
+        // `home verify` passed, and the tool failed in the kernel's words.
+        suite.test("MAN-1: a wrapper that reaches its tree by a relative path is stale once the tree is gone", () -> {
+            SkillStore store = relativeWrapper(fingerprinted());
+            ArtifactBuild.Plan healthy = staleplan(store);
+            assertFalse(healthy.rebuilds().stream().map(ArtifactBuild.Step::id).toList()
+                            .contains(ArtifactIds.cliShim("skill-script", "alpha-script")),
+                    "precondition: with its tree present it is current");
+            assertFalse(verify(store).err.contains("bin/cli/alpha-script"),
+                    "and home verify has nothing to say about it");
+
+            deleteRecursive(store.root().resolve("cache/skill-script-alpha-alpha-script"));
+
+            List<String> ids = staleplan(store).rebuilds().stream().map(ArtifactBuild.Step::id).toList();
+            assertTrue(ids.contains(ArtifactIds.cliShim("skill-script", "alpha-script")),
+                    "build plans the shim without --force: " + ids);
+            Result verified = verify(store);
+            assertEquals(1, verified.rc, "home verify reports a wrapper whose target is absent");
+            assertContains(verified.err, "bin/cli/alpha-script", "naming the wrapper");
+            assertContains(verified.err, "cache/skill-script-alpha-alpha-script", "and the tree it runs out of");
+            assertContains(verified.err, ArtifactIds.cliShim("skill-script", "alpha-script"),
+                    "with the artifact to build");
+
+            Result built = build(store, ArtifactIds.cliShim("skill-script", "alpha-script"), "--yes");
+            assertEquals(0, built.rc, "the targeted build runs: " + built.out + built.err);
+            assertContains(built.out + built.err, "1 built, 0 already current",
+                    "and builds it, where it used to answer 'already current — pass --force'");
+        });
+
+        suite.test("MAN-1 COMPANION: prose and other homes' relative paths are not read as missing trees", () -> {
+            SkillStore store = fingerprinted();
+            Path shim = store.cliBinDir().resolve("alpha-script");
+            String body = Files.readString(shim);
+            Files.writeString(shim, body
+                    + "# rel=\"cache/not-a-tree/bin/x\" in a comment is prose\n"
+                    + "echo \"see cache/whatever/readme for details\" >/dev/null\n"
+                    + "other=\"/somewhere/else/cache/their-tree/bin/x\"\n");
+            shim.toFile().setExecutable(true);
+            assertEquals(List.of(), dev.skillmanager.store.HomeCloner.missingReferencesIn(shim, store.root()),
+                    "none of those is a reference this home fails to hold");
+        });
+
         suite.test("a backend that records nothing is planned as unverifiable, up front", () -> {
             // #120. `build` may rebuild these unconditionally; what it may not
             // do is report them as fresh afterwards. The claim is made at PLAN
@@ -474,6 +518,26 @@ public final class ArtifactBuildTest {
         lock.recordInstall("skill-script", "alpha-script", "1.0.0", "skill-script:alpha-script",
                 null, "alpha", fingerprint, "alpha-script");
         lock.save(store);
+        return store;
+    }
+
+    /**
+     * Rewrite {@code bin/cli/alpha-script} in the shape {@code ShimHomeContract}
+     * asks for and the repository's own skill-script fixture generates: the
+     * home derived from the wrapper's location, the tree named relative to it.
+     */
+    static SkillStore relativeWrapper(SkillStore store) throws Exception {
+        Path shim = store.cliBinDir().resolve("alpha-script");
+        Files.writeString(shim, """
+                #!/usr/bin/env bash
+                set -euo pipefail
+                rel="cache/skill-script-alpha-alpha-script/venv/bin/alpha-script"
+                shim="${BASH_SOURCE[0]}"
+                shim_dir="${shim%/*}"
+                home="$(cd -- "$shim_dir/../.." && pwd -P)"
+                exec "$home/$rel" "$@"
+                """);
+        shim.toFile().setExecutable(true);
         return store;
     }
 

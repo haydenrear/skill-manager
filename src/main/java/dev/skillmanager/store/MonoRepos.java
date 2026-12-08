@@ -122,6 +122,11 @@ public final class MonoRepos {
         return out;
     }
 
+    /** Whether {@code repo}'s record in this home says it is read through a link, whatever is on disk. */
+    public static boolean recordSaysLink(SkillStore store, String repo) {
+        return record(store, repo).map(r -> PLACE_LINK.equals(r.checkout())).orElse(false);
+    }
+
     /** What this home holds for {@code repo}. */
     public static Holding holding(SkillStore store, String repo) {
         Optional<InstalledUnit> record = record(store, repo);
@@ -508,7 +513,10 @@ public final class MonoRepos {
                 + "not write through a link. To give this home its own checkout: "
                 + dev.skillmanager.policy.CacheGuard.setCommand(store,
                         dev.skillmanager.policy.CacheDescription.CacheClass.REPOS,
-                        dev.skillmanager.policy.CacheDescription.Mode.SHARED));
+                        dev.skillmanager.policy.CacheDescription.Mode.SHARED)
+                // MRC-21 (#504), MAN-5: `cache set` writes the description and
+                // moves nothing; the apply is what places the checkout.
+                + ", then " + dev.skillmanager.policy.CacheGuard.applyCommand(store));
     }
 
     /**

@@ -159,6 +159,11 @@ public final class CacheGuard {
         return "skill-manager cache set " + cls.wire() + " " + mode.wire() + " --home " + store.root();
     }
 
+    /** The command that makes {@code store} match its description. */
+    public static String applyCommand(SkillStore store) {
+        return "skill-manager cache apply --home " + store.root();
+    }
+
     /** The class an installer backend writes, or null for one that writes no class tree. */
     public static CacheClass classOfBackend(String backendId) {
         if (backendId == null) return null;

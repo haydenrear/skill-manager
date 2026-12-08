@@ -95,12 +95,17 @@ public final class MonoRepoPublisher {
      * @param leftOut  changed files outside the built source and the members;
      *                 not staged, not committed
      * @param localBranch the branch the commit is made on
+     * @param ofTheHome how many changed files lie under the publishing home's
+     *                 own directories inside the checkout; not staged, not
+     *                 committed, and counted rather than listed (MAN-10)
+     * @param homeRoots those directories, repository-relative
      */
     public record Plan(Path checkout, Holding holding, List<String> covered, List<String> leftOut,
-                       String localBranch, String publishBranch) {
+                       String localBranch, String publishBranch, int ofTheHome, List<String> homeRoots) {
         public Plan {
             covered = List.copyOf(covered);
             leftOut = List.copyOf(leftOut);
+            homeRoots = List.copyOf(homeRoots);
         }
     }
 
@@ -137,6 +142,11 @@ public final class MonoRepoPublisher {
         String leftOut = plan.leftOut().isEmpty() ? ""
                 : "; " + plan.leftOut().size() + " changed path(s) outside the built source and the "
                         + "members are NOT in it: " + String.join(", ", plan.leftOut());
+        if (plan.ofTheHome() > 0) {
+            leftOut += "; " + plan.ofTheHome() + " more are files of this project's own home ("
+                    + String.join(", ", plan.homeRoots()) + "), which are never published and are "
+                    + "not listed";
+        }
         String pushTarget = opts.direct() ? opts.baseBranch() : publishBranch;
 
         if (opts.dryRun()) {
@@ -146,8 +156,12 @@ public final class MonoRepoPublisher {
                             + plan.localBranch();
             return result(repo, checkout, publishBranch, opts, GitOps.headHash(checkout), Status.PLANNED,
                     null, what + " and push it to " + opts.remote() + "/" + pushTarget
-                            + (opts.direct() ? "" : ", then open a pull request against "
-                                    + opts.baseBranch()) + leftOut,
+                            + (opts.direct() ? ""
+                                    : opener == PullRequestOpener.none()
+                                            ? ", and open no pull request (open one against "
+                                                    + opts.baseBranch() + " to land it)"
+                                            : ", then open a pull request against " + opts.baseBranch())
+                            + leftOut,
                     plan.covered());
         }
 
@@ -252,10 +266,19 @@ public final class MonoRepoPublisher {
         if (extraPaths != null) for (String extra : extraPaths) roots.add(clean(extra));
         roots.remove("");
 
+        // MRC-21 (#504), MAN-10. When the project IS the mono-repo, the home
+        // and its agent directories are inside the checkout. Their files are
+        // the home's, never the repository's source; listing each one buried
+        // the path the list is for. They are counted. A path under them that
+        // a root or --path names is still covered: that test comes first.
+        Set<String> homeRoots = homeRootsInside(target, checkout);
         List<String> covered = new ArrayList<>();
         List<String> leftOut = new ArrayList<>();
+        int ofTheHome = 0;
         for (String changed : GitOps.changedPaths(checkout)) {
-            (under(changed, roots) ? covered : leftOut).add(changed);
+            if (under(changed, roots)) covered.add(changed);
+            else if (under(changed, homeRoots)) ofTheHome++;
+            else leftOut.add(changed);
         }
 
         String current = GitOps.currentBranch(checkout);
@@ -265,7 +288,26 @@ public final class MonoRepoPublisher {
             case PROJECT -> current != null ? current : publishBranch;
             default -> publishBranch;
         };
-        return new Plan(checkout, holds, covered, leftOut, local, publishBranch);
+        return new Plan(checkout, holds, covered, leftOut, local, publishBranch, ofTheHome,
+                new ArrayList<>(homeRoots));
+    }
+
+    /**
+     * The publishing home's store and agent directories, repository-relative,
+     * where they lie inside {@code checkout}. Empty for a home held elsewhere.
+     */
+    private static Set<String> homeRootsInside(SkillStore target, Path checkout) {
+        Set<String> out = new LinkedHashSet<>();
+        Path real = dev.skillmanager.shared.util.Fs.realOrNormalized(checkout);
+        List<Path> dirs = new ArrayList<>();
+        dirs.add(target.root());
+        dirs.addAll(dev.skillmanager.store.HomeRepair.agentDirsOf(target.root()));
+        for (Path dir : dirs) {
+            Path abs = dev.skillmanager.shared.util.Fs.realOrNormalized(dir);
+            if (abs.equals(real) || !abs.startsWith(real)) continue;
+            out.add(real.relativize(abs).toString().replace(java.io.File.separatorChar, '/'));
+        }
+        return out;
     }
 
     private static boolean under(String path, Set<String> roots) {

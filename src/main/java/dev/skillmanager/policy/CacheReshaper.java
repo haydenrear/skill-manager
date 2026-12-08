@@ -16,6 +16,7 @@ import dev.skillmanager.policy.CacheShapeRecord.Applied;
 import dev.skillmanager.shared.util.Fs;
 import dev.skillmanager.store.DiskProbe;
 import dev.skillmanager.store.HomeLock;
+import dev.skillmanager.store.MonoRepos;
 import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.SkillStore;
 import dev.skillmanager.store.TreeRecord;
@@ -107,9 +108,12 @@ import java.util.stream.Stream;
  * the next {@code cache apply} before it plans anything.
  *
  * <p>Not reshaped here: {@code units} (always this home's own) and
- * {@code repos} (a git checkout is moved by the repository verbs, never by
- * removing a tree), and directories a manifest declares with
- * {@code [[cache.dir]]}.
+ * directories a manifest declares with {@code [[cache.dir]]}. For
+ * {@code repos} one move is made (MRC-21, #504): a repository this home
+ * holds as a link is given a checkout of its own when its description says
+ * {@code shared} or {@code private} ({@link Action#PROVISION_CHECKOUT}).
+ * Nothing is removed by that. A checkout the home already holds is moved by
+ * the repository verbs, never by removing a tree.
  */
 public final class CacheReshaper {
 
@@ -121,6 +125,29 @@ public final class CacheReshaper {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final AtomicLong NONCE = new AtomicLong();
 
+    /**
+     * The order classes are planned, listed and reshaped in: a class after
+     * the classes its provisioning needs (MRC-21 #504, MAN-8).
+     *
+     * <p>A backend of {@code uv-tools} or {@code npm} runs the bundled
+     * package managers out of {@code pm/}, and a skill-script installer may
+     * write {@code tools/}; each is refused while that class is still a link
+     * ({@link CacheGuard}). In declaration order {@code pm} came after them,
+     * so a home whose links had to go (its parent moved) failed on its first
+     * apply with a remedy naming the apply itself, and succeeded on the
+     * second. The plan is in this order too, so a dry run lists what runs.
+     */
+    static final List<CacheClass> APPLY_ORDER = List.of(CacheClass.PM, CacheClass.TOOLS,
+            CacheClass.SKILL_SCRIPT, CacheClass.UV_TOOLS, CacheClass.NPM, CacheClass.UNITS,
+            CacheClass.REPOS);
+
+    static {
+        if (!new java.util.HashSet<>(APPLY_ORDER).equals(java.util.EnumSet.allOf(CacheClass.class))
+                || APPLY_ORDER.size() != CacheClass.values().length) {
+            throw new IllegalStateException("APPLY_ORDER must name every cache class once");
+        }
+    }
+
     /** Removes a tree that was set aside. Replaced by tests that make it fail. */
     @FunctionalInterface
     interface AsideDeleter {
@@ -128,6 +155,14 @@ public final class CacheReshaper {
     }
 
     static volatile AsideDeleter asideDeleter = CacheReshaper::deleteTree;
+
+    /** Called before each step runs. Replaced by tests that make one fail. */
+    @FunctionalInterface
+    interface StepHook {
+        void before(Step step) throws IOException;
+    }
+
+    static volatile StepHook beforeStep = step -> { };
 
     private CacheReshaper() {}
 
@@ -156,7 +191,19 @@ public final class CacheReshaper {
         /** Replace an entry point whose tree is gone with a cold shim naming the build. */
         COLD_SHIM(true),
         /** Remove an entry point whose tree is gone. */
-        REMOVE_BIN(true);
+        REMOVE_BIN(true),
+        /**
+         * Give this home its own checkout of a mono-repo it held as a link:
+         * a git worktree of the primary clone ({@code shared}) or a clone
+         * ({@code private}); the target says which (MRC-21 #504, MAN-5).
+         */
+        PROVISION_CHECKOUT(true),
+        /**
+         * Keep a copy of an entry point beside it, before a later step removes
+         * or replaces it: nothing proves it is the file an install wrote
+         * (MRC-21 #504, MAN-2). The target is the copy's home-relative path.
+         */
+        KEEP_ASIDE(true);
 
         private final boolean changes;
 
@@ -323,7 +370,7 @@ public final class CacheReshaper {
         CacheShapeRecord record = CacheShapeRecord.read(store);
         boolean defers = CacheResolver.defersArtifacts(store);
         List<ClassPlan> classes = new ArrayList<>();
-        for (CacheClass cls : CacheClass.values()) {
+        for (CacheClass cls : APPLY_ORDER) {
             boolean named = options.only().contains(cls);
             if (!options.only().isEmpty() && !named) continue;
             classes.add(new Planner(store, home, resolver, record, defers, options, cls, named).plan());
@@ -334,6 +381,9 @@ public final class CacheReshaper {
     /** What the disk shows for a class, in one word. */
     public static String observed(SkillStore store, CacheClass cls) {
         Path home = store.root().toAbsolutePath().normalize();
+        // MAN-3: repos has no tree to read; what a home holds of each
+        // repository is the shape (ReposShape).
+        if (cls == CacheClass.REPOS) return ReposShape.observed(ReposShape.of(store));
         List<String> trees = CacheShape.trees(home, cls);
         if (trees.isEmpty()) return "absent";
         long links = trees.stream().filter(rel -> Files.isSymbolicLink(home.resolve(rel))).count();
@@ -353,7 +403,10 @@ public final class CacheReshaper {
      * this; {@code cache apply} always plans.
      */
     public static boolean inSync(SkillStore store, CacheClass cls, Mode mode, Applied applied) {
-        if (cls == CacheClass.UNITS || cls == CacheClass.REPOS) return true;
+        if (cls == CacheClass.UNITS) return true;
+        // MAN-3: each repository against its own resolution, not the home's
+        // layers against a record that named the home's.
+        if (cls == CacheClass.REPOS) return ReposShape.inSync(ReposShape.of(store));
         String seen = observed(store, cls);
         if (applied != null) {
             if (applied.mode() != mode) return false;
@@ -407,15 +460,7 @@ public final class CacheReshaper {
                 return done(from, to, null, "the unit store is always this home's own; it has no "
                         + "other shape", null);
             }
-            if (cls == CacheClass.REPOS) {
-                String why = "a mono-repo checkout is a git repository: moving one between a "
-                        + "worktree, a full clone and a link to the parent's is done by the "
-                        + "repository and home sync verbs, which check its branches and "
-                        + "unpushed commits. cache apply does not remove or replace one";
-                // Asked for by name, it is a refusal; in a whole-home apply it
-                // is simply not this command's class.
-                return named ? done(from, to, why, null, null) : done(from, to, null, why, null);
-            }
+            if (cls == CacheClass.REPOS) return planRepos();
             if (to == Mode.LINK && parent == null) {
                 return done(from, to, "link names the parent home's copy and this home has no "
                         + "parent home", null, null);
@@ -452,6 +497,60 @@ public final class CacheReshaper {
             }
             if (refusal != null) return done(from, to, refusal, null, null);
             return done(from, to, null, null, record);
+        }
+
+        /**
+         * The {@code repos} class (MRC-21 #504, MAN-3 and MAN-5).
+         *
+         * <p>One move is made here: a repository this home holds as a LINK,
+         * whose description now says {@code shared} or {@code private}, is
+         * given a checkout of its own, exactly as {@code home clone} would
+         * have given it one ({@link ProvisionHomeCheckout}). A link holds no
+         * bytes, so nothing is removed and there is nothing to prove.
+         *
+         * <p>Every other difference would remove or replace a checkout, and a
+         * checkout is a git repository with branches and unpushed commits:
+         * that stays with the repository verbs, which check them
+         * ({@code repo release}). Such a repository is named in a note with
+         * the commands that do it.
+         */
+        private ClassPlan planRepos() {
+            List<ReposShape.Held> held = ReposShape.of(store);
+            Decision classDecision = ReposShape.decision(decision, held);
+            String from = ReposShape.observed(held);
+            Mode to = classDecision.mode();
+            for (ReposShape.Held each : held) {
+                if (each.answers()) continue;
+                if (!each.applicable()) {
+                    notes.add(ReposShape.unmovedNote(store, each));
+                    continue;
+                }
+                if (parent == null) {
+                    notes.add(each.repo() + " is a link and this home has no parent home to "
+                            + "provision a checkout from");
+                    continue;
+                }
+                steps.add(Step.of(Action.PROVISION_CHECKOUT, MonoRepos.DIR + "/" + each.repo(),
+                        "this home reads its parent's checkout through a link; it is given "
+                                + (each.decision().mode() == Mode.SHARED
+                                        ? "a git worktree of the primary clone"
+                                        : "a clone of its own")
+                                + " (" + each.decision().layer().wire() + ": " + each.decision().source() + ")")
+                        .target(each.decision().mode().wire()));
+            }
+            if (steps.isEmpty()) {
+                String why = "a mono-repo checkout is a git repository: cache apply gives a home "
+                        + "that links to its parent's checkout one of its own, and moves no other "
+                        + "checkout. Removing or replacing one is done by the repository and home "
+                        + "sync verbs, which check its branches and unpushed commits"
+                        + (notes.isEmpty() ? "" : ". " + String.join(". ", notes));
+                // Asked for by name, it is a refusal; in a whole-home apply it
+                // is simply not this command's class.
+                return new ClassPlan(cls, from, to, classDecision, applied, List.of(),
+                        named ? why : null, named ? null : why, List.copyOf(notes), null);
+            }
+            return new ClassPlan(cls, from, to, classDecision, applied, List.copyOf(steps), null, null,
+                    List.copyOf(notes), Applied.of(to, classDecision.layer().wire(), "cache apply"));
         }
 
         private ClassPlan done(String from, Mode to, String refusal, String skipped, Applied record) {
@@ -570,6 +669,7 @@ public final class CacheReshaper {
                             + "home builds on demand", steps);
                 } else {
                     for (String bin : ClassTools.binsInto(store, rel)) {
+                        keepUnproven("bin/cli/" + bin, steps);
                         steps.add(Step.of(Action.REMOVE_BIN, "bin/cli/" + bin, "it runs out of " + rel));
                     }
                 }
@@ -594,7 +694,68 @@ public final class CacheReshaper {
                             + "it, so it is left as it is");
                     continue;
                 }
+                keepUnproven("bin/cli/" + bin, into);
                 into.add(Step.of(Action.COLD_SHIM, "bin/cli/" + bin, why).target(id));
+            }
+        }
+
+        /**
+         * MRC-21 (#504), MAN-2: proof before delete, for an entry point. The
+         * step that follows removes or replaces {@code binRel}. When nothing
+         * shows the file is one that can be had again, a copy is kept beside
+         * it first, as {@code .<name>.kept-<digest>}: the same place and the
+         * same reason as a materialization's kept copy ({@link SharedStore}).
+         * The digest makes the name the plan prints the name the run writes,
+         * and makes keeping the same bytes twice one copy.
+         */
+        private void keepUnproven(String binRel, List<Step> into) {
+            Path entry = home.resolve(binRel);
+            // A link holds no bytes of its own; a cold shim is generated.
+            if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) return;
+            if (ColdArtifactShim.isCold(entry)) return;
+            String unproven = whyEntryPointUnproven(binRel);
+            if (unproven == null) return;
+            String kept;
+            try {
+                kept = keptPath(entry, binRel);
+            } catch (IOException unreadable) {
+                // Unreadable is unprovable and uncopyable: the run fails on it and changes nothing.
+                kept = binRel.substring(0, binRel.lastIndexOf('/') + 1) + "."
+                        + entry.getFileName() + ".kept-unreadable";
+            }
+            into.add(Step.of(Action.KEEP_ASIDE, binRel, unproven + "; a copy is kept before it "
+                    + "is removed or replaced").target(kept));
+        }
+
+        /** Null when {@code binRel} is provably a file that can be had again; else why not. */
+        private String whyEntryPointUnproven(String binRel) {
+            try {
+                // 1. It is what its install (or materialization) recorded.
+                String recorded = TreeRecord.whyNot(home, binRel);
+                if (recorded == null) return null;
+                // 2. The parent home holds the same file, each home's path read as "the home".
+                if (parent != null && Files.isRegularFile(parent.resolve(binRel), LinkOption.NOFOLLOW_LINKS)
+                        && firstDifference(home.resolve(binRel), spellings(home),
+                                parent.resolve(binRel), spellings(parent)) == null) {
+                    return null;
+                }
+                // 3. It is an unchanged copy of the entry point a store entry provides.
+                for (SharedStore.HomeSlot slot : slots) {
+                    if (slot.store() == null || !slot.outputs().contains(binRel)) continue;
+                    Optional<SharedStore.Entry> entry = SharedStore.at(slot.store()).find(slot.key());
+                    if (entry.isEmpty()) continue;
+                    Path provided = entry.get().payload().resolve(binRel);
+                    if (!Files.isRegularFile(provided, LinkOption.NOFOLLOW_LINKS)) continue;
+                    List<String> anchors = new ArrayList<>(entry.get().stagingAnchors());
+                    anchors.addAll(entry.get().homeAnchors());
+                    if (firstDifference(home.resolve(binRel), spellings(home), provided, anchors) == null) {
+                        return null;
+                    }
+                }
+                return TreeRecord.exists(home, binRel) ? recorded
+                        : "nothing recorded what " + binRel + " held when it was installed";
+            } catch (IOException | RuntimeException unreadable) {
+                return binRel + " could not be compared (" + unreadable.getMessage() + ")";
             }
         }
 
@@ -765,6 +926,8 @@ public final class CacheReshaper {
                     steps.add(Step.of(Action.PUBLISH, where, "no entry " + shortKey(key.key())
                             + " exists; this home's tree becomes it").tool(tool).share(key)
                             .target(String.join(",", outputs)).needed(apparent));
+                    // The entry is published from this home's own entry point,
+                    // and the copy placed back is that file: nothing is lost.
                     steps.add(materializeStep(where, key, tool, outputs,
                             "the entry just published; this home's blocks are shared with it"));
                     continue;
@@ -775,6 +938,11 @@ public final class CacheReshaper {
                             + " at " + differs + "; the tree is kept as it is. To take the "
                             + "store's copy, remove " + where + " and run cache apply again");
                     continue;
+                }
+                // MAN-2: the entry's own entry point replaces this home's, which
+                // the comparison above did not read (it differs by construction).
+                for (String output : entry.get().outputs()) {
+                    if (CacheShape.treeOf(output) == null) keepUnproven(output, steps);
                 }
                 steps.add(materializeStep(where, key, tool, entry.get().outputs(),
                         "its contents match entry " + shortKey(key.key())));
@@ -994,13 +1162,33 @@ public final class CacheReshaper {
         Path home = store.root().toAbsolutePath().normalize();
         Transaction txn = new Transaction(home, plan.cls());
         List<Step> releases = new ArrayList<>();
+        List<String> keptAside = new ArrayList<>();
+        List<String> removedBins = new ArrayList<>();
         List<String> removedTrees = new ArrayList<>();
         List<Tool> materializedTools = new ArrayList<>();
         try {
             boolean provisioning = false;
             for (Step step : plan.steps()) {
                 Path path = home.resolve(step.path());
+                beforeStep.before(step);
                 switch (step.action()) {
+                    case KEEP_ASIDE -> {
+                        // The proof failed at plan time, so the bytes are kept
+                        // BEFORE the step that removes or replaces them. A copy,
+                        // not a move: the entry point stays until that step, and
+                        // a rollback only has to delete the copy.
+                        Path kept = home.resolve(step.target());
+                        String now = keptPath(path, step.path());
+                        if (!now.equals(step.target())) {
+                            throw new IOException(step.path() + " changed since the plan was made");
+                        }
+                        if (!Files.exists(kept, LinkOption.NOFOLLOW_LINKS)) {
+                            txn.creating(kept);
+                            Files.copy(path, kept, StandardCopyOption.COPY_ATTRIBUTES,
+                                    LinkOption.NOFOLLOW_LINKS);
+                        }
+                        keptAside.add(step.target());
+                    }
                     case REMOVE_LINK -> {
                         if (!Files.isSymbolicLink(path)) {
                             throw new IOException(step.path() + " is no longer a link");
@@ -1011,7 +1199,10 @@ public final class CacheReshaper {
                         txn.aside(path);
                         removedTrees.add(step.path());
                     }
-                    case REMOVE_BIN -> txn.aside(path);
+                    case REMOVE_BIN -> {
+                        txn.aside(path);
+                        removedBins.add(step.path());
+                    }
                     case PLACE_LINK -> {
                         Files.createDirectories(path.getParent());
                         txn.creating(path);
@@ -1027,6 +1218,7 @@ public final class CacheReshaper {
                     case COLD_SHIM -> {
                         txn.snapshot(path);
                         ColdArtifactShim.write(path, step.target(), step.detail());
+                        removedBins.add(step.path());
                     }
                     case PUBLISH -> {
                         List<String> outputs = List.of(step.target().split(","));
@@ -1056,6 +1248,7 @@ public final class CacheReshaper {
                         for (String tree : step.tool().trees()) txn.creating(home.resolve(tree));
                         options.provisioner().provision(store, step.tool());
                     }
+                    case PROVISION_CHECKOUT -> provisionCheckout(store, step);
                     case RELEASE -> releases.add(step);
                     case KEEP_PRIVATE, DECLARED_ABSENT -> { }
                 }
@@ -1096,7 +1289,22 @@ public final class CacheReshaper {
                 // A record of a tree that is gone vouches for nothing.
             }
         }
+        for (String bin : removedBins) {
+            try {
+                TreeRecord.forget(home, bin);
+            } catch (IOException | RuntimeException leftover) {
+                // A record of an entry point that is gone vouches for nothing.
+            }
+        }
+        for (String kept : keptAside) {
+            dev.skillmanager.util.Log.warn("cache apply: %s held content nothing shows an install "
+                    + "can reproduce. It was not deleted: it is at %s. Remove the kept copy once "
+                    + "you have what you need from it",
+                    kept.replaceFirst("/\\.([^/]+)\\.kept-[^/]*$", "/$1"), home.resolve(kept));
+        }
         for (Tool tool : materializedTools) {
+            // The entry point the materialization wrote for this home.
+            ClassTools.recordEntryPoint(store, tool.binary(), "materialize");
             for (String root : ClassTools.recordRoots(tool)) {
                 try {
                     TreeRecord.record(home, root, "materialize");
@@ -1113,6 +1321,66 @@ public final class CacheReshaper {
                     + "copies set aside could not be removed: %s. The next cache apply removes "
                     + "them, or remove them by hand", plan.cls().wire(), String.join(", ", leftover));
         }
+    }
+
+    /**
+     * Give {@code store} its own checkout of the mono-repo {@code step} names,
+     * in place of the link it holds.
+     *
+     * <p>Nothing of the operator's is removed: a link is a record, and the
+     * checkout is placed only where {@code repos/<name>} is absent or empty
+     * ({@link ProvisionHomeCheckout} refuses otherwise, before it writes).
+     * The one thing this deletes is a checkout it has itself just placed,
+     * when stating the records afterwards fails, so the home is not left
+     * holding a checkout its records do not name.
+     */
+    private static void provisionCheckout(SkillStore store, Step step) throws IOException {
+        String repo = step.path().substring(step.path().lastIndexOf('/') + 1);
+        Mode mode = Mode.parse(step.target());
+        Path parent = CacheResolver.parentHome(store);
+        if (parent == null) throw new IOException("this home has no parent home to provision " + repo + " from");
+        if (MonoRepos.holding(store, repo) != MonoRepos.Holding.LINK) {
+            throw new IOException(repo + " is no longer held as a link");
+        }
+        Path read = MonoRepos.checkout(store, repo).orElse(null);
+        Path dest = MonoRepos.homeCheckout(store, repo);
+        boolean stoodBefore = Files.exists(dest, LinkOption.NOFOLLOW_LINKS);
+        dev.skillmanager.store.ProvisionHomeCheckout.Outcome done;
+        try {
+            done = dev.skillmanager.store.ProvisionHomeCheckout.provision(
+                    new SkillStore(parent), store, repo, mode);
+        } catch (IOException | RuntimeException failed) {
+            // Only what this step placed, and only while the records still say link.
+            if (!stoodBefore && Files.exists(dest, LinkOption.NOFOLLOW_LINKS)
+                    && MonoRepos.recordSaysLink(store, repo)) {
+                try {
+                    if (Files.isRegularFile(dest.resolve(".git"), LinkOption.NOFOLLOW_LINKS) && read != null) {
+                        dev.skillmanager.source.GitOps.worktreeRemove(read, dest, true);
+                    }
+                    if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) Fs.deleteRecursive(dest);
+                } catch (IOException | RuntimeException leftover) {
+                    failed.addSuppressed(leftover);
+                }
+            }
+            throw failed;
+        }
+        for (String note : done.notes()) dev.skillmanager.util.Log.warn("%s", note);
+        // The home no longer reads the parent's checkout: it is no longer a linker of it.
+        if (read != null) dev.skillmanager.store.MonoRepoCustody.dropLinker(read, store);
+        dev.skillmanager.store.MonoRepoDerivedData.afterCheckoutMove(store, repo, done.checkout());
+    }
+
+    /** Where a copy of the entry point {@code entry} is kept: beside it, named by its bytes. */
+    private static String keptPath(Path entry, String binRel) throws IOException {
+        String digest;
+        try {
+            digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest
+                    .getInstance("SHA-256").digest(Files.readAllBytes(entry))).substring(0, 12);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        return binRel.substring(0, binRel.lastIndexOf('/') + 1) + "." + entry.getFileName()
+                + ".kept-" + digest;
     }
 
     /** The home a class tree's link target belongs to: the target with {@code rel} taken off. */

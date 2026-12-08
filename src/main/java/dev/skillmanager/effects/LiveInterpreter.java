@@ -967,7 +967,9 @@ public final class LiveInterpreter implements ProgramInterpreter {
      */
     private EffectReceipt syncAgents(SkillEffect.SyncAgents e, EffectContext ctx) {
         List<AgentUnit> units = freshen(e.units());
-        McpWriter writer = new McpWriter(e.gateway());
+        // MRC-21 (#504), MAN-4: a null gateway projects the units and writes no
+        // agent MCP entry (there is no gateway to name in one).
+        McpWriter writer = e.gateway() == null ? null : new McpWriter(e.gateway());
         dev.skillmanager.project.ProjectorRegistry projectors =
                 dev.skillmanager.project.ProjectorRegistry.defaultRegistry();
         List<ContextFact> facts = new ArrayList<>();
@@ -1045,7 +1047,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // the virtual-mcp-gateway entry. Iterate Agent.all() directly so
         // adding a Projector-less agent (display-only) wouldn't drop its
         // MCP config write.
-        for (Agent agent : Agent.all()) {
+        for (Agent agent : writer == null ? List.<Agent>of() : Agent.all()) {
             try {
                 McpWriter.ConfigChange change = writer.writeAgentEntry(agent);
                 facts.add(new ContextFact.AgentMcpConfigChanged(
@@ -1162,6 +1164,13 @@ public final class LiveInterpreter implements ProgramInterpreter {
         List<dev.skillmanager.project.HarnessPluginCli.Driver> missing = new ArrayList<>();
         List<dev.skillmanager.project.HarnessPluginCli.Driver> available = new ArrayList<>();
         for (var d : drivers) {
+            // MRC-21 (#504), MAN-11: not at the operator's user scope from a home
+            // that is not the root. See PluginEnablements.misdirected.
+            var misdirected = dev.skillmanager.project.PluginEnablements.misdirected(ctx.store(), d.agentId());
+            if (misdirected != null) {
+                Log.warn("agents: %s", misdirected.message(ctx.store().root()));
+                continue;
+            }
             if (d.available()) available.add(d); else missing.add(d);
         }
         if (!missing.isEmpty()) {
@@ -1567,9 +1576,17 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // Cooperative halt — the precondition check fired correctly,
         // it just found the unit already present and wants the program
         // to stop rather than overwrite.
+        // MRC-21 (#504), MAN-12. This is also what a rerun meets after an
+        // install was killed part-way: the unit is in the store, its tools and
+        // agent projection are not finished, and "remove it first" was the only
+        // advice printed. `sync <unit>` is what completes it, so it is named
+        // first; removing is for installing a different copy.
         return EffectReceipt.okAndHalt(e,
                 "unit '" + e.unitName() + "' is already installed at " + at
-                        + " — remove it first (skill-manager remove " + e.unitName() + ")");
+                        + ". If an earlier install of it was interrupted, complete it with: "
+                        + "skill-manager sync " + e.unitName()
+                        + ". To install it afresh, remove it first: skill-manager remove "
+                        + e.unitName());
     }
 
     /**
