@@ -195,7 +195,15 @@ public final class MonoRepoSyncPublishTest {
                                 "T-1", List.of()));
                         assertTrue(done.ok(), "published: " + done.detail());
                         assertEquals(expected, sorted(done.paths()), "the commit is what the dry run promised");
-                        String pushed = MonoRepoFixture.git(f.bare, "rev-parse", "skill/T-1-acme").strip();
+                        // MRC-18 (#500): the branch is slugged, so ticket T-1 publishes
+                        // skill/t-1-acme. These cases asked the remote for skill/T-1-acme,
+                        // which a case-insensitive disk answers from the loose ref file and
+                        // a case-sensitive one (the ubuntu runner) does not. The full ref
+                        // name is asked for, and the name is checked as git lists it.
+                        assertEquals(UnitPublisher.branchFor("T-1", REPO), "skill/t-1-acme", "the ticket is slugged");
+                        assertEquals("skill/t-1-acme", MonoRepoFixture.git(f.bare, "for-each-ref",
+                                "--format=%(refname:short)", "refs/heads/skill").strip(), "one branch, by that name");
+                        String pushed = MonoRepoFixture.git(f.bare, "rev-parse", "refs/heads/skill/t-1-acme").strip();
                         assertEquals(done.commit(), pushed, "the branch on the remote is the commit");
                         assertEquals("1", MonoRepoFixture.git(f.bare, "rev-list", "--count", f.head + ".." + pushed).strip(),
                                 "exactly one new commit");
@@ -232,7 +240,7 @@ public final class MonoRepoSyncPublishTest {
                         assertEquals(List.of("cli/main.py", "skills/alpha/SKILL.md"), sorted(done.paths()),
                                 "the member and the source its edit goes with, in one commit");
                         assertEquals("1", MonoRepoFixture.git(f.bare, "rev-list", "--count",
-                                f.head + "..skill/T-2-acme").strip(), "one commit on one branch");
+                                f.head + "..refs/heads/skill/t-2-acme").strip(), "one commit on one branch");
                     }
                 })
 
@@ -550,10 +558,10 @@ public final class MonoRepoSyncPublishTest {
                         UnitPublisher.Result again = quiet(() -> publisher.publish(REPO, opts, "T-19", List.of()));
                         assertTrue(again.ok(), "the second publish goes out: " + again.detail());
                         assertEquals(commit, MonoRepoFixture.head(checkout), "without making a second commit");
-                        assertEquals(commit, MonoRepoFixture.git(f.bare, "rev-parse", "skill/T-19-acme").strip(),
+                        assertEquals(commit, MonoRepoFixture.git(f.bare, "rev-parse", "refs/heads/skill/t-19-acme").strip(),
                                 "the remote branch is the commit that was kept");
                         assertEquals("1", MonoRepoFixture.git(f.bare, "rev-list", "--count",
-                                f.head + "..skill/T-19-acme").strip(), "exactly one commit");
+                                f.head + "..refs/heads/skill/t-19-acme").strip(), "exactly one commit");
                     }
                 })
 

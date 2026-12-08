@@ -18,7 +18,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 
 /**
@@ -36,6 +38,9 @@ final class SharedToolTree {
 
     /** The store rewrites text files up to this size ({@code SharedStore.REANCHOR_FILE_LIMIT}). */
     static final long REANCHOR_FILE_LIMIT = 8L * 1024 * 1024;
+
+    /** A refusal names at most this many files, then counts the rest. */
+    static final int REFUSAL_REASONS_SHOWN = 5;
 
     private SharedToolTree() {}
 
@@ -81,6 +86,11 @@ final class SharedToolTree {
      * file (a native library with the build directory in it), or a text file
      * over the store's rewrite limit.
      *
+     * <p>MRC-18 (#500): every such file is found before refusing, and the
+     * refusal names them in path order. It used to throw at the first one the
+     * directory walk reached, so a tree with two reasons gave one reason on
+     * APFS and the other on ext4.
+     *
      * @param harmless binary files whose staging path is not read at run time
      *                 (Python bytecode records its source path)
      */
@@ -96,6 +106,7 @@ final class SharedToolTree {
         }
         List<byte[]> needles = spellings.stream()
                 .map(s -> s.getBytes(StandardCharsets.UTF_8)).toList();
+        Map<String, String> reasons = new TreeMap<>();
         Files.walkFileTree(tree, new SimpleFileVisitor<>() {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
@@ -105,20 +116,25 @@ final class SharedToolTree {
                 boolean names = false;
                 for (byte[] needle : needles) names |= indexOf(content, needle) >= 0;
                 if (!names) return FileVisitResult.CONTINUE;
-                String shown = tree.getFileName() + "/" + tree.relativize(file);
+                String shown = tree.getFileName() + "/"
+                        + tree.relativize(file).toString().replace('\\', '/');
                 if (isBinary(content)) {
-                    throw new Refused(shown + " is a compiled file that records the directory "
+                    reasons.put(shown, shown + " is a compiled file that records the directory "
                             + "it was built in, so a copy of this tree in another home would "
                             + "still name the build directory");
-                }
-                if (attrs.size() > REANCHOR_FILE_LIMIT) {
-                    throw new Refused(shown + " names the directory it was built in and is "
+                } else if (attrs.size() > REANCHOR_FILE_LIMIT) {
+                    reasons.put(shown, shown + " names the directory it was built in and is "
                             + "larger than the shared store rewrites ("
                             + REANCHOR_FILE_LIMIT / (1024 * 1024) + " MiB)");
                 }
                 return FileVisitResult.CONTINUE;
             }
         });
+        if (reasons.isEmpty()) return;
+        List<String> said = reasons.values().stream().limit(REFUSAL_REASONS_SHOWN).toList();
+        int unsaid = reasons.size() - said.size();
+        throw new Refused(String.join("; ", said)
+                + (unsaid > 0 ? "; and " + unsaid + " more file(s) like these" : ""));
     }
 
     /**
