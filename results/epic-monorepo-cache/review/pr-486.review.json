@@ -1,0 +1,197 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/store/SharedStore.java, materialize(): the second loop `for (Path[] pair : prepared) { deleteTree(pair[1]); move(pair[0], pair[1]); }` and its catch block",
+      "finding": "The swap of a home's output paths is not atomic. For each output, the old tree is deleted before the new one is moved in. If a later output's deleteTree or move fails, the earlier outputs already hold the new entry's bytes and the later ones are gone. The catch block only deletes the still-unmoved temp siblings. It does not restore the previous tree. The home record (`cache/shared-store.json`) still names the previous key, and the previous key's reference record is not deleted when the new key differs. The home's tree and its records are therefore untrue after the failure. Reachable through any IO error during the swap, for example a permission or EIO failure on the second output. The swap order is the defect. Nothing in the tree corrects it on the next run, because the home record still names the previous entry."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/store/SharedStore.java, ownAndReanchor(): text branch `for (byte[] needle : needles) replaced = replaceAll(replaced, needle, with);` (compare the symlink branch, which requires `target.equals(needle) || target.startsWith(needle + \"/\")`)",
+      "finding": "Text re-anchoring is a raw byte substring replacement with no path-boundary check. The building home's spelling `/x/.skill-manager` also matches `/x/.skill-manager-other/...` or `/x/.skill-manager.bak/...` inside a text file of the entry. Those strings are rewritten to name the materializing home plus the suffix, so a reference to a different home is silently changed to a path that does not mean what it said. The symlink branch already uses a boundary check, so the two branches disagree. Reachable whenever an entry's text file names a sibling home directory whose name starts with the building home's name."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/store/SharedStore.java, ownAndReanchor(): `if (needles.isEmpty() || attrs.size() > REANCHOR_FILE_LIMIT) return CONTINUE;` (REANCHOR_FILE_LIMIT = 8 MiB)",
+      "finding": "Text files over 8 MiB are copied without re-anchoring, and nothing checks them for a leftover staging or building-home path. The file keeps the store's staging path, or the building home's path, after materialization. That breaks rule 2 in docs/shared-store.md, 'Nothing in the home points into the store'. The docs describe the 8 MiB limit, but they do not state that the leftover path is then a pointer into the store. No test covers a large text file, and the failure is silent."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/cli/installer/SkillScriptBackend.java, the private install path: `if (rc != 0) throw ...` followed by `releaseSharedReference(store, slot);`",
+      "finding": "The release of a materialized slot's reference runs only after a successful private script run. When a private re-run over a materialized tree fails, the script has already written into the tree under cache/ and bin/cli, but the home record and the store reference still name the entry. The home record then claims bytes the home no longer holds. ArtifactBackfill's `store_entry` input and the ArtifactFreshness verdict are built from that record, so the artifact record is untrue after the failure. Reachable with any non-zero exit from a private script whose slot was previously shared."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/cli/installer/SkillScriptBackend.java, storeFingerprint() (walks resolved.skillRoot) and buildIntoStore() (SKILL_DIR is a view link to the real unit)",
+      "finding": "The entry key is computed from every file of the live unit root before the build runs, and the build can write into that same unit root. In buildIntoStore, SKILL_DIR points at the real unit through a staging link, so a script such as `pip install -e \"$SKILL_DIR\"` writes *.egg-info or similar files into the home's own unit. The next key computation over the same home then produces a different fingerprint. Forced runs (`--force-scripts`) therefore publish a new entry each time instead of materializing the existing one, the store grows, and the documented rule 'a forced run over unchanged inputs materializes the entry again' is violated. The same write also changes the authored unit bytes outside any staged view, and nothing in the change detects or records it. The shipped tests do not exercise a script that writes into the unit."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/store/SharedStore.java, materialize(): `deleteTree(pair[1])` on each output path, with no check of what stands there",
+      "finding": "Materialization removes whatever occupies each output path (a file, a directory, or a link) before moving in the new tree. It does not check whether that content is a materialization it owns, whether the home record names it, or whether it differs from the previous entry. Local bytes at bin/cli/<tool> or cache/<tree>, such as a private build or another installer's shim with the same name, are deleted and replaced, and a reference is then recorded over them. The docs describe this as 'whatever stood at an output path is replaced'. The behavior is reachable through `--force-scripts` and through the first shared install of a home that already built privately. No test covers the case of an unowned file at an output path."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "The node agentic.cache.shared.store and the changed agentic.cache.reading.recorded were compiled but not executed (MRC-7 evidence says so). Clause (a) of GOAL-worktree-home-costs-less is therefore unmeasured by any passing graph at head.",
+    "No unit test covers a failure partway through materialize's swap loop (the partial-state finding above).",
+    "No test covers a text file over 8 MiB that names a store staging or building-home path.",
+    "No test covers a private script that fails over a slot that was materialized from the store, so the release-on-failure path is unobserved.",
+    "No test covers entry-key stability when a build writes into the unit root (the egg-info case). The fixture scripts write only to cache/ and bin/cli.",
+    "No test covers the sibling-prefix case for needle replacement (`.skill-manager` against `.skill-manager-other`). The symlink branch has a boundary check and the text branch does not, and nothing pins the difference.",
+    "DF-02 is deferred and documented: a script that writes outside cache/ and bin/cli leaves an entry that is incomplete for a second home. The review did not treat this as a defect.",
+    "prune treats a reference as live only while at least one recorded output exists in the home. A home on an unmounted volume, or a home whose tree was temporarily removed, therefore loses its entry. The cost is a rebuild and not data loss, but no test covers it.",
+    "The 24-hour staging cleanup in prune uses the staging directory's mtime, which does not change while a deep write into payload/ is in progress. A build longer than 24 hours could have its staging directory deleted under it. No test or reasoning in the diff rules this out.",
+    "CommandHomeAccess classifies `cache store prune` as READ. Prune deletes store entries, and when given `--store` it can target any directory. The classification is intentional for home confinement, but no test shows what an agent sandbox may do with a store path it names.",
+    "Home identity for reference records uses the home path string (homeId hashes home.toString()). The same home reached through /var and /private/var spellings produces two reference records, and no test covers it.",
+    "Nothing in the diff verifies the claim that a shared-mode home 'writes nothing to the store' under profile full beyond one assertion in the graph node, which is not run here.",
+    "The 8 tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer, so nothing under them was reviewed."
+  ],
+  "base": "5b69f48470d31c41e8d6451cfc82ffe5415f0419",
+  "head": "230d50d389c8b6444e613293ae3d7fb14bfd8750",
+  "attempt": "attempt-vuyxxvcc",
+  "executionId": "01a25349-f4dc-73d3-b956-c54ab1e8b3e2",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a25349-f4dc-73d3-b956-c54ab1e8b3e2",
+    "outcome": "succeeded",
+    "durationMillis": 97207,
+    "tokens": 549459,
+    "cost_usd": 0.43823555
+  },
+  "rows": [
+    {
+      "id": "REVIEW-vuyxxvcc-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/SharedStore.java, materialize(): the second loop `for (Path[] pair : prepared) { deleteTree(pair[1]); move(pair[0], pair[1]); }` and its catch block",
+      "observed": "The swap of a home's output paths is not atomic. For each output, the old tree is deleted before the new one is moved in. If a later output's deleteTree or move fails, the earlier outputs already hold the new entry's bytes and the later ones are gone. The catch block only deletes the still-unmoved temp siblings. It does not restore the previous tree. The home record (`cache/shared-store.json`) still names the previous key, and the previous key's reference record is not deleted when the new key differs. The home's tree and its records are therefore untrue after the failure. Reachable through any IO error during the swap, for example a permission or EIO failure on the second output. The swap order is the defect. Nothing in the tree corrects it on the next run, because the home record still names the previous entry."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/SharedStore.java, ownAndReanchor(): text branch `for (byte[] needle : needles) replaced = replaceAll(replaced, needle, with);` (compare the symlink branch, which requires `target.equals(needle) || target.startsWith(needle + \"/\")`)",
+      "observed": "Text re-anchoring is a raw byte substring replacement with no path-boundary check. The building home's spelling `/x/.skill-manager` also matches `/x/.skill-manager-other/...` or `/x/.skill-manager.bak/...` inside a text file of the entry. Those strings are rewritten to name the materializing home plus the suffix, so a reference to a different home is silently changed to a path that does not mean what it said. The symlink branch already uses a boundary check, so the two branches disagree. Reachable whenever an entry's text file names a sibling home directory whose name starts with the building home's name."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/SharedStore.java, ownAndReanchor(): `if (needles.isEmpty() || attrs.size() > REANCHOR_FILE_LIMIT) return CONTINUE;` (REANCHOR_FILE_LIMIT = 8 MiB)",
+      "observed": "Text files over 8 MiB are copied without re-anchoring, and nothing checks them for a leftover staging or building-home path. The file keeps the store's staging path, or the building home's path, after materialization. That breaks rule 2 in docs/shared-store.md, 'Nothing in the home points into the store'. The docs describe the 8 MiB limit, but they do not state that the leftover path is then a pointer into the store. No test covers a large text file, and the failure is silent."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/cli/installer/SkillScriptBackend.java, the private install path: `if (rc != 0) throw ...` followed by `releaseSharedReference(store, slot);`",
+      "observed": "The release of a materialized slot's reference runs only after a successful private script run. When a private re-run over a materialized tree fails, the script has already written into the tree under cache/ and bin/cli, but the home record and the store reference still name the entry. The home record then claims bytes the home no longer holds. ArtifactBackfill's `store_entry` input and the ArtifactFreshness verdict are built from that record, so the artifact record is untrue after the failure. Reachable with any non-zero exit from a private script whose slot was previously shared."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/cli/installer/SkillScriptBackend.java, storeFingerprint() (walks resolved.skillRoot) and buildIntoStore() (SKILL_DIR is a view link to the real unit)",
+      "observed": "The entry key is computed from every file of the live unit root before the build runs, and the build can write into that same unit root. In buildIntoStore, SKILL_DIR points at the real unit through a staging link, so a script such as `pip install -e \"$SKILL_DIR\"` writes *.egg-info or similar files into the home's own unit. The next key computation over the same home then produces a different fingerprint. Forced runs (`--force-scripts`) therefore publish a new entry each time instead of materializing the existing one, the store grows, and the documented rule 'a forced run over unchanged inputs materializes the entry again' is violated. The same write also changes the authored unit bytes outside any staged view, and nothing in the change detects or records it. The shipped tests do not exercise a script that writes into the unit."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-6",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/SharedStore.java, materialize(): `deleteTree(pair[1])` on each output path, with no check of what stands there",
+      "observed": "Materialization removes whatever occupies each output path (a file, a directory, or a link) before moving in the new tree. It does not check whether that content is a materialization it owns, whether the home record names it, or whether it differs from the previous entry. Local bytes at bin/cli/<tool> or cache/<tree>, such as a private build or another installer's shim with the same name, are deleted and replaced, and a reference is then recorded over them. The docs describe this as 'whatever stood at an output path is replaced'. The behavior is reachable through `--force-scripts` and through the first shared install of a home that already built privately. No test covers the case of an unowned file at an output path."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The node agentic.cache.shared.store and the changed agentic.cache.reading.recorded were compiled but not executed (MRC-7 evidence says so). Clause (a) of GOAL-worktree-home-costs-less is therefore unmeasured by any passing graph at head.",
+      "observed": "The node agentic.cache.shared.store and the changed agentic.cache.reading.recorded were compiled but not executed (MRC-7 evidence says so). Clause (a) of GOAL-worktree-home-costs-less is therefore unmeasured by any passing graph at head."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No unit test covers a failure partway through materialize's swap loop (the partial-state finding above).",
+      "observed": "No unit test covers a failure partway through materialize's swap loop (the partial-state finding above)."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers a text file over 8 MiB that names a store staging or building-home path.",
+      "observed": "No test covers a text file over 8 MiB that names a store staging or building-home path."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers a private script that fails over a slot that was materialized from the store, so the release-on-failure path is unobserved.",
+      "observed": "No test covers a private script that fails over a slot that was materialized from the store, so the release-on-failure path is unobserved."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers entry-key stability when a build writes into the unit root (the egg-info case). The fixture scripts write only to cache/ and bin/cli.",
+      "observed": "No test covers entry-key stability when a build writes into the unit root (the egg-info case). The fixture scripts write only to cache/ and bin/cli."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers the sibling-prefix case for needle replacement (`.skill-manager` against `.skill-manager-other`). The symlink branch has a boundary check and the text branch does not, and nothing pins the difference.",
+      "observed": "No test covers the sibling-prefix case for needle replacement (`.skill-manager` against `.skill-manager-other`). The symlink branch has a boundary check and the text branch does not, and nothing pins the difference."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "DF-02 is deferred and documented: a script that writes outside cache/ and bin/cli leaves an entry that is incomplete for a second home. The review did not treat this as a defect.",
+      "observed": "DF-02 is deferred and documented: a script that writes outside cache/ and bin/cli leaves an entry that is incomplete for a second home. The review did not treat this as a defect."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "prune treats a reference as live only while at least one recorded output exists in the home. A home on an unmounted volume, or a home whose tree was temporarily removed, therefore loses its entry. The cost is a rebuild and not data loss, but no test covers it.",
+      "observed": "prune treats a reference as live only while at least one recorded output exists in the home. A home on an unmounted volume, or a home whose tree was temporarily removed, therefore loses its entry. The cost is a rebuild and not data loss, but no test covers it."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The 24-hour staging cleanup in prune uses the staging directory's mtime, which does not change while a deep write into payload/ is in progress. A build longer than 24 hours could have its staging directory deleted under it. No test or reasoning in the diff rules this out.",
+      "observed": "The 24-hour staging cleanup in prune uses the staging directory's mtime, which does not change while a deep write into payload/ is in progress. A build longer than 24 hours could have its staging directory deleted under it. No test or reasoning in the diff rules this out."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G10",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "CommandHomeAccess classifies `cache store prune` as READ. Prune deletes store entries, and when given `--store` it can target any directory. The classification is intentional for home confinement, but no test shows what an agent sandbox may do with a store path it names.",
+      "observed": "CommandHomeAccess classifies `cache store prune` as READ. Prune deletes store entries, and when given `--store` it can target any directory. The classification is intentional for home confinement, but no test shows what an agent sandbox may do with a store path it names."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G11",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Home identity for reference records uses the home path string (homeId hashes home.toString()). The same home reached through /var and /private/var spellings produces two reference records, and no test covers it.",
+      "observed": "Home identity for reference records uses the home path string (homeId hashes home.toString()). The same home reached through /var and /private/var spellings produces two reference records, and no test covers it."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G12",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Nothing in the diff verifies the claim that a shared-mode home 'writes nothing to the store' under profile full beyond one assertion in the graph node, which is not run here.",
+      "observed": "Nothing in the diff verifies the claim that a shared-mode home 'writes nothing to the store' under profile full beyond one assertion in the graph node, which is not run here."
+    },
+    {
+      "id": "REVIEW-vuyxxvcc-G13",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The 8 tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer, so nothing under them was reviewed.",
+      "observed": "The 8 tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer, so nothing under them was reviewed."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-vuyxxvcc/.meta-harness/evidence/01a25349-f4dc-73d3-b956-c54ab1e8b3e2",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-vuyxxvcc/review.json"
+}

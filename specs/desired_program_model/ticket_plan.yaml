@@ -62,7 +62,7 @@
 # MRC-11 (ready first; disjoint slices). MRC-1 and MRC-2 author their own model
 # change by delegation.
 version: 1
-schedule_revision: 4
+schedule_revision: 5
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -1347,3 +1347,66 @@ tickets:
         contribution: guard
         expected_effect: "decides the goal; adds no behavioral delta"
         local_signal: "N/A: this ticket is the measurement"
+  - id: MRC-17
+    github_issue: https://github.com/haydenrear/skill-manager/issues/496
+    title: "The review's data-loss and untrue-record findings are confirmed and fixed"
+    status: planned
+    role: implementation
+    schedule_revision: 4
+    wave: 9
+    depends_on: ["MRC-16"]
+    blocks: []
+    promotion_order: 17
+    promotion_predecessor: MRC-15
+    feature_branch: feature/mrc-17-review-fixes
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-17
+    objective: >
+      Every review finding that names lost data, a tree deleted without proof, a
+      write into another home, or a record left untrue is either reproduced by a
+      failing test and fixed, or refuted with the evidence.
+    slice: >
+      ADDED 2026-12-07 after skt agent run review over nine ticket merges
+      (results/epic-monorepo-cache/review/pr-<n>.review.json, 43 findings). In
+      scope, by severity: (1) cache apply proof-before-delete falls through to a
+      fingerprint-only check when the parent's tree differs, misses files added
+      inside a claimed tree, and publishes a locally modified tree as a store
+      entry (pr-491); (2) the shared npm entry is pruned to the package
+      directory and loses hoisted dependencies (pr-488); (3) removal of a
+      mono-repo checkout is unguarded below the commands, a non-git checkout
+      passes custody and is deleted, and gitignored authored files are destroyed
+      by release (pr-487, pr-489); (4) materialize's swap is not atomic and
+      deletes whatever stands at an output path, and text re-anchoring has no
+      path-boundary check (pr-486); (5) records left untrue: deferral skipping
+      the pin-moved guard (pr-485), publish restating before a rejected push,
+      member-removal failure dropping records, non-gate install failure leaving
+      records (pr-487, pr-489), commit() outside the rollback and stale
+      materialized copies reported in sync (pr-491), one cli-lock row for two
+      mono-repos' runners (pr-490); (6) cache apply classified READ (pr-491).
+      Remaining findings are triaged: fixed if small, otherwise recorded.
+    desired_actions: []
+    implementation_scope: ["test_graph/sources/mono-repo", "test_graph/sources/agentic-cache", "test_graph/sources/onboarding", "test_graph/sources/artifact-dag", "project/HomeCloner", "store/MonoRepos"]
+    conflict_keys:
+      production: ["integration/first-run-fixes"]
+      tla: []
+      adapters: []
+      test_graph: ["graph/first-run-fixes"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["mono-repo", "agentic-cache", "home-clone", "artifact-dag"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-17/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: guard
+        expected_effect: "the mono-repo graph runs to its last node, so the goal's metric can be read"
+        local_signal: "python3 test_graph/run-graphs.py --only mono-repo"
+      - goal: GOAL-worktree-home-costs-less
+        contribution: guard
+        expected_effect: "the agentic-cache graph runs to its reading, so the goal's metric can be read"
+        local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
+
