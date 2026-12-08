@@ -78,6 +78,19 @@ final class MonoRepoBuildSupport {
         return Path.of(scratch).resolve("project-a").resolve(".skill-manager");
     }
 
+    /**
+     * {@code MOON_BASE} for every command here (#500). Under a CI runner
+     * ({@code CI=true}) moon diffs the checkout against a base revision before
+     * it runs a task: the pull request's base branch ({@code GITHUB_BASE_REF}),
+     * else its own default, {@code master}. Both describe the repository the
+     * runner is testing, and the fixture is a different repository with one
+     * branch, {@code main}. So a PR into {@code main} passed, and a PR into any
+     * other branch failed in git with "unknown revision" and built nothing
+     * (run 48133198914). {@code HEAD} always exists; the task still runs and
+     * its cache key is still moon's own hash of the inputs.
+     */
+    static final String CI_BASE = "HEAD";
+
     /** {@code skill-manager <args>} against {@code home}, with this graph's store and build counter. */
     static ProcessRecord sm(NodeContext ctx, String label, String home, String scratch, String... args) {
         List<String> command = new ArrayList<>();
@@ -88,6 +101,7 @@ final class MonoRepoBuildSupport {
         pb.environment().put("SKILL_MANAGER_SHARED_STORE", sharedStore(scratch).toString());
         pb.environment().put("HELLO_MONO_BUILD_LOG", realBuilds(scratch).toString());
         pb.environment().put("MOON_TELEMETRY", "false");
+        pb.environment().put("MOON_BASE", CI_BASE);
         return Procs.run(ctx, label, pb);
     }
 

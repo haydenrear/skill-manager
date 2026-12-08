@@ -103,8 +103,12 @@ public class AgenticCacheMonoRepoBuild {
             Path mono = volume.resolve("mono");
             ArtifactDagSupport.deleteTree(mono);
             Path realBuilds = mono.resolve("real-builds.log");
+            // MOON_BASE (#500): on a CI runner moon diffs the checkout against
+            // the pull request's base branch, which this fixture repository
+            // (one branch, main) holds only when the PR targets main. HEAD
+            // always exists. See MonoRepoBuildSupport.CI_BASE.
             Map<String, String> env = Map.of("AC_MONO_BUILD_LOG", realBuilds.toString(),
-                    "MOON_TELEMETRY", "false");
+                    "MOON_TELEMETRY", "false", "MOON_BASE", "HEAD");
             List<ProcessRecord> processes = new ArrayList<>();
 
             // ---- the mono-repo, and the root home that holds its primary clone
