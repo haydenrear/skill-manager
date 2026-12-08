@@ -132,8 +132,26 @@ public final class SharedUvNpmStoreTest {
             byte[] path = staging.toString().getBytes(StandardCharsets.UTF_8);
             System.arraycopy(path, 0, big, 8, path.length);
             Files.write(tree.resolve("big.txt"), big);
-            assertContains(refusal(() -> SharedToolTree.requireRelocatable(tree, staging, p -> false)),
-                    "larger than the shared store rewrites", "the size limit is said");
+            assertContains(refusal(() -> SharedToolTree.requireRelocatable(tree, staging,
+                    p -> p.toString().endsWith(".pyc"))),
+                    "x/big.txt names the directory it was built in and is larger than the shared "
+                            + "store rewrites", "the size limit is said");
+
+            // MRC-18 (#500): with no file excused the tree has two reasons, and
+            // which one the walk reaches first is the filesystem's choice
+            // (cached.pyc first on ext4, big.txt first on APFS). Both are said,
+            // in path order.
+            String both = refusal(() -> SharedToolTree.requireRelocatable(tree, staging, p -> false));
+            int size = both.indexOf("x/big.txt names the directory it was built in");
+            int compiled = both.indexOf("x/cached.pyc is a compiled file");
+            assertTrue(size == 0 && compiled > size, "every reason, in path order: " + both);
+
+            for (int i = 0; i < SharedToolTree.REFUSAL_REASONS_SHOWN + 2; i++) {
+                Files.write(tree.resolve("lib" + i + ".so"), binaryNaming(staging));
+            }
+            String many = refusal(() -> SharedToolTree.requireRelocatable(tree, staging, p -> false));
+            assertContains(many, "; and 4 more file(s) like these", "a long list is counted, not printed");
+            assertFalse(many.contains("lib3.so"), "and stops at the limit: " + many);
         });
 
         // -------------------------------------------------------- uv-tools
