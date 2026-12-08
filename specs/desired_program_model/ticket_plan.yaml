@@ -62,7 +62,7 @@
 # MRC-11 (ready first; disjoint slices). MRC-1 and MRC-2 author their own model
 # change by delegation.
 version: 1
-schedule_revision: 5
+schedule_revision: 6
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -1400,6 +1400,56 @@ tickets:
       spec_graph: "N/A: this repository has no spec-conformance graph"
       toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
       evidence_root: results/epic-monorepo-cache/tickets/MRC-17/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: guard
+        expected_effect: "the mono-repo graph runs to its last node, so the goal's metric can be read"
+        local_signal: "python3 test_graph/run-graphs.py --only mono-repo"
+      - goal: GOAL-worktree-home-costs-less
+        contribution: guard
+        expected_effect: "the agentic-cache graph runs to its reading, so the goal's metric can be read"
+        local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
+
+  - id: MRC-18
+    github_issue: https://github.com/haydenrear/skill-manager/issues/500
+    title: "The unit suite is green on the CI runner and the full sweep is read on the final tip"
+    status: planned
+    role: implementation
+    schedule_revision: 4
+    wave: 10
+    depends_on: ["MRC-17"]
+    blocks: []
+    promotion_order: 18
+    promotion_predecessor: MRC-17
+    feature_branch: feature/mrc-18-ci-and-final-sweep
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-18
+    objective: >
+      The unit suite passes on the ubuntu CI runner as it does locally, and the
+      whole graph set has one reading on the final epic tip.
+    slice: >
+      ADDED 2026-12-08 from the close-out rehearsal on PR #499. Four unit cases
+      fail on ubuntu only: one shared-store refusal message (which reason is
+      reported first) and three mono-repo publish cases (unknown revision
+      skill/T-n-acme). Find each platform cause, fix product or test on the side
+      that is wrong, confirm on the CI runner, then run the default sweep,
+      agentic-cache and session-hooks on the resulting tip.
+    desired_actions: []
+    implementation_scope: ["test_graph/sources/mono-repo", "test_graph/sources/agentic-cache", "test_graph/sources/onboarding", "test_graph/sources/artifact-dag", "project/HomeCloner", "store/MonoRepos"]
+    conflict_keys:
+      production: ["integration/first-run-fixes"]
+      tla: []
+      adapters: []
+      test_graph: ["graph/first-run-fixes"]
+      workflow: []
+    validation:
+      when: step
+      tlc: "bash specs/program_model/run_tlc.sh SkillManager.tla MC.cfg"
+      spec_unit: "tla-spec-dev --spec-root specs run spec-unit-tests --target specs/current"
+      repository_unit: "jbang RunTests.java"
+      graphs: ["--all default set", "agentic-cache", "session-hooks"]
+      spec_graph: "N/A: this repository has no spec-conformance graph"
+      toolchain_spec_workflow: "N/A: this epic does not change spec-double-compiler"
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-18/
     goals:
       - goal: GOAL-one-repo-one-commit
         contribution: guard
