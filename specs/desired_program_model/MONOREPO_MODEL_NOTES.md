@@ -132,3 +132,57 @@ config under 5,000. Both modules also exceed the advisory 6-variable heuristic
     child home makes one commit; the primary clone is not edited in place; no
     pull from a parent into a child (a child reaches the trunk through its own
     `SyncMonoRepo`); one target stands for all in the build module.
+
+## What the epic agent's model pass changed (MRC-0, 2026-12-07)
+
+`results/epic-monorepo-cache/model-pass/README.md` maps each reported
+difference between these slices and the merged code to the element named here.
+
+### `MonoRepoInternal`
+
+- THE FLAT-NAME RULE, per home: `flat[d]` is who holds bare name `d` where
+  names are flat. The unit installed first keeps it; a later unit with the
+  same bare name is installed, addressable by its qualified name, and not
+  projected. `AFlatNameIsHeldByOneInstalledUnit`,
+  `ALaterInstallNeverTakesAFlatName`; constant `FlatName`.
+- `DerivedDataIsNeverStale` now holds for the moves skill-manager makes.
+  `MoveCheckoutOutside` (a commit made with git, a manifest edited in place)
+  leaves the derived file stale; that is legal, and
+  `ADerivedFileReportedCurrentIsCurrent` says it is reported.
+  `RegenerateDerivedData` (`repo derive`) and the next sync restore it.
+  Constants `DerivedReport`, `OutsideMoves`; configuration `_outside`.
+- The derived data is one JSON file per mono-repo per home, not a skill and
+  not a rendered reference.
+- One standalone subpath unit is a stated bound, not the code's limit.
+
+### `MonoRepoSyncInternal`
+
+- Both layouts start with no record. `RecordProjectAsMonoRepo` is `project
+  resolve` recording case 1 by itself; `InstallMonoRepo` and
+  `InstallMonoRepoInChildHome` also stand for `project resolve` of a `repos`
+  entry declared in the project manifest.
+- An install run in a child home with no home above holding the repository is
+  REFUSED and never writes the root home
+  (`AChildHomeInstallNeverWritesTheRootHome`; constant `ChildInstall`).
+- A LINK is a record on the repository, not a symbolic link.
+- `SyncMonoRepo(h, byName)`: a bare `sync` restates a PROJECT-held checkout
+  and does not move it; `sync <repo>` does
+  (`ABareSyncNeverMovesTheProjectsOwnCheckout`; constant `BareSync`).
+- `ReleaseMonoRepo` (`repo release`, `uninstall`/`remove` in a child home)
+  follows the close-out rule. "Ahead" is literal: a pushed, unmerged branch
+  still blocks (`ProbeAPushedBranchNeverBlocksCloseOut` is the reach probe).
+- `RemovePrimaryClone` is stated as built: refused while a git worktree of it
+  exists, a home links to it, or it holds commits no remote has.
+- `SyncHomeToParent` merges into the nearest ancestor that holds a checkout,
+  the project's own checkout included.
+
+### `MonoRepoBuildInternal`
+
+- Provisioning the runner is explicit (`ProvisioningIsExplicit`); freshness
+  is the runner's answer, and skill-manager reports stale only after a failed
+  run, otherwise unverifiable (`FreshnessIsTheRunnersAnswer`).
+- The second checkout is a worktree or a separate clone (`SecondCheckout`,
+  `_clone.cfg`); checkouts of one repository share the runner store by
+  repository identity (`CheckoutsOfOneRepositoryShareTheRunnerStore`).
+- A linked store is never written by the linking checkout; mode `none` caches
+  nothing (`ModeNoneCachesNothing` replaces `ModeNoneHoldsNothing`).

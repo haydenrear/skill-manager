@@ -30,8 +30,10 @@ project, child-home and gateway state.
 - `MC.cfg` is the bounded TLC and case-generation config for the CLI disclosure
   contract (`CliDisclosureSpec`). It is small enough for the ticket loop.
 - `MC_program_promotion.cfg` is the whole-program config (`Spec`, 54
-  invariants). It does not finish inside the harness's ten minutes; see
-  `spec_manifest.yaml` `catalog_model`.
+  invariants), under the state constraint `PromotionBound`: 98,315 distinct
+  states, about two minutes on one worker. Unbounded it has more than 1.6
+  million states and gave no verdict in thirty minutes. The comment on
+  `PromotionBound` in `SkillManager.tla` says what the bound does not explore.
 - `production_adapters.py`, `case_adapters.toml` and `../program_model/tests`
   validate the model against production CLI metadata, help hooks, bundled
   skill docs, and agent-context hooks.
@@ -138,22 +140,96 @@ share is a reported conflict, not a reinstall), pinned by `CliPinTest`'s
 shared-CLI cases rather than by TLC. Closed as spec ticket 404-cli-version-pin
 (`../.history/desired-ticket-workflow/closed-snapshot-404-cli-version-pin/`).
 
-## Mono-repo units (monorepo-cache, #463)
+## Slice modules added by the monorepo-cache epic (#463)
+
+Six modules, one line each; the sections below say what their configurations
+are. The epic agent's model pass (MRC-0) brought the five the tickets built
+against to what the merged code does: `CACHE_MODEL_NOTES.md` and
+`MONOREPO_MODEL_NOTES.md` say what changed, and
+`results/epic-monorepo-cache/model-pass/README.md` maps every reported
+difference to a model element.
+
+- `CacheInternal.tla`: what a home's cache description resolves to, the shape
+  each cache slot then has, the per-user shared store, and `cache apply`.
+- `PluginEnablementInternal.tla`: which enablements of the hooks plugin a
+  session loads in a checkout, and which home the hook reports.
+- `MonoRepoInternal.tla`: one home's records of a mono-repo: membership,
+  names (qualified, bare and flat), member commits, derived data, hook count.
+- `MonoRepoSyncInternal.tla`: where the checkout lives in root > project >
+  worktree, and how edits travel: publish, home sync, close-out, removal.
+- `MonoRepoBuildInternal.tla`: the pinned build runner, its explicit
+  provisioning, targets as artifacts, and the runner's output store.
+- `CheapChecksInternal.tla`: the cheap-checks epic's (#414) six behaviours,
+  written after it closed (MRC-2): identity from the commit, the clean pair,
+  named-unit scope, exclusions, the clone's index refresh, script stamps.
+
+## Cache description and shared store (MRC-5, 7, 8, 9, 11)
+
+`CacheInternal.tla`. A member of `Classes` is one SLOT (a tool, a unit and
+package, a class tree): the description is per class and the store is keyed
+per slot. `shaped` is the persisted shape record, distinct from the
+description.
+
+- `CacheInternal.cfg` (two slots, one of them `pm`), `_chain.cfg` (three
+  homes), `_layers.cfg` (every mode at every layer), `_full.cfg` (profile
+  `full` only), `_store.cfg` (two store keys, an unrelocatable tree, a removed
+  home), `_proof.cfg` (proof before delete), `_apply.cfg` (`cache apply` with a
+  slot it refuses, the journal, dry runs): healthy; no error.
+- `CacheInternal_regression_*.cfg`: sixteen; each flips one policy constant
+  (or, for `_fullwithcheap`, lifts the bound `_full` rests on) and MUST FAIL
+  the invariant `spec_manifest.yaml` names.
+- `CacheInternal_probe_reach.cfg` (MUST report 2 violations) and
+  `_probe_mixedclass.cfg` (1): run with `tlc2 -continue`. A removed home's
+  entry is reclaimed; a declared link is absent; one class is part
+  materialized and part owned.
+
+No case adapters. The executable pins are the tickets' unit tests and the
+`agentic-cache` graph.
+
+## Plugin enablement (MRC-4)
+
+`PluginEnablementInternal.tla`.
+
+- `PluginEnablementInternal.cfg`: healthy; no error.
+- `PluginEnablementInternal_regression_*.cfg`: six; MUST FAIL.
+- `PluginEnablementInternal_finding_subdirectory.cfg`: the healthy constants
+  against the reading the code does not satisfy (MRC-4-DF-01: a Claude session
+  started in a subdirectory of a checkout loads the root's copy); MUST FAIL.
+
+No case adapters. The executable pins are the unit tests and the
+`session-hooks` graph.
+
+## Cheap checks (#414, MRC-2)
+
+`CheapChecksInternal.tla`, with the shared-row slice of `CliPinInternal.tla`
+and the publish slice of `GitHistoryInternal.tla` MRC-2 added.
+
+- `CheapChecksInternal.cfg`: healthy; no error.
+- `CheapChecksInternal_regression_*.cfg`: eight; MUST FAIL.
+- `CheapChecksInternal_probe_reach.cfg`: run with `tlc2 -continue`; MUST
+  report 7 violations.
+
+No case adapters. The executable pins are the `cheap-checks` graph and the
+unit tests each cfg header names.
+
+## Mono-repo units (MRC-6, 10, 12, 13, 14, 16)
 
 Three sibling slices, split by state space rather than by ticket. Their
-invariants, the tickets that must make each true, and the points where the
-plan was ambiguous are in `MONOREPO_MODEL_NOTES.md`.
+invariants, the tickets that made each true, and the points where the plan was
+ambiguous are in `MONOREPO_MODEL_NOTES.md`.
 
-- `MonoRepoInternal.tla`: one home's records. Membership, names, member
-  commits, derived data, hook count. `MonoRepoInternal.cfg` passes; six
-  `_regression_*.cfg` MUST FAIL the invariant the manifest names.
-- `MonoRepoSyncInternal.tla`: where the checkout lives in root > project >
-  worktree and how edits travel. `MonoRepoSyncInternal.cfg` and
-  `_projectisrepo.cfg` pass; three `_regression_*.cfg` MUST FAIL.
-- `MonoRepoBuildInternal.tla`: the pinned runner, targets as artifacts, and
-  the runner output store across two checkouts. The healthy config and the
-  `_link`, `_private` and `_none` modes pass; two `_regression_*.cfg` MUST
-  FAIL; `_probe_concurrent.cfg` is a reach probe and MUST report 1 violation.
+- `MonoRepoInternal.tla`: `MonoRepoInternal.cfg` and `_outside.cfg` (a
+  checkout moved by a step skill-manager did not make) pass; eight
+  `_regression_*.cfg` MUST FAIL the invariant the manifest names;
+  `_probe_reach.cfg` MUST report 2 violations.
+- `MonoRepoSyncInternal.tla`: `MonoRepoSyncInternal.cfg` and
+  `_projectisrepo.cfg` pass; five `_regression_*.cfg` MUST FAIL;
+  `_probe_reach.cfg` MUST report 1 violation.
+- `MonoRepoBuildInternal.tla`: the healthy config, the `_link`, `_private` and
+  `_none` modes and `_clone` (the second checkout is a separate clone) pass;
+  six `_regression_*.cfg` MUST FAIL; `_probe_concurrent.cfg`,
+  `_probe_none.cfg` and `_probe_freshness.cfg` are reach probes and MUST
+  report 1 violation each.
 
 No case adapters.
 
