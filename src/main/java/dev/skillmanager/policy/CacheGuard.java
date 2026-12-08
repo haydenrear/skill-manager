@@ -172,8 +172,13 @@ public final class CacheGuard {
 
     /** Whether the caller asked bulk provisioning to leave {@code cls} alone ({@link #DEFER_ENV}). */
     public static boolean deferredByCaller(CacheClass cls) {
-        return cls != null && deferred(System.getenv(DEFER_ENV)).contains(cls.wire());
+        String raw = System.getProperty(DEFER_PROPERTY);
+        if (raw == null) raw = System.getenv(DEFER_ENV);
+        return cls != null && deferred(raw).contains(cls.wire());
     }
+
+    /** {@link #DEFER_ENV} for one JVM; wins over the variable. For tests. */
+    public static final String DEFER_PROPERTY = "skillmanager.deferCacheClasses";
 
     /** The class names in a {@link #DEFER_ENV} value. */
     public static Set<String> deferred(String raw) {
