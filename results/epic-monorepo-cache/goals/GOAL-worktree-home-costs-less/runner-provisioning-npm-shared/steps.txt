@@ -1,0 +1,29 @@
+idle: 2088628 2088628 2088628
+private-root-install exit=0 wall_ms=2940 df_delta_kib=260 load=4.80
+private-root-provision exit=0 wall_ms=8627 df_delta_kib=268244 load=4.75
+private-second-home-clone exit=0 wall_ms=5356 df_delta_kib=1824 load=4.93
+private-second-provision exit=0 wall_ms=4240 df_delta_kib=46128 load=4.78
+shape private root: npm=Directory npm/ac-mono=Directory link=
+shape private second: npm=Directory npm/ac-mono=Directory link=
+store entries after private: moon-store 
+shared-root-install exit=0 wall_ms=2906 df_delta_kib=252 load=4.55
+shared-root-cache-set exit=0 wall_ms=1347 df_delta_kib=4 load=4.59
+shared-root-provision exit=0 wall_ms=8127 df_delta_kib=232504 load=5.34
+shared-second-home-clone exit=0 wall_ms=5308 df_delta_kib=1824 load=5.73
+shared-second-cache-set exit=0 wall_ms=1358 df_delta_kib=0 load=5.73
+shared-second-provision exit=0 wall_ms=3417 df_delta_kib=36 load=5.67
+shape shared root: npm=Directory npm/ac-mono=Directory link=
+shape shared second: npm=Directory npm/ac-mono=Directory link=
+store entries after shared: moon-store v1 
+<vol>/shared-store
+<vol>/shared-store/v1
+<vol>/shared-store/v1/.lock
+<vol>/shared-store/v1/staging
+<vol>/shared-store/v1/entries
+<vol>/shared-store/v1/entries/npm
+<vol>/shared-store/v1/refs
+<vol>/shared-store/v1/refs/npm
+<vol>/shared-store/moon-store
+<vol>/shared-store/moon-store/ac-mono-ec93f4e943eb
+<vol>/shared-store/moon-store/ac-mono-ec93f4e943eb/blobs
+<vol>/shared-store/moon-store/ac-mono-ec93f4e943eb/manifests

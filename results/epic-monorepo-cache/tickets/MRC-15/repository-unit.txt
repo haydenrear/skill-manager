@@ -1,0 +1,386 @@
+jbang RunTests.java  (SKILL_MANAGER_SHARED_STORE=<scratch>; SKILL_MANAGER_HOME, CLAUDE_HOME, CLAUDE_CONFIG_DIR, GEMINI_HOME, CODEX_HOME not exported)
+tree c48df673
+19:52  up 11:09, 14 users, load averages: 9.89 6.92 7.23
+19:56  up 11:14, 14 users, load averages: 9.22 8.18 7.75
+== PluginParserTest (5 cases)
+   → 5 passed, 0 failed
+== PluginParserDriftWarnsTest (5 cases)
+   → 5 passed, 0 failed
+== EffectiveDepUnionTest (7 cases)
+   → 7 passed, 0 failed
+== SkillUnitWrapsSkillTest (4 cases)
+   → 4 passed, 0 failed
+== CoordParserTest (22 cases)
+   → 22 passed, 0 failed
+== CoordRoundTripTest (18 cases)
+   → 18 passed, 0 failed
+== UnitReferenceFromTomlTest (4 cases)
+   → 4 passed, 0 failed
+== SkillProjectParserTest (11 cases)
+   → 11 passed, 0 failed
+== UnitStoreDirChoiceTest (5 cases)
+   → 5 passed, 0 failed
+== InstalledUnitRoundTripTest (5 cases)
+   → 5 passed, 0 failed
+== MigrationFromSkillSourceTest (6 cases)
+   → 6 passed, 0 failed
+== FetcherLocalSourceTest (8 cases)
+   → 8 passed, 0 failed
+== ResolverBundledAliasTest (1 cases)
+   → 1 passed, 0 failed
+== ResolverDirectGitTransitiveTest (1 cases)
+   → 1 passed, 0 failed
+== ResolverBareNameTransitiveTest (3 cases)
+   → 3 passed, 0 failed
+== ResolverCycleTest (3 cases)
+   → 3 passed, 0 failed
+== PlanShapeInvariantTest (4 cases)
+   → 4 passed, 0 failed
+== SkillScriptBackendTest (9 cases)
+   → 9 passed, 0 failed
+== SkillScriptWriteThroughTest (7 cases)
+   → 7 passed, 0 failed
+== BinCliWritersDoNotFollowLinksTest (7 cases)
+   → 7 passed, 0 failed
+== InstallerFingerprintTest (28 cases)
+   → 28 passed, 0 failed
+== CliPinTest (13 cases)
+   → 13 passed, 0 failed
+== CliSharedPinPathsTest (13 cases)
+   → 13 passed, 0 failed
+== CliPresenceTest (6 cases)
+   → 6 passed, 0 failed
+== CliArtifactMatrixTest (42 cases)
+   → 42 passed, 0 failed
+== CycleDetectionTest (8 cases)
+   → 8 passed, 0 failed
+== MixedKindTopoOrderTest (4 cases)
+   → 4 passed, 0 failed
+== PlanPolicyCategorizationTest (6 cases)
+   → 6 passed, 0 failed
+== PolicyGatingTest (18 cases)
+   → 18 passed, 0 failed
+== HandlerSubstitutabilityTest (14 cases)
+   → 14 passed, 0 failed
+== ListTypedHandlerSubstitutabilityTest (12 cases)
+   → 12 passed, 0 failed
+== GitOpsRepoBoundaryTest (10 cases)
+   → 10 passed, 0 failed
+== GitOpsUnitIdentityTest (8 cases)
+   → 8 passed, 0 failed
+== GitOpsCleanCommitTest (13 cases)
+   → 13 passed, 0 failed
+== GitOpsIndexRefreshTest (7 cases)
+   → 7 passed, 0 failed
+== SparseInstallTest (6 cases)
+   → 6 passed, 0 failed
+== DereferencedStoreLinkSyncTest (10 cases)
+   → 10 passed, 0 failed
+== SyncPathsAgreeAboutDirtyTest (4 cases)
+   → 4 passed, 0 failed
+== GeneratedContentTest (6 cases)
+   → 6 passed, 0 failed
+== SyncFastForwardReleaseTest (4 cases)
+   → 4 passed, 0 failed
+== SourceProvenanceRecorderTest (4 cases)
+   → 4 passed, 0 failed
+== ResolveGraphDirectGitSyncTest (4 cases)
+   → 4 passed, 0 failed
+== SyncGitDocRepoTest (1 cases)
+   → 1 passed, 0 failed
+== KindAwareDispatchTest (6 cases)
+   → 6 passed, 0 failed
+== CompensationLogicTest (8 cases)
+   → 8 passed, 0 failed
+== ProjectSyncErrorReportingTest (3 cases)
+   → 3 passed, 0 failed
+== CompensationPairingTest (12 cases)
+   → 12 passed, 0 failed
+== CompensationOrphanTest (7 cases)
+   → 7 passed, 0 failed
+== UninstallScenarioTest (8 cases)
+   → 8 passed, 0 failed
+== UninstallCliCleanupTest (7 cases)
+   → 7 passed, 0 failed
+== FailureInjectionSweepTest (9 cases)
+   → 9 passed, 0 failed
+== CommitPreImageRestoreTest (10 cases)
+   → 10 passed, 0 failed
+== LockReadWriteTest (8 cases)
+   → 8 passed, 0 failed
+== RequestedVersionTest (12 cases)
+   → 12 passed, 0 failed
+== LockDiffTest (6 cases)
+   → 6 passed, 0 failed
+== LockSchemaVersionTest (4 cases)
+   → 4 passed, 0 failed
+== LockAtomicityTest (3 cases)
+   → 3 passed, 0 failed
+== SyncFromLockScenarioTest (7 cases)
+   → 7 passed, 0 failed
+== SyncGitPinTest (21 cases)
+   → 21 passed, 0 failed
+== ClaudeProjectorTest (9 cases)
+   → 9 passed, 0 failed
+== CodexProjectorTest (3 cases)
+   → 3 passed, 0 failed
+== GeminiProjectorTest (3 cases)
+   → 3 passed, 0 failed
+== ProjectorRegistryTest (4 cases)
+   → 4 passed, 0 failed
+== SkillProjectRegistryTest (7 cases)
+   → 7 passed, 0 failed
+== ProjectDependencyResolverTest (30 cases)
+   → 30 passed, 0 failed
+== ProjectResolveAtomicClosureTest (4 cases)
+   → 4 passed, 0 failed
+== ProjectSyncTypedRefusalTest (4 cases)
+   → 4 passed, 0 failed
+== ProjectChildHomeMaterializationTest (24 cases)
+   → 24 passed, 0 failed
+== ProjectSyncIdempotencyTest (2 cases)
+   → 2 passed, 0 failed
+== ProjectEnvMaterializerTest (3 cases)
+   → 3 passed, 0 failed
+== ProjectLibResolverTest (5 cases)
+   → 5 passed, 0 failed
+== ProjectVendoredResolverTest (23 cases)
+   → 23 passed, 0 failed
+== ProjectToRootPromotionTest (5 cases)
+   → 5 passed, 0 failed
+== RootSyncStaleManifestTest (2 cases)
+   → 2 passed, 0 failed
+== SourcesAreGreppableTest (1 cases)
+   → 1 passed, 0 failed
+== PluginMarketplaceTest (25 cases)
+   → 25 passed, 0 failed
+== HarnessPluginCliTest (22 cases)
+   → 22 passed, 0 failed
+== MarketplaceRegistrationsTest (8 cases)
+   → 8 passed, 0 failed
+== PluginEnablementsTest (11 cases)
+   → 11 passed, 0 failed
+== HomeRefreshPluginsTest (3 cases)
+   → 3 passed, 0 failed
+== RefreshHarnessPluginsTest (9 cases)
+   → 9 passed, 0 failed
+== MarkdownImportValidatorTest (16 cases)
+   → 16 passed, 0 failed
+== UnitEdgeGraphTest (6 cases)
+   → 6 passed, 0 failed
+== ContainedNameCollisionIsRefusedTest (9 cases)
+   → 9 passed, 0 failed
+== MigrationSatisfiesTheGateTest (26 cases)
+   → 26 passed, 0 failed
+== ProjectMarkdownImportsTest (3 cases)
+   → 3 passed, 0 failed
+== LocalInstallIsNotAnErrorTest (4 cases)
+   → 4 passed, 0 failed
+== ScaffoldPluginTest (3 cases)
+   → 3 passed, 0 failed
+== CliObservabilityTest (9 cases)
+   → 9 passed, 0 failed
+== QuietConsoleTest (14 cases)
+   → 14 passed, 0 failed
+== CliAgentContextExecutionTest (2 cases)
+   → 2 passed, 0 failed
+== CliRefusalsAreMessagesTest (5 cases)
+   → 5 passed, 0 failed
+== JsonContractTest (51 cases)
+   → 51 passed, 0 failed
+== LazyHomeScaffoldTest (73 cases)
+   → 73 passed, 0 failed
+== HomeBindsBothAxesTest (17 cases)
+   → 17 passed, 0 failed
+== CliAgentContextTest (3 cases)
+   → 3 passed, 0 failed
+== CliHelpProgressiveDisclosureTest (2 cases)
+   → 2 passed, 0 failed
+== CliMetadataTest (6 cases)
+   → 6 passed, 0 failed
+== CommandKindCoverageTest (11 cases)
+   → 11 passed, 0 failed
+== ProjectCommandTest (2 cases)
+   → 2 passed, 0 failed
+== RemediesAreRunnableTest (6 cases)
+   → 6 passed, 0 failed
+== CreatePluginScenarioTest (2 cases)
+   → 2 passed, 0 failed
+== UnitValidateCommandTest (4 cases)
+   → 4 passed, 0 failed
+== GatewayStatusCommandTest (2 cases)
+   → 2 passed, 0 failed
+== ListShowsKindAndShaTest (5 cases)
+   → 5 passed, 0 failed
+== ShowNonSkillUnitsTest (2 cases)
+   → 2 passed, 0 failed
+== ShowPluginListsContainedSkillsTest (4 cases)
+   → 4 passed, 0 failed
+== SkillManagerSkillDocsTest (3 cases)
+   → 3 passed, 0 failed
+== AgentHomesTest (14 cases)
+   → 14 passed, 0 failed
+== AgentProjectionFollowsHomeTest (8 cases)
+   → 8 passed, 0 failed
+== McpWriterTest (8 cases)
+   → 8 passed, 0 failed
+== GatewayRuntimeTest (2 cases)
+   → 2 passed, 0 failed
+== FetcherGitCloneTest (12 cases)
+   → 12 passed, 0 failed
+== HomePathsTest (26 cases)
+   → 26 passed, 0 failed
+== HomeCloneTest (37 cases)
+   → 37 passed, 0 failed
+== HomeVerifyReportTest (4 cases)
+   → 4 passed, 0 failed
+== HelpIsTextOnlyTest (4 cases)
+   → 4 passed, 0 failed
+== HomeReportsMarkWhatTheyInventTest (6 cases)
+   → 6 passed, 0 failed
+== CacheDescriptionTest (15 cases)
+   → 15 passed, 0 failed
+== CacheResolverTest (19 cases)
+   → 19 passed, 0 failed
+== CacheCommandTest (17 cases)
+   → 17 passed, 0 failed
+== CacheApplyReportTest (19 cases)
+   → 19 passed, 0 failed
+== SharedStoreTest (18 cases)
+   → 18 passed, 0 failed
+== SkillScriptSharedStoreTest (12 cases)
+   → 12 passed, 0 failed
+== SharedUvNpmStoreTest (24 cases)
+   → 24 passed, 0 failed
+== HomeVerifyDiagnosticTextTest (3 cases)
+   → 3 passed, 0 failed
+== HomeUnresolvedGateTest (4 cases)
+   → 4 passed, 0 failed
+== ChildHomeShimIsolationTest (9 cases)
+   → 9 passed, 0 failed
+== ClonedHomeDescentTest (6 cases)
+   → 6 passed, 0 failed
+== DamagedHomeIsRepairableTest (31 cases)
+   → 31 passed, 0 failed
+== HomeVerifyPathSpellingTest (6 cases)
+   → 6 passed, 0 failed
+== CloneReanchorsEveryAliasTest (3 cases)
+   → 3 passed, 0 failed
+== SyncReportsDriftOnceTest (5 cases)
+   → 5 passed, 0 failed
+== ProvenanceRecordExemptionTest (4 cases)
+   → 4 passed, 0 failed
+== SubpathInstallTest (22 cases)
+   → 22 passed, 0 failed
+== MonoRepoManifestTest (8 cases)
+   → 8 passed, 0 failed
+== MonoRepoInstallTest (20 cases)
+   → 20 passed, 0 failed
+== MonoRepoBuildTest (19 cases)
+   → 19 passed, 0 failed
+== MonoRepoSyncPublishTest (15 cases)
+   → 15 passed, 0 failed
+== MonoRepoDerivedDataTest (11 cases)
+   → 11 passed, 0 failed
+== CliShimPrunerTest (8 cases)
+   → 8 passed, 0 failed
+== WriteConfinementTest (7 cases)
+   → 7 passed, 0 failed
+== PruneStaysInsideItsHomeTest (6 cases)
+   → 6 passed, 0 failed
+== ProducerStaysInsideItsHomeTest (7 cases)
+   → 7 passed, 0 failed
+== ConfinementTest (8 cases)
+   → 8 passed, 0 failed
+== BuildIdentityTest (6 cases)
+   → 6 passed, 0 failed
+== VerdictsNameTheirBuildTest (8 cases)
+   → 8 passed, 0 failed
+== HomeDescriptorTest (14 cases)
+   → 14 passed, 0 failed
+== HomeDescriptorCliRemedyTest (14 cases)
+   → 14 passed, 0 failed
+== HomePolicyTest (11 cases)
+   → 11 passed, 0 failed
+== LauncherShimsTest (41 cases)
+   → 41 passed, 0 failed
+== OnboardCliPinTest (6 cases)
+   → 6 passed, 0 failed
+== LaunchCredentialAxisTest (7 cases)
+   → 7 passed, 0 failed
+== ShimHomeContractTest (2 cases)
+   → 2 passed, 0 failed
+== ShimSurvivesACopyTest (14 cases)
+   → 14 passed, 0 failed
+== ShimAnchorRunsUnderEveryShellTest (9 cases)
+   → 9 passed, 0 failed
+== CopyCrossesAPlatformTest (9 cases)
+   → 9 passed, 0 failed
+== DurableCliPinTest (20 cases)
+   → 20 passed, 0 failed
+== ProjectTrunkSyncTest (20 cases)
+   → 20 passed, 0 failed
+== HomeDriftGateTest (28 cases)
+   → 28 passed, 0 failed
+== HomeSyncTest (24 cases)
+   → 24 passed, 0 failed
+== HomeSyncPartialFailureTest (3 cases)
+   → 3 passed, 0 failed
+== HomeSyncRecordVersionTest (3 cases)
+   → 3 passed, 0 failed
+== HomeCloseOutTenseTest (3 cases)
+   → 3 passed, 0 failed
+== CloneCacheProfileTest (16 cases)
+   → 16 passed, 0 failed
+== HomeSyncMergeTest (17 cases)
+   → 17 passed, 0 failed
+== HomeSyncGitUnitTest (10 cases)
+   → 10 passed, 0 failed
+== HomeCloseOutPublishedRefsTest (4 cases)
+   → 4 passed, 0 failed
+== HomeCloseOutCleanCommitTest (11 cases)
+   → 11 passed, 0 failed
+== HomeCloseOutDamagedUnitTest (5 cases)
+   → 5 passed, 0 failed
+== HomeSyncUnitFilterTest (7 cases)
+   → 7 passed, 0 failed
+== HomeSyncStaleBaselineTest (6 cases)
+   → 6 passed, 0 failed
+== HomeSyncUnitCliTest (7 cases)
+   → 7 passed, 0 failed
+== AuditTrailTest (2 cases)
+   → 2 passed, 0 failed
+== SharedGatewayTest (12 cases)
+   → 12 passed, 0 failed
+== SyncMcpSplitTest (7 cases)
+   → 7 passed, 0 failed
+== GeminiHomeParityTest (5 cases)
+   → 5 passed, 0 failed
+== ArtifactBackfillTest (11 cases)
+   → 11 passed, 0 failed
+== SystemProvidedCliShimTest (6 cases)
+   → 6 passed, 0 failed
+== ArtifactHomeStabilityTest (9 cases)
+   → 9 passed, 0 failed
+== ArtifactGraphTest (14 cases)
+   → 14 passed, 0 failed
+== ArtifactStalenessTest (36 cases)
+   → 36 passed, 0 failed
+== ArtifactBuildTest (18 cases)
+   → 18 passed, 0 failed
+== LazyArtifactHomeTest (15 cases)
+   → 15 passed, 0 failed
+== ArtifactPruneTest (31 cases)
+   → 31 passed, 0 failed
+== RecordVersionRefreshTest (6 cases)
+   → 6 passed, 0 failed
+== BindingsTest (13 cases)
+   → 13 passed, 0 failed
+== DocRepoTest (17 cases)
+   → 17 passed, 0 failed
+== HarnessTest (13 cases)
+   → 13 passed, 0 failed
+== ScaffoldedTreeIsNotContentTest (14 cases)
+   → 14 passed, 0 failed
+ALL PASSED
+exit=0
