@@ -181,6 +181,14 @@ name.
 A home that holds the repository as a `link` has no checkout to move: its
 records are restated from its parent's checkout, and `--to` is refused.
 
+**When a sync or a removal stops part way** (MRC-17). A sync or removal that
+cannot take a member out of the agents and the lock stops there: no record is
+dropped, the lock lists every member again, and the message names the member
+and the command to run again. `repo show` lists it as a problem when the
+records name a different commit than the checkout, with the `sync <repo>`
+command that restates them; it also lists any error recorded on the
+repository's or a member's record.
+
 ## Publishing: `repo publish`
 
 ```
@@ -198,6 +206,10 @@ commit**, on **one branch**, pushed once.
   `--path <rel>` adds one. Nothing is ever staged with `git add -A`.
 - Generated content (`__pycache__`, `*.pyc` and the like) is never
   committed.
+- If the push is rejected, the commit stays on the checkout's branch and the
+  records name it; nothing is undone, and the result says so and that no
+  remote has it. Run `repo publish <repo> --ticket <id>` again: it pushes the
+  commit already made and makes no second one.
 - `--dry-run` prints the branch and exactly the paths the commit would hold,
   computed the same way the commit is.
 - The commit is pushed to `skill/<ticket>-<repo>` and a pull request is
@@ -277,6 +289,19 @@ unprojected. The store-removal effect of any other program
 it deletes a directory and knows nothing of branches, worktrees or unpushed
 commits, and a mono-repo's "unit directory" is its checkout (for a project
 placement, the developer's own working tree).
+
+**A home that links to a clone is noted inside that clone's `.git`**
+(`skill-manager-linkers`), so the primary is not removed while any home links
+to it, whether or not a registry lists that home. Releasing the link drops the
+note. A home that links to a parent's git *worktree* is not noted.
+
+**An install whose member program is rolled back leaves nothing**: no record,
+no checkout this install placed, no git worktree it provisioned (removed the
+way `repo release` removes one), and a non-zero exit. A partial result that a
+single-unit install would also keep (a refused CLI dependency, a markdown
+import violation) is kept, and the install says the repository IS installed,
+the exit code, and the `sync <repo>` command. A member plugin that does not
+hold its flat name is not registered with any harness under it.
 
 **`repo release --force`** deletes the ignored files with the checkout and
 names each one in its output. It overrides nothing else: uncommitted edits,
