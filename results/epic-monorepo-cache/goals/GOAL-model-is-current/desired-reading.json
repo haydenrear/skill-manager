@@ -1,0 +1,1847 @@
+{
+  "a": {
+    "declared_but_missing": [],
+    "modules_declared": 16,
+    "modules_on_disk": 16,
+    "undeclared": []
+  },
+  "b": {
+    "actions": [],
+    "removed_actions": 0,
+    "removed_variables": 0,
+    "variables": []
+  },
+  "c": {
+    "catalog_entries_without_command": [],
+    "catalog_module": "SkillManager.tla",
+    "families_in_src": 30,
+    "families_uncovered": 0,
+    "paths_in_src": 96,
+    "paths_uncovered": 0,
+    "uncovered": {},
+    "unresolved_subcommand_refs": []
+  },
+  "commit": "c48df6735f052b66b00e8f4079f3ee768687d253",
+  "d": {
+    "configs_as_declared": 153,
+    "configs_declared": 154,
+    "configs_on_disk": 154,
+    "configs_run": 154,
+    "declared_but_missing": [],
+    "manifest_problems": [],
+    "not_as_declared": [
+      "MC_program_promotion.cfg: declared pass, wanted pass, got timeout"
+    ],
+    "observed": {
+      "error": 0,
+      "pass": 37,
+      "timeout": 1,
+      "violation": 116
+    },
+    "results": {
+      "CacheInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "CacheInternal.tla",
+        "outcome": "pass",
+        "seconds": 8.1,
+        "states": 52520,
+        "violated": []
+      },
+      "CacheInternal_chain.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "CacheInternal.tla",
+        "outcome": "pass",
+        "seconds": 9.5,
+        "states": 93270,
+        "violated": []
+      },
+      "CacheInternal_full.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "CacheInternal.tla",
+        "outcome": "pass",
+        "seconds": 2.3,
+        "states": 4512,
+        "violated": []
+      },
+      "CacheInternal_layers.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "CacheInternal.tla",
+        "outcome": "pass",
+        "seconds": 9.0,
+        "states": 111172,
+        "violated": []
+      },
+      "CacheInternal_regression_ignorehomelayer.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:EffectiveModeIsTheMostSpecificLayerSet",
+        "exit_code": 12,
+        "module": "CacheInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 6,
+        "violated": [
+          "EffectiveModeIsTheMostSpecificLayerSet"
+        ]
+      },
+      "CacheInternal_regression_inplacestore.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:StoreEntryIsNeverModifiedInPlace",
+        "exit_code": 12,
+        "module": "CacheInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 355,
+        "violated": [
+          "StoreEntryIsNeverModifiedInPlace"
+        ]
+      },
+      "CacheInternal_regression_prunereferenced.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:PruneRemovesOnlyUnreferencedEntries",
+        "exit_code": 12,
+        "module": "CacheInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 357,
+        "violated": [
+          "PruneRemovesOnlyUnreferencedEntries"
+        ]
+      },
+      "CacheInternal_regression_undeclaredshare.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoTreeNamesAnotherHomeUnlessDeclaredLink",
+        "exit_code": 12,
+        "module": "CacheInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 10,
+        "violated": [
+          "NoTreeNamesAnotherHomeUnlessDeclaredLink"
+        ]
+      },
+      "CacheInternal_regression_writethroughlink.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AWriteAttemptOnALinkIsRefused",
+        "exit_code": 12,
+        "module": "CacheInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 90,
+        "violated": [
+          "AWriteAttemptOnALinkIsRefused"
+        ]
+      },
+      "CacheInternal_regression_writethroughlink_reach.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoHomeWritesAnotherHomesTree",
+        "exit_code": 12,
+        "module": "CacheInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 90,
+        "violated": [
+          "NoHomeWritesAnotherHomesTree"
+        ]
+      },
+      "CheapChecksInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.2,
+        "states": 1039,
+        "violated": []
+      },
+      "CheapChecksInternal_probe_reach.cfg": {
+        "as_declared": true,
+        "declared": "probe-7-violations",
+        "exit_code": 0,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 1039,
+        "violated": [
+          "ProbeExclusion",
+          "ProbeIdentityFallback",
+          "ProbeIdentitySparse",
+          "ProbeIndex",
+          "ProbePair",
+          "ProbeScope",
+          "ProbeScripts"
+        ]
+      },
+      "CheapChecksInternal_regression_bytewalk.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 44,
+        "violated": [
+          "ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"
+        ]
+      },
+      "CheapChecksInternal_regression_exclusionignored.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AnExcludedPathIsAbsentAfterInstall",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 65,
+        "violated": [
+          "AnExcludedPathIsAbsentAfterInstall"
+        ]
+      },
+      "CheapChecksInternal_regression_indexascopied.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AClonedCheckoutIsNotRehashedByACheck",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 222,
+        "violated": [
+          "AClonedCheckoutIsNotRehashedByACheck"
+        ]
+      },
+      "CheapChecksInternal_regression_pairbytes.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ACleanPairAtOneCommitIsDecidedWithoutReadingEitherTree",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 61,
+        "violated": [
+          "ACleanPairAtOneCommitIsDecidedWithoutReadingEitherTree"
+        ]
+      },
+      "CheapChecksInternal_regression_scriptbytes.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:CommittedUnchangedScriptsAreJudgedWithoutReadingThem",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 228,
+        "violated": [
+          "CommittedUnchangedScriptsAreJudgedWithoutReadingThem"
+        ]
+      },
+      "CheapChecksInternal_regression_sparseneverclean.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 52,
+        "violated": [
+          "ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"
+        ]
+      },
+      "CheapChecksInternal_regression_wholehomecli.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASyncOfOneUnitRunsNoOtherUnitsInstaller",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 90,
+        "violated": [
+          "ASyncOfOneUnitRunsNoOtherUnitsInstaller"
+        ]
+      },
+      "CheapChecksInternal_regression_wholehomeprojection.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASyncOfOneUnitReprojectsNoOtherPlugin",
+        "exit_code": 12,
+        "module": "CheapChecksInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 22,
+        "violated": [
+          "ASyncOfOneUnitReprojectsNoOtherPlugin"
+        ]
+      },
+      "ClaimantRefreshExternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "ClaimantRefreshExternal.tla",
+        "outcome": "pass",
+        "seconds": 0.8,
+        "states": 2,
+        "violated": []
+      },
+      "ClaimantRefreshExternal_regression.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:SuccessfulNamedSyncHasOneSelectedRevision",
+        "exit_code": 12,
+        "module": "ClaimantRefreshExternal.tla",
+        "outcome": "violation",
+        "seconds": 0.8,
+        "states": 2,
+        "violated": [
+          "SuccessfulNamedSyncHasOneSelectedRevision"
+        ]
+      },
+      "ClaimantRefreshInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "ClaimantRefreshInternal.tla",
+        "outcome": "pass",
+        "seconds": 0.8,
+        "states": 2,
+        "violated": []
+      },
+      "ClaimantRefreshInternal_regression.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AutomaticClaimantRefreshDoesNotPullTrunk",
+        "exit_code": 12,
+        "module": "ClaimantRefreshInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.8,
+        "states": 2,
+        "violated": [
+          "AutomaticClaimantRefreshDoesNotPullTrunk"
+        ]
+      },
+      "CliPinInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "CliPinInternal.tla",
+        "outcome": "pass",
+        "seconds": 0.9,
+        "states": 32,
+        "violated": []
+      },
+      "CliPinInternal_probe_shared.cfg": {
+        "as_declared": true,
+        "declared": "probe-4-violations",
+        "exit_code": 0,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 2.0,
+        "states": 3780,
+        "violated": [
+          "ProbeSharedNeverHeldAStaleRequester",
+          "ProbeSharedNeverHeldOnUnreadable",
+          "ProbeSharedNeverJoined",
+          "ProbeSharedNeverRefused"
+        ]
+      },
+      "CliPinInternal_regression_presence.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoSilentlyKeptPin",
+        "exit_code": 12,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 21,
+        "violated": [
+          "NoSilentlyKeptPin"
+        ]
+      },
+      "CliPinInternal_regression_sharedexitzero.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ARefusalExitsNonZero",
+        "exit_code": 12,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 247,
+        "violated": [
+          "ARefusalExitsNonZero"
+        ]
+      },
+      "CliPinInternal_regression_sharedfloor.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AUnitThatDidNotMoveItsPinIsNeverRefused",
+        "exit_code": 12,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 231,
+        "violated": [
+          "AUnitThatDidNotMoveItsPinIsNeverRefused"
+        ]
+      },
+      "CliPinInternal_regression_sharedsinglepath.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ABumpNeverStrandsALiveClaimant",
+        "exit_code": 12,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 248,
+        "violated": [
+          "ABumpNeverStrandsALiveClaimant"
+        ]
+      },
+      "CliPinInternal_regression_sharedstalerequester.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AStaleRequesterNeverBlocksABump",
+        "exit_code": 12,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 721,
+        "violated": [
+          "AStaleRequesterNeverBlocksABump"
+        ]
+      },
+      "CliPinInternal_regression_sharedunreadable.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AnUnreadableManifestIsNotAStaleRequester",
+        "exit_code": 12,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 604,
+        "violated": [
+          "AnUnreadableManifestIsNotAStaleRequester"
+        ]
+      },
+      "CliPinInternal_regression_skiprecord.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoSilentlyKeptPin",
+        "exit_code": 12,
+        "module": "CliPinInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 27,
+        "violated": [
+          "NoSilentlyKeptPin"
+        ]
+      },
+      "CliPinInternal_shared.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "CliPinInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.3,
+        "states": 3780,
+        "violated": []
+      },
+      "External.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 1.2,
+        "states": 250,
+        "violated": []
+      },
+      "External_home.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 1.2,
+        "states": 706,
+        "violated": []
+      },
+      "External_regression_abslink.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:WritesThroughOneHomeReachNoOtherHome",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 6,
+        "violated": [
+          "WritesThroughOneHomeReachNoOtherHome"
+        ]
+      },
+      "External_regression_absstate.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AHomeIsAPureFunctionOfItsRoot",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 4,
+        "violated": [
+          "AHomeIsAPureFunctionOfItsRoot"
+        ]
+      },
+      "External_regression_blindadoption.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 8,
+        "violated": [
+          "AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"
+        ]
+      },
+      "External_regression_childrefresh.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 51,
+        "violated": [
+          "AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"
+        ]
+      },
+      "External_regression_ffprovenance.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 26,
+        "violated": [
+          "AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"
+        ]
+      },
+      "External_regression_headonlygit.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:CommittedWorkIsNeverDestroyed",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 48,
+        "violated": [
+          "CommittedWorkIsNeverDestroyed"
+        ]
+      },
+      "External_regression_mergebase.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 28,
+        "violated": [
+          "AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"
+        ]
+      },
+      "External_regression_nomergekind.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 26,
+        "violated": [
+          "AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"
+        ]
+      },
+      "External_regression_nopm.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AHomeMissingItsToolchainsStillHasItsPackageManagers",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 2,
+        "violated": [
+          "AHomeMissingItsToolchainsStillHasItsPackageManagers"
+        ]
+      },
+      "External_regression_overwrite.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AgentEditedChildUnitsAreNeverDestroyed",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 35,
+        "violated": [
+          "AgentEditedChildUnitsAreNeverDestroyed"
+        ]
+      },
+      "External_regression_partialconflict.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AConflictedUnitIsNeverPartiallyWritten",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 62,
+        "violated": [
+          "AConflictedUnitIsNeverPartiallyWritten"
+        ]
+      },
+      "External_regression_prefersource.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AReconciliationOnlyWritesPathsTheDestinationDidNotMove",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 23,
+        "violated": [
+          "AReconciliationOnlyWritesPathsTheDestinationDidNotMove"
+        ]
+      },
+      "External_regression_rawdigest.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:UnmodifiedChildUnitsConvergeOnTheirSource",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 27,
+        "violated": [
+          "UnmodifiedChildUnitsConvergeOnTheirSource"
+        ]
+      },
+      "External_regression_recordsourcetree.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ARecordClaimsNoBaselineTheDestinationNeverStoodOn",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.4,
+        "states": 853,
+        "violated": [
+          "ARecordClaimsNoBaselineTheDestinationNeverStoodOn"
+        ]
+      },
+      "External_regression_rewritecontent.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AuthoredContentIsNeverRewritten",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 2,
+        "violated": [
+          "AuthoredContentIsNeverRewritten"
+        ]
+      },
+      "External_regression_rewritecontent_reportonly.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 1.2,
+        "states": 706,
+        "violated": []
+      },
+      "External_regression_sharedtoolchain.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoOwnedSurfaceNamesAnotherHome",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 2,
+        "violated": [
+          "NoOwnedSurfaceNamesAnotherHome"
+        ]
+      },
+      "External_regression_silentshims.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:EveryHomeMissingItsToolchainsSaysSo",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 2,
+        "violated": [
+          "EveryHomeMissingItsToolchainsSaysSo"
+        ]
+      },
+      "External_regression_skipgit.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:CommittedWorkIsNeverDestroyed",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 45,
+        "violated": [
+          "CommittedWorkIsNeverDestroyed"
+        ]
+      },
+      "External_regression_symlink.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ChildHomeWritesNeverReachTheParentStore",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 9,
+        "violated": [
+          "ChildHomeWritesNeverReachTheParentStore"
+        ]
+      },
+      "External_regression_syncoverwrite.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AReconciliationOnlyWritesPathsTheDestinationDidNotMove",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 10,
+        "violated": [
+          "AReconciliationOnlyWritesPathsTheDestinationDidNotMove"
+        ]
+      },
+      "External_regression_ungatedcloseout.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoHomeIsTornDownWhileItHoldsUniqueWork",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 18,
+        "violated": [
+          "NoHomeIsTornDownWhileItHoldsUniqueWork"
+        ]
+      },
+      "External_regression_verbatimstate.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:SourceHomeIsByteIdenticalToItsCloneTimeSelf",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 7,
+        "violated": [
+          "SourceHomeIsByteIdenticalToItsCloneTimeSelf"
+        ]
+      },
+      "External_regression_wholetreegit.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:GitBookkeepingIsNeverReportedAsWork",
+        "exit_code": 12,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 4,
+        "violated": [
+          "GitBookkeepingIsNeverReportedAsWork"
+        ]
+      },
+      "External_sync.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 3.6,
+        "states": 6379,
+        "violated": []
+      },
+      "External_sync_git.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 2.9,
+        "states": 10120,
+        "violated": []
+      },
+      "External_sync_guard_conflict.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 2.1,
+        "states": 2556,
+        "violated": []
+      },
+      "External_sync_guard_ffprovenance.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 16.6,
+        "states": 45542,
+        "violated": []
+      },
+      "External_sync_guard_headonlygit.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 3.1,
+        "states": 13876,
+        "violated": []
+      },
+      "External_sync_guard_overwrite.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 2.1,
+        "states": 7968,
+        "violated": []
+      },
+      "External_sync_guard_skipgit.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 2.9,
+        "states": 14924,
+        "violated": []
+      },
+      "External_sync_guard_teardown.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 3.8,
+        "states": 7708,
+        "violated": []
+      },
+      "External_sync_merge.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "pass",
+        "seconds": 1.7,
+        "states": 1682,
+        "violated": []
+      },
+      "External_sync_roundtrip.cfg": {
+        "as_declared": true,
+        "declared": "probe-1-violations:NoWorktreeEditEverReachesTheRootHome",
+        "exit_code": 0,
+        "module": "External.tla",
+        "outcome": "violation",
+        "seconds": 5.5,
+        "states": 6379,
+        "violated": [
+          "NoWorktreeEditEverReachesTheRootHome"
+        ]
+      },
+      "GitHistoryInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "pass",
+        "seconds": 3.9,
+        "states": 115146,
+        "violated": []
+      },
+      "GitHistoryInternal_finding_publishdryrun.cfg": {
+        "as_declared": true,
+        "declared": "finding-fails:ADryRunPromisesOnlyWhatAPublishWouldCommit",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 21,
+        "violated": [
+          "ADryRunPromisesOnlyWhatAPublishWouldCommit"
+        ]
+      },
+      "GitHistoryInternal_finding_publishtrackedbytecode.cfg": {
+        "as_declared": true,
+        "declared": "finding-fails:APublishLeavesNoTrackedFileDiverged",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.8,
+        "states": 22,
+        "violated": [
+          "APublishLeavesNoTrackedFileDiverged"
+        ]
+      },
+      "GitHistoryInternal_probe_publish.cfg": {
+        "as_declared": true,
+        "declared": "probe-3-violations",
+        "exit_code": 0,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 135,
+        "violated": [
+          "ProbePublishNeverLeftBytecodeBehind",
+          "ProbePublishNeverPublished",
+          "ProbePublishNeverRefusedFrozen"
+        ]
+      },
+      "GitHistoryInternal_probe_reach.cfg": {
+        "as_declared": true,
+        "declared": "probe-4-violations",
+        "exit_code": 255,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 5.1,
+        "states": 26095,
+        "violated": [
+          "ProbeNeverBlockedOnUnpublishedWork",
+          "ProbeNeverSyncedAtAll",
+          "ProbeNeverTornDownWithSideWork",
+          "ProbeRecordNeverLicenses"
+        ]
+      },
+      "GitHistoryInternal_publish.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.0,
+        "states": 135,
+        "violated": []
+      },
+      "GitHistoryInternal_regression_allrefs.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AnAncestorCopyWithNothingUnpublishedIsNeverBlocked",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 17,
+        "violated": [
+          "AnAncestorCopyWithNothingUnpublishedIsNeverBlocked"
+        ]
+      },
+      "GitHistoryInternal_regression_anysourceref.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASyncNeverMovesTheDestinationBackwards",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 2257,
+        "violated": [
+          "ASyncNeverMovesTheDestinationBackwards"
+        ]
+      },
+      "GitHistoryInternal_regression_publishaddall.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:GeneratedBytecodeIsNeverPublished",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 19,
+        "violated": [
+          "GeneratedBytecodeIsNeverPublished"
+        ]
+      },
+      "GitHistoryInternal_regression_recorddigest.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AFetchAloneNeverHoldsACopyBack",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 87,
+        "violated": [
+          "AFetchAloneNeverHoldsACopyBack"
+        ]
+      },
+      "GitHistoryInternal_regression_recordrewind.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASyncNeverMovesTheDestinationBackwards",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 5405,
+        "violated": [
+          "ASyncNeverMovesTheDestinationBackwards"
+        ]
+      },
+      "GitHistoryInternal_regression_syncremedy.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoRemedySyncsTowardANewerDestination",
+        "exit_code": 12,
+        "module": "GitHistoryInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 94,
+        "violated": [
+          "NoRemedySyncsTowardANewerDestination"
+        ]
+      },
+      "HomeIntegrityInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.8,
+        "states": 24000,
+        "violated": []
+      },
+      "HomeIntegrityInternal_guard_repairingobserver.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.3,
+        "states": 3,
+        "violated": []
+      },
+      "HomeIntegrityInternal_probe_disposalreach.cfg": {
+        "as_declared": true,
+        "declared": "probe-1-violations:NoRefreshedTreeEverHadAForeignRecord",
+        "exit_code": 0,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 3.0,
+        "states": 24000,
+        "violated": [
+          "NoRefreshedTreeEverHadAForeignRecord"
+        ]
+      },
+      "HomeIntegrityInternal_probe_reach.cfg": {
+        "as_declared": true,
+        "declared": "probe-1-violations:NoHomeReachesEveryStateTheseInvariantsAreAbout",
+        "exit_code": 0,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.5,
+        "states": 24000,
+        "violated": [
+          "NoHomeReachesEveryStateTheseInvariantsAreAbout"
+        ]
+      },
+      "HomeIntegrityInternal_regression_blindobserver.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ADamagedHomeIsNeverReportedClean",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 4,
+        "violated": [
+          "ADamagedHomeIsNeverReportedClean"
+        ]
+      },
+      "HomeIntegrityInternal_regression_collapsedgateadmits.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AnUnacknowledgedGateStillRefusesALaunch",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 6,
+        "violated": [
+          "AnUnacknowledgedGateStillRefusesALaunch"
+        ]
+      },
+      "HomeIntegrityInternal_regression_everythingdisposable.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ADivergentTreeIsNeverSilentlyReplaced",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 3,
+        "violated": [
+          "ADivergentTreeIsNeverSilentlyReplaced"
+        ]
+      },
+      "HomeIntegrityInternal_regression_foreignprojection.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ProjectionSourceIsDecidable",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 2,
+        "violated": [
+          "ProjectionSourceIsDecidable"
+        ]
+      },
+      "HomeIntegrityInternal_regression_gaterefires.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:OneGateIsSurfacedInFullAtMostOnce",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 6,
+        "violated": [
+          "OneGateIsSurfacedInFullAtMostOnce"
+        ]
+      },
+      "HomeIntegrityInternal_regression_halfboundhome.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AHomesTwoAxesNameOneHome",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 2,
+        "violated": [
+          "AHomesTwoAxesNameOneHome"
+        ]
+      },
+      "HomeIntegrityInternal_regression_narrowprojection.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ProjectionResolvesInsideThisHome",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.3,
+        "states": 4,
+        "violated": [
+          "ProjectionResolvesInsideThisHome"
+        ]
+      },
+      "HomeIntegrityInternal_regression_recordvetoesidenticaltree.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AnIdenticalTreeIsDisposableWhateverItsRecordNames",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 2,
+        "violated": [
+          "AnIdenticalTreeIsDisposableWhateverItsRecordNames"
+        ]
+      },
+      "HomeIntegrityInternal_regression_repairingobserver.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AnObservationNeverRepairsWhatItObserved",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.8,
+        "states": 3,
+        "violated": [
+          "AnObservationNeverRepairsWhatItObserved"
+        ]
+      },
+      "HomeIntegrityInternal_regression_selfcertifyingdescent.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:SanctionIsRederivedFromTheParentsOwnStore",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 3,
+        "violated": [
+          "SanctionIsRederivedFromTheParentsOwnStore"
+        ]
+      },
+      "HomeIntegrityInternal_regression_selfrepend.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AckWritesFallInsideItsBaseline",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 3,
+        "violated": [
+          "AckWritesFallInsideItsBaseline"
+        ]
+      },
+      "HomeIntegrityInternal_regression_silentdrift.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:RecordDescribesItsStoreOrSaysWhy",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 2,
+        "violated": [
+          "RecordDescribesItsStoreOrSaysWhy"
+        ]
+      },
+      "HomeIntegrityInternal_regression_staleack.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AckIsNotStaleOnArrival",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 3,
+        "violated": [
+          "AckIsNotStaleOnArrival"
+        ]
+      },
+      "HomeIntegrityInternal_regression_staleerror.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ARecordedErrorIsAFunctionOfTheLiveTree",
+        "exit_code": 12,
+        "module": "HomeIntegrityInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 3,
+        "violated": [
+          "ARecordedErrorIsAFunctionOfTheLiveTree"
+        ]
+      },
+      "HomeVerdictsInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.1,
+        "states": 578,
+        "violated": []
+      },
+      "HomeVerdictsInternal_finding_outrightpath.cfg": {
+        "as_declared": true,
+        "declared": "finding-fails:AnyWriteIntoAnotherHomeIsRefused",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 344,
+        "violated": [
+          "AnyWriteIntoAnotherHomeIsRefused"
+        ]
+      },
+      "HomeVerdictsInternal_finding_prunedresidue.cfg": {
+        "as_declared": true,
+        "declared": "finding-fails:NoProjectionRowOutlivesItsLink",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 411,
+        "violated": [
+          "NoProjectionRowOutlivesItsLink"
+        ]
+      },
+      "HomeVerdictsInternal_probe_reach.cfg": {
+        "as_declared": true,
+        "declared": "probe-6-violations",
+        "exit_code": 0,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.3,
+        "states": 578,
+        "violated": [
+          "ProbeMarketplace",
+          "ProbePrune",
+          "ProbeRecords",
+          "ProbeShims",
+          "ProbeVerdicts",
+          "ProbeWrites"
+        ]
+      },
+      "HomeVerdictsInternal_regression_aliasspelling.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:EveryPlantedFactIsFoundByRepair",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 362,
+        "violated": [
+          "EveryPlantedFactIsFoundByRepair"
+        ]
+      },
+      "HomeVerdictsInternal_regression_blinddetectors.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:EveryPlantedFactIsFoundByRepair",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 366,
+        "violated": [
+          "EveryPlantedFactIsFoundByRepair"
+        ]
+      },
+      "HomeVerdictsInternal_regression_foreignfixhalfrewrite.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ARepairedShimNamesNoHome",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 380,
+        "violated": [
+          "ARepairedShimNamesNoHome"
+        ]
+      },
+      "HomeVerdictsInternal_regression_hashonly.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASyncedRecordAgreesWithItsCheckout",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 39,
+        "violated": [
+          "ASyncedRecordAgreesWithItsCheckout"
+        ]
+      },
+      "HomeVerdictsInternal_regression_launcherfollow.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AGeneratedLauncherIsWrittenIntoItsOwnHome",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 438,
+        "violated": [
+          "AGeneratedLauncherIsWrittenIntoItsOwnHome"
+        ]
+      },
+      "HomeVerdictsInternal_regression_leaverows.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:RowsProvenAbsentAtRemovalAreReaped",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 35,
+        "violated": [
+          "RowsProvenAbsentAtRemovalAreReaped"
+        ]
+      },
+      "HomeVerdictsInternal_regression_noexemption.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:VerifyPassesWhenRepairCountsNothing",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 371,
+        "violated": [
+          "VerifyPassesWhenRepairCountsNothing"
+        ]
+      },
+      "HomeVerdictsInternal_regression_nomarketplacerepair.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AfterRepairAndSyncNothingForeignIsEnabled",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 798,
+        "violated": [
+          "AfterRepairAndSyncNothingForeignIsEnabled"
+        ]
+      },
+      "HomeVerdictsInternal_regression_norestore.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ALinkTheInstallerDidNotReplaceIsPutBack",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 436,
+        "violated": [
+          "ALinkTheInstallerDidNotReplaceIsPutBack"
+        ]
+      },
+      "HomeVerdictsInternal_regression_nostatcheck.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AWriteThroughADetachedLinkIsRefused",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 436,
+        "violated": [
+          "AWriteThroughADetachedLinkIsRefused"
+        ]
+      },
+      "HomeVerdictsInternal_regression_reapunconditionally.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ALinkStillOnDiskKeepsItsRow",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 35,
+        "violated": [
+          "ALinkStillOnDiskKeepsItsRow"
+        ]
+      },
+      "HomeVerdictsInternal_regression_rebuildfromindex.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:PruneStaysPruned",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 35,
+        "violated": [
+          "PruneStaysPruned"
+        ]
+      },
+      "HomeVerdictsInternal_regression_rewritegateddetector.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AShimSpellingItsOwnHomeIsReported",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 381,
+        "violated": [
+          "AShimSpellingItsOwnHomeIsReported"
+        ]
+      },
+      "HomeVerdictsInternal_regression_substring.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASyncRegistersUnderItsOwnIdentity",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 417,
+        "violated": [
+          "ASyncRegistersUnderItsOwnIdentity"
+        ]
+      },
+      "HomeVerdictsInternal_regression_tokenmeansdone.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AFreshlyWrittenShimNamesNoHome",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 16,
+        "violated": [
+          "AFreshlyWrittenShimNamesNoHome"
+        ]
+      },
+      "HomeVerdictsInternal_regression_trustedmanifest.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASyncRegistersUnderItsOwnIdentity",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 416,
+        "violated": [
+          "ASyncRegistersUnderItsOwnIdentity"
+        ]
+      },
+      "HomeVerdictsInternal_regression_unstamped.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AVerdictNamesTheBuildThatProducedIt",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 13,
+        "violated": [
+          "AVerdictNamesTheBuildThatProducedIt"
+        ]
+      },
+      "HomeVerdictsInternal_regression_verifyownwalk.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:VerifyFailsOnEveryCountedRepairFinding",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 357,
+        "violated": [
+          "VerifyFailsOnEveryCountedRepairFinding"
+        ]
+      },
+      "HomeVerdictsInternal_regression_writethrough.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AnOwnEntryWriteStaysInItsHome",
+        "exit_code": 12,
+        "module": "HomeVerdictsInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 435,
+        "violated": [
+          "AnOwnEntryWriteStaysInItsHome"
+        ]
+      },
+      "Internal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "Internal.tla",
+        "outcome": "pass",
+        "seconds": 1.2,
+        "states": 2065,
+        "violated": []
+      },
+      "Internal_clone.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "Internal.tla",
+        "outcome": "pass",
+        "seconds": 1.1,
+        "states": 105,
+        "violated": []
+      },
+      "Internal_regression_nonatomic.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:InFlightMaterializationLeavesTheChildUnitIntact",
+        "exit_code": 12,
+        "module": "Internal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 202,
+        "violated": [
+          "InFlightMaterializationLeavesTheChildUnitIntact"
+        ]
+      },
+      "Internal_regression_overwrite.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:AgentEditsSurviveMaterialization",
+        "exit_code": 12,
+        "module": "Internal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 114,
+        "violated": [
+          "AgentEditsSurviveMaterialization"
+        ]
+      },
+      "Internal_regression_partialclone.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoUnfinishedDestinationSurvivesAFailedClone",
+        "exit_code": 12,
+        "module": "Internal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 9,
+        "violated": [
+          "NoUnfinishedDestinationSurvivesAFailedClone"
+        ]
+      },
+      "Internal_regression_unreanchored.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:EveryOwnedSurfaceIsReanchoredBeforeAHomeIsHandedOver",
+        "exit_code": 12,
+        "module": "Internal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 24,
+        "violated": [
+          "EveryOwnedSurfaceIsReanchoredBeforeAHomeIsHandedOver"
+        ]
+      },
+      "MC.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "SkillManager.tla",
+        "outcome": "pass",
+        "seconds": 1.1,
+        "states": 1,
+        "violated": []
+      },
+      "MC_program_promotion.cfg": {
+        "as_declared": false,
+        "declared": "pass",
+        "detail": "no verdict within 1800s",
+        "module": "SkillManager.tla",
+        "outcome": "timeout",
+        "seconds": 1800.0,
+        "states": 1626416,
+        "violated": []
+      },
+      "MonoRepoBuildInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "MonoRepoBuildInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.1,
+        "states": 524,
+        "violated": []
+      },
+      "MonoRepoBuildInternal_link.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "MonoRepoBuildInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.1,
+        "states": 508,
+        "violated": []
+      },
+      "MonoRepoBuildInternal_none.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "MonoRepoBuildInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.0,
+        "states": 76,
+        "violated": []
+      },
+      "MonoRepoBuildInternal_private.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "MonoRepoBuildInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.0,
+        "states": 972,
+        "violated": []
+      },
+      "MonoRepoBuildInternal_probe_concurrent.cfg": {
+        "as_declared": true,
+        "declared": "probe-1-violations:ProbeTwoCheckoutsNeverBuildOneKeyAtOnce",
+        "exit_code": 0,
+        "module": "MonoRepoBuildInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 524,
+        "violated": [
+          "ProbeTwoCheckoutsNeverBuildOneKeyAtOnce"
+        ]
+      },
+      "MonoRepoBuildInternal_regression_ownhash.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:FreshnessIsTheRunnersAnswer",
+        "exit_code": 12,
+        "module": "MonoRepoBuildInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 69,
+        "violated": [
+          "FreshnessIsTheRunnersAnswer"
+        ]
+      },
+      "MonoRepoBuildInternal_regression_percheckoutstore.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:CheckoutsOfOneRepositoryShareTheRunnerStore",
+        "exit_code": 12,
+        "module": "MonoRepoBuildInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 33,
+        "violated": [
+          "CheckoutsOfOneRepositoryShareTheRunnerStore"
+        ]
+      },
+      "MonoRepoInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "MonoRepoInternal.tla",
+        "outcome": "pass",
+        "seconds": 3.3,
+        "states": 45316,
+        "violated": []
+      },
+      "MonoRepoInternal_regression_addshook.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:InstallingAMonoRepoAddsNoHook",
+        "exit_code": 12,
+        "module": "MonoRepoInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 21,
+        "violated": [
+          "InstallingAMonoRepoAddsNoHook"
+        ]
+      },
+      "MonoRepoInternal_regression_derivedonce.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:DerivedDataIsNeverStale",
+        "exit_code": 12,
+        "module": "MonoRepoInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 1187,
+        "violated": [
+          "DerivedDataIsNeverStale"
+        ]
+      },
+      "MonoRepoInternal_regression_firstmatch.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ABareNameResolvesOnlyWhenUnambiguous",
+        "exit_code": 12,
+        "module": "MonoRepoInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.1,
+        "states": 1645,
+        "violated": [
+          "ABareNameResolvesOnlyWhenUnambiguous"
+        ]
+      },
+      "MonoRepoInternal_regression_localdir.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ASubpathInstallKeepsItsGitIdentity",
+        "exit_code": 12,
+        "module": "MonoRepoInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 22,
+        "violated": [
+          "ASubpathInstallKeepsItsGitIdentity"
+        ]
+      },
+      "MonoRepoInternal_regression_memberpin.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoMemberIsApartFromItsRepository",
+        "exit_code": 12,
+        "module": "MonoRepoInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 1005,
+        "violated": [
+          "NoMemberIsApartFromItsRepository"
+        ]
+      },
+      "MonoRepoInternal_regression_recursive.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:MembershipIsExactlyTheListedSet",
+        "exit_code": 12,
+        "module": "MonoRepoInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 21,
+        "violated": [
+          "MembershipIsExactlyTheListedSet"
+        ]
+      },
+      "MonoRepoSyncInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "MonoRepoSyncInternal.tla",
+        "outcome": "pass",
+        "seconds": 3.7,
+        "states": 86523,
+        "violated": []
+      },
+      "MonoRepoSyncInternal_projectisrepo.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "MonoRepoSyncInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.1,
+        "states": 1525,
+        "violated": []
+      },
+      "MonoRepoSyncInternal_regression_percommit.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:APublishIsExactlyOneCommit",
+        "exit_code": 12,
+        "module": "MonoRepoSyncInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.0,
+        "states": 71,
+        "violated": [
+          "APublishIsExactlyOneCommit"
+        ]
+      },
+      "MonoRepoSyncInternal_regression_removeprimary.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:ThePrimaryCloneOutlivesItsWorktrees",
+        "exit_code": 12,
+        "module": "MonoRepoSyncInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 10,
+        "violated": [
+          "ThePrimaryCloneOutlivesItsWorktrees"
+        ]
+      },
+      "MonoRepoSyncInternal_regression_unmergedcloseout.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:CloseOutNeverStrandsBranchCommits",
+        "exit_code": 12,
+        "module": "MonoRepoSyncInternal.tla",
+        "outcome": "violation",
+        "seconds": 0.9,
+        "states": 81,
+        "violated": [
+          "CloseOutNeverStrandsBranchCommits"
+        ]
+      },
+      "PluginEnablementInternal.cfg": {
+        "as_declared": true,
+        "declared": "pass",
+        "exit_code": 0,
+        "module": "PluginEnablementInternal.tla",
+        "outcome": "pass",
+        "seconds": 1.7,
+        "states": 10446,
+        "violated": []
+      },
+      "PluginEnablementInternal_regression_additive.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:OneHookRegistrationPerRefreshedSession",
+        "exit_code": 12,
+        "module": "PluginEnablementInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.5,
+        "states": 3845,
+        "violated": [
+          "OneHookRegistrationPerRefreshedSession"
+        ]
+      },
+      "PluginEnablementInternal_regression_rootskt.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:HookReportsTheHomeOwningTheWorkingDirectory",
+        "exit_code": 12,
+        "module": "PluginEnablementInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.2,
+        "states": 260,
+        "violated": [
+          "HookReportsTheHomeOwningTheWorkingDirectory"
+        ]
+      },
+      "PluginEnablementInternal_regression_stalekept.cfg": {
+        "as_declared": true,
+        "declared": "regression-fails:NoEnablementNamesAnUnlistedPluginAfterPrune",
+        "exit_code": 12,
+        "module": "PluginEnablementInternal.tla",
+        "outcome": "violation",
+        "seconds": 1.5,
+        "states": 1504,
+        "violated": [
+          "NoEnablementNamesAnUnlistedPluginAfterPrune"
+        ]
+      }
+    },
+    "tests": {
+      "command": "uv run --with pytest pytest specs/desired_program_model/tests -q",
+      "exit_code": 1,
+      "failed": 1,
+      "passed": 10,
+      "status": "failed",
+      "summary": "1 failed, 10 passed in 1.44s"
+    },
+    "undeclared": [],
+    "unreadable_expectations": []
+  },
+  "model_dir": "specs/desired_program_model",
+  "targets_met": false
+}

@@ -1,0 +1,72 @@
+== test graph sweep 20261207-235737 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=29  graphs_executed=29  graphs_passed=28  graphs_failed=1  graphs_errored=0  graphs_not_run=0
+  PASSED   smoke                       219.9s  build/validation-reports/20261207-235810
+  FAILED   onboard                     108.6s  build/validation-reports/20261208-000128  (node(s) onboard.completed completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict)
+  PASSED   source-tracking             73.8s  build/validation-reports/20261208-000321
+  PASSED   git-latest-source-tracking  50.5s  build/validation-reports/20261208-000432
+  PASSED   plugin-smoke                217.1s  build/validation-reports/20261208-000529
+  PASSED   harness-smoke               115.2s  build/validation-reports/20261208-000911
+  PASSED   doc-smoke                   115.7s  build/validation-reports/20261208-001102
+  PASSED   project-manifest            28.6s  build/validation-reports/20261208-001245
+  PASSED   project-resolve             32.2s  build/validation-reports/20261208-001314
+  PASSED   project-smoke               74.3s  build/validation-reports/20261208-001349
+  PASSED   spec-conformance            32.6s  build/validation-reports/20261208-001500
+  PASSED   project-child-home          56.5s  build/validation-reports/20261208-001539
+  PASSED   home-clone                  110.0s  build/validation-reports/20261208-001637
+  PASSED   home-tripwire               75.3s  build/validation-reports/20261208-001822
+  PASSED   checkout-home               65.0s  build/validation-reports/20261208-001938
+  PASSED   home-sync                   234.1s  build/validation-reports/20261208-002050
+  PASSED   ticket-lifecycle            223.0s  build/validation-reports/20261208-002440
+  PASSED   project-env                 28.2s  build/validation-reports/20261208-002817
+  PASSED   project-libs                25.0s  build/validation-reports/20261208-002845
+  PASSED   project-profiles            31.2s  build/validation-reports/20261208-002910
+  PASSED   artifact-dag                109.6s  build/validation-reports/20261208-002945
+  PASSED   onboarding                  264.5s  build/validation-reports/20261208-003143
+  PASSED   home-integrity              144.3s  build/validation-reports/20261208-003605
+  PASSED   home-verdicts               156.6s  build/validation-reports/20261208-003828
+  PASSED   sync-settles                22.4s  build/validation-reports/20261208-004055
+  PASSED   cli-pin                     10.9s  build/validation-reports/20261208-004117
+  PASSED   honest-pins                 114.7s  build/validation-reports/20261208-004134
+  PASSED   agentic-cache               348.9s  build/validation-reports/20261208-004331
+  PASSED   mono-repo                   170.6s  build/validation-reports/20261208-004922
+sweep record: <worktree>/test_graph/build/validation-sweeps/20261207-235737/sweep.json
+<worktree>/test_graph/build/validation-sweeps/20261207-235737/outcome.json
+
+== verdicts (from this invocation's sweep ledger, not from exit codes) ==
+  ledger: <worktree>/test_graph/build/validation-sweeps/20261207-235737/sweep.json
+  selected=29 executed=29 passed=28 failed=1 not_run=0
+  PASSED    smoke                        219.916s 
+  FAILED    onboard                      108.561s node(s) onboard.completed completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict
+  PASSED    source-tracking              73.754s 
+  PASSED    git-latest-source-tracking   50.471s 
+  PASSED    plugin-smoke                 217.054s 
+  PASSED    harness-smoke                115.159s 
+  PASSED    doc-smoke                    115.696s 
+  PASSED    project-manifest             28.612s 
+  PASSED    project-resolve              32.219s 
+  PASSED    project-smoke                74.317s 
+  PASSED    spec-conformance             32.561s 
+  PASSED    project-child-home           56.536s 
+  PASSED    home-clone                   109.988s 
+  PASSED    home-tripwire                75.262s 
+  PASSED    checkout-home                64.956s 
+  PASSED    home-sync                    234.057s 
+  PASSED    ticket-lifecycle             222.958s 
+  PASSED    project-env                  28.202s 
+  PASSED    project-libs                 24.991s 
+  PASSED    project-profiles             31.222s 
+  PASSED    artifact-dag                 109.568s 
+  PASSED    onboarding                   264.451s 
+  PASSED    home-integrity               144.282s 
+  PASSED    home-verdicts                156.625s 
+  PASSED    sync-settles                 22.37s 
+  PASSED    cli-pin                      10.932s 
+  PASSED    honest-pins                  114.7s 
+  PASSED    agentic-cache                348.884s 
+  PASSED    mono-repo                    170.597s 
+  NOT RUN   hyper-experiments            opt-in: skill-manager#143 — reaches github, npm and the live RunPod API; none of the thr
+  NOT RUN   cheap-checks                 opt-in: skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin
+  NOT RUN   session-hooks                opt-in: skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it 
+
+This command always exits 0. A red or undecided graph is a report, not a refusal.
