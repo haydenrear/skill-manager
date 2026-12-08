@@ -727,6 +727,37 @@ jobs:
           done
           echo "TG_SCRIPTS=$dest/scripts" >> "$GITHUB_ENV"
           echo "test-graph@$(git -C "$dest" rev-parse HEAD) -> $dest"
+          # DEF-EPIC-001 (#500). The Python SDK at this pin depends on
+          # tracing-skill-observability with no bound on opentelemetry, and
+          # that package imports LoggingHandler from opentelemetry.sdk._logs,
+          # which opentelemetry 1.46 removed. `uv run` resolves the newest
+          # release for every Python node, so the first one Gradle describes
+          # (monitoring_cluster_assert_ready.py, a standard node) exited 1 and
+          # every graph job failed at :validationPlanGraph before running a
+          # node. The tla-spec-dev plugin's copy of this SDK carries the cap
+          # (plugin #300); the public test-graph repository pinned here does
+          # not yet. Until TG_SHA moves to a commit that has it, add the same
+          # three bounds to the pinned checkout's pyproject. Says what it did,
+          # and does nothing once the pin carries the cap itself.
+          python3 - "$dest/project_sdk_sources/sdk/python/pyproject.toml" <<'PY'
+          import sys
+          path = sys.argv[1]
+          text = open(path).read()
+          if '"opentelemetry-sdk' in text:
+              print("test-graph SDK already bounds opentelemetry; nothing added "
+                    "(this step can be removed)")
+              sys.exit(0)
+          anchor = '#subdirectory=sources/python",\n'
+          if text.count(anchor) != 1:
+              print("::error::could not find the tracing-skill-observability "
+                    "dependency in " + path + " to bound opentelemetry beside it")
+              sys.exit(1)
+          cap = "".join('    "%s>=1.25.0,<1.46",\n' % name for name in (
+              "opentelemetry-api", "opentelemetry-sdk",
+              "opentelemetry-exporter-otlp-proto-http"))
+          open(path, "w").write(text.replace(anchor, anchor + cap))
+          print("bounded opentelemetry <1.46 in the pinned test-graph SDK (DEF-EPIC-001)")
+          PY
 
       # PROVISIONING, NOT EXCLUSION (#40). OUN-6 removed skill-manager-skill/
       # too, and three nodes read that skill's own files — env.script.reports
