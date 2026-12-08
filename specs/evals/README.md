@@ -106,6 +106,54 @@ into the build and points the unit's wrapper at it. The build is shared, so the
 override holds for every wide case in that round; setup prints each one and
 writes `overrides.txt` beside the build — record it with the result.
 
+## The mono-repo cases live in the plugin; their fixtures and end states live here
+
+The `monorepo-cache` epic's evals (MRC-20) are fifteen `w-mr-*` cases in the
+tla-spec-dev plugin, under `evals/mono-repo/`, because that is where every case
+has lived since SI-15 and where `claude plugin eval` can run them. Two things
+they depend on can only be made by this repository's CLI, so they are here:
+
+```
+specs/evals/harness/mono-repo/
+  build-fixtures.sh     builds ten scenarios on real scratch homes and bare remotes
+                        from examples/hello-mono-repo, and records what the CLI printed
+  check-end-state.py    reads a scenario's remote and homes afterwards: verdicts
+  selftest.sh           ends each scenario right and wrong by hand; the checker must tell
+```
+
+```bash
+cd specs/evals/harness/mono-repo
+SKT_SRC=<plugin checkout>/skills/skt/src ./build-fixtures.sh /private/tmp/mr-fx --capture /private/tmp/mr-cap
+./selftest.sh /private/tmp/mr-st           # about 10 minutes; exit 0 = every ending told apart
+python3 check-end-state.py publish /private/tmp/mr-fx/publish
+```
+
+**The fixtures are recordings, and this is what makes them.** A plugin eval
+cannot carry a home (the view's ceiling is 20,000 entries) and its Bash cannot
+write, so a `w-mr-*` case hands the agent what the CLI printed: a `skt status`
+report, a refusal, a run log. `build-fixtures.sh --capture <dir>` writes those,
+with every path rewritten to `/work/fx/...`; copy a scenario's files into the
+case's `fixture/` in the plugin when the CLI's wording changes. Nothing it
+writes is under a real home: each scenario sets `SKILL_MANAGER_HOME`,
+`CLAUDE_HOME`, `CODEX_HOME`, `GEMINI_HOME` and `SKILL_MANAGER_SHARED_STORE`
+into its own scratch root, and drives the raw build, never a home's pin.
+
+**The end states are what a command stands in for.** Thirteen of the fifteen
+cases grade the command an agent issued. Whether that command leaves ONE commit
+of three paths, an owned directory in place of a link, or a commit that
+survived a cleanup is decided here, on a real remote, by `check-end-state.py`.
+It is not wired to an agent run: nothing in `claude plugin eval` lets a run
+write a home, and the replay verifier of the older deep lane re-issued only
+one case's front-door command. Until one of those changes, the join
+between "the agent typed `repo publish`" and "the remote got one commit" is the
+self-test plus the `mono-repo` test graph, and a `w-mr-*` score should be
+quoted with that bound.
+
+**Leak design is in the builder.** The example's `[agent] status_lines` name
+`skt moon run cli:build` and `repo publish`, which are the answers to four
+cases. `build-fixtures.sh` removes them from the scenarios behind those cases
+and says so in a comment at each one.
+
 ## Adding a case
 
 1. `evals/<name>/case.yaml` — `schema_version`, `name`, `plugins:` (regenerated),
