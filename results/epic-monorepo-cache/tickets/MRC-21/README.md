@@ -56,10 +56,10 @@ Where the behaviour was a choice, the conservative one was taken.
 3. **MAN-5: nothing at `repos/<name>` is replaced.** The step refuses and the
    class fails with the home still linking.
 4. **MAN-6: a failed clone's link is released, its checkouts are not.** The
-   copy is left in place as before. A link holds no bytes, so the note in the
-   primary and the copy's records of the repository are dropped together (a
+   copy is left in place as before. A link holds no bytes: the copy's record is
+   marked `released` first and the note in the primary is dropped after (a
    record that says "link" with no note would let the primary be removed under
-   it). A worktree or clone the failed copy was given is kept, with its
+   it). Nothing is deleted; `repo release` drops the records (R2). A worktree or clone the failed copy was given is kept, with its
    records.
 5. **MAN-1: the pruner does not use the new reading.** `CliShimPruner` deletes
    on "this entry names a path the home does not hold". A relative reference
@@ -83,7 +83,10 @@ that comes first, and the test in which the proof fails and nothing is lost.
 | --- | --- | --- | --- |
 | `CacheReshaper` REMOVE_BIN, COLD_SHIM, MATERIALIZE over an existing `bin/cli/<name>` | the entry point | `whyEntryPointUnproven` is null: the file is what an install or materialization recorded (`cache/tree-records/bin__cli__<name>.json`), or the parent home holds the same bytes there, or it is an unchanged copy of the store entry's; a link and a cold shim need none | "MAN-2: -> none and -> lazy keep a copy of an entry point nothing proves is the install's": an edited wrapper is copied to `.<name>.kept-<digest>` first, byte for byte. "MAN-2: a failure after the copy was kept …": the original is put back |
 | `CacheReshaper.provisionCheckout` (new) | nothing; it creates `repos/<name>` | `repos/<name>` holds nothing (`ProvisionHomeCheckout` refuses otherwise). On a failure, only a checkout this step placed is removed, and only while the home's records still say link | "MAN-5: nothing at repos/<name> is replaced; the apply fails and the home still links": a file put there first is intact, outcome FAILED, the parent's checkout untouched |
-| `HomeCloner.releaseLinksOfFailedClone` (new) | in a copy that failed verification: its records of a repository it holds as a link, and its line in the primary's linkers note | the holding is LINK, so the copy holds no checkout and the records restate what the parent holds | "MAN-6: a clone that fails verification …": a failed copy given a WORKTREE keeps the worktree and its record |
+| `HomeCloner.releaseLinksOfFailedClone` (new; R2 changed it) | in a copy that failed verification: nothing is deleted. The repository's own record is rewritten with `checkout = "released"` (holding none), then the copy's line in the primary's linkers note is dropped. Member records, `installed/<repo>/` and the derived data stay for `repo release` | the holding is LINK, so the copy holds no checkout; the record is marked before the note is dropped, so no record says link without the note | "MAN-6: a clone that fails verification …": the record is `released`, both member records and `installed/acme/` stand, and `repo release` then drops them; a failed copy given a WORKTREE keeps the worktree and its record. Red with the earlier `MonoRepos.forget` call put back: `No value present` |
+| `HomeCloner.replaceAll` boundary (R1) | in the COPY only: a mention of the source home followed by `.` and a non-name character (`<home>.` ending a sentence) is now rewritten to the destination, as the leak walk now counts it | `PathMention.endsSegment`: the same rule the walk detects by; `<home>.bak`, `<home>-x`, `<home>..old` are not rewritten | `PathMentionTest` "R1 COMPANION: a longer name is not a mention of the home"; `MonoRepoDerivedDataTest` MAN-6 (`<source>.bak` is no leak) |
+| `CacheReshaper` repos apply, preflight and partial failure (R4) | nothing. The preflight refuses before any step; after a partial failure the repository already given its checkout keeps it | `requireAbsentOrEmpty` for every repository before the first move | "R4: a second repository that cannot be given a checkout leaves every repository linking": no `repos/acme` was made, the operator's file in `repos/zeta` is intact |
+| `cache/applied-shape.json` `repos` row (R3, R4) | the row is overwritten with `mixed` when the holdings differ, also after a partial apply | a record, not data: restated from the holdings (`ReposShape.applied`) | "R3: …records repos as mixed", "R4: a failure after one repository …" |
 | `HomeCloner.writeColdShims`, now reached by relative wrappers | in the COPY only, the wrapper is replaced by a cold shim | the path it assigns is absent from the copy, and the copy's ledger has an artifact whose output is that entry point (no row: left as it is and reported) | "MAN-1: a wrapper that names its tree relative to the home is made cold by a clone too" asserts the source home's wrapper is untouched; "MAN-1 COMPANION" is the reading refusing prose, comments and another home's path |
 | `CliShimPruner` | unchanged | its proof is deliberately not widened (`missingAbsoluteReferencesIn`) | existing `CliShimPrunerTest` |
 | `TreeRecord.forget` for a removed entry point | the record file of an entry point the same step removed | the entry point's own removal, above | as MAN-2 |
@@ -91,6 +94,20 @@ that comes first, and the test in which the proof fails and nothing is lost.
 `MonoRepoPublisher`, `PluginEnablements`, `LiveInterpreter.syncAgents` and the
 halt message delete nothing: the first changes a listing, the second declines
 a write, the third makes links that were not made, the fourth is text.
+
+## Review findings on PR #505
+
+The independent review (`findings`, five) was worked on the PR. Each was
+reproduced as a failing test before its fix (red with the deciding line
+switched off, since the tests need APIs the fixes add), then seen green.
+
+| id | finding | fix | test |
+| --- | --- | --- | --- |
+| R1 | `PathMention` treated `.` as continuing a segment, so `<home>.` ending a sentence was no leak for the clone walk or `home verify` | a dot continues the name only when a name character follows the dots; the streamed walk carries trailing dots (64 bytes) into the next read; `HomeCloner.replaceAll` uses the same rule, so what is a leak is also what the clone rewrites | `store/PathMentionTest` (3 cases: `.`+space, `.`+newline, `.` at EOF, `...`; `.bak`, `-x`, `..old`, `.d/` are not; a trailing dot at the end of a 1 MiB read); `MonoRepoDerivedDataTest` "MAN-6 …" |
+| R2 | releasing a failed clone's link called `MonoRepos.forget`: member records, `installed/<repo>/`, the repo record and derived data deleted, not in the table | the record is marked `released` (`MonoRepos.PLACE_RELEASED`, holding none, reads nothing) and nothing is deleted; `repo release` drops the records | `MonoRepoCacheClassTest` "MAN-6: a clone that fails verification …" |
+| R3 | the `repos` row of the applied-shape record named the home-level mode when the repositories are held in different modes | `CacheShapeRecord` writes `mixed` (no single mode) from `ReposShape.applied`; `cache apply` and `home clone` both restate the row from the holdings | "R3: a clone whose repositories are held in different modes records repos as mixed, not one mode", "R3: cache apply that leaves repositories in different modes records repos as mixed" |
+| R4 | a later repository failing left the first one moved while docs said "the home still linking" | not made atomic: undoing a move would remove a worktree from the primary, put back a linkers note outside the home and restore derived data, none of it in the reshape journal. Instead every repository is checked before the first moves (the common failure changes nothing), and a failure after a move reports `repos was applied in part`, naming each repository given a checkout and each still linking; the record is restated. Docs say so | "R4: a second repository that cannot be given a checkout leaves every repository linking", "R4: a failure after one repository was given its checkout says what is left per repository" |
+| R5 | the clone's `repos` row dropped its own note | the note leads again where it describes the shape the row states; "nothing to link" is no longer written for `repos` when the parent has a mono-repo checkout (MAN-9 stays fixed) | "R5: the clone's repos row keeps its own note beside the per-repository lines"; MAN-9 test unchanged |
 
 ## Model
 
@@ -159,6 +176,21 @@ point. `CliDependencyCleaner` and `CliShimPruner` now forget the record of what
 they remove; `artifacts/ArtifactPruneTest` "MRC-21: an uninstalled tool's
 entry-point record goes with the entry point" was red before that fix.
 
+### After the review findings (R1-R5)
+
+Commit `1fff35bc`. `jbang RunTests.java` (same environment): ALL PASSED, 2077
+passes, 0 failed. Model currency `--check`: 16 of 16 modules, 0 of 30 command
+families uncatalogued, 187 of 187 configurations as declared. Graphs one at a
+time, as above:
+
+| graph | result | run id |
+| --- | --- | --- |
+| home-clone | PASSED | `20261208-232054` |
+| mono-repo | PASSED | `20261208-232308` |
+| home-integrity | PASSED | `20261208-232634` |
+| artifact-dag | PASSED | `20261208-232856` |
+| agentic-cache | PASSED | `20261208-233110` (own 6 GiB volume, released after) |
+
 ### The two new nodes, seen red and green
 
 Each was run with the fix it pins switched off in the working tree, then with
@@ -176,7 +208,7 @@ does; the stray directory was removed.
 
 ### Runner
 
-PR #505, workflow run `48168094414`, on the head that holds every code change
+First pass: PR #505, workflow run `48168094414`, on the head that holds every code change
 of this ticket (`b745f664`; the commit that adds this file comes after it and
 changes nothing under `src/` or `test_graph/`):
 
@@ -197,6 +229,11 @@ whose subject is itself `fix: ...`; the commit subjects this ticket was given
 start with `MRC-21:`. The two instructions cannot both be met, so the commits
 were left as instructed. Rewording one subject to `fix(MRC-21): ...` turns it
 green.
+
+On the head with the review fixes: see the PR's checks (recorded in the PR
+conversation; this file is committed before they run). The home-clone job once
+failed at `home.clone.fixture.built` (`unitsInstalled=false`) and passed on
+rerun of the same head: MRC-21-DF-07.
 
 ## Not done here
 

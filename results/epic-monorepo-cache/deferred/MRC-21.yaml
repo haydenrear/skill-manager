@@ -130,3 +130,21 @@ findings:
     why_deferred: >
       Outside the assignment, which names MAN-1 to MAN-14. None was given an
       id or a reproduction by the pass.
+  - id: MRC-21-DF-07
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      A runner flake in the home-clone graph: `home.clone.fixture.built`
+      reported `unitsInstalled=false` once on PR #505 and passed on rerun of
+      the same head. Not chased.
+    reproduction: >
+      Seen once on the CI runner (home-clone job of PR #505); the rerun of
+      that job on the same commit passed, and every local run of home-clone
+      in this ticket passed. No local reproduction.
+    why_deferred: >
+      One occurrence, not reproduced, on a node this ticket did not change.
+      The fixture's install log on the runner is the place to start: which
+      unit the install reported missing, and whether a network fetch timed
+      out.
