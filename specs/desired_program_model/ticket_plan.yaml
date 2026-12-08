@@ -62,7 +62,7 @@
 # MRC-11 (ready first; disjoint slices). MRC-1 and MRC-2 author their own model
 # change by delegation.
 version: 1
-schedule_revision: 6
+schedule_revision: 7
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -1460,3 +1460,73 @@ tickets:
         expected_effect: "the agentic-cache graph runs to its reading, so the goal's metric can be read"
         local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
 
+
+  - id: MRC-20
+    github_issue: https://github.com/haydenrear/skill-manager/issues/463
+    title: "Agent evals for the mono-repo and cache surfaces, with a baseline arm"
+    status: merged
+    role: evaluation
+    schedule_revision: 7
+    wave: 11
+    depends_on: ["MRC-18"]
+    blocks: []
+    promotion_order: 19
+    promotion_predecessor: MRC-18
+    feature_branch: feature/mrc-20-evals
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-20
+    objective: >
+      Whether an agent given this epic's skills does the right thing is
+      measurable, against a baseline without them.
+    slice: >
+      ADDED 2026-12-08 at the owner's question ("what about evals?"). Fifteen
+      cases under the plugin's evals/mono-repo (plugin PR #312); fixture builder,
+      end-state checker, smoke record and handoff here (PR #503). No issue of its
+      own: tracked on the epic issue. The full campaign has NOT been run.
+    desired_actions: []
+    implementation_scope: ["specs/evals", "specs/handoffs"]
+    conflict_keys: {production: [], tla: [], adapters: [], test_graph: [], workflow: ["evals/mono-repo"]}
+    validation:
+      when: step
+      repository_unit: "jbang RunTests.java"
+      graphs: []
+      evidence_root: specs/evals/
+    goals:
+      - goal: GOAL-one-repo-one-commit
+        contribution: measure
+        expected_effect: "agent behaviour on publish/sync/orientation is measurable per arm"
+        local_signal: "evals/run.sh --case 'w-mr-*' (plugin checkout)"
+
+  - id: MRC-21
+    github_issue: https://github.com/haydenrear/skill-manager/issues/504
+    title: "Fix what the manual acceptance pass found"
+    status: in_progress
+    role: implementation
+    schedule_revision: 7
+    wave: 12
+    depends_on: ["MRC-18"]
+    blocks: []
+    promotion_order: 20
+    promotion_predecessor: MRC-20
+    feature_branch: feature/mrc-21-manual-pass-fixes
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-21
+    objective: >
+      The fourteen manual-acceptance findings (MAN-1..MAN-14) are each
+      reproduced by a failing test, fixed or deferred with a reason, and covered.
+    slice: >
+      ADDED 2026-12-08 from results/epic-monorepo-cache/manual-acceptance/.
+      Runs under the in-ticket rules of results/epic-monorepo-cache/attribution/
+      step-size.md: own graphs run once, CI unit job green before merge,
+      data-loss check for anything that deletes or moves a tree.
+    desired_actions: []
+    implementation_scope: ["policy/CacheGuard", "policy/CacheReshaper", "project/HomeCloner", "store/MonoRepos", "docs"]
+    conflict_keys: {production: ["integration/manual-pass-fixes"], tla: [], adapters: [], test_graph: ["graph/manual-pass-fixes"], workflow: []}
+    validation:
+      when: ticket
+      repository_unit: "jbang RunTests.java"
+      graphs: ["home-clone", "agentic-cache", "mono-repo", "session-hooks", "home-integrity"]
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-21/
+    goals:
+      - goal: GOAL-worktree-home-costs-less
+        contribution: guard
+        expected_effect: "a default or cheap worktree home's tools work or refuse truthfully"
+        local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
