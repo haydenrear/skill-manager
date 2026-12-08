@@ -61,5 +61,5 @@ findings:
       declares that one file, for a worktree or link holding, only when it describes the home it is in; HomeCloner
       lists it with the declared links. A unit case covers both the pass and a file copied from another home, which
       is still a leak. Recorded because the general asymmetry (verify walks directories clone skips) remains.
-    reproduction: Unit case "home clone: the copy's file names the parent's clone on purpose and the copy verifies".
+    reproduction: "Unit case \"home clone: the copy's file names the parent's clone on purpose and the copy verifies\"."
     action: None for this file. Consider whether verify should skip HomeCloner.TRANSIENT_DIRS.
