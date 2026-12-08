@@ -2655,7 +2655,8 @@ public final class HomeCloner {
                     String undeclared = !namesStore ? null
                             : dev.skillmanager.repo.MonoRepoDataGenerator.undeclaredHomeMention(
                                     file, needleText,
-                                    MonoRepos.homeCheckout(new SkillStore(srcRoot), derivedFor.get()));
+                                    MonoRepos.homeCheckout(new SkillStore(srcRoot), derivedFor.get()),
+                                    SharedStore.open().root());
                     if (undeclared != null) {
                         leaks.add(new Leak(rel, "FILE_CONTENT", "state — derived data of mono-repo "
                                 + derivedFor.get() + " names the home this copy was made from "

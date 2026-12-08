@@ -271,6 +271,18 @@ public final class MonoRepoDataGenerator {
      *     the reason the file could not be read
      */
     public static String undeclaredHomeMention(Path file, String sourceHome, Path declaredClone) {
+        return undeclaredHomeMention(file, sourceHome, declaredClone, null);
+    }
+
+    /**
+     * As above, also excusing a mention of {@code sharedStore} or a path under
+     * it. The shared store belongs to no home; where it happens to stand
+     * inside the source home's directory (a home whose directory is also the
+     * user's {@code HOME}, as in the mono-repo graph), the runner store the
+     * file names there ({@code build.cache.store}) is not that home's state.
+     */
+    public static String undeclaredHomeMention(Path file, String sourceHome, Path declaredClone,
+                                               Path sharedStore) {
         if (file == null || sourceHome == null || sourceHome.isBlank()) return null;
         String text;
         try {
@@ -279,8 +291,12 @@ public final class MonoRepoDataGenerator {
             return "the file could not be read (" + unreadable.getMessage() + ")";
         }
         String clone = declaredClone == null ? null : declaredClone.toString();
+        String shared = sharedStore == null ? null : sharedStore.toString();
         for (int at = text.indexOf(sourceHome); at >= 0; at = text.indexOf(sourceHome, at + sourceHome.length())) {
             if (clone != null && text.startsWith(clone, at) && endsPathSegment(text, at + clone.length())) {
+                continue;
+            }
+            if (shared != null && text.startsWith(shared, at) && endsPathSegment(text, at + shared.length())) {
                 continue;
             }
             int end = at;
