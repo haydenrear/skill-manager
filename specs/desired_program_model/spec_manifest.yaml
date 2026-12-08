@@ -585,6 +585,7 @@ slice_models:
   - {module: CacheInternal, cfg: CacheInternal_regression_sharepm.cfg, expectation: "regression-fails:OnlyStoreClassesAreSharedThroughTheStore"}
   - {module: CacheInternal, cfg: CacheInternal_regression_unproventree.cfg, expectation: "regression-fails:ApplyNeverDeletesUniqueContent"}
   - {module: CacheInternal, cfg: CacheInternal_regression_unrelocatableplaced.cfg, expectation: "regression-fails:ASharedClassHoldsItsEntryOrATreeOfItsOwn"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_fullwithcheap.cfg, expectation: "regression-fails:NothingBeyondTodaysBehaviour"}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal.cfg, expectation: pass}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal_probe_reach.cfg, expectation: "probe-7-violations"}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_bytewalk.cfg, expectation: "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"}
@@ -611,6 +612,11 @@ slice_models:
   - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_additive.cfg, expectation: "regression-fails:OneHookRegistrationPerRefreshedSession"}
   - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_rootskt.cfg, expectation: "regression-fails:HookReportsTheHomeOwningTheWorkingDirectory"}
   - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_stalekept.cfg, expectation: "regression-fails:NoEnablementNamesAnUnlistedPluginAfterPrune"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-4 as built.
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_finding_subdirectory.cfg, expectation: "finding-fails:OneHookRegistrationInASubdirectoryToo"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_everycopyprints.cfg, expectation: "regression-fails:ASessionPrintsAtMostOneStatus"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_pruneforeign.cfg, expectation: "regression-fails:APruneRemovesOnlyItsOwnMarketplacesEnablements"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_replace.cfg, expectation: "regression-fails:ALessSpecificEnablementIsOverriddenNotRemoved"}
 
 validation:
   harness: python3 scripts/model_currency.py --model-dir specs/desired_program_model
