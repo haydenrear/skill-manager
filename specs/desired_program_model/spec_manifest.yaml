@@ -571,6 +571,10 @@ slice_models:
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_percommit.cfg,        expectation: "regression-fails:APublishIsExactlyOneCommit"}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_removeprimary.cfg,    expectation: "regression-fails:ThePrimaryCloneOutlivesItsWorktrees"}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_unmergedcloseout.cfg, expectation: "regression-fails:CloseOutNeverStrandsBranchCommits"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-10 and MRC-12 as built.
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_probe_reach.cfg,                 expectation: "probe-1-violations:ProbeAPushedBranchNeverBlocksCloseOut"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_baresyncmoves.cfg,    expectation: "regression-fails:ABareSyncNeverMovesTheProjectsOwnCheckout"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_installintoroot.cfg,  expectation: "regression-fails:AChildHomeInstallNeverWritesTheRootHome"}
   # Added by the epic agent 2026-12-07: MRC-2's configurations and the cache
   # and plugin-enablement slice modules.
   - {module: CacheInternal, cfg: CacheInternal.cfg, expectation: pass}
