@@ -1900,4 +1900,34 @@ GatewayDisclosuresReferenceKnownTools ==
 Spec ==
   Init /\ [][Next]_vars
 
+
+\* ---------------------------------------------------------------------------
+\* STATE CONSTRAINT for MC_program_promotion.cfg (DEF-EPIC-002, MRC-0).
+\*
+\* Unbounded, Spec has more than 1.6 million distinct states under the
+\* promotion constants and TLC gave no verdict in 1800 s. The state is the
+\* product of three subsystems that do not read each other's variables -- the
+\* core CLI, the gateway, and the project model -- times the SET of CLI errors
+\* recorded so far. The bound explores each of the last two against the whole
+\* core CLI, and not their product:
+\*   - the gateway moves only while the project model is as Init left it, and
+\*     the project model moves only while the gateway is quiet;
+\*   - at most one CLI error is on record, and none once the project model
+\*     has moved.
+\* Every invariant of the promotion config is checked on every state inside
+\* the bound. What the bound does NOT explore: a gateway deployment or
+\* disclosure coexisting with a changed project model, and two CLI errors
+\* coexisting. No promotion invariant relates those pairs.
+GatewayQuiet ==
+  /\ gateway_disclosures = {}
+  /\ gateway_session_deployments = {}
+  /\ gateway_global_deployments = {}
+  /\ gateway_errors = {}
+  /\ gateway_last_init = {}
+
+PromotionBound ==
+  /\ project_model = ProjectModelInit \/ GatewayQuiet
+  /\ Cardinality(cli_errors) <= 1
+  /\ project_model # ProjectModelInit => cli_errors = {}
+
 =============================================================================
