@@ -1350,7 +1350,7 @@ tickets:
   - id: MRC-17
     github_issue: https://github.com/haydenrear/skill-manager/issues/496
     title: "The review's data-loss and untrue-record findings are confirmed and fixed"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 4
     wave: 9
