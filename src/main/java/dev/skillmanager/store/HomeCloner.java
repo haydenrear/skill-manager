@@ -953,7 +953,12 @@ public final class HomeCloner {
             if (!danglingReferences.contains(unresolved)) danglingReferences.add(unresolved);
         }
         danglingReferences.sort(String::compareTo);
-        if (!leaks.isEmpty()) releaseLinksOfFailedClone(copy, repos);
+        if (!leaks.isEmpty()) {
+            // Second review of #505, F1: after the release the copy holds none
+            // of those repositories, and the record and the report say so.
+            repos = releaseLinksOfFailedClone(copy, repos);
+            recordReleasedRepos(copy);
+        }
         return new Report(src, dst,
                 counters.directories, counters.files, counters.symlinks, counters.bytes,
                 counters.linksRelativized, stateReanchored, provisionedRewritten,
@@ -1129,11 +1134,23 @@ public final class HomeCloner {
      * are left: they are checkouts, and removing one is {@code repo release}'s
      * decision.
      */
-    private static void releaseLinksOfFailedClone(SkillStore copy, List<ProvisionHomeCheckout.Outcome> repos) {
+    private static List<ProvisionHomeCheckout.Outcome> releaseLinksOfFailedClone(
+            SkillStore copy, List<ProvisionHomeCheckout.Outcome> repos) {
+        List<ProvisionHomeCheckout.Outcome> out = new ArrayList<>();
         for (ProvisionHomeCheckout.Outcome outcome : repos) {
-            if (outcome.holding() != MonoRepos.Holding.LINK || outcome.checkout() == null) continue;
+            if (outcome.holding() != MonoRepos.Holding.LINK || outcome.checkout() == null) {
+                out.add(outcome);
+                continue;
+            }
             try {
-                if (!MonoRepos.markReleased(copy, outcome.repo())) continue;
+                if (!MonoRepos.markReleased(copy, outcome.repo())) {
+                    out.add(outcome);
+                    continue;
+                }
+                // Released from here on: the report's line says none, whatever follows.
+                out.add(new ProvisionHomeCheckout.Outcome(outcome.repo(), MonoRepos.Holding.NONE, null,
+                        Mode.NONE, outcome.decision(), List.of("the link was released because the clone "
+                                + "failed its verification; the records are kept, marked released")));
                 MonoRepoCustody.dropLinker(outcome.checkout(), copy);
                 Log.warn("clone: verification failed, so this copy's link to mono-repo %s was "
                         + "released: %s no longer lists it as a linker, and the copy holds none of "
@@ -1144,7 +1161,30 @@ public final class HomeCloner {
                 Log.warn("clone: could not release this copy's link to mono-repo %s (%s); "
                         + "release it with `skill-manager repo release %s --home %s`",
                         outcome.repo(), failed.getMessage(), outcome.repo(), copy.root());
+                if (out.size() == 0 || !out.get(out.size() - 1).repo().equals(outcome.repo())) out.add(outcome);
             }
+        }
+        return out;
+    }
+
+    /**
+     * The {@code repos} row of the copy's record after its links were
+     * released: from what it still holds, and {@code none} when that is
+     * nothing (F1). The row written before the release said {@code link}.
+     */
+    private static void recordReleasedRepos(SkillStore copy) {
+        try {
+            dev.skillmanager.policy.CacheShapeRecord.Applied applied = dev.skillmanager.policy.ReposShape
+                    .applied(dev.skillmanager.policy.ReposShape.of(copy), "home clone");
+            if (applied == null) {
+                applied = dev.skillmanager.policy.CacheShapeRecord.Applied.of(Mode.NONE, null, "home clone");
+            }
+            dev.skillmanager.policy.CacheShapeRecord record = dev.skillmanager.policy.CacheShapeRecord.read(copy);
+            record.with(CacheClass.REPOS, applied);
+            record.write(copy);
+        } catch (IOException | RuntimeException failed) {
+            Log.warn("clone: could not record the applied shape of repos in %s (%s) — `cache "
+                    + "describe` reads what the home holds", copy.root(), failed.getMessage());
         }
     }
 

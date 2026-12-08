@@ -148,3 +148,27 @@ findings:
       The fixture's install log on the runner is the place to start: which
       unit the install reported missing, and whether a network fetch timed
       out.
+  - id: MRC-21-DF-08
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The clone's streamed leak scan (files over 8 MiB, read in 1 MiB chunks)
+      over-reports one pattern: a source-home path followed by a run of 64 or
+      more dots that reaches the end of a read, then a name character (for
+      example `<home>` + 64 dots + `bak`). The run is longer than the 64 bytes
+      carried into the next read, so it is judged at the read limit and
+      counted as a leak; the whole-file scan of a smaller file says it is
+      not one.
+    reproduction: >
+      Second review of PR #505, finding F3 (`HomeCloner.indexOfMention`, the
+      `limit - after < MENTION_LOOKAHEAD` guard). Not run as a test.
+      `PathMentionTest` "R1: the clone's streamed leak scan …" covers a run
+      of one dot at a read boundary.
+    why_deferred: >
+      It only over-reports (a clone fails verification it should pass, and
+      says which file), it needs a file over 8 MiB with that byte pattern at
+      a 1 MiB boundary, and the fix (carry the whole dot run, or scan past
+      the limit) changes the carry logic of a hot path for a case no home is
+      known to hold.

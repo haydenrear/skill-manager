@@ -277,6 +277,17 @@ public final class MonoRepoCacheClassTest {
                         assertTrue(MonoRepos.checkout(failed, REPO).isEmpty(), "R2: a released record reads no checkout");
                         assertFalse(dev.skillmanager.policy.ReposShape.of(failed).stream().anyMatch(h -> h.repo().equals(REPO)),
                                 "R2: and the repos class does not count it as held");
+                        // F1 (second review of #505): the record and the report say what the copy holds.
+                        CacheShapeRecord.Applied recorded = CacheShapeRecord.read(failed).get(CacheClass.REPOS);
+                        assertEquals(Mode.NONE, recorded == null ? null : recorded.mode(),
+                                "F1: applied-shape.json's repos row says none, not link");
+                        JsonNode described = reposRow(json(new CacheCommand.DescribeCmd(), failed));
+                        assertEquals("none", described.get("applied").get("mode").asText(), "F1: cache describe's applied column");
+                        HomeCloner.ClassShape reported = report.shapeOf(CacheClass.REPOS);
+                        assertFalse(reported.note().contains("acme: link"), "F1: the report does not say link: " + reported.note());
+                        assertContains(reported.note(), "acme: none", "F1: it says none: " + reported.note());
+                        assertContains(reported.note(), "released", "F1: and that the link was released: " + reported.note());
+                        assertEquals(Mode.NONE, reported.mode(), "F1: the row's mode is none");
                         // The remedy the warning prints drops the records, by the operator's command.
                         MonoRepoCustody.Released released = MonoRepoCustody.release(failed, REPO);
                         assertEquals(Holding.NONE, released.held(), "R2: repo release sees nothing held");
@@ -394,6 +405,27 @@ public final class MonoRepoCacheClassTest {
                         CacheShapeRecord.Applied applied = CacheShapeRecord.read(child).get(CacheClass.REPOS);
                         assertTrue(applied != null && applied.perRepository(),
                                 "the record is restated from the holdings: " + (applied == null ? null : applied.mode()));
+                    }
+                })
+
+                .test("F2: a repository the parent no longer holds is refused before any repository moves", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        f.install(f.root, "git+file://" + f.secondRepo(null));
+                        Path dest = f.tmp.resolve("c-link2").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()
+                                .creation(choice(null, Map.of(CacheClass.REPOS, Mode.LINK)))));
+                        SkillStore child = new SkillStore(dest);
+                        assertEquals(0, run(new CacheCommand.SetCmd(), "--home", dest.toString(), "repos", "shared"), "set");
+                        // The parent lets go of zeta's checkout; the child still links both.
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(MonoRepos.homeCheckout(f.root, SECOND));
+                        CacheReshaper.Result result = quiet(() -> CacheReshaper.apply(child,
+                                CacheReshaper.Options.defaults(), false));
+                        assertEquals(Outcome.FAILED, of(result).outcome(), "the class failed");
+                        assertContains(of(result).error(), SECOND, "naming zeta: " + of(result).error());
+                        assertFalse(of(result).error().contains("applied in part"), "nothing moved: " + of(result).error());
+                        assertEquals(Holding.LINK, MonoRepos.holding(child, REPO), "acme still links");
+                        assertFalse(Files.exists(MonoRepos.homeCheckout(child, REPO)), "no repos/acme was made");
                     }
                 })
 

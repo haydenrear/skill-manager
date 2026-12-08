@@ -1195,8 +1195,8 @@ public final class CacheReshaper {
 
     /**
      * Before any {@code provision-checkout} step runs: every repository the
-     * class moves is still a link, there is a parent to read, and nothing is
-     * at its {@code repos/<name>}. A refusal here changes nothing, so the
+     * class moves is still a link, the parent home holds it with a readable
+     * checkout (or as its project), and nothing is at its {@code repos/<name>}. A refusal here changes nothing, so the
      * common failure (something already at one of the directories) leaves
      * every repository linking, not the first ones moved (R4).
      */
@@ -1204,11 +1204,30 @@ public final class CacheReshaper {
         for (Step step : steps) {
             if (step.action() != Action.PROVISION_CHECKOUT) continue;
             String repo = step.path().substring(step.path().lastIndexOf('/') + 1);
-            if (CacheResolver.parentHome(store) == null) {
+            Path parentRoot = CacheResolver.parentHome(store);
+            if (parentRoot == null) {
                 throw new IOException("this home has no parent home to provision " + repo + " from");
             }
             if (MonoRepos.holding(store, repo) != MonoRepos.Holding.LINK) {
                 throw new IOException(repo + " is no longer held as a link");
+            }
+            // What ProvisionHomeCheckout.provision reads (second review, F2):
+            // the parent holds the repository, and a checkout of it with its
+            // manifest is there to read (the project checkout aside, which
+            // provision states without reading a checkout).
+            SkillStore parent = new SkillStore(parentRoot);
+            MonoRepos.Holding parentHolds = MonoRepos.holding(parent, repo);
+            if (parentHolds == MonoRepos.Holding.NONE || MonoRepos.record(parent, repo).isEmpty()) {
+                throw new IOException("the parent home " + parentRoot + " does not hold mono-repo '" + repo
+                        + "'; there is nothing to provision from. Nothing was moved");
+            }
+            if (parentHolds != MonoRepos.Holding.PROJECT) {
+                Path source = MonoRepos.checkout(parent, repo).orElse(null);
+                if (source == null || !Files.isReadable(source.resolve(
+                        dev.skillmanager.model.MonoRepoParser.FILENAME))) {
+                    throw new IOException("the parent home " + parentRoot + " has no readable checkout of '"
+                            + repo + "' to provision from. Nothing was moved");
+                }
             }
             dev.skillmanager.store.ProvisionHomeCheckout.requireAbsentOrEmpty(
                     MonoRepos.homeCheckout(store, repo), repo);

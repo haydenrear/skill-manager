@@ -149,7 +149,9 @@ copy nobody can use does not refuse the repository's removal from the home it
 was made from. Releasing deletes nothing: the copy's record of the repository
 is marked `released` (it holds and reads none of it), and its member records
 stay until `skill-manager repo release <name> --home <copy>` drops them, after
-which the repository can be installed into the copy again.
+which the repository can be installed into the copy again. The copy's
+applied-shape record and the clone's report say `none` for each released
+repository.
 
 `shared` is the default for this class only, and it is stated at the mono-repo
 layer (the built-in profile `full` says `private`); a manifest, project, home

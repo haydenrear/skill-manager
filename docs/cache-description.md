@@ -527,8 +527,8 @@ skill-manager cache apply --home <home>
 ```
 
 Nothing is deleted by it. Before any repository moves, every one the class
-would move is checked: still a link, a parent home to read, nothing at its
-`repos/<name>`. If any check fails the class fails and every repository still
+would move is checked: still a link, a parent home that holds it with a
+readable checkout (or as its project), nothing at its `repos/<name>`. If any check fails the class fails and every repository still
 links. A failure while a checkout is being placed removes only the checkout
 that step placed, and only while the home's records still say link. Once a
 repository has its checkout, the home is removed from the primary clone's list
