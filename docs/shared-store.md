@@ -367,9 +367,18 @@ file named, and installed privately instead:
 | entry-point shebangs, `activate*`, `uv-receipt.toml`, `.pth`, `direct_url.json` | the store's text rewrite: build directory to this home |
 | `bin/python`, `pyvenv.cfg` `home` | left when the link reaches an executable; otherwise linked to the interpreter `uv python find` names now, and `home` set to its directory |
 | a `bin/` script whose `#!` names a Python outside the environment | pointed at `bin/python` |
-| `RECORD` rows of files under `bin/` | hash and size recomputed where the bytes changed |
+| `RECORD` rows of files under `bin/` | hash and size recomputed where the bytes changed; a `RECORD` with no such row is not written |
 | `bin/cli/<entry point>` | linked in the home from `uv-receipt.toml`'s entry points |
 | check | `bin/python` runs, reports this environment as `sys.prefix`, and `importlib.metadata.version(<name>)` is the keyed version; the declared tool is usable from `bin/cli` |
+
+**A rewritten file is private to the home.** A materialized file shares its
+bytes with the store's copy until something writes it. Every file a row of
+this table rewrites (an entry script, `pyvenv.cfg`, a `RECORD` holding an entry
+script's row) is from then on this home's own bytes in full, however small the
+change: for `httpie`, about 106 KB across six `RECORD` files. The check itself
+adds nothing: it runs `bin/python -B` with `PYTHONDONTWRITEBYTECODE=1` (MRC-17;
+it used to leave 8-20 KB of `.pyc` in each home). Bytecode a later run of the
+tool writes is the home's own too.
 
 A copy that fails any step is removed, its reference released, and the tool is
 installed privately with a warning that says which step.

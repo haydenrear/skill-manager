@@ -102,7 +102,11 @@ public class MonoRepoSktStatus {
             } catch (java.io.IOException noPlugin) {
                 notChecked = "this checkout's project home holds no tla-spec-dev plugin (" + noPlugin.getMessage() + ")";
             }
-            boolean hooksUnchanged = true;
+            // MRC-17 (#496): every check below starts FALSE and becomes true
+            // only by being observed. They used to start true, so a home with
+            // no plugin, or with an skt older than the section, gave a green
+            // node with no hook read and no skt output.
+            boolean hooksUnchanged = false;
             String hooksSeen = "not read";
             if (plugin != null) {
                 JsonNode manifest = MonoRepoSupport.readJson(plugin.resolve("hooks/hooks.json"));
@@ -128,11 +132,11 @@ public class MonoRepoSktStatus {
                 }
             }
 
-            boolean sectionPrinted = true;
-            boolean repositoryLine = true;
-            boolean linesVerbatim = true;
-            boolean noStaleLine = true;
-            boolean exitedZero = true;
+            boolean sectionPrinted = false;
+            boolean repositoryLine = false;
+            boolean linesVerbatim = false;
+            boolean noStaleLine = false;
+            boolean exitedZero = false;
             NodeResult result;
             SessionHooksKit.Run run = null;
             if (notChecked == null) {
@@ -149,18 +153,20 @@ public class MonoRepoSktStatus {
                 sectionPrinted = out.contains("\nmono-repos ") && out.contains("the `mono-repo` skill");
                 repositoryLine = out.contains("\n  " + MonoRepoSupport.REPO + "@" + head.substring(0, 7)
                         + " worktree, writable") && out.contains("2 members");
+                linesVerbatim = !statusLines.isEmpty();
                 for (String line : statusLines) linesVerbatim &= out.contains("\n    | " + line + "\n");
-                linesVerbatim &= !statusLines.isEmpty();
                 noStaleLine = !out.contains("derived data is stale") && !out.contains("no derived data");
             }
 
             boolean pass = childFile && fixtureLines && hooksUnchanged && exitedZero && sectionPrinted
                     && repositoryLine && linesVerbatim && noStaleLine;
             result = pass ? NodeResult.pass(ID)
-                    : NodeResult.fail(ID, "hooks=" + hooksSeen + " notChecked=" + notChecked + " stdout="
+                    : NodeResult.fail(ID, (notChecked == null ? "" : "NOT RUN: " + notChecked + ". ")
+                            + "hooks=" + hooksSeen + " notChecked=" + notChecked + " stdout="
                             + (run == null ? null : SessionHooksKit.head(run.stdout())));
             if (run != null) result = result.process(run.proc());
             return result
+                    .assertion("skt_status_was_run_against_this_home", notChecked == null)
                     .assertion("child_home_derived_file_describes_its_worktree", childFile)
                     .assertion("derived_file_carries_the_fixture_status_lines", fixtureLines)
                     .assertion("plugin_hook_registrations_and_scripts_unchanged", hooksUnchanged)

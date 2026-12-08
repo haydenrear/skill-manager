@@ -63,6 +63,12 @@ public final class SharedUvNpmStoreTest {
     private static final Path PYTHON = interpreter(onPath("python3", "python"));
     private static final Path NODE = onPath("node");
 
+    private static List<Path> bytecode(Path venv) throws IOException {
+        try (var walk = Files.walk(venv)) {
+            return walk.filter(p -> p.getFileName().toString().endsWith(".pyc")).sorted().toList();
+        }
+    }
+
     public static int run() throws Exception {
         Tests.Suite suite = Tests.suite("SharedUvNpmStoreTest");
 
@@ -355,7 +361,20 @@ public final class SharedUvNpmStoreTest {
                     Files.readAllLines(info.resolve("RECORD")).get(1), "other rows are left");
             assertEquals(0, SharedUvTool.repair(venv, python), "a second pass changes nothing");
 
+            // MRC-17 (coordinator addition 3): a RECORD none of whose rows
+            // changes is not written at all, so it stays the store's bytes.
+            // Read-only makes any write of it throw.
+            Path other = Files.createDirectories(sitePackages.resolve("other-2.0.dist-info"));
+            Files.writeString(other.resolve("RECORD"), "other/__init__.py,sha256=x,1\nother-2.0.dist-info/RECORD,,\n");
+            Files.setPosixFilePermissions(other.resolve("RECORD"), PosixFilePermissions.fromString("r--r--r--"));
+            Files.setPosixFilePermissions(info.resolve("RECORD"), PosixFilePermissions.fromString("r--r--r--"));
+            assertEquals(0, SharedUvTool.repair(venv, python), "no row changes: neither RECORD is opened for writing");
+            Files.setPosixFilePermissions(info.resolve("RECORD"), PosixFilePermissions.fromString("rw-r--r--"));
+
+            // MRC-17 (coordinator addition 2): the check writes no bytecode.
+            List<Path> pycBefore = bytecode(venv);
             SharedUvTool.verify(venv, "tool", "1.0");
+            assertEquals(pycBefore, bytecode(venv), "verify left no .pyc in the environment");
             assertEquals(venv.toRealPath().toString(), realPrefix(run(script.toString())).trim(),
                     "the repaired script runs in the environment");
             assertContains(failure(() -> SharedUvTool.verify(venv, "tool", "2.0")),

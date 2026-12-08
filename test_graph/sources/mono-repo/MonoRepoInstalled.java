@@ -55,9 +55,16 @@ public class MonoRepoInstalled {
             JsonNode beforeDoc = MonoRepoSupport.json(ctx, "list-before");
             boolean listedNothing = before.exitCode() == 0 && beforeDoc != null
                     && beforeDoc.path("repos").isArray() && beforeDoc.path("repos").size() == 0;
-            // A directory that is not yet a home refuses 'repo list' with not_a_home: that is no mono-repo listed.
+            // A directory that is not yet a home refuses 'repo list' with
+            // not_a_home: that is no mono-repo listed. MRC-17 (#496): only when
+            // the directory this node is about to install into really holds
+            // nothing a mono-repo could be recorded in. The refusal alone used
+            // to satisfy the control, so a home the command could not see (a
+            // wrong path, a damaged home) read as "nothing installed".
+            boolean holdsNoRecords = !Files.exists(root.resolve("installed"))
+                    && !Files.exists(repos) && !Files.exists(root.resolve("units.lock.toml"));
             boolean refusedNotAHome = before.exitCode() != 0 && beforeDoc != null
-                    && "not_a_home".equals(beforeDoc.path("error").asText());
+                    && "not_a_home".equals(beforeDoc.path("error").asText()) && holdsNoRecords;
             boolean controlNoRepoListed = listedNothing || refusedNotAHome;
             boolean controlNoCheckout = MonoRepoSupport.gitEntries(repos).isEmpty();
 

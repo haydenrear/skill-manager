@@ -68,10 +68,12 @@ import java.util.stream.Stream;
  * <h2>When the npm registry cannot be reached</h2>
  *
  * <p>The runner is installed by the product ({@code repo provision}, the npm
- * backend). If that fails for a reason that is the network's, this node
- * passes with {@code skipped = true} and the reason, and writes its fragment
- * with every field present and null, so the reading still carries its stable
- * fields and says why they are empty.
+ * backend). If that fails for a reason that looks like the network's, this
+ * node writes its fragment with every field present and null, so the reading
+ * still carries its stable fields and says why they are empty, and FAILS as
+ * NOT RUN (MRC-17, #496: it used to pass, so a reading with no measurement in
+ * it was a green node). {@code MONO_REPO_BUILD_OFFLINE_OK=1} is the explicit
+ * opt-out under which it passes with {@code skipped = true}.
  */
 public class AgenticCacheMonoRepoBuild {
 
@@ -282,8 +284,14 @@ public class AgenticCacheMonoRepoBuild {
         }
         fragment.put("second_worktree_build_df_delta_kib_shared_minus_private", null);
         AgenticCacheSupport.writeFragment(ctx, FRAGMENT, fragment);
-        NodeResult result = NodeResult.pass(SPEC.id())
-                .log("SKIPPED: " + reason)
+        boolean offlineOk = "1".equals(System.getenv("MONO_REPO_BUILD_OFFLINE_OK"));
+        NodeResult result = (offlineOk
+                ? NodeResult.pass(SPEC.id()).log("SKIPPED (MONO_REPO_BUILD_OFFLINE_OK=1): " + reason)
+                : NodeResult.fail(SPEC.id(), "NOT RUN: " + reason + ". Nothing was measured. Rerun with "
+                        + "the npm registry reachable, or set MONO_REPO_BUILD_OFFLINE_OK=1 to accept "
+                        + "a reading with no build in it")
+                        .log("NOT RUN: " + reason)
+                        .assertion("runner_provisioned_so_the_build_was_measured", false))
                 .metric("skipped", 1)
                 .publish("skipped", "true")
                 .publish("skipReason", reason);
