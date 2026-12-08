@@ -569,6 +569,22 @@ slice_models:
   - {module: CacheInternal, cfg: CacheInternal_regression_undeclaredshare.cfg, expectation: "regression-fails:NoTreeNamesAnotherHomeUnlessDeclaredLink"}
   - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink.cfg, expectation: "regression-fails:AWriteAttemptOnALinkIsRefused"}
   - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink_reach.cfg, expectation: "regression-fails:NoHomeWritesAnotherHomesTree"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): the cache slice
+  # brought to what MRC-7, MRC-8, MRC-9 and MRC-11 built.
+  - {module: CacheInternal, cfg: CacheInternal_apply.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_proof.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_store.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_probe_mixedclass.cfg, expectation: "probe-1-violations:ProbeNoClassIsPartMaterializedPartOwned"}
+  - {module: CacheInternal, cfg: CacheInternal_probe_reach.cfg, expectation: "probe-2-violations:ProbeNoEntryADeadReferenceNamesIsReclaimed"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_applyrepos.cfg, expectation: "regression-fails:ApplyNeverReshapesAnUnmovableClass"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_dryrunfromdescription.cfg, expectation: "regression-fails:ADryRunIsTheRealRunsPlan"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_inplaceapply.cfg, expectation: "regression-fails:AnInterruptedApplyLeavesTheOldShapeOrTheNew"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_prunereferenced_refs.cfg, expectation: "regression-fails:AStoreEntryIsNotReclaimedWhileReferenced"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_shapenotstored.cfg, expectation: "regression-fails:ApplyingTwiceChangesNothing"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_shapenotstored_link.cfg, expectation: "regression-fails:ALinkIsPresentOnlyIfDeclared"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_sharepm.cfg, expectation: "regression-fails:OnlyStoreClassesAreSharedThroughTheStore"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_unproventree.cfg, expectation: "regression-fails:ApplyNeverDeletesUniqueContent"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_unrelocatableplaced.cfg, expectation: "regression-fails:ASharedClassHoldsItsEntryOrATreeOfItsOwn"}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal.cfg, expectation: pass}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal_probe_reach.cfg, expectation: "probe-7-violations"}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_bytewalk.cfg, expectation: "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"}
