@@ -1413,7 +1413,7 @@ tickets:
   - id: MRC-18
     github_issue: https://github.com/haydenrear/skill-manager/issues/500
     title: "The unit suite is green on the CI runner and the full sweep is read on the final tip"
-    status: planned
+    status: merged
     role: implementation
     schedule_revision: 4
     wave: 10
