@@ -53,7 +53,7 @@ findings:
     kind: defect
     owner: epic agent
     disposition: fixed-in-ticket
-    summary: `home verify` walks cache/ although `home clone` never copies it, so a child's derived file naming its parent's clone failed the clone.
+    summary: "`home verify` walks cache/ although `home clone` never copies it, so a child's derived file naming its parent's clone failed the clone."
     detail: >
       Found by the live walk, not by a unit case: `home clone` of a home holding a mono-repo ended "clone verification
       FAILED ... FILE_CONTENT cache/mono-repos/<repo>.json (state)", because the child's file names the primary clone

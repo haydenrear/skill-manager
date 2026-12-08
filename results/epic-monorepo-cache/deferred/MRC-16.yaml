@@ -44,7 +44,7 @@ findings:
     kind: defect
     owner: epic agent
     disposition: recorded
-    summary: `home repair` does not examine a mono-repo member's projection ledger for the orphaned-record finding.
+    summary: "`home repair` does not examine a mono-repo member's projection ledger for the orphaned-record finding."
     detail: >
       HomeRepair.orphanedProjectionRecords lists `installed/*.projections.json` only. A member's ledger is
       `installed/<repo>/<unit>.projections.json`, so one that outlived its member is never reported as

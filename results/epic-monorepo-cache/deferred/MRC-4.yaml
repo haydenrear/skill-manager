@@ -56,7 +56,7 @@ findings:
       Metric (a) therefore counts enabled copies carrying the hook, which is
       what the agent is asked to load, not how many times a hook fired.
     reproduction: >
-      Claude: `claude --debug -p hi` in a checkout with both copies enabled logs
+      Claude: "`claude --debug -p hi` in a checkout with both copies enabled logs"
       `Skipping duplicate hook registration for plugin "<name>" from
       <name>@skill-manager-<hash> - already registered from another source`.
     why_deferred: >

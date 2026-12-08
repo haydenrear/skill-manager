@@ -69,7 +69,7 @@ findings:
       Nothing records that a class was shaped as a link. A link is "declared"
       when the description resolves the class to link now and the link names
       the parent's path. After `cache set <class> private` the link is still on
-      disk: `home verify` reports it as an undeclared path into another home,
+      disk: "`home verify` reports it as an undeclared path into another home,"
       and every write is still refused (the guard reads the disk first) with a
       message that says to remove the link by hand.
     reproduction: >

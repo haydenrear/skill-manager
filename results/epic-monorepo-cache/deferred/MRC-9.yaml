@@ -50,7 +50,7 @@ findings:
       is 308 bytes and starts `#!<home>/venvs/cowsay/bin/python`. Both run.
       The `RECORD` row is correct in both (the materialized one is recomputed).
       Staging is `<store>/v1/staging/<class>-<16 hex>-<nonce>/payload/`.
-      Evidence: `results/epic-monorepo-cache/tickets/MRC-9/live-check.txt`.
+      Evidence: "`results/epic-monorepo-cache/tickets/MRC-9/live-check.txt`."
     why_deferred: >
       Behaviour is the same and the form is one uv itself produces. Making the
       two byte-identical means shortening the store's staging path, which is
