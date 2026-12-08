@@ -543,6 +543,14 @@ slice_models:
   - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_concurrent.cfg,            expectation: "probe-1-violations:ProbeTwoCheckoutsNeverBuildOneKeyAtOnce"}
   - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_ownhash.cfg,          expectation: "regression-fails:FreshnessIsTheRunnersAnswer"}
   - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_percheckoutstore.cfg, expectation: "regression-fails:CheckoutsOfOneRepositoryShareTheRunnerStore"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-13 as built.
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_clone.cfg,                         expectation: pass}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_freshness.cfg,               expectation: "probe-1-violations:ProbeAPassedTargetIsAlwaysFresh"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_none.cfg,                    expectation: "probe-1-violations:ProbeACheckoutUnderNoneNeverBuilds"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_linkwrites.cfg,         expectation: "regression-fails:ALinkedStoreIsNeverWrittenByTheLinkingCheckout"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_nonecaches.cfg,         expectation: "regression-fails:ModeNoneCachesNothing"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_provisiononinstall.cfg, expectation: "regression-fails:ProvisioningIsExplicit"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_worktreesonly.cfg,      expectation: "regression-fails:CheckoutsOfOneRepositoryShareTheRunnerStore"}
 
   - {module: MonoRepoInternal, cfg: MonoRepoInternal.cfg,                        expectation: pass}
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_addshook.cfg,    expectation: "regression-fails:InstallingAMonoRepoAddsNoHook"}
