@@ -43,9 +43,16 @@ import java.util.stream.Stream;
  * MRC-4: one SessionStart command, one PostToolUse command, two scripts.
  *
  * <p>When this checkout's project home holds no tla-spec-dev plugin, or one
- * whose skt predates the mono-repo section, that is recorded
- * ({@code sktSection=not-checked: ...}) and the node asserts on the derived
- * file and the hook count only.
+ * whose skt predates the mono-repo section, the node FAILS as NOT RUN and
+ * publishes {@code sktSection=not-checked: ...} (MRC-17, #496): no skt ran,
+ * so there is nothing to pass on. A laptop gets the plugin from
+ * {@code project resolve}; a CI runner has no project home, so the workflow
+ * lays the plugin source down at the same path, pinned by sha ({@code TSD_SHA}
+ * in {@code .github/workflows/ci.yml}, #500).
+ *
+ * <p>Registered LAST in the graph. No other node reads what this one
+ * publishes, and a failed node stops every node planned after it, so placed
+ * before the five build nodes a missing plugin kept them from starting.
  */
 public class MonoRepoSktStatus {
     static final String ID = "mono.repo.skt.status";

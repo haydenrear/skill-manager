@@ -2029,8 +2029,11 @@ validationGraph {
      *       worktree home prints the mono-repo section with the fixture's
      *       status_lines verbatim, and the plugin's hook manifest holds the
      *       same registrations as before. Run from the tla-spec-dev plugin in
-     *       this checkout's project home; when that skt predates the section
-     *       the node records it and asserts on the derived file only.
+     *       this checkout's project home (on a CI runner, from the pinned
+     *       checkout ci.yml lays down there, #500); with no plugin, or an skt
+     *       that predates the section, the node fails as NOT RUN (MRC-17).
+     *       Registered LAST: nothing depends on it, and a failed node stops
+     *       the nodes planned after it, which used to be the five build nodes.
      *
      *   mono.repo.build.provisioned ....... MRC-13: `repo provision` installs
      *       the runner [build] pins; each target is listed in `repo show --json`
@@ -2067,9 +2070,8 @@ validationGraph {
         node("sources/mono-repo/MonoRepoPublishOneCommit.java")
         node("sources/mono-repo/MonoRepoSyncRestatesMembers.java")
         node("sources/mono-repo/MonoRepoCloseOutCustody.java")
-        // MRC-14 (#477): the derived data file, and skt status reading it.
+        // MRC-14 (#477): the derived data file. (skt status reading it is last.)
         node("sources/mono-repo/MonoRepoDerivedDataWritten.java")
-        node("sources/mono-repo/MonoRepoSktStatus.java")
         // MRC-13 (#476): builds through the pinned runner. Each provisions it
         // with `repo provision` and is SKIPPED (green, with the reason) when the
         // npm registry cannot be reached; see MonoRepoBuildSupport.
@@ -2078,5 +2080,9 @@ validationGraph {
         node("sources/mono-repo/MonoRepoBuildSecondHomeHit.java")
         node("sources/mono-repo/MonoRepoBuildLinkReadOnly.java")
         node("sources/mono-repo/MonoRepoBuildNoneNoCache.java")
+        // MRC-14 (#477): skt status reading the derived data. Last, so that a
+        // checkout with no tla-spec-dev plugin (#500) fails this node alone
+        // and the build nodes above have already run.
+        node("sources/mono-repo/MonoRepoSktStatus.java")
     }
 }
