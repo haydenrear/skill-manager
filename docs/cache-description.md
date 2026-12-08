@@ -283,7 +283,18 @@ skill-manager home clone --to <dir> [--from <home>]
 project or the destination's project defines. `--cache` is repeatable and wins
 over the profile for its class. Exit 2 for a name that is not a profile, class
 or mode; exit 1 for a mode the class cannot honour and for `link` when the
-source is not a home the copy can name as its parent.
+source is not a home the copy can name as its parent. A profile is held to the
+same rule as `--cache`: `--cache-profile cheap` for a copy at the operator
+root is refused, as `cache profile cheap` is in a home with no parent, and
+nothing is copied.
+
+A link at a cache-class path in the source is left out of the copy only when
+the source's cache description declares it; any other such link is reported
+as a leak. If a directory of projection records cannot be listed, `home clone`
+stops and names it rather than leave records that still point at the source
+home (other commands warn and name it). `home repair` also reports a mono-repo
+member's projection record (`installed/<repo>/<unit>.projections.json`) that
+outlived the member, and `--fix` deletes that record only.
 
 ### What the clone writes into `home.policy.toml`
 

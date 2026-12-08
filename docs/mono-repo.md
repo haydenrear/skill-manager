@@ -457,7 +457,14 @@ For a home that holds the repository as a git worktree or a link, the file
 names the parent home's clone (`checkout.object_store`,
 `build.cache.primary_checkout`). `home verify` lists it with the declared
 links, as it does `repos/<name>/.git`, and only when the file describes the
-home it is in.
+home it is in. The excuse is for a mention of the parent's clone of that
+repository (`<parent>/repos/<name>` or a path under it) and nothing else: any
+other mention of the parent home in the file is a leak, reported with the
+`repo derive` command (MRC-17; the whole file used to be excused).
+
+An `[agent]` entry point or notes file that is a link leaving the checkout is
+a problem line and is not shown as an entry; the outside path is printed
+nowhere.
 
 `repo show --json` says whether the file is **current**: it names this home,
 the checkout's commit, the manifest's content and whether the runner is
@@ -552,7 +559,7 @@ reports it as a problem.
 
 | command | does |
 | --- | --- |
-| `skill-manager repo provision <name> [--cache <mode>] [--fix]` | installs `@moonrepo/cli@<version>` through the npm backend into `<home>/npm/<name>/` when the home does not hold that version, records the `cli-lock.toml` row (`npm` / `@moonrepo/cli`, requested by the mono-repo), and places the output store for the resolved mode. `--cache` first states a mode for `moon-store` in the home's own layer. `--fix` writes the two workspace settings. Runs no target. |
+| `skill-manager repo provision <name> [--cache <mode>] [--fix]` | installs `@moonrepo/cli@<version>` through the npm backend into `<home>/npm/<name>/` when the home does not hold that version, records the `cli-lock.toml` row (`npm` / `<name>/@moonrepo/cli`, one per mono-repo, so two mono-repos may pin different runner versions; a row an older version wrote under `npm` / `@moonrepo/cli` is still read and is moved here), re-records it when the row names another pin, and places the output store for the resolved mode. `--cache` first states a mode for `moon-store` in the home's own layer; `--cache link` is refused in a home with no parent, as `cache set` is, and nothing is written. An entry the checkout and the shared store both hold with different bytes is kept in `.moon/cache/blobs.not-merged` or `manifests.not-merged` and reported by `repo show`. `--fix` writes the two workspace settings: the new text is built, parsed and checked before the file is written, a new key goes in at the indent of the keys beside it, and a file it cannot edit safely is left as it was with the lines to add printed. Runs no target. |
 | `skill-manager repo show <name> [--json]` | the `build` section below |
 | `skill-manager repo derive <name> [--check]` | rewrites the derived data by hand; see "For an agent" above |
 | `skill-manager repo env [<name>] [--dir <path>] --json` | the same section without the target list, for the mono-repo whose checkout contains `--dir` (default: the working directory). One cheap call; it is what `skt moon` makes. Exit `2` with `{"error": "no_repo"}` outside every checkout, `1` with `{"error": "no_build"}` when there is no `[build]` table. |
@@ -622,6 +629,24 @@ when nothing moved:
 It is never reported current: an input may have moved since, and only the
 runner can say. `build --all` does not select these artifacts; name one.
 
+### The target list is kept, and never waited on for long
+
+The runner's target list is kept at `<home>/cache/mono-repos/targets/<repo>.json`
+and reused while the checkout's commit, the runner's config files
+(`.moon/**/*.yml`, every `moon.yml`) and the runner version are unchanged: an
+unchanged checkout spawns nothing. Otherwise `moon query tasks` is asked once,
+for at most 10 s (MRC-17; `repo show`, `repo env`, `artifacts list|stale` and
+every checkout move used to wait up to 120 s on it). If it does not answer,
+`build.targets_known` is `false`, `targets_error` and a problem line name
+`skt moon query tasks`, no target is made up, and the checkout move that asked
+still succeeds. A derived file written while the targets were unknown reads
+`derived.current: false` until `repo derive` is run. There is no negative
+cache: while the runner hangs, each read waits the 10 s again.
+
+`skill-manager build` runs no runner step after a program that failed, halted
+or was rolled back; each such target is recorded `skipped` and named with the
+command that runs it.
+
 ### `repo show --json`: the `build` section
 
 ```json
@@ -631,7 +656,7 @@ runner can say. `build --all` does not select these artifacts; name one.
   "wrap": [], "exposes": ["*:*"],
   "provisioned": true, "installed_version": "2.6.8", "pin_matches": true,
   "binary": "<home>/npm/hello-mono-repo/lib/node_modules/@moonrepo/cli/node_modules/@moonrepo/core-macos-arm64/moon",
-  "lock": {"backend": "npm", "tool": "@moonrepo/cli", "version": "2.6.8", "requested_by": ["hello-mono-repo"]},
+  "lock": {"backend": "npm", "tool": "hello-mono-repo/@moonrepo/cli", "version": "2.6.8", "requested_by": ["hello-mono-repo"]},
   "run_in": "<home>/repos/hello-mono-repo",
   "runnable": true, "refusal": null,
   "door": "skt moon",
@@ -649,6 +674,7 @@ runner can say. `build --all` does not select these artifacts; name one.
   "run_log": "<home>/logs/repo-build/hello-mono-repo.jsonl", "run_log_schema": 1,
   "freshness": "runner-on-run",
   "notes": [],
+  "targets_known": true,
   "targets": [{
     "target": "cli:build", "project": "cli", "task": "build", "type": "build",
     "command": "sh build.sh", "inputs": ["hello_mono/**/*.py", "…"], "outputs": ["build"],

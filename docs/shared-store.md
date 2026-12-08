@@ -292,7 +292,13 @@ existing home is `cache apply` (MRC-11).
 platform, the `install_fingerprint` the lock records (the `skill-scripts/` tree,
 the script path and its args), and every file of the unit root the script runs
 from except `.git/`, `__pycache__/`, `.venv/` and `node_modules/` (derived trees
-that spell the home they stand in, so they differ in every home). The unit's bytes are in the key because
+that spell the home they stand in, so they differ in every home) and the
+packaging by-products `*.egg-info/`, `.eggs/`, `*.pyc` and `*.pyo` (MRC-17: a
+script that runs `pip install -e` on the unit writes them into the unit, and
+the key then moved on every run; `build/` and `dist/` still count, since they
+can be authored). A private run over a tree that came from the store releases
+the home's reference before the script runs, so a failed run never leaves the
+home claiming the entry. The unit's bytes are in the key because
 a script that installs the unit's own package builds a different tree from
 different sources, and the install fingerprint does not cover them.
 
