@@ -146,6 +146,13 @@ public final class CliShimPruner {
                 Fs.deleteRecursive(entry);
                 pruned.add(new Pruned(entry, reason));
                 Log.info("cli: pruned bin/cli/%s — %s", name, reason);
+                // MRC-21 (#504): the record of the entry point goes with it.
+                try {
+                    dev.skillmanager.store.TreeRecord.forget(homeRoot, ClassTools.entryPointRel(name));
+                } catch (IOException unreadable) {
+                    Log.warn("cli: pruned bin/cli/%s; its install record could not be removed (%s)",
+                            name, unreadable.getMessage());
+                }
             } catch (IOException cannotDelete) {
                 Log.warn("cli: could not prune bin/cli/%s (%s): %s",
                         name, reason, cannotDelete.getMessage());

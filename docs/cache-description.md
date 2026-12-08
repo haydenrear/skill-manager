@@ -480,7 +480,7 @@ exit code is 1.
 `bin/cli/<name>` and `-> lazy` replaces it with a cold shim; `-> private` and
 `-> shared` put the installed one back over whatever stands there. Before any
 of those, a regular file at `bin/cli/<name>` must be one of: the file an
-install or materialization recorded (`cache/tree-records/bin-cli-<name>.json`,
+install or materialization recorded (`cache/tree-records/bin__cli__<name>.json`,
 written beside the tree's record); the same bytes the parent home holds at that
 path; or an unchanged copy of the store entry's. A link and a cold shim need no
 proof. A file that is none of those (a wrapper somebody edited, a script some
