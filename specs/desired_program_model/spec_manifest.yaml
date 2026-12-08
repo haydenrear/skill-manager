@@ -559,6 +559,12 @@ slice_models:
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_localdir.cfg,    expectation: "regression-fails:ASubpathInstallKeepsItsGitIdentity"}
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_memberpin.cfg,   expectation: "regression-fails:NoMemberIsApartFromItsRepository"}
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_recursive.cfg,   expectation: "regression-fails:MembershipIsExactlyTheListedSet"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-10, MRC-14
+  # and MRC-16 as built (the flat-name rule; derived data after an outside move).
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_outside.cfg,                  expectation: pass}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_probe_reach.cfg,              expectation: "probe-2-violations:ProbeDerivedDataIsCurrentEvenAfterAnOutsideMove"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_lastinstalled.cfg, expectation: "regression-fails:ALaterInstallNeverTakesAFlatName"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_trustsfile.cfg,    expectation: "regression-fails:ADerivedFileReportedCurrentIsCurrent"}
 
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal.cfg,                             expectation: pass}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_projectisrepo.cfg,               expectation: pass}
