@@ -515,6 +515,193 @@ public final class MonoRepoSyncPublishTest {
                     }
                 })
 
+                .test("MRC-17: a rejected push says the commit is kept and unpublished, and publishing again pushes that one commit", () -> {
+                    // pr-489 #7.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        SkillStore child = f.worktreeHome(f.root, "ticket-19");
+                        Path checkout = MonoRepos.homeCheckout(child, REPO);
+                        Files.writeString(checkout.resolve("skills/alpha/SKILL.md"), "alpha edited\n");
+                        Path hook = f.bare.resolve("hooks/pre-receive");
+                        Files.createDirectories(hook.getParent());
+                        Files.writeString(hook, "#!/bin/sh\necho 'policy says no' >&2\nexit 1\n");
+                        hook.toFile().setExecutable(true);
+
+                        MonoRepoPublisher publisher = new MonoRepoPublisher(child, PullRequestOpener.none());
+                        UnitPublisher.Options opts = new UnitPublisher.Options("T-19", null, null, null, false, false, null);
+                        UnitPublisher.Result rejected = quiet(() -> publisher.publish(REPO, opts, "T-19", List.of()));
+                        assertEquals(UnitPublisher.Status.PUSH_REJECTED, rejected.status(), "the push is rejected");
+                        String commit = MonoRepoFixture.head(checkout);
+                        String branch = MonoRepos.homeBranch(child);
+                        assertTrue(!f.head.equals(commit), "the commit was made");
+                        assertEquals(branch, GitOps.currentBranch(checkout), "and is kept on the home's branch");
+                        assertEquals("", MonoRepoFixture.git(f.bare, "branch", "--list", "skill/*").strip(), "the remote has nothing");
+                        for (InstalledUnit member : MonoRepos.memberRecords(child, REPO)) {
+                            assertEquals(commit, member.gitHash(), member.name() + " names the checkout's commit");
+                        }
+                        assertContains(rejected.detail(), "is kept on " + branch, "the result says the commit is kept");
+                        assertContains(rejected.detail(), "records name it", "that the records name it");
+                        assertContains(rejected.detail(), "no remote has it", "that it is on no remote");
+                        assertContains(rejected.detail(), "repo publish " + REPO + " --ticket T-19",
+                                "and the command that pushes it again");
+                        assertContains(rejected.detail(), "policy says no", "with what the remote said");
+
+                        Files.delete(hook);
+                        UnitPublisher.Result again = quiet(() -> publisher.publish(REPO, opts, "T-19", List.of()));
+                        assertTrue(again.ok(), "the second publish goes out: " + again.detail());
+                        assertEquals(commit, MonoRepoFixture.head(checkout), "without making a second commit");
+                        assertEquals(commit, MonoRepoFixture.git(f.bare, "rev-parse", "skill/T-19-acme").strip(),
+                                "the remote branch is the commit that was kept");
+                        assertEquals("1", MonoRepoFixture.git(f.bare, "rev-list", "--count",
+                                f.head + "..skill/T-19-acme").strip(), "exactly one commit");
+                    }
+                })
+
+                .test("MRC-17: a member that cannot leave the lock stops the removal, with every record and lock row kept", () -> {
+                    // pr-489 #3. It used to be logged, and its records dropped anyway.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        Path lock = dev.skillmanager.lock.UnitsLockReader.defaultPath(f.root);
+                        assertTrue(dev.skillmanager.lock.UnitsLockReader.read(lock).get("acme/alpha").isPresent(),
+                                "the install locked alpha");
+                        Path jam = jamLock(lock);
+
+                        MonoRepoRemover.Outcome stopped = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
+                        assertEquals(MonoRepoRemover.FAILED_EXIT_CODE, stopped.exitCode(), "the removal stops: " + stopped.detail());
+                        assertContains(stopped.detail(), "acme/alpha", "naming the member");
+                        assertContains(stopped.detail(), "is still installed", "what is left");
+                        assertContains(stopped.detail(), "repo release " + REPO, "and the command that finishes it");
+                        assertTrue(MonoRepos.isInstalled(f.root, REPO), "the repository's record is kept");
+                        assertEquals(2, MonoRepos.memberRecords(f.root, REPO).size(), "with every member's");
+                        assertTrue(Files.isDirectory(primary.resolve(".git")), "and the checkout");
+                        for (String member : List.of("acme/alpha", "acme/beta")) {
+                            assertTrue(dev.skillmanager.lock.UnitsLockReader.read(lock).get(member).isPresent(),
+                                    "the lock still lists " + member + ", as installed/ does");
+                        }
+
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(jam);
+                        MonoRepoRemover.Outcome gone = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
+                        assertEquals(0, gone.exitCode(), "running it again finishes: " + gone.detail());
+                        assertFalse(MonoRepos.isInstalled(f.root, REPO), "no record is left");
+                        for (String member : List.of("acme/alpha", "acme/beta")) {
+                            assertTrue(dev.skillmanager.lock.UnitsLockReader.read(lock).get(member).isEmpty(),
+                                    "and no lock row for " + member);
+                        }
+                    }
+                })
+
+                .test("MRC-17: a checkout that cannot be deleted after its members left leaves the lock agreeing with the records", () -> {
+                    // pr-489 #3, second half: release() throwing after the unprojection loop.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        Path lock = dev.skillmanager.lock.UnitsLockReader.defaultPath(f.root);
+                        java.io.File locked = primary.resolve("cli").toFile();
+                        assertTrue(locked.setWritable(false, false), "the directory is made read-only");
+                        try {
+                            MonoRepoRemover.Outcome stopped = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
+                            assertEquals(MonoRepoRemover.FAILED_EXIT_CODE, stopped.exitCode(), "the removal fails: " + stopped.detail());
+                            assertContains(stopped.detail(), "could not be removed", "saying the checkout is the cause");
+                            assertContains(stopped.detail(), "repo release " + REPO, "and the command that finishes it");
+                            assertTrue(MonoRepos.isInstalled(f.root, REPO), "the repository is still recorded");
+                            assertEquals(2, MonoRepos.memberRecords(f.root, REPO).size(), "with its members");
+                            for (String member : List.of("acme/alpha", "acme/beta")) {
+                                assertTrue(dev.skillmanager.lock.UnitsLockReader.read(lock).get(member).isPresent(),
+                                        "and the lock lists " + member + " again");
+                            }
+                        } finally {
+                            locked.setWritable(true, false);
+                        }
+                    }
+                })
+
+                .test("MRC-17: sync does not drop the record of a leaving member it could not unproject", () -> {
+                    // pr-489 #3, the reconcile half.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+                        Path lock = dev.skillmanager.lock.UnitsLockReader.defaultPath(f.root);
+                        String upstream = f.upstream(work -> MonoRepoFixture.git(work, "rm", "-r", "-q", "plugins/beta"));
+                        Path jam = jamLock(lock);
+
+                        Captured failed = sync(f.root, REPO, "--skip-mcp");
+                        assertTrue(failed.rc != 0, "the sync fails");
+                        assertContains(failed.stdout + failed.stderr, "acme/beta", "naming the member");
+                        assertTrue(new UnitStore(f.root).read("acme/beta").isPresent(), "its record is kept");
+                        assertTrue(dev.skillmanager.lock.UnitsLockReader.read(lock).get("acme/beta").isPresent(),
+                                "beside its lock row");
+                        assertEquals(f.head, MonoRepoFixture.head(checkout), "and the checkout was put back");
+                        assertEquals(f.head, MonoRepos.record(f.root, REPO).orElseThrow().gitHash(),
+                                "where the repository's record says it is");
+
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(jam);
+                        Captured done = sync(f.root, REPO, "--skip-mcp");
+                        assertEquals(0, done.rc, "the next sync finishes: " + done.stderr + done.stdout);
+                        assertEquals(upstream, MonoRepoFixture.head(checkout), "at upstream");
+                        assertTrue(new UnitStore(f.root).read("acme/beta").isEmpty(), "with the member gone");
+                        assertTrue(dev.skillmanager.lock.UnitsLockReader.read(lock).get("acme/beta").isEmpty(),
+                                "from the lock too");
+                    }
+                })
+
+                .test("MRC-17: repo show reports records that name another commit than the checkout, with the command", () -> {
+                    // pr-489 #8. The state a refused manifest leaves when the checkout cannot be put back.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        assertFalse(String.join("\n", problems(f.root)).contains("its checkout is at"),
+                                "records and checkout agree after an install");
+                        f.commitIn(primary, null, "cli/main.py", "print('moved without its records')\n");
+                        String at = MonoRepoFixture.head(primary);
+                        String shown = String.join("\n", problems(f.root));
+                        assertContains(shown, "name commit " + f.head.substring(0, 8), "the commit the records name");
+                        assertContains(shown, "its checkout is at " + at.substring(0, 8), "the commit the checkout is at");
+                        assertContains(shown, "sync " + REPO, "and the command that restates them");
+                        MonoRepos.restateFromCheckout(f.root, REPO);
+                        assertFalse(String.join("\n", problems(f.root)).contains("its checkout is at"),
+                                "restated, it is no longer a problem");
+                    }
+                })
+
+                .test("MRC-17 pin: home sync into a PROJECT checkout refuses a dirty tree and merges onto the developer's branch when it is clean", () -> {
+                    // pr-489 #4, deferred. Whole-home `sync` does not move a project
+                    // checkout; `home sync --to <project>` does, when its tree is clean.
+                    // Whether it should is a design decision; this pins what it does.
+                    try (Fixture f = Fixture.create()) {
+                        Files.writeString(f.work.resolve("skill-project.toml"), "[project]\nname = \"acme-dev\"\n");
+                        Files.createDirectories(f.work.resolve(".git/info"));
+                        Files.writeString(f.work.resolve(".git/info/exclude"), ".skill-manager/\n");
+                        MonoRepoFixture.commit(f.work);
+                        SkillStore own = MonoRepoFixture.home(f.work.resolve(".skill-manager"));
+                        quiet(() -> ProjectMonoRepos.resolve(own, null, SkillProjectParser.load(f.work), true));
+                        assertEquals(Holding.PROJECT, MonoRepos.holding(own, REPO), "the project is the mono-repo");
+                        // A ticket home below a project home lives in a git worktree of the project.
+                        Path ticketTree = f.tmp.resolve("ticket-p");
+                        MonoRepoFixture.git(f.work, "worktree", "add", "-q", "-b", "ticket-p", ticketTree.toString());
+                        SkillStore ticket = MonoRepoFixture.home(ticketTree.resolve(".skill-manager"));
+                        HomeProvenance.recordDescent(own.root(), ticket.root());
+                        ProvisionHomeCheckout.provision(own, ticket, REPO, null);
+                        Path leaf = MonoRepos.checkout(ticket, REPO).orElseThrow();
+                        f.commitIn(leaf, ticket, "skills/alpha/SKILL.md", "from the ticket\n");
+
+                        String before = MonoRepoFixture.head(f.work);
+                        Files.writeString(f.work.resolve("cli/main.py"), "print('the developer is mid-edit')\n");
+                        MonoRepoCustody.RepoSync refused = MonoRepoCustody.syncToParent(ticket, own, false).get(0);
+                        assertEquals(MonoRepoCustody.SyncStatus.REFUSED, refused.status(), refused.detail());
+                        assertContains(refused.detail(), "Nothing was changed", "the refusal says nothing changed");
+                        assertEquals(before, MonoRepoFixture.head(f.work), "the developer's branch did not move");
+                        assertEquals("print('the developer is mid-edit')\n", Files.readString(f.work.resolve("cli/main.py")),
+                                "and the edit is as it was");
+
+                        MonoRepoFixture.git(f.work, "checkout", "-q", "--", "cli/main.py");
+                        MonoRepoCustody.RepoSync merged = MonoRepoCustody.syncToParent(ticket, own, false).get(0);
+                        assertEquals(MonoRepoCustody.SyncStatus.MERGED, merged.status(), merged.detail());
+                        assertEquals("main", GitOps.currentBranch(f.work), "the developer stays on their branch");
+                        assertEquals(MonoRepoFixture.head(leaf), MonoRepoFixture.head(f.work), "which now holds the ticket's commit");
+                    }
+                })
+
                 .test("a home that links to the primary keeps it; repo release --dry-run changes nothing", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);
@@ -713,6 +900,18 @@ public final class MonoRepoSyncPublishTest {
         }
 
         @Override public void close() { harness.close(); }
+    }
+
+    /** Make the lock unwritable: its temp file's name is taken by a non-empty directory. */
+    private static Path jamLock(Path lock) throws IOException {
+        Path jam = lock.resolveSibling(lock.getFileName().toString() + ".tmp");
+        Files.createDirectories(jam.resolve("taken"));
+        return jam;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> problems(SkillStore store) throws IOException {
+        return (List<String>) RepoCommand.describeCheckout(store, REPO).get("problems");
     }
 
     private static List<String> names(List<InstalledUnit> units) {

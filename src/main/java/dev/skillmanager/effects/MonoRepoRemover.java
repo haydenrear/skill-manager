@@ -112,20 +112,93 @@ public final class MonoRepoRemover {
                 flat.put(member, member.unitKind() != null
                         && locator.holdsFlatName(member.name(), member.unitKind()));
             }
+            // MRC-17 (#496): a member whose unprojection failed used to be
+            // logged and its records dropped with the rest, so units.lock kept
+            // a row no record described; and a checkout that could not be
+            // removed left the repository installed with its lock rows gone.
+            // Now the removal stops at the first failure, with every record
+            // kept and the lock rows of the members put back beside them.
+            java.nio.file.Path lockPath = dev.skillmanager.lock.UnitsLockReader.defaultPath(store);
+            dev.skillmanager.lock.UnitsLock lockBefore = dev.skillmanager.lock.UnitsLockReader.read(lockPath);
+            List<String> unprojected = new ArrayList<>();
             for (Map.Entry<InstalledUnit, Boolean> entry : flat.entrySet()) {
                 InstalledUnit member = entry.getKey();
-                try {
-                    new LiveInterpreter(store, gw).run(RemoveUseCase.buildMemberLeaveProgram(
-                            store, gw, member.name(), member.unitKind(), entry.getValue()));
-                } catch (IOException | RuntimeException failed) {
-                    Log.warn("%s: its agent projection could not be removed: %s", member.name(),
-                            failed.getMessage());
+                String why = leave(store, gw, member, entry.getValue());
+                if (why != null) {
+                    boolean restored = restoreLockRows(lockPath, lockBefore, names);
+                    return new Outcome(FAILED_EXIT_CODE, repo, holds, names, stopped(store, repo,
+                            member.name() + " could not be taken out of the agents and the lock: " + why,
+                            unprojected, restored));
                 }
+                unprojected.add(member.name());
             }
-            MonoRepoCustody.Released released = MonoRepoCustody.release(store, repo, force);
+            MonoRepoCustody.Released released;
+            try {
+                released = MonoRepoCustody.release(store, repo, force);
+            } catch (IOException | RuntimeException failed) {
+                if (!MonoRepos.isInstalled(store, repo)) throw failed;
+                boolean restored = restoreLockRows(lockPath, lockBefore, names);
+                return new Outcome(FAILED_EXIT_CODE, repo, holds, names, stopped(store, repo,
+                        "its checkout could not be removed: " + failed.getMessage(), unprojected, restored));
+            }
             return new Outcome(0, repo, holds, names, released.detail());
         } catch (IOException | RuntimeException failed) {
             return new Outcome(FAILED_EXIT_CODE, repo, holds, names, failed.getMessage());
         }
+    }
+
+    /**
+     * Unproject one member and take its lock row. Null when it is done, else
+     * why not. "Done" is read from what is left, not from the program's
+     * word: the member has no binding recorded and no row in the lock.
+     */
+    static String leave(SkillStore store, GatewayConfig gw, InstalledUnit member, boolean holdsFlatName) {
+        try {
+            new LiveInterpreter(store, gw).run(RemoveUseCase.buildMemberLeaveProgram(
+                    store, gw, member.name(), member.unitKind(), holdsFlatName));
+            if (!new dev.skillmanager.bindings.BindingStore(store).read(member.name()).bindings().isEmpty()) {
+                return "a binding of it is still recorded (its projection into an agent was not removed)";
+            }
+            java.nio.file.Path lockPath = dev.skillmanager.lock.UnitsLockReader.defaultPath(store);
+            if (dev.skillmanager.lock.UnitsLockReader.read(lockPath).get(member.name()).isPresent()) {
+                return lockPath + " still holds its row (the file could not be written)";
+            }
+            return null;
+        } catch (IOException | RuntimeException failed) {
+            return failed.getMessage() == null ? failed.toString() : failed.getMessage();
+        }
+    }
+
+    /** Put back the lock rows {@code before} held for {@code members}; false when that failed too. */
+    static boolean restoreLockRows(java.nio.file.Path lockPath, dev.skillmanager.lock.UnitsLock before,
+                                   List<String> members) {
+        try {
+            dev.skillmanager.lock.UnitsLock now = dev.skillmanager.lock.UnitsLockReader.read(lockPath);
+            dev.skillmanager.lock.UnitsLock restored = now;
+            for (String member : members) {
+                Optional<dev.skillmanager.lock.LockedUnit> row = before.get(member);
+                if (row.isPresent() && now.get(member).isEmpty()) restored = restored.withUnit(row.get());
+            }
+            if (restored != now) dev.skillmanager.lock.UnitsLockWriter.atomicWrite(restored, lockPath);
+            return true;
+        } catch (IOException | RuntimeException failed) {
+            Log.warn("could not put the lock rows back in %s: %s", lockPath, failed.getMessage());
+            return false;
+        }
+    }
+
+    private static String stopped(SkillStore store, String repo, String why, List<String> unprojected,
+                                  boolean lockRestored) {
+        String again = (dev.skillmanager.store.HomeDescriptor.cliInvocation(store.root()) + " repo release "
+                + dev.skillmanager.store.HomeDescriptor.shellQuote(repo) + " "
+                + dev.skillmanager.store.HomeDescriptor.homeArg(store.root())).strip();
+        return "the removal of mono-repo '" + repo + "' stopped part way: " + why + ". The repository "
+                + "is still installed: its record and every member's record are kept"
+                + (lockRestored ? ", and the lock lists every member again" : "; the lock could NOT be "
+                        + "put back and may lack rows for its members")
+                + ". " + (unprojected.isEmpty() ? "No member was taken out of the agents"
+                        : unprojected.size() + " member(s) were already taken out of the agents and are "
+                                + "not loaded by them now: " + String.join(", ", unprojected))
+                + ". Fix the cause, then finish the removal with: " + again;
     }
 }

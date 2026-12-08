@@ -437,7 +437,9 @@ public final class MonoRepoCustody {
                     + " --home <that home>`)");
         }
         List<String> linking = new ArrayList<>();
-        for (Path child : descendants(store)) {
+        Set<Path> candidates = new LinkedHashSet<>(descendants(store));
+        candidates.addAll(recordedLinkers(checkout));
+        for (Path child : candidates) {
             SkillStore childStore = new SkillStore(child);
             if (MonoRepos.holding(childStore, repo) != Holding.LINK) continue;
             Optional<Path> reads = MonoRepos.checkout(childStore, repo);
@@ -469,6 +471,69 @@ public final class MonoRepoCustody {
         if (reasons.isEmpty()) return Optional.empty();
         return Optional.of("the primary clone of mono-repo '" + repo + "' at " + checkout
                 + " cannot be removed: " + String.join("; ", reasons) + ". Nothing was changed.");
+    }
+
+    private static final String LINKERS_FILE = "skill-manager-linkers";
+
+    /**
+     * Note in {@code checkout}'s own {@code .git} that {@code linker} reads it
+     * as a link. MRC-17 (#496): {@link #primaryRemovalRefusal} found linking
+     * homes only by walking the child-home registry downward, so a home that
+     * linked without being registered there ({@code home clone --cache
+     * repos=link}) was not seen, and removing the clone took its checkout
+     * away. The note lives with the clone it protects, so whoever removes the
+     * clone reads it. An entry is only a candidate: it counts while that home
+     * still exists and still links to this checkout.
+     *
+     * <p>Written only where {@code .git} is a directory (a primary or private
+     * clone, or the project checkout). Best effort: a note that cannot be
+     * written is reported, not fatal.
+     */
+    public static void recordLinker(Path checkout, SkillStore linker) {
+        rewriteLinkers(checkout, linker, true);
+    }
+
+    /** Take {@code linker} out of {@code checkout}'s note: it no longer links. */
+    public static void dropLinker(Path checkout, SkillStore linker) {
+        rewriteLinkers(checkout, linker, false);
+    }
+
+    private static void rewriteLinkers(Path checkout, SkillStore linker, boolean add) {
+        if (checkout == null || linker == null) return;
+        Path gitDir = checkout.resolve(".git");
+        if (!Files.isDirectory(gitDir)) return;
+        Path file = gitDir.resolve(LINKERS_FILE);
+        String home = linker.root().toAbsolutePath().normalize().toString();
+        try {
+            Set<String> lines = new LinkedHashSet<>();
+            if (Files.isRegularFile(file)) {
+                for (String line : Files.readAllLines(file)) if (!line.isBlank()) lines.add(line.strip());
+            }
+            boolean changed = add ? lines.add(home) : lines.remove(home);
+            if (!changed) return;
+            if (lines.isEmpty()) Files.deleteIfExists(file);
+            else Files.writeString(file, String.join("\n", lines) + "\n");
+        } catch (IOException | RuntimeException failed) {
+            dev.skillmanager.util.Log.warn("could not note in %s that %s links to this checkout: %s",
+                    file, home, failed.getMessage());
+        }
+    }
+
+    /** The homes {@code checkout}'s note names, that still exist. */
+    static List<Path> recordedLinkers(Path checkout) {
+        Path file = checkout.resolve(".git").resolve(LINKERS_FILE);
+        List<Path> out = new ArrayList<>();
+        if (!Files.isRegularFile(file)) return out;
+        try {
+            for (String line : Files.readAllLines(file)) {
+                if (line.isBlank()) continue;
+                Path home = Path.of(line.strip()).toAbsolutePath().normalize();
+                if (Files.isDirectory(home)) out.add(home);
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            // No note that can be read: the registry walk is what is left.
+        }
+        return out;
     }
 
     /** Homes registered below {@code store}, at any depth. */
@@ -570,7 +635,10 @@ public final class MonoRepoCustody {
                 detail = "removed the " + (holds == Holding.PRIMARY ? "primary" : "private")
                         + " clone at " + own;
             }
-            case LINK -> detail = "dropped the link; the parent's checkout is untouched";
+            case LINK -> {
+                MonoRepos.checkout(home, repo).ifPresent(read -> dropLinker(read, home));
+                detail = "dropped the link; the parent's checkout is untouched";
+            }
             case PROJECT -> detail = "dropped the records; the project checkout is untouched";
             default -> detail = "dropped the records; this home held no checkout"
                     + (deletes ? " (" + own + " was already gone)" : "");

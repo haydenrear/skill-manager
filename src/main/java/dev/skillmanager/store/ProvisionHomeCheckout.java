@@ -220,6 +220,9 @@ public final class ProvisionHomeCheckout {
                 requireAbsentOrEmpty(dest, repo);
                 MonoRepos.restate(child, manifest, source, MonoRepos.PLACE_LINK,
                         parentRecord.origin(), parentRecord.installSource());
+                // MRC-17 (#496): a linking home left no trace where the removal
+                // of the clone it reads could find it.
+                MonoRepoCustody.recordLinker(source, child);
                 return new Outcome(repo, Holding.LINK, source, mode, decision, notes);
             }
             case SHARED -> {

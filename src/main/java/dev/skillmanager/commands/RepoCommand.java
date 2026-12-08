@@ -793,6 +793,35 @@ public final class RepoCommand implements Callable<Integer> {
         co.put("object_store", trees.isEmpty() ? checkout.toString() : trees.get(0).toString());
         out.put("checkout", co);
         out.put("manifest", manifest.manifestPath().toString());
+        // MRC-17 (#496): a sync whose manifest was refused and whose checkout
+        // could not be put back leaves the records naming one commit and the
+        // checkout at another (so does a commit made by hand). Both commits
+        // were printed and nothing said they disagree, or what to run.
+        String at = git ? GitOps.headHash(checkout) : null;
+        if (at != null && record.gitHash() != null && !record.gitHash().isBlank()
+                && !at.equals(record.gitHash())) {
+            problems.add("the records of '" + name + "' name commit " + shortHash(record.gitHash())
+                    + " and its checkout is at " + shortHash(at) + ": its members are recorded as they "
+                    + "were at " + shortHash(record.gitHash()) + ", not as checked out. Run: "
+                    + (dev.skillmanager.store.HomeDescriptor.cliInvocation(store.root()) + " sync " + dev.skillmanager.store.HomeDescriptor.shellQuote(name)
+                            + " " + dev.skillmanager.store.HomeDescriptor.homeArg(store.root())).strip()
+                    + "  (it re-reads the member list and restates every record from the checkout"
+                    + (holding == Holding.LINK ? "" : ", after moving the checkout to its upstream") + ")");
+        }
+        // MRC-17 (#496): what an install or sync kept on a record as an
+        // outstanding error was not shown here.
+        List<InstalledUnit> withErrors = new ArrayList<>();
+        withErrors.add(record);
+        withErrors.addAll(MonoRepos.memberRecords(store, name));
+        for (InstalledUnit unit : withErrors) {
+            if (unit.errors() == null) continue;
+            for (InstalledUnit.UnitError error : unit.errors()) {
+                problems.add(unit.name() + ": " + error.kind() + ": " + error.message() + ". Run: "
+                        + (dev.skillmanager.store.HomeDescriptor.cliInvocation(store.root()) + " sync "
+                                + dev.skillmanager.store.HomeDescriptor.shellQuote(name) + " "
+                                + dev.skillmanager.store.HomeDescriptor.homeArg(store.root())).strip());
+            }
+        }
 
         List<Map<String, Object>> roots = new ArrayList<>();
         for (MonoRepoManifest.SourceRoot root : manifest.sources()) {

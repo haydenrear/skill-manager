@@ -1082,6 +1082,21 @@ public final class LiveInterpreter implements ProgramInterpreter {
      *       {@code <agentPluginsDir>/<name>} entries.</li>
      * </ol>
      */
+    private static List<String> holdersOfTheirFlatName(dev.skillmanager.store.UnitLocator locator,
+                                                       List<String> plugins) {
+        List<String> out = new ArrayList<>();
+        for (String name : plugins) {
+            boolean member = !dev.skillmanager.store.UnitLocator.leaf(name).equals(name);
+            if (member && !locator.holdsFlatName(name, dev.skillmanager.model.UnitKind.PLUGIN)) {
+                Log.info("agents: %s is not registered with any harness: another installed plugin "
+                        + "already goes by '%s' there", name, dev.skillmanager.store.UnitLocator.leaf(name));
+                continue;
+            }
+            out.add(name);
+        }
+        return out;
+    }
+
     private EffectReceipt refreshHarnessPlugins(SkillEffect.RefreshHarnessPlugins e, EffectContext ctx) {
         List<ContextFact> facts = new ArrayList<>();
         int failed = 0;
@@ -1103,8 +1118,16 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // for plugins removed in the same program — the marketplace.json
         // already excludes them, so we just need the harness to drop its
         // own record.
-        List<String> reinstall = e.reinstall();
-        List<String> uninstall = e.uninstall();
+        // MRC-17 (#496): two mono-repo members can share a plugin name
+        // (acme/x and zeta/x). The marketplace lists one of them, the holder
+        // of the flat name, and the other is "not projected". Its name used
+        // to be mapped to the same leaf and passed to the harness anyway,
+        // which re-registered the HOLDER's entry and reported success under
+        // the other member's name. A member that does not hold its flat name
+        // is now left out of both lists.
+        dev.skillmanager.store.UnitLocator flatNames = new dev.skillmanager.store.UnitLocator(ctx.store());
+        List<String> reinstall = holdersOfTheirFlatName(flatNames, e.reinstall());
+        List<String> uninstall = holdersOfTheirFlatName(flatNames, e.uninstall());
 
         // Legacy cleanup: pre-marketplace builds left symlinks under
         // <agentPluginsDir>/<name>. Drop them so the harness doesn't
