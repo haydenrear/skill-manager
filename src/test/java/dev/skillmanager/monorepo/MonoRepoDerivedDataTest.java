@@ -391,6 +391,50 @@ public final class MonoRepoDerivedDataTest {
                     assertFalse(RepoAgent.NONE.declared(), "no table is no advice");
                 })
 
+                .test("MRC-17: [agent] paths that are links out of the checkout are a problem and are not shown", () -> {
+                    // pr-492 #4.
+                    try (Fixture f = Fixture.create()) {
+                        Path outside = f.tmp.resolve("outside-secret.md");
+                        Files.writeString(outside, "# not in the repository\n");
+                        f.upstream(work -> {
+                            Path manifest = work.resolve("skill-manager-repo.toml");
+                            String text = Files.readString(manifest);
+                            Files.writeString(manifest, text.substring(0, text.indexOf("[agent]")) + """
+                                    [agent]
+                                    notes = "docs/NOTES.md"
+
+                                    [agent.entry_points]
+                                    cli = "cli/main.py"
+                                    out = "docs/out.md"
+                                    inside = "docs/inside.py"
+                                    """);
+                            Files.createDirectories(work.resolve("docs"));
+                            Files.createSymbolicLink(work.resolve("docs/out.md"), outside);
+                            Files.createSymbolicLink(work.resolve("docs/NOTES.md"), outside);
+                            // A link that stays inside the repository is an ordinary entry.
+                            Files.createSymbolicLink(work.resolve("docs/inside.py"), Path.of("../cli/main.py"));
+                        });
+                        f.install(f.root, "git+file://" + f.bare);
+                        Map<String, Object> shown = RepoCommand.describe(f.root, REPO);
+                        Map<String, Object> agent = map(shown.get("agent"));
+                        List<String> names = new ArrayList<>();
+                        for (Map<String, Object> e : list(agent.get("entry_points"))) {
+                            names.add(e.get("name") + "=" + e.get("present"));
+                        }
+                        assertEquals(List.of("cli=true", "inside=true"), names,
+                                "the entry that leaves the checkout is not an entry");
+                        assertEquals(null, agent.get("notes"), "nor is the notes file");
+                        String problems = String.valueOf(shown.get("problems"));
+                        assertContains(problems, "entry_points.out", "the entry point is a problem");
+                        assertContains(problems, "[agent] notes names docs/NOTES.md", "and so is notes");
+                        assertContains(problems, "outside the checkout", "which says why");
+                        assertFalse(String.valueOf(agent.get("entry_points")).contains("outside-secret")
+                                || problems.contains("outside-secret"), "the path outside is printed nowhere");
+                        assertEquals(agent, MonoRepoDataGenerator.read(f.root, REPO).get("agent"),
+                                "the derived file carries the same section");
+                    }
+                })
+
                 .runAll();
     }
 

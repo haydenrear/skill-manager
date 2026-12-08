@@ -463,6 +463,15 @@ public final class RepoCommand implements Callable<Integer> {
                     return UNKNOWN_NAME_EXIT_CODE;
                 }
             }
+            // MRC-17 (#496): refused before anything is written, as `cache set`
+            // refuses it. It used to be written and reported as stated.
+            String modeRefusal = BuildRunner.modeRefusal(store, mode);
+            if (modeRefusal != null) {
+                modeRefusal = modeRefusal.replace("<name>", name);
+                Log.error("%s", modeRefusal);
+                if (json) JsonOutput.print(error("refused", modeRefusal));
+                return UNREADABLE_EXIT_CODE;
+            }
             BuildRunner.Provisioned done;
             try {
                 dev.skillmanager.policy.HomePolicy.requireLive(store, "repo provision");
@@ -1003,14 +1012,25 @@ public final class RepoCommand implements Callable<Integer> {
         if (!withTargets) return out;
         List<Map<String, Object>> targets = new ArrayList<>();
         String targetsError = null;
+        boolean targetsKnown = false;
         if (view.holding() == Holding.LINK) {
             targetsError = "not read: this home reads its parent's checkout and does not run the "
                     + "runner in it";
         } else if (!view.provisioned()) {
             targetsError = "not read: the runner is not provisioned in this home";
         } else {
-            try {
-                for (BuildRunner.Target t : BuildRunner.targets(view)) {
+            // MRC-17 (#496): the kept list, never a wait on the runner. A list
+            // that could not be read is `targets_known: false` with a problem
+            // naming the command; it used to be either a 120 s wait or an
+            // empty list.
+            BuildRunner.TargetList listed = BuildRunner.targetList(store, view);
+            targetsKnown = listed.known();
+            if (!listed.known()) {
+                targetsError = listed.problem();
+                problems.add("build targets: " + listed.problem());
+            }
+            {
+                for (BuildRunner.Target t : listed.targets()) {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("target", t.target());
                     row.put("project", t.project());
@@ -1037,12 +1057,10 @@ public final class RepoCommand implements Callable<Integer> {
                     row.put("last_run", lr);
                     targets.add(row);
                 }
-            } catch (IOException | RuntimeException unreadable) {
-                targetsError = unreadable.getMessage();
-                problems.add("build targets: " + unreadable.getMessage());
             }
         }
         out.put("targets", targets);
+        out.put("targets_known", targetsKnown);
         out.put("targets_error", targetsError);
         // A workflow is a target of the project named `workflows` (MRC-14).
         List<String> workflows = new ArrayList<>();

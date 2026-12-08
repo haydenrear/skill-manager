@@ -812,8 +812,10 @@ public final class ArtifactFreshness {
         }
         // MRC-13 (#476): a mono-repo's [build] table pins its runner, which is
         // provisioned and locked like a unit's CLI dependency.
+        // MRC-17 (#496): joined on the repository's own row. The package name
+        // was the key, so of two mono-repos only the first had a producer.
         dev.skillmanager.repo.BuildRunner.declared(store).forEach((repo, dep) ->
-                out.putIfAbsent(lockKey(dep.backend(), RequestedVersion.of(dep).tool()),
+                out.putIfAbsent(lockKey(dep.backend(), dev.skillmanager.repo.BuildRunner.lockTool(repo)),
                         new CliProducer(repo, dep)));
         return out;
     }

@@ -113,6 +113,7 @@ public final class MonoRepoDataGenerator {
     /** Delete {@code repo}'s derived data. A file that is not there is not an error. */
     public static void delete(SkillStore store, String repo) throws IOException {
         Files.deleteIfExists(file(store, repo));
+        BuildRunner.forgetTargets(store, repo);
     }
 
     /** The file's document, or null when it is missing or cannot be read. */
@@ -197,6 +198,10 @@ public final class MonoRepoDataGenerator {
                 reason = "the manifest was edited since it was generated";
             } else if (!Objects.equals(provisioned(doc), provisioned(core))) {
                 reason = "the build runner was provisioned or removed since it was generated";
+            } else if (Boolean.FALSE.equals(targetsKnown(doc)) && Boolean.TRUE.equals(targetsKnown(core))) {
+                // MRC-17 (#496): a file written while the runner did not
+                // answer names no target. It is not current once they can be read.
+                reason = "the runner's targets could not be read when it was generated";
             }
         }
         return new Status(file, true, commit, at, reason == null, reason, regenerate);
@@ -310,6 +315,10 @@ public final class MonoRepoDataGenerator {
     /** {@code build.provisioned} of a description; null when it declares no build. */
     private static Object provisioned(Map<String, Object> doc) {
         return doc.get("build") instanceof Map<?, ?> build ? build.get("provisioned") : null;
+    }
+
+    private static Object targetsKnown(Map<String, Object> doc) {
+        return doc.get("build") instanceof Map<?, ?> build ? build.get("targets_known") : null;
     }
 
     private static String shortHash(String hash) {

@@ -2239,6 +2239,17 @@ public final class LiveInterpreter implements ProgramInterpreter {
 
     private EffectReceipt rebuildCliArtifact(SkillEffect.RebuildCliArtifact e) {
         try {
+            // MRC-17 (#496): a mono-repo's pinned runner is recorded under the
+            // repository's own lock key. Rebuilt through the generic path it
+            // would be written to the package's shared row, where two
+            // mono-repos' pins overwrite each other.
+            if (dev.skillmanager.repo.BuildRunner.isRunnerOf(store, e.unitName(), e.dep())) {
+                dev.skillmanager.repo.BuildRunner.View runner = dev.skillmanager.repo.BuildRunner
+                        .view(store, e.unitName()).orElseThrow();
+                dev.skillmanager.repo.BuildRunner.installRunner(store, e.unitName(), runner.build(), true);
+                return EffectReceipt.ok(e, new ContextFact.CliInstalled(
+                        e.unitName(), e.dep().name(), e.dep().backend()));
+            }
             dev.skillmanager.cli.installer.InstallerRegistry registry =
                     new dev.skillmanager.cli.installer.InstallerRegistry();
             // HIS-7. A REBUILD is the one moment this home has a reason to own
