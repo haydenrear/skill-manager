@@ -41,6 +41,7 @@ public class RunMrc21 {
             "dev.skillmanager.effects.HandlerSubstitutabilityTest",
             "dev.skillmanager.store.CloneCacheProfileTest",
             "dev.skillmanager.commands.CacheCommandTest",
+            "dev.skillmanager.store.PathMentionTest",
     };
 
     public static void main(String[] args) throws Exception {

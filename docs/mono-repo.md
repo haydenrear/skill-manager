@@ -146,7 +146,10 @@ refusal prints the two commands that give it one of its own:
 primary clone's list of linkers. A clone that fails its own verification is
 left in place but does not stay on that list: its links are released, so a
 copy nobody can use does not refuse the repository's removal from the home it
-was made from.
+was made from. Releasing deletes nothing: the copy's record of the repository
+is marked `released` (it holds and reads none of it), and its member records
+stay until `skill-manager repo release <name> --home <copy>` drops them, after
+which the repository can be installed into the copy again.
 
 `shared` is the default for this class only, and it is stated at the mono-repo
 layer (the built-in profile `full` says `private`); a manifest, project, home

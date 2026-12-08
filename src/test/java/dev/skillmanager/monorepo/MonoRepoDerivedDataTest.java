@@ -203,6 +203,21 @@ public final class MonoRepoDerivedDataTest {
                         assertTrue(HomeCloner.verify(f.root.root(), dest, false).leaks().stream()
                                         .anyMatch(l -> l.path().equals("cache/mono-repos/" + REPO + ".json")),
                                 "a mention of the source home itself is still a leak");
+
+                        // R1 (review of #505): a sentence that ends with the source home's path
+                        // still names it; a longer name that starts with it does not.
+                        String generated = Files.readString(file).replaceFirst("\\{\n  \"mrc21_extra\" : \"[^\"]*\",", "{");
+                        Files.writeString(file, generated.replaceFirst("\\{",
+                                java.util.regex.Matcher.quoteReplacement("{\n  \"mrc21_note\" : \"made from "
+                                        + f.root.root() + ". then\",")));
+                        assertTrue(HomeCloner.verify(f.root.root(), dest, false).leaks().stream()
+                                        .anyMatch(l -> l.path().equals("cache/mono-repos/" + REPO + ".json")),
+                                "R1: the source home's path at the end of a sentence is a leak");
+                        Files.writeString(file, generated.replaceFirst("\\{",
+                                java.util.regex.Matcher.quoteReplacement("{\n  \"mrc21_note\" : \""
+                                        + f.root.root() + ".bak\",")));
+                        assertEquals(List.of(), HomeCloner.verify(f.root.root(), dest, false).leaks(),
+                                "R1: <source>.bak is another directory, not a leak");
                     }
                 })
 

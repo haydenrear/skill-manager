@@ -66,6 +66,14 @@ public final class MonoRepos {
     /** {@link InstalledUnit#checkout()}: no checkout here; an ancestor's is read. */
     public static final String PLACE_LINK = "link";
 
+    /**
+     * {@link InstalledUnit#checkout()}: the home held a link and released it,
+     * keeping its records. It holds nothing ({@link Holding#NONE}) and reads
+     * nothing; {@code repo release} drops the records. MRC-21 (#504), R2: a
+     * clone that failed its verification lets go of its links this way.
+     */
+    public static final String PLACE_RELEASED = "released";
+
     private static final int MAX_ANCESTORS = 16;
 
     private MonoRepos() {}
@@ -134,6 +142,7 @@ public final class MonoRepos {
         String place = record.get().checkout();
         if (PLACE_PROJECT.equals(place)) return Holding.PROJECT;
         if (PLACE_LINK.equals(place)) return Holding.LINK;
+        if (PLACE_RELEASED.equals(place)) return Holding.NONE;
         Path dir = homeCheckout(store, repo);
         if (!Files.isDirectory(dir)) return Holding.NONE;
         if (Files.isRegularFile(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) return Holding.WORKTREE;
@@ -157,6 +166,7 @@ public final class MonoRepos {
             Path project = store.root().toAbsolutePath().normalize().getParent();
             return project != null && Files.isDirectory(project) ? Optional.of(project) : Optional.empty();
         }
+        if (PLACE_RELEASED.equals(place)) return Optional.empty();
         if (PLACE_LINK.equals(place)) {
             Path parent = CacheResolver.parentHome(store);
             if (parent == null) return Optional.empty();
@@ -560,6 +570,24 @@ public final class MonoRepos {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Mark {@code repo}'s record in this home released ({@link #PLACE_RELEASED}):
+     * the home holds and reads nothing of it from now on. Only the repository's
+     * own record is rewritten; its member records, {@code installed/<repo>/} and
+     * its derived data are kept for {@code repo release} to drop.
+     *
+     * @return false when this home has no record of {@code repo}
+     */
+    public static boolean markReleased(SkillStore store, String repo) throws IOException {
+        Optional<InstalledUnit> record = record(store, repo);
+        if (record.isEmpty()) return false;
+        InstalledUnit r = record.get();
+        new UnitStore(store).write(new InstalledUnit(r.name(), r.version(), r.kind(), r.installSource(),
+                r.origin(), r.gitHash(), r.gitRef(), r.installedAt(), r.errors(), r.unitKind(),
+                r.repository(), r.subpath(), PLACE_RELEASED));
+        return true;
     }
 
     /** Drop every record of {@code repo} from this home. The checkout is not touched. */

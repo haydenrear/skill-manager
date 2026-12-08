@@ -526,12 +526,22 @@ skill-manager cache set repos shared --home <home>
 skill-manager cache apply --home <home>
 ```
 
-Nothing is deleted by it. The step refuses when `repos/<name>` already holds
-anything, and the class fails with the home still linking. A failure after the
-checkout was placed removes only the checkout this step placed, and only while
-the home's records still say link. The home is then removed from the primary
-clone's list of linkers, and its member records, which did not change, are read
-from its own checkout.
+Nothing is deleted by it. Before any repository moves, every one the class
+would move is checked: still a link, a parent home to read, nothing at its
+`repos/<name>`. If any check fails the class fails and every repository still
+links. A failure while a checkout is being placed removes only the checkout
+that step placed, and only while the home's records still say link. Once a
+repository has its checkout, the home is removed from the primary clone's list
+of linkers, and its member records, which did not change, are read from its own
+checkout.
+
+Repositories are moved one at a time. A failure after an earlier repository
+was given its checkout (git refusing the second, say) does not take the first
+away: it is now a git repository the home reads, and `cache apply` removes no
+checkout. The class reports FAILED with `repos was applied in part`, naming
+each repository given a checkout (and what it is held as now) and each one
+still linking, and the applied-shape record is restated from the holdings.
+Running `cache apply` again moves the rest.
 
 Every other move of a checkout (worktree to clone, a checkout to a link, a
 checkout to nothing) is **not** made by `cache apply`: those delete a checkout,
@@ -553,9 +563,11 @@ failure, 2 for an unknown class or not a home. A frozen home is refused.
 
 For `repos` the row is written from what the home holds when the clone or the
 apply finished, not from the home's own layer: a home whose repositories are
-git worktrees records `shared`. `cache describe`, `cache report`, this record
-(which `skt status` prints) and `repo show` read one answer
-(`policy/ReposShape`).
+git worktrees records `shared`. A home whose repositories are held in
+different modes (each manifest is a layer) records `mixed`: the record names no
+single mode, and the per-repository rows of `cache describe` and `cache report`
+say how each is held. `cache describe`, `cache report`, this record (which
+`skt status` prints) and `repo show` read one answer (`policy/ReposShape`).
 
 `cache/applied-shape.json` (`policy/CacheShapeRecord`) is the model's `shaped`:
 per class the mode it was last made to match, the deciding layer, who wrote it

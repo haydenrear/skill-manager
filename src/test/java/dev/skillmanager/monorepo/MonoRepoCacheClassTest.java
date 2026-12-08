@@ -49,6 +49,7 @@ public final class MonoRepoCacheClassTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String REPO = "acme";
+    private static final String SECOND = "zeta";
 
     public static int run() throws Exception {
         return Tests.suite("MonoRepoCacheClassTest")
@@ -266,6 +267,22 @@ public final class MonoRepoCacheClassTest {
                                 "and the copy does not claim to read it");
                         assertTrue(MonoRepoCustody.releaseRefusal(f.root, REPO).isEmpty(),
                                 "so the failed copy does not refuse the repository's removal from the source");
+                        // R2 (review of #505): releasing the link deletes nothing of the copy's.
+                        SkillStore failed = new SkillStore(dest);
+                        assertEquals(MonoRepos.PLACE_RELEASED, MonoRepos.record(failed, REPO).orElseThrow().checkout(),
+                                "R2: the copy keeps the repository's record, marked released");
+                        assertEquals(List.of("acme/alpha", "acme/beta"), MonoRepos.memberRecords(failed, REPO).stream()
+                                .map(r -> r.name()).toList(), "R2: and its member records");
+                        assertTrue(Files.isDirectory(failed.installedDir().resolve(REPO)), "R2: installed/<repo> stands");
+                        assertTrue(MonoRepos.checkout(failed, REPO).isEmpty(), "R2: a released record reads no checkout");
+                        assertFalse(dev.skillmanager.policy.ReposShape.of(failed).stream().anyMatch(h -> h.repo().equals(REPO)),
+                                "R2: and the repos class does not count it as held");
+                        // The remedy the warning prints drops the records, by the operator's command.
+                        MonoRepoCustody.Released released = MonoRepoCustody.release(failed, REPO);
+                        assertEquals(Holding.NONE, released.held(), "R2: repo release sees nothing held");
+                        assertTrue(MonoRepos.record(failed, REPO).isEmpty() && MonoRepos.memberRecords(failed, REPO).isEmpty(),
+                                "R2: and repo release drops the records");
+                        assertTrue(Files.isDirectory(primary.resolve(".git")), "R2: the source's clone is untouched");
 
                         // Only a LINK is released. A failed copy that was given a checkout keeps it,
                         // and its records: removing a checkout is `repo release`'s decision.
@@ -277,6 +294,120 @@ public final class MonoRepoCacheClassTest {
                                 "a failed copy keeps the worktree it was given, and the record of it");
                         assertTrue(Files.isRegularFile(withWorktree.resolve("repos").resolve(REPO)
                                 .resolve("skill-manager-repo.toml")), "the checkout is untouched");
+                    }
+                })
+
+                // ---- review of #505 ----
+
+                .test("R3: a clone whose repositories are held in different modes records repos as mixed, not one mode", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        f.install(f.root, "git+file://" + f.secondRepo("private"));
+                        Path dest = f.tmp.resolve("wt-mixed").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()));
+                        SkillStore copy = new SkillStore(dest);
+                        assertEquals(Holding.WORKTREE, MonoRepos.holding(copy, REPO), "precondition: acme shared");
+                        assertEquals(Holding.CLONE, MonoRepos.holding(copy, SECOND), "precondition: zeta private");
+                        CacheShapeRecord.Applied applied = CacheShapeRecord.read(copy).get(CacheClass.REPOS);
+                        assertTrue(applied != null && applied.perRepository(),
+                                "the record claims no single mode: " + (applied == null ? null : applied.mode()));
+                        assertContains(Files.readString(dest.resolve(CacheShapeRecord.FILE)), "\"mode\" : \"mixed\"",
+                                "applied-shape.json (what skt status prints) says mixed");
+                        JsonNode row = reposRow(json(new CacheCommand.DescribeCmd(), copy));
+                        assertEquals("mixed", row.get("applied").get("mode").asText(), "cache describe's applied column");
+                        assertEquals("mixed", row.get("observed").asText(), "as the holdings are");
+                    }
+                })
+
+                .test("R3: cache apply that leaves repositories in different modes records repos as mixed", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        f.install(f.root, "git+file://" + f.secondRepo("private"));
+                        Path dest = f.tmp.resolve("c-link2").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()
+                                .creation(choice(null, Map.of(CacheClass.REPOS, Mode.LINK)))));
+                        SkillStore child = new SkillStore(dest);
+                        // Each repository's manifest decides again: acme shared, zeta private.
+                        CacheDescription.HomeFile file = CacheDescription.HomeFile.read(child);
+                        new CacheDescription.HomeFile(file.creation().withClass(CacheClass.REPOS, null), file.own()).write(child);
+                        CacheReshaper.Result result = quiet(() -> CacheReshaper.apply(child,
+                                CacheReshaper.Options.defaults(), false));
+                        assertEquals(Outcome.APPLIED, of(result).outcome(), "applied: " + of(result).error());
+                        assertEquals(Holding.WORKTREE, MonoRepos.holding(child, REPO), "acme: a worktree");
+                        assertEquals(Holding.CLONE, MonoRepos.holding(child, SECOND), "zeta: a clone");
+                        CacheShapeRecord.Applied applied = CacheShapeRecord.read(child).get(CacheClass.REPOS);
+                        assertTrue(applied != null && applied.perRepository(),
+                                "the record claims no single mode: " + (applied == null ? null : applied.mode()));
+                    }
+                })
+
+                .test("R4: a second repository that cannot be given a checkout leaves every repository linking", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        f.install(f.root, "git+file://" + f.secondRepo(null));
+                        Path dest = f.tmp.resolve("c-link2").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()
+                                .creation(choice(null, Map.of(CacheClass.REPOS, Mode.LINK)))));
+                        SkillStore child = new SkillStore(dest);
+                        Path mine = MonoRepos.homeCheckout(child, SECOND).resolve("notes.txt");
+                        Files.createDirectories(mine.getParent());
+                        Files.writeString(mine, "the operator's\n");
+                        assertEquals(0, run(new CacheCommand.SetCmd(), "--home", dest.toString(), "repos", "shared"), "set");
+                        CacheReshaper.Result result = quiet(() -> CacheReshaper.apply(child,
+                                CacheReshaper.Options.defaults(), false));
+                        assertEquals(Outcome.FAILED, of(result).outcome(), "the class failed");
+                        assertContains(of(result).error(), "already holds something", "saying why");
+                        assertEquals(Holding.LINK, MonoRepos.holding(child, REPO),
+                                "acme, ahead of zeta, was not given a checkout: the home still links it");
+                        assertFalse(Files.exists(MonoRepos.homeCheckout(child, REPO)), "no repos/acme was made");
+                        assertEquals(Holding.LINK, MonoRepos.holding(child, SECOND), "nor zeta");
+                        assertEquals("the operator's\n", Files.readString(mine), "the file is untouched");
+                    }
+                })
+
+                .test("R4: a failure after one repository was given its checkout says what is left per repository", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        f.install(f.root, "git+file://" + f.secondRepo(null));
+                        Path dest = f.tmp.resolve("c-link2").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()
+                                .creation(choice(null, Map.of(CacheClass.REPOS, Mode.LINK)))));
+                        SkillStore child = new SkillStore(dest);
+                        assertEquals(0, run(new CacheCommand.SetCmd(), "--home", dest.toString(), "repos", "shared"), "set");
+                        CacheReshaper.Result result;
+                        setBeforeStep(step -> {
+                            if (step.path().equals(MonoRepos.DIR + "/" + SECOND)) throw new IOException("injected");
+                        });
+                        try {
+                            result = quiet(() -> CacheReshaper.apply(child, CacheReshaper.Options.defaults(), false));
+                        } finally {
+                            setBeforeStep(step -> { });
+                        }
+                        assertEquals(Outcome.FAILED, of(result).outcome(), "the class failed");
+                        String error = of(result).error();
+                        assertContains(error, "repos was applied in part", "and says it was applied in part: " + error);
+                        assertContains(error, "acme (now worktree)", "naming the repository given a checkout");
+                        assertContains(error, "zeta (link) still links", "and the one still linking");
+                        assertFalse(error.contains("put back as it was"), "not claiming it was put back: " + error);
+                        assertEquals(Holding.WORKTREE, MonoRepos.holding(child, REPO), "acme keeps its worktree");
+                        assertEquals(Holding.LINK, MonoRepos.holding(child, SECOND), "zeta still links");
+                        CacheShapeRecord.Applied applied = CacheShapeRecord.read(child).get(CacheClass.REPOS);
+                        assertTrue(applied != null && applied.perRepository(),
+                                "the record is restated from the holdings: " + (applied == null ? null : applied.mode()));
+                    }
+                })
+
+                .test("R5: the clone's repos row keeps its own note beside the per-repository lines", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        // The source records acme and holds no checkout of it.
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(MonoRepos.homeCheckout(f.root, REPO));
+                        HomeCloner.Report report = quiet(() -> HomeCloner.cloneHome(f.root.root(),
+                                f.tmp.resolve("c-none").resolve(".skill-manager"), HomeCloner.Options.defaults()
+                                        .creation(choice(null, Map.of(CacheClass.REPOS, Mode.LINK)))));
+                        HomeCloner.ClassShape shape = report.shapeOf(CacheClass.REPOS);
+                        assertContains(shape.note(), "so there is nothing to link", "the row's own note: " + shape.note());
+                        assertContains(shape.note(), "acme: none", "beside the per-repository line: " + shape.note());
                     }
                 })
 
@@ -312,6 +443,16 @@ public final class MonoRepoCacheClassTest {
             MonoRepoInstaller.Outcome done = quiet(() -> MonoRepoInstaller.install(store, null, source, null,
                     new MonoRepoInstaller.Options(true, false, false, false, false, false)));
             assertEquals(0, done.exitCode(), "installed");
+        }
+
+        /** A second mono-repo, {@value #SECOND}, whose manifest says {@code repos = <mode>} (none when null). */
+        Path secondRepo(String mode) throws IOException {
+            Path work = MonoRepoFixture.write(tmp.resolve("work-" + SECOND), SECOND);
+            if (mode != null) {
+                Path manifest = work.resolve("skill-manager-repo.toml");
+                Files.writeString(manifest, Files.readString(manifest) + "\n[cache]\nrepos = \"" + mode + "\"\n");
+            }
+            return MonoRepoFixture.bare(MonoRepoFixture.commit(work), tmp.resolve(SECOND + ".git"));
         }
 
         @Override public void close() { harness.close(); }
@@ -359,6 +500,24 @@ public final class MonoRepoCacheClassTest {
             System.setOut(realOut);
             System.setErr(realErr);
         }
+    }
+
+    /** {@code CacheReshaper.beforeStep} is package-private test seam; reached by reflection from here. */
+    private static void setBeforeStep(StepFailure hook) throws Exception {
+        Class<?> type = Class.forName("dev.skillmanager.policy.CacheReshaper$StepHook");
+        Object proxy = java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type},
+                (self, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) return method.invoke(hook, args);
+                    hook.before((CacheReshaper.Step) args[0]);
+                    return null;
+                });
+        java.lang.reflect.Field field = CacheReshaper.class.getDeclaredField("beforeStep");
+        field.setAccessible(true);
+        field.set(null, proxy);
+    }
+
+    private interface StepFailure {
+        void before(CacheReshaper.Step step) throws IOException;
     }
 
     private static int run(Object command, String... argv) throws Exception {

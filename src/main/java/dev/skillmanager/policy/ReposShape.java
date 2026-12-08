@@ -145,6 +145,21 @@ public final class ReposShape {
     }
 
     /**
+     * The applied-shape record of the class, from what the home holds now:
+     * the one mode every held repository is held as, or
+     * {@link CacheShapeRecord.Applied#perRepository} when they differ (review
+     * of #505, R3: the record never names a mode some repository is not held
+     * in). Null when the home holds none, where the home's own answer is all
+     * there is to record.
+     */
+    public static CacheShapeRecord.Applied applied(List<Held> held, String by) {
+        if (held.isEmpty()) return null;
+        Mode uniform = uniformHeld(held);
+        if (uniform == null) return CacheShapeRecord.Applied.perRepository(by);
+        return CacheShapeRecord.Applied.of(uniform, held.get(0).decision().layer().wire(), by);
+    }
+
+    /**
      * The class's answer for the home: what every held repository resolves
      * to when they agree, else {@code homeLevel} (the home's own layers, which
      * is all there is to say for a home that holds none).

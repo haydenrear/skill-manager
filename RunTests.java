@@ -265,6 +265,7 @@ public class RunTests {
         failures += dev.skillmanager.store.FetcherGitCloneTest.run();
         failures += dev.skillmanager.store.HomePathsTest.run();
         failures += dev.skillmanager.store.HomeCloneTest.run();
+        failures += dev.skillmanager.store.PathMentionTest.run();
         failures += dev.skillmanager.commands.HomeVerifyReportTest.run();
         // HIS-21 (#253): the four diagnostics that reported something that was
         // not so. DEF-102 lives in the execution strategy; DEF-105 and DEF-106

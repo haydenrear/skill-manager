@@ -245,7 +245,7 @@ public final class CacheReport {
     public static Map<String, Object> appliedRow(Applied applied) {
         if (applied == null) return null;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("mode", applied.mode().wire());
+        out.put("mode", applied.modeWire());
         out.put("layer", applied.layer());
         out.put("by", applied.by());
         out.put("at", applied.at());

@@ -379,6 +379,8 @@ public final class HomeCloner {
 
     /** Bytes past which a file is scanned in chunks rather than read whole. */
     private static final int WHOLE_FILE_LIMIT = 8 * 1024 * 1024;
+    /** Trailing dots a streamed leak scan carries into the next read to judge a hit (PathMention). */
+    private static final int MENTION_LOOKAHEAD = 64;
 
     /**
      * Longest {@code #!} line the kernel will honour, including the
@@ -1006,14 +1008,33 @@ public final class HomeCloner {
                 CacheShape.CloneShape did = uniform == Mode.LINK ? CacheShape.CloneShape.LINKED
                         : uniform == Mode.NONE ? CacheShape.CloneShape.LEFT_OUT
                         : CacheShape.CloneShape.PROVISIONED;
+                // R5 (review of #505): the row's own note leads, as it did
+                // before MAN-9, where it still describes the shape this row
+                // states. A note about the home-level shape this row replaced
+                // ("left behind by --portable" beside repositories --portable
+                // cloned) would contradict it.
                 out.add(new ClassShape(shape.cls(), uniform, layer == null ? shape.layer() : layer,
-                        did, shape.links(), note));
+                        did, shape.links(), did == shape.shape() ? joined(shape.note(), note) : note));
                 continue;
             }
             out.add(new ClassShape(shape.cls(), shape.mode(), shape.layer(), shape.shape(), shape.links(),
-                    note));
+                    joined(shape.note(), note)));
         }
         return out;
+    }
+
+    /** Whether the home at {@code src} has a checkout of any mono-repo it records. */
+    private static boolean holdsACheckout(Path src) {
+        SkillStore source = new SkillStore(src);
+        for (String repo : MonoRepos.names(source)) {
+            if (MonoRepos.checkout(source, repo).isPresent()) return true;
+        }
+        return false;
+    }
+
+    private static String joined(String first, String second) {
+        if (first == null || first.isBlank()) return second;
+        return second == null || second.isBlank() ? first : first + " | " + second;
     }
 
     /** The layer a provisioning decision names ({@code "<layer>: <source>"}), or null. */
@@ -1098,22 +1119,27 @@ public final class HomeCloner {
      * refused the removal of a repository from the home it was made from.
      *
      * <p>A link is a record and holds no bytes: the failed copy's link is
-     * released, exactly as {@code repo release} releases one. The note is
-     * dropped from the clone it named and the copy's records of the repository
-     * go with it, so no home claims to read a checkout whose owner no longer
-     * lists it. Worktrees and clones the copy was given are left: they are
-     * checkouts, and removing one is {@code repo release}'s decision.
+     * released and nothing is deleted (review of #505, R2). The copy's record
+     * of the repository is marked released ({@link MonoRepos#PLACE_RELEASED}),
+     * so the copy holds and reads nothing of it, and only then is the copy's
+     * line dropped from the linkers note of the clone it read; in that order a
+     * record never says "link" without the note that protects the checkout.
+     * The member records, {@code installed/<repo>/} and the derived data stay
+     * for {@code repo release} to drop. Worktrees and clones the copy was given
+     * are left: they are checkouts, and removing one is {@code repo release}'s
+     * decision.
      */
     private static void releaseLinksOfFailedClone(SkillStore copy, List<ProvisionHomeCheckout.Outcome> repos) {
         for (ProvisionHomeCheckout.Outcome outcome : repos) {
             if (outcome.holding() != MonoRepos.Holding.LINK || outcome.checkout() == null) continue;
             try {
+                if (!MonoRepos.markReleased(copy, outcome.repo())) continue;
                 MonoRepoCustody.dropLinker(outcome.checkout(), copy);
-                MonoRepos.forget(copy, outcome.repo());
                 Log.warn("clone: verification failed, so this copy's link to mono-repo %s was "
-                        + "released: %s no longer lists it as a linker, and the copy records no "
-                        + "%s. Install it into the copy again once the copy passes `home verify`.",
-                        outcome.repo(), outcome.checkout(), outcome.repo());
+                        + "released: %s no longer lists it as a linker, and the copy holds none of "
+                        + "%s. Its records are kept, marked released; once the copy passes `home "
+                        + "verify`, run `skill-manager repo release %s --home %s` and install it again.",
+                        outcome.repo(), outcome.checkout(), outcome.repo(), outcome.repo(), copy.root());
             } catch (IOException | RuntimeException failed) {
                 Log.warn("clone: could not release this copy's link to mono-repo %s (%s); "
                         + "release it with `skill-manager repo release %s --home %s`",
@@ -1125,12 +1151,14 @@ public final class HomeCloner {
     /** Restate the {@code repos} row of the copy's applied-shape record from its holdings. */
     private static void recordAppliedRepos(SkillStore copy) {
         try {
-            List<dev.skillmanager.policy.ReposShape.Held> held = dev.skillmanager.policy.ReposShape.of(copy);
-            Mode uniform = dev.skillmanager.policy.ReposShape.uniformHeld(held);
-            if (uniform == null) return; // none held, or they differ: the home's answer stands
+            // R3 (review of #505): held in different modes, the record says
+            // so (mixed) rather than keeping the home's answer, which some
+            // repository is not held in. None held: the home's answer stands.
+            dev.skillmanager.policy.CacheShapeRecord.Applied applied = dev.skillmanager.policy.ReposShape
+                    .applied(dev.skillmanager.policy.ReposShape.of(copy), "home clone");
+            if (applied == null) return;
             dev.skillmanager.policy.CacheShapeRecord record = dev.skillmanager.policy.CacheShapeRecord.read(copy);
-            record.with(CacheClass.REPOS, dev.skillmanager.policy.CacheShapeRecord.Applied.of(
-                    uniform, held.get(0).decision().layer().wire(), "home clone"));
+            record.with(CacheClass.REPOS, applied);
             record.write(copy);
         } catch (IOException | RuntimeException failed) {
             Log.warn("clone: could not record the applied shape of repos in %s (%s) — `cache "
@@ -1149,7 +1177,11 @@ public final class HomeCloner {
             CacheShape.CloneShape shape = shapes.get(cls);
             List<String> links = placed.getOrDefault(cls, List.of());
             String note = null;
-            if (shape == CacheShape.CloneShape.LINKED && links.isEmpty()) {
+            if (shape == CacheShape.CloneShape.LINKED && links.isEmpty()
+                    && !(cls == CacheClass.REPOS && holdsACheckout(src))) {
+                // repos is never a symbolic link: a linked mono-repo is a
+                // record (MRC-10), so "nothing to link" is said only of a
+                // parent with no mono-repo checkout to read (MAN-9, R5).
                 note = "the parent home holds no " + String.join(", ", cls.paths())
                         + ", so there is nothing to link";
             } else if (portable && shape == CacheShape.CloneShape.LEFT_OUT
@@ -4293,11 +4325,12 @@ public final class HomeCloner {
                     // cannot be judged yet: it is carried and judged with the
                     // byte that follows, or at end of file below.
                     if (indexOfMention(buffer, needle, available, false) >= 0) return true;
-                    carry = Math.min(needle.length, available);
+                    carry = Math.min(needle.length + MENTION_LOOKAHEAD, available);
                     System.arraycopy(buffer, available - carry, buffer, 0, carry);
                 }
             }
-            return carry == needle.length && indexOf(buffer, needle, 0, carry) == 0;
+            // End of file: what was carried is judged with nothing after it.
+            return indexOfMention(buffer, needle, carry, true) >= 0;
         } catch (IOException e) {
             return false;
         }
@@ -4310,6 +4343,13 @@ public final class HomeCloner {
             int after = hit + needle.length;
             if (after >= limit) {
                 if (limitIsEnd) return hit;
+                continue;
+            }
+            // ".skill-manager." then more not yet read: the next bytes decide
+            // (".bak" is another name, a space is the end of a sentence).
+            // Carried, unless the run of dots is longer than the carry.
+            if (!limitIsEnd && PathMention.dotsRunTo(haystack, after, limit)
+                    && limit - after < MENTION_LOOKAHEAD) {
                 continue;
             }
             if (PathMention.endsSegment(haystack, after, limit)) return hit;
@@ -4385,11 +4425,10 @@ public final class HomeCloner {
      * not a plausible file-name character.
      */
     private static boolean endsPathSegment(byte[] content, int at) {
-        if (at >= content.length) return true;
-        char c = (char) (content[at] & 0xFF);
-        if (c == '/') return true;
-        return !(Character.isLetterOrDigit(c) || c == '.' || c == '_' || c == '-'
-                || c == '+' || c == '~' || c == '@' || c == '%' || (content[at] & 0x80) != 0);
+        // MRC-21 (#504), R1: the rule the leak walk detects by, so whatever
+        // the walk would call a mention of the source home is rewritten here.
+        // A trailing '.' ends the segment unless a name character follows it.
+        return PathMention.endsSegment(content, at, content.length);
     }
 
     /**

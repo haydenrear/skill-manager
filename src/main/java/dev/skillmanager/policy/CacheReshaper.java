@@ -454,7 +454,7 @@ public final class CacheReshaper {
         }
 
         ClassPlan plan() throws IOException {
-            String from = applied != null ? applied.mode().wire() : observed(store, cls);
+            String from = applied != null ? applied.modeWire() : observed(store, cls);
             Mode to = decision.mode();
             if (cls == CacheClass.UNITS) {
                 return done(from, to, null, "the unit store is always this home's own; it has no "
@@ -519,6 +519,14 @@ public final class CacheReshaper {
             Decision classDecision = ReposShape.decision(decision, held);
             String from = ReposShape.observed(held);
             Mode to = classDecision.mode();
+            // What each repository will be held as once the steps below ran:
+            // the record states that, never a mode one of them is not in (R3).
+            List<ReposShape.Held> after = new ArrayList<>();
+            for (ReposShape.Held each : held) {
+                boolean moves = !each.answers() && each.applicable() && parent != null;
+                after.add(moves ? new ReposShape.Held(each.repo(), each.holding(), each.decision(),
+                        each.decision().mode()) : each);
+            }
             for (ReposShape.Held each : held) {
                 if (each.answers()) continue;
                 if (!each.applicable()) {
@@ -550,7 +558,7 @@ public final class CacheReshaper {
                         named ? why : null, named ? null : why, List.copyOf(notes), null);
             }
             return new ClassPlan(cls, from, to, classDecision, applied, List.copyOf(steps), null, null,
-                    List.copyOf(notes), Applied.of(to, classDecision.layer().wire(), "cache apply"));
+                    List.copyOf(notes), ReposShape.applied(after, "cache apply"));
         }
 
         private ClassPlan done(String from, Mode to, String refusal, String skipped, Applied record) {
@@ -1148,13 +1156,63 @@ public final class CacheReshaper {
             }
             try {
                 run(store, each, options);
-                record.with(each.cls(), each.record()).write(store);
+                record.with(each.cls(), recorded(store, each)).write(store);
                 results.add(new ClassResult(each, Outcome.APPLIED, null));
             } catch (IOException | RuntimeException failed) {
+                if (failed instanceof PartialApply) restateRepos(store, record);
                 results.add(new ClassResult(each, Outcome.FAILED, failed.getMessage()));
             }
         }
         return new Result(plan, results, dryRun, recovered);
+    }
+
+    /**
+     * The record to write for a class that applied. For {@code repos}, read
+     * back from what the home holds (R3): each repository is moved by its own
+     * resolution, so only the holdings say what the class now is.
+     */
+    private static Applied recorded(SkillStore store, ClassPlan plan) {
+        if (plan.cls() != CacheClass.REPOS) return plan.record();
+        Applied held = ReposShape.applied(ReposShape.of(store), "cache apply");
+        return held != null ? held : plan.record();
+    }
+
+    /**
+     * After a {@code repos} apply that failed part-way (R4): a repository
+     * given its checkout before the failure keeps it, so the record is
+     * restated from the holdings rather than left naming the old shape.
+     */
+    private static void restateRepos(SkillStore store, CacheShapeRecord record) {
+        try {
+            Applied held = ReposShape.applied(ReposShape.of(store), "cache apply");
+            if (held != null && !held.sameShape(record.get(CacheClass.REPOS))) {
+                record.with(CacheClass.REPOS, held).write(store);
+            }
+        } catch (IOException | RuntimeException unrecorded) {
+            // cache describe reads the holdings; the record is restated by the next apply.
+        }
+    }
+
+    /**
+     * Before any {@code provision-checkout} step runs: every repository the
+     * class moves is still a link, there is a parent to read, and nothing is
+     * at its {@code repos/<name>}. A refusal here changes nothing, so the
+     * common failure (something already at one of the directories) leaves
+     * every repository linking, not the first ones moved (R4).
+     */
+    private static void preflightCheckouts(SkillStore store, List<Step> steps) throws IOException {
+        for (Step step : steps) {
+            if (step.action() != Action.PROVISION_CHECKOUT) continue;
+            String repo = step.path().substring(step.path().lastIndexOf('/') + 1);
+            if (CacheResolver.parentHome(store) == null) {
+                throw new IOException("this home has no parent home to provision " + repo + " from");
+            }
+            if (MonoRepos.holding(store, repo) != MonoRepos.Holding.LINK) {
+                throw new IOException(repo + " is no longer held as a link");
+            }
+            dev.skillmanager.store.ProvisionHomeCheckout.requireAbsentOrEmpty(
+                    MonoRepos.homeCheckout(store, repo), repo);
+        }
     }
 
     /** Run one class's steps; on any failure the class is put back as it was. */
@@ -1166,7 +1224,9 @@ public final class CacheReshaper {
         List<String> removedBins = new ArrayList<>();
         List<String> removedTrees = new ArrayList<>();
         List<Tool> materializedTools = new ArrayList<>();
+        List<String> checkoutsGiven = new ArrayList<>();
         try {
+            preflightCheckouts(store, plan.steps());
             boolean provisioning = false;
             for (Step step : plan.steps()) {
                 Path path = home.resolve(step.path());
@@ -1248,13 +1308,17 @@ public final class CacheReshaper {
                         for (String tree : step.tool().trees()) txn.creating(home.resolve(tree));
                         options.provisioner().provision(store, step.tool());
                     }
-                    case PROVISION_CHECKOUT -> provisionCheckout(store, step);
+                    case PROVISION_CHECKOUT -> {
+                        provisionCheckout(store, step);
+                        checkoutsGiven.add(step.path().substring(step.path().lastIndexOf('/') + 1));
+                    }
                     case RELEASE -> releases.add(step);
                     case KEEP_PRIVATE, DECLARED_ABSENT -> { }
                 }
             }
         } catch (IOException | RuntimeException failed) {
             txn.rollback();
+            if (!checkoutsGiven.isEmpty()) throw partialRepos(store, plan, checkoutsGiven, failed);
             throw new IOException(failed.getMessage() + ". " + plan.cls().wire() + " was put back "
                     + "as it was; run cache apply again once that is fixed", failed);
         }
@@ -1267,6 +1331,7 @@ public final class CacheReshaper {
             txn.markCommitted();
         } catch (IOException | RuntimeException failed) {
             txn.rollback();
+            if (!checkoutsGiven.isEmpty()) throw partialRepos(store, plan, checkoutsGiven, failed);
             throw new IOException(failed.getMessage() + ". " + plan.cls().wire() + " was put back "
                     + "as it was; run cache apply again once that is fixed", failed);
         }
@@ -1321,6 +1386,39 @@ public final class CacheReshaper {
                     + "copies set aside could not be removed: %s. The next cache apply removes "
                     + "them, or remove them by hand", plan.cls().wire(), String.join(", ", leftover));
         }
+    }
+
+    /**
+     * What a {@code repos} apply that failed after giving some repositories
+     * their checkout leaves, per repository (R4). A checkout is a git
+     * repository, and once the home reads it (its records restated, the
+     * primary's linkers note dropped) {@code cache apply} does not take it
+     * away: the ones given stay, every other repository still links.
+     */
+    /** A class failed after part of it took effect, and that part stands (R4). */
+    private static final class PartialApply extends IOException {
+        PartialApply(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    private static IOException partialRepos(SkillStore store, ClassPlan plan, List<String> given,
+                                            Throwable failed) {
+        List<String> kept = new ArrayList<>();
+        List<String> linking = new ArrayList<>();
+        for (Step step : plan.steps()) {
+            if (step.action() != Action.PROVISION_CHECKOUT) continue;
+            String repo = step.path().substring(step.path().lastIndexOf('/') + 1);
+            MonoRepos.Holding now = MonoRepos.holding(store, repo);
+            if (given.contains(repo)) kept.add(repo + " (now " + now.wire() + ")");
+            else linking.add(repo + " (" + now.wire() + ")");
+        }
+        return new PartialApply(failed.getMessage() + ". repos was applied in part: "
+                + String.join(", ", kept) + " " + (kept.size() == 1 ? "was" : "were")
+                + " given a checkout of its own and keeps it; "
+                + (linking.isEmpty() ? "no other repository was to move"
+                        : String.join(", ", linking) + " still " + (linking.size() == 1 ? "links" : "link"))
+                + ". Run cache apply again once that is fixed", failed);
     }
 
     /**

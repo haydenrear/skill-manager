@@ -52,13 +52,23 @@ public final class CacheShapeRecord {
 
     public static final int SCHEMA = 1;
 
+    /**
+     * The {@code mode} written for a class whose holdings are not one mode:
+     * the {@code repos} class of a home whose repositories are held
+     * differently, each by its own manifest (review of #505, R3). The record
+     * then claims no single mode; each repository's holding is what
+     * {@code cache describe} and {@code cache report} list.
+     */
+    public static final String MIXED = "mixed";
+
     private static final ObjectMapper JSON =
             new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     /**
      * One class's applied shape.
      *
-     * @param mode        the mode the class was shaped to
+     * @param mode        the mode the class was shaped to; null when it was
+     *                    shaped per repository and the holdings differ ({@link #MIXED})
      * @param layer       the layer that decided it then (wire name), or null
      * @param by          {@code home clone} or {@code cache apply}
      * @param at          when
@@ -77,6 +87,21 @@ public final class CacheShapeRecord {
         public static Applied of(Mode mode, String layer, String by) {
             return new Applied(mode, layer, by, Instant.now().toString(),
                     List.of(), List.of(), List.of());
+        }
+
+        /** The class was shaped per repository, and the repositories are held in different modes. */
+        public static Applied perRepository(String by) {
+            return new Applied(null, null, by, Instant.now().toString(), List.of(), List.of(), List.of());
+        }
+
+        /** True when the record claims no single mode ({@link #MIXED}). */
+        public boolean perRepository() {
+            return mode == null;
+        }
+
+        /** The mode's wire name, or {@link #MIXED}. */
+        public String modeWire() {
+            return mode == null ? MIXED : mode.wire();
         }
 
         public Applied withLinks(List<String> placed, List<String> absent) {
@@ -123,8 +148,9 @@ public final class CacheShapeRecord {
             CacheClass cls = CacheClass.parse(String.valueOf(row.getKey()));
             if (cls == null || !(row.getValue() instanceof Map<?, ?> raw)) continue;
             Map<String, Object> value = (Map<String, Object>) raw;
-            Mode mode = Mode.parse(String.valueOf(value.get("mode")));
-            if (mode == null) continue;
+            String wire = String.valueOf(value.get("mode"));
+            Mode mode = Mode.parse(wire);
+            if (mode == null && !MIXED.equals(wire)) continue;
             out.classes.put(cls, new Applied(mode, (String) value.get("layer"),
                     (String) value.get("by"), (String) value.get("applied_at"),
                     strings(value.get("links")),
@@ -162,7 +188,7 @@ public final class CacheShapeRecord {
             Applied applied = classes.get(cls);
             if (applied == null) continue;
             Map<String, Object> row = new LinkedHashMap<>();
-            row.put("mode", applied.mode().wire());
+            row.put("mode", applied.modeWire());
             row.put("layer", applied.layer());
             row.put("by", applied.by());
             row.put("applied_at", applied.at());

@@ -13,7 +13,8 @@ package dev.skillmanager.store;
  *
  * <p>A hit counts when what follows it cannot continue the last path segment:
  * end of text, a separator, or any character that is not a plausible file-name
- * character.
+ * character. A dot continues it only when a name character follows: a path at
+ * the end of a sentence is still a mention of that path.
  */
 public final class PathMention {
 
@@ -42,20 +43,42 @@ public final class PathMention {
 
     /** True when the character at {@code at} cannot continue the path segment that ended just before it. */
     public static boolean endsSegment(String text, int at) {
-        if (at >= text.length()) return true;
-        return !continuesSegment(text.charAt(at));
+        int end = text.length();
+        if (at >= end) return true;
+        char c = text.charAt(at);
+        if (c != '.') return !nameCharacter(c);
+        // A '.' continues the name only when a name character follows the
+        // dots: ".skill-manager.bak" is another name, ".skill-manager." at the
+        // end of a sentence or a line is this one, with punctuation after it.
+        int next = at;
+        while (next < end && text.charAt(next) == '.') next++;
+        return next >= end || !nameCharacter(text.charAt(next));
     }
 
     /** The byte form of {@link #endsSegment(String, int)}, bounded by {@code limit}. */
     public static boolean endsSegment(byte[] content, int at, int limit) {
         if (at >= limit) return true;
-        if ((content[at] & 0x80) != 0) return false;
-        return !continuesSegment((char) (content[at] & 0xFF));
+        int next = at;
+        while (next < limit && content[next] == '.') next++;
+        if (next >= limit) return true;
+        if ((content[next] & 0x80) != 0) return false;
+        return !nameCharacter((char) (content[next] & 0xFF));
     }
 
-    private static boolean continuesSegment(char c) {
-        if (c == '/') return false;
-        return Character.isLetterOrDigit(c) || c == '.' || c == '_' || c == '-'
+    /**
+     * True when {@code content[at..limit)} is a non-empty run of dots: what
+     * follows {@code limit} decides whether they continue the name, so a
+     * reader that has not yet read past {@code limit} cannot judge the hit.
+     */
+    public static boolean dotsRunTo(byte[] content, int at, int limit) {
+        if (at >= limit) return false;
+        for (int i = at; i < limit; i++) if (content[i] != '.') return false;
+        return true;
+    }
+
+    /** A character a file name plausibly holds, the dot aside (see {@link #endsSegment}). */
+    private static boolean nameCharacter(char c) {
+        return Character.isLetterOrDigit(c) || c == '_' || c == '-'
                 || c == '+' || c == '~' || c == '@' || c == '%' || c >= 0x80;
     }
 }
