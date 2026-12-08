@@ -31,7 +31,9 @@ import java.util.regex.Pattern;
  * <p>One package directory, with the dependencies {@code npm install -g} nests
  * under it. Not the whole {@code npm/<unit>} prefix: a unit that declares two
  * npm packages installs both into one prefix, and an entry that owned the
- * prefix would remove the other package when it was placed.
+ * prefix would remove the other package when it was placed. An install that
+ * places anything beside the package is not shared at all (MRC-17): see
+ * {@link #requireNothingBeside}.
  *
  * <h2>Key</h2>
  *
@@ -214,11 +216,54 @@ final class SharedNpmTree {
                     + " where " + version + " was resolved, so the tree is not the one the "
                     + "entry is keyed by");
         }
+        requireNothingBeside(prefix, packageDir, name, pkg);
         requireLinksStayInside(packageDir, staging);
         SharedToolTree.requireRelocatable(packageDir, staging, p -> false);
         // The prefix's bin/ links are made in each home; only the package is the entry.
         SharedToolTree.pruneTo(staging, packageDir);
         return List.of(staging.relativize(packageDir).toString().replace('\\', '/'));
+    }
+
+    /**
+     * The entry is the package directory, and everything else in the staging
+     * prefix is pruned. So anything the install placed BESIDE the package under
+     * {@code lib/node_modules} would be lost to every home that takes the entry
+     * (MRC-17, #496).
+     *
+     * <p>A global install nests a package's dependencies under the package
+     * ({@code lib/node_modules/<pkg>/node_modules}); measured with npm 10 and
+     * 11 on {@code rimraf@5.0.5} and {@code @moonrepo/cli@2.6.8}, whose
+     * platform binary is a separate package, nothing is placed beside it. This
+     * refuses the case that would break that: the package then installs
+     * privately, whole, instead of being shared without what it needs.
+     */
+    private static void requireNothingBeside(Path prefix, Path packageDir, String name, String pkg)
+            throws IOException {
+        Path modules = prefix.resolve("lib").resolve("node_modules");
+        Path own = packageDir.toAbsolutePath().normalize();
+        List<String> beside = new ArrayList<>();
+        try (var top = Files.list(modules)) {
+            for (Path entry : top.sorted().toList()) {
+                String entryName = entry.getFileName().toString();
+                if (entryName.startsWith(".")) continue;
+                if (entryName.startsWith("@") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    try (var scoped = Files.list(entry)) {
+                        for (Path each : scoped.sorted().toList()) {
+                            if (!each.toAbsolutePath().normalize().equals(own)) {
+                                beside.add(entryName + "/" + each.getFileName());
+                            }
+                        }
+                    }
+                } else if (!entry.toAbsolutePath().normalize().equals(own)) {
+                    beside.add(entryName);
+                }
+            }
+        }
+        if (!beside.isEmpty()) {
+            throw new SharedToolTree.Refused("npm placed " + String.join(", ", beside)
+                    + " beside lib/node_modules/" + name + " for '" + pkg + "', and a shared "
+                    + "entry holds the package directory alone, so it would not hold them");
+        }
     }
 
     /** A relative link that leaves the package would dangle in a copy of the package alone. */

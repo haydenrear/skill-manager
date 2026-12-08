@@ -12,6 +12,7 @@ import dev.skillmanager.policy.CacheShape;
 import dev.skillmanager.store.HomeCloner;
 import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.SkillStore;
+import dev.skillmanager.store.TreeRecord;
 import dev.skillmanager.util.Platform;
 
 import java.io.IOException;
@@ -91,41 +92,101 @@ public final class ClassTools {
                     : row.requestedBy().isEmpty() ? null : row.requestedBy().get(0);
             String binary = row.binary() != null ? row.binary()
                     : cls == CacheClass.SKILL_SCRIPT ? row.tool() : null;
-            String slot;
-            List<String> trees = new ArrayList<>();
-            switch (cls) {
-                case SKILL_SCRIPT -> {
-                    slot = unit + "--" + (dep == null ? row.tool() : dep.name());
-                    Set<String> found = new LinkedHashSet<>();
-                    String conventional = "cache/skill-script-" + unit + "-" + row.tool();
-                    if (Files.exists(home.resolve(conventional), LinkOption.NOFOLLOW_LINKS)) {
-                        found.add(conventional);
-                    }
-                    if (binary != null) {
-                        for (String rel : classTreesReferencedBy(home, store.cliBinDir().resolve(binary), cls)) {
-                            found.add(rel);
-                        }
-                    }
-                    if (found.isEmpty()) found.add(conventional);
-                    trees.addAll(found);
-                }
-                case UV_TOOLS -> {
-                    String dist = dep == null || dep.packageRef() == null ? row.tool()
-                            : PipBackend.distributionName(dep.packageRef());
-                    slot = dist;
-                    trees.add("venvs/" + dist);
-                }
-                default -> {
-                    String name = dep == null || dep.packageRef() == null ? row.tool()
-                            : NpmBackend.packageName(dep.packageRef());
-                    slot = SharedNpmTree.slot(unit, name);
-                    trees.add("npm/" + unit + "/lib/node_modules/" + name);
-                }
-            }
+            Placement placed = placement(store, home, cls, unit, row.tool(), dep, binary);
+            String slot = placed.slot();
+            List<String> trees = placed.trees();
             out.add(new Tool(cls, row.backend(), row.tool(), unit, dep, slot, List.copyOf(trees),
                     binary, row.installFingerprint()));
         }
         return out;
+    }
+
+    /** Where a tool's trees are in a home, and the home's shared-store slot name for it. */
+    private record Placement(String slot, List<String> trees) {}
+
+    private static Placement placement(SkillStore store, Path home, CacheClass cls, String unit,
+                                       String toolName, CliDependency dep, String binary) {
+        List<String> trees = new ArrayList<>();
+        String slot;
+        switch (cls) {
+            case SKILL_SCRIPT -> {
+                slot = unit + "--" + (dep == null ? toolName : dep.name());
+                Set<String> found = new LinkedHashSet<>();
+                String conventional = "cache/skill-script-" + unit + "-" + toolName;
+                if (Files.exists(home.resolve(conventional), LinkOption.NOFOLLOW_LINKS)) {
+                    found.add(conventional);
+                }
+                if (binary != null) {
+                    for (String rel : classTreesReferencedBy(home, store.cliBinDir().resolve(binary), cls)) {
+                        found.add(rel);
+                    }
+                }
+                if (found.isEmpty()) found.add(conventional);
+                trees.addAll(found);
+            }
+            case UV_TOOLS -> {
+                String dist = dep == null || dep.packageRef() == null ? toolName
+                        : PipBackend.distributionName(dep.packageRef());
+                slot = dist;
+                trees.add("venvs/" + dist);
+            }
+            default -> {
+                String name = dep == null || dep.packageRef() == null ? toolName
+                        : NpmBackend.packageName(dep.packageRef());
+                slot = SharedNpmTree.slot(unit, name);
+                trees.add("npm/" + unit + "/lib/node_modules/" + name);
+            }
+        }
+        return new Placement(slot, List.copyOf(trees));
+    }
+
+    /**
+     * The home-relative trees whose contents are recorded when {@code tool}
+     * is installed ({@link TreeRecord}). For npm that is the unit's whole
+     * prefix: a global install writes the package, whatever it places beside
+     * it, and the prefix's own {@code bin/} links, and all of it is what the
+     * install produced.
+     */
+    public static List<String> recordRoots(Tool tool) {
+        return tool.cls() == CacheClass.NPM ? List.of("npm/" + tool.unit()) : tool.trees();
+    }
+
+    /**
+     * Record what the trees of {@code dep} hold, now that its backend has
+     * finished writing them (MRC-17, #496). Called once per completed install
+     * and never for a tool that was merely found present: a record made then
+     * would vouch for whatever had been done to the tree since.
+     *
+     * <p>A record that cannot be written fails nothing. The tree then has no
+     * record, and {@code cache apply} refuses to remove or publish it.
+     */
+    public static void recordInstalled(SkillStore store, CliDependency dep, String unit) {
+        CacheClass cls = CacheGuard.classOfBackend(dep.backend());
+        if (cls == null || !hasBackend(cls) || unit == null) return;
+        Path home = store.root().toAbsolutePath().normalize();
+        try {
+            String toolName = dev.skillmanager.lock.RequestedVersion.of(dep).tool();
+            String binary = null;
+            for (var target : dep.install().values()) {
+                if (binary == null && target.binary() != null && !target.binary().isBlank()) {
+                    binary = target.binary();
+                }
+            }
+            if (binary == null && dep.onPath() != null && !dep.onPath().isBlank()) binary = dep.onPath();
+            if (binary == null && cls == CacheClass.SKILL_SCRIPT) binary = toolName;
+            Placement placed = placement(store, home, cls, unit, toolName, dep, binary);
+            List<String> roots = cls == CacheClass.NPM ? List.of("npm/" + unit) : placed.trees();
+            for (String root : roots) {
+                // A class tree that is a link is the parent home's, not this home's to describe.
+                String classTree = CacheShape.treeOf(root);
+                if (classTree != null && Files.isSymbolicLink(home.resolve(classTree))) continue;
+                TreeRecord.record(home, root, "install");
+            }
+        } catch (IOException | RuntimeException failed) {
+            dev.skillmanager.util.Log.warn("cli: could not record what %s installed (%s); cache "
+                    + "apply will not remove or publish its tree until it is installed again",
+                    dep.name(), failed.getMessage());
+        }
     }
 
     /** The class trees of {@code cls} that {@code shim} runs out of, home-relative. */
@@ -218,13 +279,23 @@ public final class ClassTools {
                     for (Path pkg : children(modules)) {
                         String name = pkg.getFileName().toString();
                         if (name.startsWith(".")) continue;
+                        List<String> packages = new ArrayList<>();
                         if (name.startsWith("@")) {
                             for (Path scoped : children(pkg)) {
-                                String each = unitRel + "/lib/node_modules/" + name + "/" + scoped.getFileName();
-                                if (!claimed.contains(each)) out.add(each);
+                                packages.add("lib/node_modules/" + name + "/" + scoped.getFileName());
                             }
-                        } else if (!claimed.contains(unitRel + "/lib/node_modules/" + name)) {
-                            out.add(unitRel + "/lib/node_modules/" + name);
+                        } else {
+                            packages.add("lib/node_modules/" + name);
+                        }
+                        for (String each : packages) {
+                            if (claimed.contains(unitRel + "/" + each)) continue;
+                            // MRC-17 (#496): a package the unit's recorded
+                            // install placed beside the one it declares (a
+                            // dependency npm hoisted) is part of that install,
+                            // not content nobody accounts for. The record is
+                            // then what proves its bytes.
+                            if (TreeRecord.covers(home, unitRel, each)) continue;
+                            out.add(unitRel + "/" + each);
                         }
                     }
                 }
@@ -344,6 +415,26 @@ public final class ClassTools {
                         SharedNpmTree.storeFingerprint(tool.unit(), pkg, version, node)), facts);
             }
             default -> throw new Unshareable(tool.cls().wire() + " has no shared store form");
+        }
+    }
+
+    /**
+     * The store key this tool's inputs name in {@code store} now, whatever the
+     * lock row or a materialized copy says; null when it cannot be computed.
+     * A materialized copy whose recorded key is not this one was taken for
+     * inputs the home no longer has (MRC-17, #496).
+     */
+    public static SharedStore.Key keyNow(SkillStore store, Tool tool) {
+        if (tool.dep() == null) return null;
+        try {
+            if (tool.cls() == CacheClass.SKILL_SCRIPT) {
+                boolean tools = SharedToolTree.resolvesShared(store, CacheClass.TOOLS, tool.unit(),
+                        "cache apply of " + tool.id());
+                return SkillScriptBackend.storeIdentity(store, tool.unit(), tool.dep(), tools).key();
+            }
+            return shareKey(store, tool).key();
+        } catch (IOException | RuntimeException unknown) {
+            return null;
         }
     }
 

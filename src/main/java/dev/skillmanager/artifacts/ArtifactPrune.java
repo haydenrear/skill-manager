@@ -923,6 +923,16 @@ public final class ArtifactPrune {
                 try {
                     Fs.deleteRecursive(target);
                     any = true;
+                    // MRC-17 (#496): the record of what the tree held at
+                    // install goes with the tree; it describes nothing now.
+                    try {
+                        dev.skillmanager.store.TreeRecord.forgetUnder(home,
+                                relative.replace('\\', '/'));
+                    } catch (IOException unreadable) {
+                        Log.warn("artifacts prune: removed %s; its install record under %s "
+                                + "could not be removed (%s)", relative,
+                                dev.skillmanager.store.TreeRecord.DIR, unreadable.getMessage());
+                    }
                 } catch (IOException | RuntimeException e) {
                     failed = true;
                     Log.warn("artifacts prune: could not remove %s (%s) — the rest of the plan "

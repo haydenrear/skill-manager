@@ -614,6 +614,109 @@ public final class MonoRepoInstallTest {
                     }
                 })
 
+                .test("MRC-17: a member install that fails and is rolled back leaves no record, no checkout and no git worktree", () -> {
+                    // pr-487 #3. Only the policy gate used to be taken back.
+                    try (Fixture f = Fixture.create()) {
+                        Path lock = dev.skillmanager.lock.UnitsLockReader.defaultPath(f.root);
+                        Path jam = lock.resolveSibling(lock.getFileName().toString() + ".tmp");
+                        Files.createDirectories(jam.resolve("taken"));
+                        MonoRepoInstaller.Outcome failed = f.install(f.root, "git+file://" + f.bare);
+                        assertTrue(failed.exitCode() != 0, "the install failed");
+                        assertFalse(dev.skillmanager.store.MonoRepos.isInstalled(f.root, REPO), "no repository record is left");
+                        assertEquals(List.of(), dev.skillmanager.store.MonoRepos.memberRecords(f.root, REPO), "and no member's");
+                        assertFalse(Files.exists(dev.skillmanager.store.MonoRepos.homeCheckout(f.root, REPO)),
+                                "the clone this install placed is gone");
+
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(jam);
+                        assertEquals(0, f.install(f.root, "git+file://" + f.bare).exitCode(), "it installs once the cause is gone");
+                        Path primary = dev.skillmanager.store.MonoRepos.homeCheckout(f.root, REPO);
+
+                        // A child home: the git worktree this install provisioned goes too.
+                        SkillStore child = f.child(f.root, "ticket-rb");
+                        Path childLock = dev.skillmanager.lock.UnitsLockReader.defaultPath(child);
+                        Files.createDirectories(childLock.resolveSibling(childLock.getFileName().toString() + ".tmp")
+                                .resolve("taken"));
+                        Path worktree = dev.skillmanager.store.MonoRepos.homeCheckout(child, REPO);
+                        MonoRepoInstaller.Outcome childFailed = f.install(child, "git+file://" + f.bare);
+                        assertTrue(childFailed.exitCode() != 0, "the child's install failed");
+                        assertFalse(dev.skillmanager.store.MonoRepos.isInstalled(child, REPO), "the child records nothing");
+                        assertFalse(Files.exists(worktree), "its worktree directory is gone");
+                        assertFalse(MonoRepoFixture.git(primary, "worktree", "list").contains(worktree.toString()),
+                                "and is not left registered in the primary clone");
+                        assertTrue(Files.isDirectory(primary.resolve(".git")), "the primary clone is untouched");
+                        assertEquals(2, dev.skillmanager.store.MonoRepos.memberRecords(f.root, REPO).size(),
+                                "with the root's records");
+                    }
+                })
+
+                .test("MRC-17: the primary clone is not removed while a home that is in no registry links to it", () -> {
+                    // pr-489 #5. The removal check walked the child-home registry only.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        SkillStore linker = f.child(f.root, "linker");
+                        assertEquals(Holding.LINK, ProvisionHomeCheckout.provision(f.root, linker, REPO, Mode.LINK).holding(),
+                                "the home links");
+                        assertTrue(new dev.skillmanager.bindings.ChildHomeRegistry(f.root).list().isEmpty(),
+                                "and the root's child-home registry does not know it");
+
+                        dev.skillmanager.effects.MonoRepoRemover.Outcome refused = mrc17Quiet(() ->
+                                dev.skillmanager.effects.MonoRepoRemover.remove(f.root, null, REPO, false));
+                        assertEquals(dev.skillmanager.effects.MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(),
+                                "the primary is not removed: " + refused.detail());
+                        assertContains(refused.detail(), "link to it", "because a home links to it");
+                        assertContains(refused.detail(), linker.root().toString(), "which is named");
+                        assertTrue(Files.isDirectory(primary.resolve(".git")), "the clone is there");
+                        assertTrue(Files.isRegularFile(MonoRepos.checkout(linker, REPO).orElseThrow().resolve("cli/main.py")),
+                                "and the linking home still reads it");
+
+                        mrc17Quiet(() -> dev.skillmanager.store.MonoRepoCustody.release(linker, REPO));
+                        dev.skillmanager.effects.MonoRepoRemover.Outcome gone = mrc17Quiet(() ->
+                                dev.skillmanager.effects.MonoRepoRemover.remove(f.root, null, REPO, false));
+                        assertEquals(0, gone.exitCode(), "once the link is released the primary goes: " + gone.detail());
+                    }
+                })
+
+                .test("MRC-17: a member plugin that does not hold its flat name is not registered with a harness under it", () -> {
+                    // pr-487 #2. zeta/beta mapped to 'beta' and re-registered acme/beta's entry.
+                    try (Fixture f = Fixture.create()) {
+                        Path zeta = MonoRepoFixture.commit(MonoRepoFixture.write(f.tmp.resolve("work-zeta"), "zeta"));
+                        Path zetaBare = MonoRepoFixture.bare(zeta, f.tmp.resolve("zeta.git"));
+                        assertEquals(0, f.install(f.root, "git+file://" + f.bare).exitCode(), "acme installs");
+                        assertEquals(0, f.install(f.root, "git+file://" + zetaBare).exitCode(), "zeta installs");
+                        UnitLocator locator = new UnitLocator(f.root);
+                        assertTrue(locator.holdsFlatName("acme/beta", UnitKind.PLUGIN), "acme/beta goes by 'beta'");
+                        assertFalse(locator.holdsFlatName("zeta/beta", UnitKind.PLUGIN), "zeta/beta is not projected");
+
+                        List<String> calls = new ArrayList<>();
+                        dev.skillmanager.project.HarnessPluginCli.Result ok =
+                                new dev.skillmanager.project.HarnessPluginCli.Result(0, "", "");
+                        dev.skillmanager.project.HarnessPluginCli.overrideDriversForTesting(List.of(
+                                new dev.skillmanager.project.HarnessPluginCli.Driver() {
+                                    @Override public String agentId() { return "claude"; }
+                                    @Override public String binary() { return "claude"; }
+                                    @Override public String installHint() { return "n/a"; }
+                                    @Override public boolean available() { return true; }
+                                    @Override public dev.skillmanager.project.HarnessPluginCli.Result ensureMarketplaceAdded(Path root, String name) { return ok; }
+                                    @Override public dev.skillmanager.project.HarnessPluginCli.Result refreshMarketplace(Path root, String name) { return ok; }
+                                    @Override public dev.skillmanager.project.HarnessPluginCli.Result reinstallPlugin(String p, String m) { calls.add("reinstall " + p); return ok; }
+                                    @Override public dev.skillmanager.project.HarnessPluginCli.Result uninstallPlugin(String p, String m) { calls.add("uninstall " + p); return ok; }
+                                }));
+                        try {
+                            mrc17Refresh(f.root, dev.skillmanager.effects.SkillEffect.RefreshHarnessPlugins.reinstallAll(List.of("zeta/beta")));
+                            assertEquals(List.of(), calls, "installing zeta/beta registers nothing as 'beta'");
+                            mrc17Refresh(f.root, dev.skillmanager.effects.SkillEffect.RefreshHarnessPlugins.reinstallAll(
+                                    List.of("acme/beta", "zeta/beta")));
+                            assertEquals(List.of("reinstall beta"), calls, "the holder is registered, once");
+                            calls.clear();
+                            mrc17Refresh(f.root, dev.skillmanager.effects.SkillEffect.RefreshHarnessPlugins.removing("zeta/beta"));
+                            assertEquals(List.of(), calls, "and removing zeta/beta does not uninstall the holder's entry");
+                        } finally {
+                            dev.skillmanager.project.HarnessPluginCli.clearDriverOverrideForTesting();
+                        }
+                    }
+                })
+
                 .test("repo list --json: one row per mono-repo", () -> {
                     try (Fixture f = Fixture.create()) {
                         RepoCommand.ListCmd empty = new RepoCommand.ListCmd(f.root);
@@ -635,6 +738,24 @@ public final class MonoRepoInstallTest {
     }
 
     // ------------------------------------------------------------- fixture
+
+    private static <T> T mrc17Quiet(Callable<T> body) throws Exception {
+        PrintStream out = System.out;
+        PrintStream err = System.err;
+        try {
+            System.setOut(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+            System.setErr(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+            return body.call();
+        } finally {
+            System.setOut(out);
+            System.setErr(err);
+        }
+    }
+
+    private static void mrc17Refresh(SkillStore store, dev.skillmanager.effects.SkillEffect effect) throws Exception {
+        mrc17Quiet(() -> new dev.skillmanager.effects.LiveInterpreter(store, null).run(
+                new dev.skillmanager.effects.Program<>("mrc17-refresh", List.of(effect), receipts -> receipts)));
+    }
 
     private static final class Fixture implements AutoCloseable {
         final Path tmp;

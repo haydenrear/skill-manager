@@ -181,6 +181,14 @@ name.
 A home that holds the repository as a `link` has no checkout to move: its
 records are restated from its parent's checkout, and `--to` is refused.
 
+**When a sync or a removal stops part way** (MRC-17). A sync or removal that
+cannot take a member out of the agents and the lock stops there: no record is
+dropped, the lock lists every member again, and the message names the member
+and the command to run again. `repo show` lists it as a problem when the
+records name a different commit than the checkout, with the `sync <repo>`
+command that restates them; it also lists any error recorded on the
+repository's or a member's record.
+
 ## Publishing: `repo publish`
 
 ```
@@ -198,6 +206,10 @@ commit**, on **one branch**, pushed once.
   `--path <rel>` adds one. Nothing is ever staged with `git add -A`.
 - Generated content (`__pycache__`, `*.pyc` and the like) is never
   committed.
+- If the push is rejected, the commit stays on the checkout's branch and the
+  records name it; nothing is undone, and the result says so and that no
+  remote has it. Run `repo publish <repo> --ticket <id>` again: it pushes the
+  commit already made and makes no second one.
 - `--dry-run` prints the branch and exactly the paths the commit would hold,
   computed the same way the commit is.
 - The commit is pushed to `skill/<ticket>-<repo>` and a pull request is
@@ -228,13 +240,25 @@ trunk with its own `sync <repo>`.
 **`home close-out`** treats each mono-repo as one unit of custody. It is
 refused while the checkout holds
 
-- uncommitted edits (generated content does not count), or
-- commits its parent's checkout lacks.
+- uncommitted edits (generated content does not count),
+- commits its parent's checkout lacks,
+- files git **ignores** that are not known generated output (MRC-17), or
+- a directory that is not a readable git repository.
+
+An ignored file is in no commit and on no remote, so "nothing uncommitted,
+nothing unpushed" says nothing about it, and removing the checkout destroys
+it: a local `.env`, a per-machine config, notes a `.gitignore` excludes. They
+are read with `git status --ignored`. Left out by rule is what a tool writes
+back: `__pycache__`, `*.pyc`, `.gradle`, `.pytest_cache`, `.mypy_cache`,
+`.ruff_cache`, `.tox`, `build`, `target`, `node_modules`, `.venv`, `venv`,
+`.DS_Store`, the build runner's `.moon/cache`, and every cache directory the
+repository's own manifest declares (`[[cache.dir]]`).
 
 **A pushed branch does not clear the second**: pushed is not merged, and the
 parent's checkout is what the next home is cloned from. The remedy printed is
 the `home sync` above. In `--json` the verdict carries `repos: [{repo,
-holding, checkout, target, branch, blocked, dirty, ahead, detail, remedy}]`.
+holding, checkout, target, branch, blocked, dirty, ahead, ignored, unreadable,
+detail, remedy}]`.
 
 ## Removing
 
@@ -254,15 +278,50 @@ dropped. What happens to the checkout depends on what the home holds:
 | a link, or the project's own checkout | records only |
 | the primary clone | the clone is deleted, unless refused (below) |
 
-A worktree or a private clone is not removed while it holds uncommitted edits
-or commits its parent lacks (the close-out rule).
+A worktree or a private clone is not removed while it holds uncommitted edits,
+commits its parent lacks, ignored files that are not known generated output,
+or is not a readable git repository (the close-out rule).
+
+**One decision, reached by every removal.** `uninstall`, `remove` and `repo
+release` all go through `MonoRepoCustody.releaseRefusal`, before any member is
+unprojected. The store-removal effect of any other program
+(`RemoveUnitFromStore`) refuses a mono-repo outright and names `repo release`:
+it deletes a directory and knows nothing of branches, worktrees or unpushed
+commits, and a mono-repo's "unit directory" is its checkout (for a project
+placement, the developer's own working tree).
+
+**A home that links to a clone is noted inside that clone's `.git`**
+(`skill-manager-linkers`), so the primary is not removed while any home links
+to it, whether or not a registry lists that home. Releasing the link drops the
+note. A home that links to a parent's git *worktree* is not noted.
+
+**An install whose member program is rolled back leaves nothing**: no record,
+no checkout this install placed, no git worktree it provisioned (removed the
+way `repo release` removes one), and a non-zero exit. A partial result that a
+single-unit install would also keep (a refused CLI dependency, a markdown
+import violation) is kept, and the install says the repository IS installed,
+the exit code, and the `sync <repo>` command. A member plugin that does not
+hold its flat name is not registered with any harness under it.
+
+**`repo release --force`** deletes the ignored files with the checkout and
+names each one in its output. It overrides nothing else: uncommitted edits,
+commits the parent lacks and an unreadable checkout still refuse.
+
+**A checkout that is not a readable git repository is never deleted** (a
+damaged or missing `.git`, a plain directory left under `repos/`). Git cannot
+say whether it holds work, and "cannot say" used to read as "nothing to lose".
+Look at it, move out what is worth keeping, remove the directory by hand, and
+run the release again: with no directory there, it drops the records.
 
 **The primary clone outlives its worktrees.** Removing it is refused while
 
 - any git worktree of it exists,
 - any home links to it, or
 - it holds uncommitted edits, or commits no remote has (remotes are fetched
-  once before deciding; an unreachable remote reads as "unpushed").
+  once before deciding; an unreachable remote reads as "unpushed"),
+- it holds ignored files that are not known generated output (`--force`
+  deletes them and names them), or
+- it is not a readable git repository.
 
 Run `repo release --all --home <home>` before deleting a child home's
 directory, so the primary is not left naming a worktree that is gone.
@@ -423,7 +482,14 @@ For a home that holds the repository as a git worktree or a link, the file
 names the parent home's clone (`checkout.object_store`,
 `build.cache.primary_checkout`). `home verify` lists it with the declared
 links, as it does `repos/<name>/.git`, and only when the file describes the
-home it is in.
+home it is in. The excuse is for a mention of the parent's clone of that
+repository (`<parent>/repos/<name>` or a path under it) and nothing else: any
+other mention of the parent home in the file is a leak, reported with the
+`repo derive` command (MRC-17; the whole file used to be excused).
+
+An `[agent]` entry point or notes file that is a link leaving the checkout is
+a problem line and is not shown as an entry; the outside path is printed
+nowhere.
 
 `repo show --json` says whether the file is **current**: it names this home,
 the checkout's commit, the manifest's content and whether the runner is
@@ -518,7 +584,7 @@ reports it as a problem.
 
 | command | does |
 | --- | --- |
-| `skill-manager repo provision <name> [--cache <mode>] [--fix]` | installs `@moonrepo/cli@<version>` through the npm backend into `<home>/npm/<name>/` when the home does not hold that version, records the `cli-lock.toml` row (`npm` / `@moonrepo/cli`, requested by the mono-repo), and places the output store for the resolved mode. `--cache` first states a mode for `moon-store` in the home's own layer. `--fix` writes the two workspace settings. Runs no target. |
+| `skill-manager repo provision <name> [--cache <mode>] [--fix]` | installs `@moonrepo/cli@<version>` through the npm backend into `<home>/npm/<name>/` when the home does not hold that version, records the `cli-lock.toml` row (`npm` / `<name>/@moonrepo/cli`, one per mono-repo, so two mono-repos may pin different runner versions; a row an older version wrote under `npm` / `@moonrepo/cli` is still read and is moved here), re-records it when the row names another pin, and places the output store for the resolved mode. `--cache` first states a mode for `moon-store` in the home's own layer; `--cache link` is refused in a home with no parent, as `cache set` is, and nothing is written. An entry the checkout and the shared store both hold with different bytes is kept in `.moon/cache/blobs.not-merged` or `manifests.not-merged` and reported by `repo show`. `--fix` writes the two workspace settings: the new text is built, parsed and checked before the file is written, a new key goes in at the indent of the keys beside it, and a file it cannot edit safely is left as it was with the lines to add printed. Runs no target. |
 | `skill-manager repo show <name> [--json]` | the `build` section below |
 | `skill-manager repo derive <name> [--check]` | rewrites the derived data by hand; see "For an agent" above |
 | `skill-manager repo env [<name>] [--dir <path>] --json` | the same section without the target list, for the mono-repo whose checkout contains `--dir` (default: the working directory). One cheap call; it is what `skt moon` makes. Exit `2` with `{"error": "no_repo"}` outside every checkout, `1` with `{"error": "no_build"}` when there is no `[build]` table. |
@@ -588,6 +654,24 @@ when nothing moved:
 It is never reported current: an input may have moved since, and only the
 runner can say. `build --all` does not select these artifacts; name one.
 
+### The target list is kept, and never waited on for long
+
+The runner's target list is kept at `<home>/cache/mono-repos/targets/<repo>.json`
+and reused while the checkout's commit, the runner's config files
+(`.moon/**/*.yml`, every `moon.yml`) and the runner version are unchanged: an
+unchanged checkout spawns nothing. Otherwise `moon query tasks` is asked once,
+for at most 10 s (MRC-17; `repo show`, `repo env`, `artifacts list|stale` and
+every checkout move used to wait up to 120 s on it). If it does not answer,
+`build.targets_known` is `false`, `targets_error` and a problem line name
+`skt moon query tasks`, no target is made up, and the checkout move that asked
+still succeeds. A derived file written while the targets were unknown reads
+`derived.current: false` until `repo derive` is run. There is no negative
+cache: while the runner hangs, each read waits the 10 s again.
+
+`skill-manager build` runs no runner step after a program that failed, halted
+or was rolled back; each such target is recorded `skipped` and named with the
+command that runs it.
+
 ### `repo show --json`: the `build` section
 
 ```json
@@ -597,7 +681,7 @@ runner can say. `build --all` does not select these artifacts; name one.
   "wrap": [], "exposes": ["*:*"],
   "provisioned": true, "installed_version": "2.6.8", "pin_matches": true,
   "binary": "<home>/npm/hello-mono-repo/lib/node_modules/@moonrepo/cli/node_modules/@moonrepo/core-macos-arm64/moon",
-  "lock": {"backend": "npm", "tool": "@moonrepo/cli", "version": "2.6.8", "requested_by": ["hello-mono-repo"]},
+  "lock": {"backend": "npm", "tool": "hello-mono-repo/@moonrepo/cli", "version": "2.6.8", "requested_by": ["hello-mono-repo"]},
   "run_in": "<home>/repos/hello-mono-repo",
   "runnable": true, "refusal": null,
   "door": "skt moon",
@@ -615,6 +699,7 @@ runner can say. `build --all` does not select these artifacts; name one.
   "run_log": "<home>/logs/repo-build/hello-mono-repo.jsonl", "run_log_schema": 1,
   "freshness": "runner-on-run",
   "notes": [],
+  "targets_known": true,
   "targets": [{
     "target": "cli:build", "project": "cli", "task": "build", "type": "build",
     "command": "sh build.sh", "inputs": ["hello_mono/**/*.py", "…"], "outputs": ["build"],

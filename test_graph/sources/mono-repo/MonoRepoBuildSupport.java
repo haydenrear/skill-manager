@@ -24,13 +24,20 @@ import java.util.stream.Stream;
  * {@code @moonrepo/cli} at the pinned version into the home. No node installs
  * it another way and none uses a {@code moon} from {@code PATH}.
  *
- * <p><b>Skipped is not red.</b> Provisioning reaches the npm registry (and,
- * in a home with no bundled node, the node download). When that fails for a
- * reason that is the network's, the node that provisioned passes with
- * {@code skipped = true}, an assertion named {@code skipped_*} that is false
- * is NEVER recorded, and the reason is in its log line and its published
- * {@code skipReason}; every node after it reads that and skips the same way.
- * A provisioning failure that is not the network's is a failure.
+ * <p><b>Not run is red, unless the operator said offline is expected</b>
+ * (MRC-17, #496). Provisioning reaches the npm registry (and, in a home with
+ * no bundled node, the node download). When that fails for a reason that
+ * looks like the network's, no build assertion can be evaluated. Such a node
+ * used to PASS with {@code skipped = true}, and every node after it passed the
+ * same way: a sweep with the registry unreachable, or with a provisioning
+ * failure whose output merely contained one of the network-looking strings,
+ * reported every build node green having observed nothing. Now the node
+ * FAILS with {@code NOT RUN} and the false assertion
+ * {@code runner_provisioned_so_the_build_was_observed}, and so does every node
+ * after it. Setting {@value #OFFLINE_OK}{@code =1} is the explicit opt-out:
+ * then, and only then, it passes with {@code skipped = true} and the reason
+ * in its log line and its published {@code skipReason}. A provisioning
+ * failure that is not the network's is a failure either way.
  *
  * <p><b>What tells a real build from a restored one</b> is not the runner's
  * word alone. {@code examples/hello-mono-repo/cli/build.sh} appends one line
@@ -125,10 +132,31 @@ final class MonoRepoBuildSupport {
         return null;
     }
 
-    /** A node that could not be decided because the runner could not be provisioned. */
+    /** Set to {@code 1} to let a build node pass, as skipped, when the registry cannot be reached. */
+    static final String OFFLINE_OK = "MONO_REPO_BUILD_OFFLINE_OK";
+
+    static boolean offlineOk() {
+        return "1".equals(System.getenv(OFFLINE_OK));
+    }
+
+    /**
+     * A node that could not be decided because the runner could not be
+     * provisioned: failed as NOT RUN, or passed as skipped under
+     * {@link #OFFLINE_OK}.
+     */
     static NodeResult skipped(String id, String reason) {
+        if (!offlineOk()) {
+            return NodeResult.fail(id, "NOT RUN: " + reason + ". No build assertion was evaluated. "
+                            + "Rerun with the npm registry reachable, or set " + OFFLINE_OK
+                            + "=1 to accept a run that observes no build")
+                    .log("NOT RUN: " + reason)
+                    .assertion("runner_provisioned_so_the_build_was_observed", false)
+                    .metric("skipped", 1)
+                    .publish("skipped", "true")
+                    .publish("skipReason", reason);
+        }
         return NodeResult.pass(id)
-                .log("SKIPPED: " + reason)
+                .log("SKIPPED (" + OFFLINE_OK + "=1): " + reason)
                 .metric("skipped", 1)
                 .publish("skipped", "true")
                 .publish("skipReason", reason);

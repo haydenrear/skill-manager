@@ -273,7 +273,10 @@ public final class RepoCommand implements Callable<Integer> {
                     + "from the primary clone (git worktree remove, then prune) and the primary "
                     + "is never touched. Refused while the checkout holds uncommitted edits or "
                     + "commits its parent lacks; for the primary clone, while any worktree of it "
-                    + "exists, a home links to it, or it holds unpushed commits. Same as "
+                    + "exists, a home links to it, or it holds unpushed commits; and in every "
+                    + "case while it holds files git ignores that are not known generated "
+                    + "output (--force deletes those and names them), or is not a readable git "
+                    + "repository. Same as "
                     + "`uninstall <name>` with an explicit home.")
     public static final class ReleaseCmd implements Callable<Integer> {
 
@@ -288,6 +291,14 @@ public final class RepoCommand implements Callable<Integer> {
 
         @Option(names = "--dry-run", description = "Say what would be removed, or why not; change nothing.")
         boolean dryRun;
+
+        @Option(names = "--force",
+                description = "Delete the files git ignores along with the checkout, and name "
+                        + "them. Without it a checkout holding ignored files that are not known "
+                        + "generated output is refused. Never overrides uncommitted edits, "
+                        + "commits the parent lacks, or a checkout that is not a readable git "
+                        + "repository.")
+        boolean force;
 
         private final SkillStore injectedStore;
 
@@ -316,7 +327,7 @@ public final class RepoCommand implements Callable<Integer> {
             int worst = 0;
             for (String repo : repos) {
                 var removed = dev.skillmanager.effects.MonoRepoRemover.remove(store,
-                        dev.skillmanager.mcp.GatewayConfig.resolve(store, null), repo, dryRun);
+                        dev.skillmanager.mcp.GatewayConfig.resolve(store, null), repo, dryRun, force);
                 if (removed.exitCode() == 0) Log.ok("%s: %s", repo, removed.detail());
                 else Log.error("%s", removed.detail());
                 worst = Math.max(worst, removed.exitCode());
@@ -451,6 +462,15 @@ public final class RepoCommand implements Callable<Integer> {
                     if (json) JsonOutput.print(error("unknown_mode", message));
                     return UNKNOWN_NAME_EXIT_CODE;
                 }
+            }
+            // MRC-17 (#496): refused before anything is written, as `cache set`
+            // refuses it. It used to be written and reported as stated.
+            String modeRefusal = BuildRunner.modeRefusal(store, mode);
+            if (modeRefusal != null) {
+                modeRefusal = modeRefusal.replace("<name>", name);
+                Log.error("%s", modeRefusal);
+                if (json) JsonOutput.print(error("refused", modeRefusal));
+                return UNREADABLE_EXIT_CODE;
             }
             BuildRunner.Provisioned done;
             try {
@@ -773,6 +793,35 @@ public final class RepoCommand implements Callable<Integer> {
         co.put("object_store", trees.isEmpty() ? checkout.toString() : trees.get(0).toString());
         out.put("checkout", co);
         out.put("manifest", manifest.manifestPath().toString());
+        // MRC-17 (#496): a sync whose manifest was refused and whose checkout
+        // could not be put back leaves the records naming one commit and the
+        // checkout at another (so does a commit made by hand). Both commits
+        // were printed and nothing said they disagree, or what to run.
+        String at = git ? GitOps.headHash(checkout) : null;
+        if (at != null && record.gitHash() != null && !record.gitHash().isBlank()
+                && !at.equals(record.gitHash())) {
+            problems.add("the records of '" + name + "' name commit " + shortHash(record.gitHash())
+                    + " and its checkout is at " + shortHash(at) + ": its members are recorded as they "
+                    + "were at " + shortHash(record.gitHash()) + ", not as checked out. Run: "
+                    + (dev.skillmanager.store.HomeDescriptor.cliInvocation(store.root()) + " sync " + dev.skillmanager.store.HomeDescriptor.shellQuote(name)
+                            + " " + dev.skillmanager.store.HomeDescriptor.homeArg(store.root())).strip()
+                    + "  (it re-reads the member list and restates every record from the checkout"
+                    + (holding == Holding.LINK ? "" : ", after moving the checkout to its upstream") + ")");
+        }
+        // MRC-17 (#496): what an install or sync kept on a record as an
+        // outstanding error was not shown here.
+        List<InstalledUnit> withErrors = new ArrayList<>();
+        withErrors.add(record);
+        withErrors.addAll(MonoRepos.memberRecords(store, name));
+        for (InstalledUnit unit : withErrors) {
+            if (unit.errors() == null) continue;
+            for (InstalledUnit.UnitError error : unit.errors()) {
+                problems.add(unit.name() + ": " + error.kind() + ": " + error.message() + ". Run: "
+                        + (dev.skillmanager.store.HomeDescriptor.cliInvocation(store.root()) + " sync "
+                                + dev.skillmanager.store.HomeDescriptor.shellQuote(name) + " "
+                                + dev.skillmanager.store.HomeDescriptor.homeArg(store.root())).strip());
+            }
+        }
 
         List<Map<String, Object>> roots = new ArrayList<>();
         for (MonoRepoManifest.SourceRoot root : manifest.sources()) {
@@ -992,14 +1041,25 @@ public final class RepoCommand implements Callable<Integer> {
         if (!withTargets) return out;
         List<Map<String, Object>> targets = new ArrayList<>();
         String targetsError = null;
+        boolean targetsKnown = false;
         if (view.holding() == Holding.LINK) {
             targetsError = "not read: this home reads its parent's checkout and does not run the "
                     + "runner in it";
         } else if (!view.provisioned()) {
             targetsError = "not read: the runner is not provisioned in this home";
         } else {
-            try {
-                for (BuildRunner.Target t : BuildRunner.targets(view)) {
+            // MRC-17 (#496): the kept list, never a wait on the runner. A list
+            // that could not be read is `targets_known: false` with a problem
+            // naming the command; it used to be either a 120 s wait or an
+            // empty list.
+            BuildRunner.TargetList listed = BuildRunner.targetList(store, view);
+            targetsKnown = listed.known();
+            if (!listed.known()) {
+                targetsError = listed.problem();
+                problems.add("build targets: " + listed.problem());
+            }
+            {
+                for (BuildRunner.Target t : listed.targets()) {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("target", t.target());
                     row.put("project", t.project());
@@ -1026,12 +1086,10 @@ public final class RepoCommand implements Callable<Integer> {
                     row.put("last_run", lr);
                     targets.add(row);
                 }
-            } catch (IOException | RuntimeException unreadable) {
-                targetsError = unreadable.getMessage();
-                problems.add("build targets: " + unreadable.getMessage());
             }
         }
         out.put("targets", targets);
+        out.put("targets_known", targetsKnown);
         out.put("targets_error", targetsError);
         // A workflow is a target of the project named `workflows` (MRC-14).
         List<String> workflows = new ArrayList<>();

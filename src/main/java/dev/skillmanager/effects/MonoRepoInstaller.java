@@ -252,17 +252,39 @@ public final class MonoRepoInstaller {
                 }
             }
 
-            int exit = runMemberProgram(store, gw, members, source, remote, opts);
+            boolean[] rolledBack = {false};
+            int exit = runMemberProgram(store, gw, members, source, remote, opts, rolledBack);
             if (exit == GATE_REFUSED) {
                 // The plan was refused before anything ran for the members:
                 // leave the home as it was.
-                MonoRepos.forget(store, repo);
-                if (placedHere) Fs.deleteRecursive(checkout);
-                else if (GitOps.isLinkedWorktree(MonoRepos.homeCheckout(store, repo))) {
-                    Log.warn("left the git worktree at %s; remove it with `git worktree remove`",
-                            MonoRepos.homeCheckout(store, repo));
-                }
+                undoPlacement(store, repo, checkout, placedHere);
                 return Outcome.refused();
+            }
+            if (rolledBack[0]) {
+                // MRC-17 (#496): a member program that failed and was rolled
+                // back used to return with the repository's record, every
+                // member's record and the checkout in place, so the home said
+                // "installed" while the install said "failed". A single-unit
+                // install that rolls back keeps nothing; neither does this.
+                boolean undone = undoPlacement(store, repo, checkout, placedHere);
+                int code = exit != 0 ? exit : NOT_INSTALLED_EXIT_CODE;
+                if (undone) {
+                    Log.error("mono-repo '%s' was not installed: the install of its members failed "
+                            + "and was rolled back, and its records and the checkout this install "
+                            + "made were removed. Nothing of it is left in %s.", repo, store.root());
+                    return new Outcome(code, repo, Holding.NONE, null, List.of());
+                }
+                return new Outcome(code, repo, MonoRepos.holding(store, repo), checkout, names);
+            }
+            if (exit != 0) {
+                // MRC-17 (#496): kept on purpose, as a single-unit install
+                // keeps a unit whose CLI was refused or whose markdown imports
+                // were reported. It used to be kept without a word.
+                Log.warn("mono-repo '%s' IS installed (its records and checkout are kept), and the "
+                                + "install reported a problem above (exit %d). Fix it, then run: %s",
+                        repo, exit, (dev.skillmanager.store.HomeDescriptor.cliInvocation(store.root())
+                                + " sync " + dev.skillmanager.store.HomeDescriptor.shellQuote(repo) + " "
+                                + dev.skillmanager.store.HomeDescriptor.homeArg(store.root())).strip());
             }
             return new Outcome(exit, repo, MonoRepos.holding(store, repo), checkout, names);
         } catch (IOException | RuntimeException failed) {
@@ -277,10 +299,39 @@ public final class MonoRepoInstaller {
 
     private static final int GATE_REFUSED = -1;
 
+    /**
+     * Take back what this install placed for {@code repo}: its records, and
+     * the checkout by what the home holds. MRC-17 (#496): a git worktree this
+     * install provisioned used to be left registered in the primary clone
+     * with a warning; it now goes the way {@code repo release} removes one
+     * ({@link dev.skillmanager.store.MonoRepoCustody#release}), never by a
+     * recursive delete. The project checkout is never removed.
+     *
+     * @return false when something of it is still in the home (said on stderr)
+     */
+    private static boolean undoPlacement(SkillStore store, String repo, Path checkout, boolean placedHere) {
+        try {
+            if (placedHere) {
+                // The primary clone this install made moments ago.
+                MonoRepos.forget(store, repo);
+                Fs.deleteRecursive(checkout);
+            } else {
+                dev.skillmanager.store.MonoRepoCustody.release(store, repo);
+            }
+            return true;
+        } catch (IOException | RuntimeException failed) {
+            Log.error("mono-repo '%s' could not be taken back out of %s: %s. Run: %s", repo, store.root(),
+                    failed.getMessage(), (dev.skillmanager.store.HomeDescriptor.cliInvocation(store.root())
+                            + " repo release " + dev.skillmanager.store.HomeDescriptor.shellQuote(repo) + " "
+                            + dev.skillmanager.store.HomeDescriptor.homeArg(store.root())).strip());
+            return false;
+        }
+    }
+
     /** Dependencies, projections and the lock for the members, as for any unit. */
     private static int runMemberProgram(SkillStore store, GatewayConfig gw,
                                         List<UnitLocator.Found> members, String source, boolean remote,
-                                        Options opts) throws IOException {
+                                        Options opts, boolean[] rolledBack) throws IOException {
         if (members.isEmpty()) return 0;
         ResolvedGraph graph = new ResolvedGraph();
         for (UnitLocator.Found member : members) {
@@ -295,6 +346,7 @@ public final class MonoRepoInstaller {
                 new Executor(store, gw, opts.json()).runStaged(program);
         InstallUseCase.Report report = outcome.result();
         if (outcome.rolledBack()) {
+            rolledBack[0] = true;
             Log.warn("install rolled back %d effect(s) for the members", outcome.applied().size());
         }
         // A typed halt (the policy gate) stopped the program before anything

@@ -183,6 +183,48 @@ public final class MonoRepoDerivedDataTest {
                     }
                 })
 
+                // pr-492 #1.
+                .test("MRC-17: home verify excuses only the mention of the parent's clone; any other mention of the parent home in the file is a leak", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path dest = f.tmp.resolve("cloned").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()));
+                        SkillStore copy = new SkillStore(dest);
+                        Path file = MonoRepoDataGenerator.file(copy, REPO);
+                        String legitimate = Files.readString(file);
+                        assertEquals(List.of(), HomeCloner.verify(f.root.root(), dest, false).leaks(),
+                                "precondition: the file as generated verifies");
+
+                        // The same file, about this home, with one more field that names the parent home.
+                        Files.writeString(file, legitimate.replaceFirst("\\{",
+                                java.util.regex.Matcher.quoteReplacement("{\n  \"mrc17_extra\" : \""
+                                        + f.root.root().resolve("skills/alpha") + "\",")));
+                        assertTrue(MonoRepoDataGenerator.declaredParentReference(copy, "cache/mono-repos/" + REPO + ".json")
+                                        .isPresent(),
+                                "precondition: it is still this home's derived file of a worktree");
+                        HomeCloner.Verification extra = HomeCloner.verify(f.root.root(), dest, false);
+                        HomeCloner.Leak leak = extra.leaks().stream()
+                                .filter(l -> l.path().equals("cache/mono-repos/" + REPO + ".json")).findFirst().orElse(null);
+                        assertTrue(leak != null, "a field that names the parent home outside its clone of the "
+                                + "repository is a leak: " + extra.leaks());
+                        assertContains(leak.detail(), "skills/alpha", "and the leak names the mention");
+                        assertFalse(String.join("\n", extra.declaredLinks()).contains("cache/mono-repos/"),
+                                "and the file is not listed as a declared link");
+
+                        // A repository of a similar name in the parent is not the declared clone either.
+                        Files.writeString(file, legitimate.replaceFirst("\\{",
+                                java.util.regex.Matcher.quoteReplacement("{\n  \"mrc17_extra\" : \""
+                                        + MonoRepos.homeCheckout(f.root, REPO) + "-other\",")));
+                        assertTrue(HomeCloner.verify(f.root.root(), dest, false).leaks().stream()
+                                        .anyMatch(l -> l.path().equals("cache/mono-repos/" + REPO + ".json")),
+                                "nor is the parent's clone of another repository");
+
+                        Files.writeString(file, legitimate);
+                        assertEquals(List.of(), HomeCloner.verify(f.root.root(), dest, false).leaks(),
+                                "and the generated file verifies again");
+                    }
+                })
+
                 .test("provisioning the runner is a change the file is compared on", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);
@@ -347,6 +389,50 @@ public final class MonoRepoDerivedDataTest {
                             """).getTable("agent"));
                     assertEquals(List.of("fine"), multi.statusLines(), "a line holding a line break is dropped");
                     assertFalse(RepoAgent.NONE.declared(), "no table is no advice");
+                })
+
+                .test("MRC-17: [agent] paths that are links out of the checkout are a problem and are not shown", () -> {
+                    // pr-492 #4.
+                    try (Fixture f = Fixture.create()) {
+                        Path outside = f.tmp.resolve("outside-secret.md");
+                        Files.writeString(outside, "# not in the repository\n");
+                        f.upstream(work -> {
+                            Path manifest = work.resolve("skill-manager-repo.toml");
+                            String text = Files.readString(manifest);
+                            Files.writeString(manifest, text.substring(0, text.indexOf("[agent]")) + """
+                                    [agent]
+                                    notes = "docs/NOTES.md"
+
+                                    [agent.entry_points]
+                                    cli = "cli/main.py"
+                                    out = "docs/out.md"
+                                    inside = "docs/inside.py"
+                                    """);
+                            Files.createDirectories(work.resolve("docs"));
+                            Files.createSymbolicLink(work.resolve("docs/out.md"), outside);
+                            Files.createSymbolicLink(work.resolve("docs/NOTES.md"), outside);
+                            // A link that stays inside the repository is an ordinary entry.
+                            Files.createSymbolicLink(work.resolve("docs/inside.py"), Path.of("../cli/main.py"));
+                        });
+                        f.install(f.root, "git+file://" + f.bare);
+                        Map<String, Object> shown = RepoCommand.describe(f.root, REPO);
+                        Map<String, Object> agent = map(shown.get("agent"));
+                        List<String> names = new ArrayList<>();
+                        for (Map<String, Object> e : list(agent.get("entry_points"))) {
+                            names.add(e.get("name") + "=" + e.get("present"));
+                        }
+                        assertEquals(List.of("cli=true", "inside=true"), names,
+                                "the entry that leaves the checkout is not an entry");
+                        assertEquals(null, agent.get("notes"), "nor is the notes file");
+                        String problems = String.valueOf(shown.get("problems"));
+                        assertContains(problems, "entry_points.out", "the entry point is a problem");
+                        assertContains(problems, "[agent] notes names docs/NOTES.md", "and so is notes");
+                        assertContains(problems, "outside the checkout", "which says why");
+                        assertFalse(String.valueOf(agent.get("entry_points")).contains("outside-secret")
+                                || problems.contains("outside-secret"), "the path outside is printed nowhere");
+                        assertEquals(agent, MonoRepoDataGenerator.read(f.root, REPO).get("agent"),
+                                "the derived file carries the same section");
+                    }
                 })
 
                 .runAll();

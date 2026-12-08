@@ -1,6 +1,5 @@
 package dev.skillmanager.effects;
 
-import dev.skillmanager.app.RemoveUseCase;
 import dev.skillmanager.source.GitOps;
 import dev.skillmanager.source.InstalledUnit;
 import dev.skillmanager.store.MonoRepos;
@@ -115,7 +114,8 @@ public final class MonoRepoSync {
             // records were never rewritten. Put the repository's record back
             // beside them.
             ctx.writeSource(src);
-            String why = "the manifest of " + repo + " at " + shortSha(headAfter) + " is refused: "
+            String why = (refused instanceof MemberLeaveFailed ? ""
+                    : "the manifest of " + repo + " at " + shortSha(headAfter) + " is refused: ")
                     + refused.getMessage() + (undone
                             ? " (the checkout was put back at " + shortSha(headBefore) + ")"
                             : " (the checkout is at " + shortSha(headAfter) + " and the records still "
@@ -134,6 +134,11 @@ public final class MonoRepoSync {
         return moved;
     }
 
+    /** A leaving member could not be unprojected: not a refusal of the manifest. */
+    private static final class MemberLeaveFailed extends IOException {
+        MemberLeaveFailed(String message) { super(message); }
+    }
+
     /**
      * Re-read the member list and restate the records in one step. A member
      * that is leaving is unprojected first, while its record and its
@@ -143,18 +148,39 @@ public final class MonoRepoSync {
         SkillStore store = ctx.store();
         Reconciled plan = MonoRepos.planReconcile(store, repo, since);
         UnitLocator locator = new UnitLocator(store);
+        // MRC-17 (#496): a leaving member whose unprojection failed used to
+        // be logged and its record dropped by the restate below, so the lock
+        // kept a row (and an agent a projection) no record described. Now the
+        // reconcile stops there: no record is dropped, the lock rows of the
+        // members that had already left are put back, and the sync fails
+        // naming the member.
+        java.nio.file.Path lockPath = dev.skillmanager.lock.UnitsLockReader.defaultPath(store);
+        dev.skillmanager.lock.UnitsLock lockBefore = dev.skillmanager.lock.UnitsLock.empty();
+        if (!plan.removed().isEmpty()) {
+            try {
+                lockBefore = dev.skillmanager.lock.UnitsLockReader.read(lockPath);
+            } catch (IOException unreadable) {
+                // A lock that cannot be read has no rows to put back; the
+                // member's own leave fails below and says why.
+            }
+        }
+        List<String> left = new ArrayList<>();
         for (String leaving : plan.removed()) {
             InstalledUnit record = ctx.sourceStore().read(leaving).orElse(null);
             if (record == null) continue;
             boolean flat = record.unitKind() != null && locator.holdsFlatName(leaving, record.unitKind());
-            try {
-                Program<RemoveUseCase.Report> leave = RemoveUseCase.buildMemberLeaveProgram(
-                        store, ctx.gateway(), leaving, record.unitKind(), flat);
-                new LiveInterpreter(store, ctx.gateway()).run(leave);
-            } catch (IOException | RuntimeException failed) {
-                Log.warn("%s left mono-repo %s, and its agent projection could not be removed: %s",
-                        leaving, repo, failed.getMessage());
+            String why = MonoRepoRemover.leave(store, ctx.gateway(), record, flat);
+            if (why != null) {
+                boolean restored = MonoRepoRemover.restoreLockRows(lockPath, lockBefore, plan.removed());
+                throw new MemberLeaveFailed(leaving + " left mono-repo " + repo + " upstream and could "
+                        + "not be taken out of the agents and the lock: " + why + ". Its record is kept, "
+                        + "and no other record was changed"
+                        + (restored ? "" : "; the lock could NOT be put back and may lack rows")
+                        + (left.isEmpty() ? "" : "; already taken out of the agents: "
+                                + String.join(", ", left))
+                        + ". Fix the cause, then run `sync " + repo + "` again");
             }
+            left.add(leaving);
         }
         Reconciled done = MonoRepos.restateFromCheckout(store, repo, since);
         ctx.invalidate();

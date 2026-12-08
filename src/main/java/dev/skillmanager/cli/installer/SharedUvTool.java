@@ -415,9 +415,13 @@ final class SharedUvTool {
      */
     static void verify(Path venv, String dist, String version) throws IOException {
         Path python = venv.resolve("bin").resolve("python");
-        String out = Shell.captureQuiet(List.of(python.toString(), "-c",
+        // MRC-17 (#496): -B and PYTHONDONTWRITEBYTECODE. Without them this
+        // one check left 8-20 KB of .pyc in every home that took the entry,
+        // bytes the store does not back.
+        String out = Shell.captureQuiet(List.of(python.toString(), "-B", "-c",
                 "import sys, importlib.metadata as m\n"
-                        + "print(sys.prefix)\nprint(m.version(sys.argv[1]))", dist), Map.of());
+                        + "print(sys.prefix)\nprint(m.version(sys.argv[1]))", dist),
+                Map.of("PYTHONDONTWRITEBYTECODE", "1"));
         if (out == null) throw new IOException("its interpreter does not start");
         List<String> lines = out.lines().toList();
         if (lines.size() < 2) throw new IOException("its interpreter printed " + out);

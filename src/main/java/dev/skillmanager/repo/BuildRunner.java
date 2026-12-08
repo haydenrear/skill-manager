@@ -233,7 +233,7 @@ public final class BuildRunner {
         Path binary = installed == null ? null : executable(prefix);
         CliLock.Entry row = null;
         try {
-            row = CliLock.load(store).get("npm", RepoBuild.MOON_PACKAGE);
+            row = runnerRow(CliLock.load(store), repo);
         } catch (IOException | RuntimeException unreadable) {
             problems.add("cli-lock.toml could not be read: " + unreadable.getMessage());
         }
@@ -265,6 +265,8 @@ public final class BuildRunner {
             notes.add("the runner's store is inside the checkout (" + main.resolve(STORE_PATH)
                     + "), not under the shared store (" + userStore + "): " + fix);
         }
+
+        if (holding != Holding.LINK && !linked) problems.addAll(notMergedIn(main, userStore));
 
         String refusal = null;
         if (holding == Holding.LINK) {
@@ -305,7 +307,8 @@ public final class BuildRunner {
 
     /**
      * The runner each installed mono-repo of {@code store} pins, by repository
-     * name: the claims {@code cli-lock.toml} rows are kept for. A manifest
+     * name: the claims {@code cli-lock.toml} rows are kept for. Each claims
+     * its own row, {@code npm/}{@link #lockTool}. A manifest
      * that cannot be read claims nothing.
      */
     public static Map<String, CliDependency> declared(SkillStore store) {
@@ -320,6 +323,83 @@ public final class BuildRunner {
             }
         }
         return out;
+    }
+
+    /**
+     * The {@code cli-lock.toml} tool key of {@code repo}'s pinned runner:
+     * {@code <repo>/@moonrepo/cli}, under the {@code npm} backend.
+     *
+     * <p>MRC-17 (#496): every mono-repo's runner used to be recorded in the one
+     * row {@code npm/@moonrepo/cli}, although each is installed into its own
+     * prefix ({@code npm/<repo>}) at its own pin. A second mono-repo pinning
+     * another version overwrote the row, the first one's view said
+     * {@code pin moved}, and the two pins were compared as one shared CLI.
+     * The row is now one per repository, named like the prefix it describes.
+     */
+    public static String lockTool(String repo) {
+        return repo + "/" + RepoBuild.MOON_PACKAGE;
+    }
+
+    /**
+     * {@code repo}'s runner row in {@code lock}, or null. A row written before
+     * MRC-17 under the shared key is read while it still names {@code repo};
+     * the next {@code repo provision} moves it to the repository's own key.
+     */
+    static CliLock.Entry runnerRow(CliLock lock, String repo) {
+        CliLock.Entry own = lock.get("npm", lockTool(repo));
+        if (own != null) return own;
+        CliLock.Entry shared = lock.get("npm", RepoBuild.MOON_PACKAGE);
+        return shared != null && shared.requestedBy().contains(repo) ? shared : null;
+    }
+
+    /** Whether {@code dep}, declared by {@code name}, is the runner mono-repo {@code name} pins. */
+    public static boolean isRunnerOf(SkillStore store, String name, CliDependency dep) {
+        return name != null && dep != null && dep.equals(declared(store).get(name));
+    }
+
+    /**
+     * Install (when {@code install}) and record {@code repo}'s pinned runner
+     * under the repository's own lock key.
+     *
+     * <p>MRC-17 (#496): the install and the recorder key a row by backend and
+     * package, which is the key two mono-repos share. They are handed a lock
+     * that holds this repository's row alone, and the row they leave is
+     * written back under {@link #lockTool}; a row another repository or a
+     * unit holds is neither compared against nor rewritten.
+     */
+    public static void installRunner(SkillStore store, String repo, RepoBuild build, boolean install)
+            throws IOException {
+        CliDependency dep = build.dependency();
+        CliLock lock = CliLock.load(store);
+        CliLock.Entry shared = lock.get(dep.backend(), RepoBuild.MOON_PACKAGE);
+        boolean legacy = shared != null && shared.requestedBy().contains(repo);
+        CliLock.Entry own = lock.get(dep.backend(), lockTool(repo));
+        if (own == null && legacy) {
+            own = shared;
+            for (String other : shared.requestedBy()) {
+                if (!other.equals(repo)) own = own.withoutRequester(other);
+            }
+        }
+        CliLock mine = CliLock.empty();
+        if (own != null) mine.put(own.withTool(RepoBuild.MOON_PACKAGE));
+        InstallerRegistry registry = new InstallerRegistry();
+        if (install) {
+            // Forced: the pin is exact and the per-repository prefix does not
+            // hold it. A `moon` elsewhere on PATH is not this repository's pin.
+            registry.installOne(dep, store, repo, true, mine);
+            if (!build.version().equals(installedVersion(prefix(store, repo)))) {
+                throw new IOException("the npm backend did not install " + build.spec() + " into "
+                        + prefix(store, repo));
+            }
+        }
+        CliInstallRecorder.record(mine, registry, dep, store, repo);
+        lock.put(mine.get(dep.backend(), RepoBuild.MOON_PACKAGE).withTool(lockTool(repo)));
+        if (legacy) {
+            CliLock.Entry rest = shared.withoutRequester(repo);
+            if (rest.requestedBy().isEmpty()) lock.remove(shared.backend(), shared.tool());
+            else lock.put(rest);
+        }
+        lock.save(store);
     }
 
     // ----------------------------------------------------------- environment
@@ -409,14 +489,26 @@ public final class BuildRunner {
         return true;
     }
 
+    /** Suffix of the directory beside a store part that holds entries {@link #place} did not merge. */
+    static final String KEPT_SUFFIX = ".not-merged";
+
     /**
      * Put the primary checkout's store under the user's shared store: each of
      * {@code .moon/cache/blobs} and {@code manifests} becomes a symbolic link
      * to {@code userStore/<part>}. Entries already in the checkout are moved
-     * into the store first; an entry the store already holds is kept as the
-     * store has it (the store is content-addressed).
+     * into the store first. An entry the store already holds is dropped from
+     * the checkout only when the two copies are the same bytes.
+     *
+     * <p>MRC-17 (#496): an entry in both places used to be deleted from the
+     * checkout after its NAME alone was compared, on the assumption that the
+     * runner names every entry by its content. A copy that differs is now
+     * kept, in {@code .moon/cache/<part>}{@value #KEPT_SUFFIX}, and
+     * {@link #view} reports it until that directory is removed.
+     *
+     * @return one line per store part that held entries differing from the store's
      */
-    static void place(Path main, Path userStore) throws IOException {
+    static List<String> place(Path main, Path userStore) throws IOException {
+        List<String> kept = new ArrayList<>();
         Path cache = main.resolve(STORE_PATH);
         Fs.ensureDir(cache);
         for (String part : STORE_PARTS) {
@@ -427,11 +519,33 @@ public final class BuildRunner {
                 if (Files.exists(at) && Files.isSameFile(at, target)) continue;
                 Files.delete(at);
             } else if (Files.isDirectory(at, LinkOption.NOFOLLOW_LINKS)) {
-                merge(at, target);
+                Path aside = cache.resolve(part + KEPT_SUFFIX);
+                int differing = merge(at, target, aside);
+                if (differing > 0) kept.add(notMerged(aside, target));
                 Fs.deleteRecursive(at);
             }
             Files.createSymbolicLink(at, target);
         }
+        return kept;
+    }
+
+    private static String notMerged(Path aside, Path target) {
+        return aside + " holds entries of this checkout's runner store that differ from the entries "
+                + "of the same name in " + target + ". They were kept and not merged; the shared "
+                + "store's copies are the ones a run reads. Compare them, then remove the directory: "
+                + "rm -r " + aside;
+    }
+
+    /** The lines {@link #view} reports for entries {@link #place} kept aside in {@code main}. */
+    private static List<String> notMergedIn(Path main, Path userStore) {
+        List<String> out = new ArrayList<>();
+        for (String part : STORE_PARTS) {
+            Path aside = main.resolve(STORE_PATH).resolve(part + KEPT_SUFFIX);
+            if (Files.isDirectory(aside, LinkOption.NOFOLLOW_LINKS)) {
+                out.add(notMerged(aside, userStore.resolve(part)));
+            }
+        }
+        return out;
     }
 
     /** Undo {@link #place}: the checkout keeps a store of its own again. Entries stay in the user store. */
@@ -442,21 +556,54 @@ public final class BuildRunner {
         }
     }
 
-    private static void merge(Path from, Path into) throws IOException {
+    /**
+     * Move every entry of {@code from} that {@code into} does not hold. An
+     * entry {@code into} holds with other bytes is moved under {@code aside}.
+     *
+     * @return how many entries were moved aside
+     */
+    private static int merge(Path from, Path into, Path aside) throws IOException {
+        int differing = 0;
+        List<Path> files = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(from)) {
             for (Path p : (Iterable<Path>) walk::iterator) {
-                Path dest = into.resolve(from.relativize(p).toString());
                 if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
-                    Fs.ensureDir(dest);
-                } else if (!Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
-                    try {
-                        Files.move(p, dest);
-                    } catch (IOException acrossVolumes) {
-                        Files.copy(p, dest, StandardCopyOption.COPY_ATTRIBUTES);
-                    }
+                    Fs.ensureDir(into.resolve(from.relativize(p).toString()));
+                } else {
+                    files.add(p);
                 }
             }
         }
+        for (Path p : files) {
+            String rel = from.relativize(p).toString();
+            Path dest = into.resolve(rel);
+            if (!Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+                moveOrCopy(p, dest);
+            } else if (!sameBytes(p, dest)) {
+                Path keep = aside.resolve(rel);
+                Fs.ensureDir(keep.getParent());
+                Files.deleteIfExists(keep);
+                moveOrCopy(p, keep);
+                differing++;
+            }
+        }
+        return differing;
+    }
+
+    private static void moveOrCopy(Path from, Path to) throws IOException {
+        try {
+            Files.move(from, to);
+        } catch (IOException acrossVolumes) {
+            Files.copy(from, to, StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
+        }
+    }
+
+    private static boolean sameBytes(Path a, Path b) throws IOException {
+        if (!Files.isRegularFile(a, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(b, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        return Files.size(a) == Files.size(b) && Files.mismatch(a, b) < 0;
     }
 
     // ---------------------------------------------------- workspace settings
@@ -485,19 +632,42 @@ public final class BuildRunner {
 
     /**
      * Write the two settings into the workspace file, keeping every other
-     * line. Refused when a parent key is written inline
-     * ({@code cache: {...}}): that file is edited by hand.
+     * line. Refused, with the file left as it was, when a parent key is
+     * written inline ({@code cache: {...}}) or the edited text would not read
+     * back as YAML that holds both settings: that file is edited by hand.
+     *
+     * <p>MRC-17 (#496): the file used to be written first and checked after,
+     * so a refusal left the edit on disk; and a new line went in at two
+     * spaces whatever the table's other keys used, which made a table
+     * indented otherwise unreadable. The new text is now built and checked in
+     * memory, a line is added at the indent of the keys beside it, and the
+     * file is written only when the check passes.
      */
     static void fixWorkspace(Path file) throws IOException {
         List<String> lines = new ArrayList<>(Files.readAllLines(file));
-        ensureSetting(lines, "experiments", "casOutputsCache", file);
-        ensureSetting(lines, "cache", "unstable_sharedWorktreeCache", file);
-        Files.writeString(file, String.join("\n", lines) + "\n");
-        Workspace after = workspace(file.getParent().getParent());
-        if (!after.sharesAcrossWorktrees()) {
-            throw new IOException(file + " still does not set both settings after the edit; set "
-                    + "experiments.casOutputsCache: true and cache.unstable_sharedWorktreeCache: true by hand");
+        String byHand = file + " was not changed. Add these by hand:\n"
+                + "experiments:\n  casOutputsCache: true\ncache:\n  unstable_sharedWorktreeCache: true";
+        try {
+            ensureSetting(lines, "experiments", "casOutputsCache", file);
+            ensureSetting(lines, "cache", "unstable_sharedWorktreeCache", file);
+        } catch (IOException inline) {
+            throw new IOException(inline.getMessage() + ". " + byHand);
         }
+        String text = String.join("\n", lines) + "\n";
+        boolean holds;
+        String why = "the edited file would still not set both settings";
+        try {
+            Object doc = new org.yaml.snakeyaml.Yaml().load(text);
+            holds = isTrue(doc, "experiments", "casOutputsCache")
+                    && isTrue(doc, "cache", "unstable_sharedWorktreeCache");
+        } catch (RuntimeException notYaml) {
+            holds = false;
+            why = "the edited file would not be readable YAML";
+        }
+        if (!holds) {
+            throw new IOException(file + " cannot be edited safely (" + why + "). " + byHand);
+        }
+        Files.writeString(file, text);
     }
 
     private static void ensureSetting(List<String> lines, String parent, String key, Path file)
@@ -508,8 +678,8 @@ public final class BuildRunner {
             if (line.startsWith(parent + ":")) {
                 String rest = line.substring(parent.length() + 1).strip();
                 if (!rest.isEmpty() && !rest.startsWith("#")) {
-                    throw new IOException(file + ": `" + parent + ":` is written inline; add `" + key
-                            + ": true` under it by hand");
+                    throw new IOException(file + ": `" + parent + ":` is written inline, so `" + key
+                            + ": true` cannot be added under it");
                 }
                 at = i;
                 break;
@@ -521,17 +691,20 @@ public final class BuildRunner {
             lines.add("  " + key + ": true");
             return;
         }
+        // The indent of the keys already under the parent; two spaces when it has none.
+        String siblings = null;
         for (int i = at + 1; i < lines.size(); i++) {
             String line = lines.get(i);
             if (line.isBlank() || line.stripLeading().startsWith("#")) continue;
             if (!Character.isWhitespace(line.charAt(0))) break;
-            if (line.strip().startsWith(key + ":")) {
-                String indent = line.substring(0, line.length() - line.stripLeading().length());
+            String indent = line.substring(0, line.length() - line.stripLeading().length());
+            if (siblings == null) siblings = indent;
+            if (indent.equals(siblings) && line.strip().startsWith(key + ":")) {
                 lines.set(i, indent + key + ": true");
                 return;
             }
         }
-        lines.add(at + 1, "  " + key + ": true");
+        lines.add(at + 1, (siblings == null ? "  " : siblings) + key + ": true");
     }
 
     // ----------------------------------------------------------- provisioning
@@ -590,6 +763,8 @@ public final class BuildRunner {
     public static Provisioned provision(SkillStore store, String repo, boolean fixWorkspace, Mode setMode)
             throws IOException {
         List<String> actions = new ArrayList<>();
+        String modeRefusal = modeRefusal(store, setMode);
+        if (modeRefusal != null) throw new IOException(modeRefusal);
         if (setMode != null) {
             setMode(store, setMode);
             actions.add("stated " + STORE_DIR + " = " + setMode.wire() + " in " + store.root()
@@ -599,24 +774,17 @@ public final class BuildRunner {
                 + "' declares no [build] table; there is no runner to provision"));
         RepoBuild build = view.build();
         if (!view.provisioned() || !view.pinMatches()) {
-            CliDependency dep = build.dependency();
-            CliLock lock = CliLock.load(store);
-            InstallerRegistry registry = new InstallerRegistry();
-            // Forced: the pin is exact and the per-repository prefix does not
-            // hold it. A `moon` elsewhere on PATH is not this repository's pin.
-            registry.installOne(dep, store, repo, true, lock);
-            if (!build.version().equals(installedVersion(prefix(store, repo)))) {
-                throw new IOException("the npm backend did not install " + build.spec() + " into "
-                        + prefix(store, repo));
-            }
-            CliInstallRecorder.record(lock, registry, dep, store, repo);
-            lock.save(store);
+            installRunner(store, repo, build, true);
             actions.add("installed " + build.spec() + " into " + prefix(store, repo));
-        } else if (view.lock() == null) {
-            CliLock lock = CliLock.load(store);
-            CliInstallRecorder.record(lock, new InstallerRegistry(), build.dependency(), store, repo);
-            lock.save(store);
-            actions.add("recorded " + build.spec() + " in " + CliLock.FILENAME);
+        } else if (view.lock() == null || !lockTool(repo).equals(view.lock().tool())
+                || CliPin.moved(view.lock(), build.dependency()) != null) {
+            // MRC-17 (#496): also when the row is the shared one an older
+            // version wrote, or names another pin than the one the prefix
+            // holds. Provisioning used to do nothing then, so the `pin moved`
+            // problem named a command that could not clear it.
+            installRunner(store, repo, build, false);
+            actions.add("recorded " + build.spec() + " in " + CliLock.FILENAME + " as npm/"
+                    + lockTool(repo));
         }
         boolean ownsMain = view.holding() != Holding.LINK && !view.linkedWorktree();
         if (fixWorkspace) {
@@ -634,7 +802,8 @@ public final class BuildRunner {
             }
         }
         if (ownsMain && view.mode() == Mode.SHARED && !view.placed()) {
-            place(view.mainCheckout(), view.userStore());
+            List<String> kept = place(view.mainCheckout(), view.userStore());
+            actions.addAll(kept);
             actions.add("placed the runner's store at " + view.userStore() + " (linked from "
                     + view.mainCheckout().resolve(STORE_PATH) + ")");
         } else if (ownsMain && (view.mode() == Mode.PRIVATE || view.mode() == Mode.NONE) && view.placed()) {
@@ -643,6 +812,24 @@ public final class BuildRunner {
                     + view.mode().wire() + " in this home");
         }
         return new Provisioned(view(store, repo).orElseThrow(), actions);
+    }
+
+    /**
+     * Why {@code store}'s own layer may not state {@code mode} for the
+     * {@value #STORE_DIR} directory, or null when it may (or {@code mode} is null).
+     *
+     * <p>MRC-17 (#496): {@code repo provision --cache link} in a home with no
+     * parent used to write {@code link} and print that it had, while the
+     * resolver skipped the entry and the store stayed {@code shared}.
+     * {@code cache set} refused the same statement; now both do.
+     */
+    public static String modeRefusal(SkillStore store, Mode mode) {
+        if (mode != Mode.LINK || CacheResolver.parentHome(store) != null) return null;
+        return "--cache link: link reads the parent home's runner store, and " + store.root()
+                + " has no parent home (it is the operator root, or no existing home is recorded "
+                + "as the one it was cloned from). Nothing was changed. State shared, private or "
+                + "none instead: skill-manager repo provision <name> --cache shared --home "
+                + store.root();
     }
 
     /** State {@code mode} for the {@value #STORE_DIR} directory in the home's own layer. */
@@ -659,40 +846,237 @@ public final class BuildRunner {
 
     // ---------------------------------------------------------------- targets
 
+    /** System property: how long a target query may take, in milliseconds. */
+    public static final String QUERY_TIMEOUT_PROPERTY = "skill-manager.runner.query.timeout.ms";
+
+    /** How long a target query may take when {@value #QUERY_TIMEOUT_PROPERTY} is not set. */
+    public static final long QUERY_TIMEOUT_MS = 10_000;
+
+    /** Version of the kept target list's file. */
+    public static final int TARGETS_SCHEMA = 1;
+
+    /**
+     * The exposed targets of a checkout, or why they are not known.
+     *
+     * @param known   whether {@code targets} is the runner's answer. False
+     *                means the list could not be read, never that it is empty
+     * @param problem when not known: what happened, and the command that
+     *                lists the targets
+     * @param kept    whether the answer came from the kept list (no runner was started)
+     */
+    public record TargetList(boolean known, List<Target> targets, String problem, boolean kept) {
+        public TargetList {
+            targets = targets == null ? List.of() : List.copyOf(targets);
+        }
+    }
+
+    /** {@code <home>/cache/mono-repos/targets/<repo>.json}: the runner's last answer for {@code repo}. */
+    public static Path targetsFile(SkillStore store, String repo) {
+        return store.cacheDir().resolve(MonoRepoDataGenerator.DIR).resolve("targets").resolve(repo + ".json");
+    }
+
     /**
      * The targets the runner lists in this checkout that the manifest
-     * exposes, in name order. Asked of the runner every time; nothing is kept.
+     * exposes, in name order, without waiting on the runner.
      *
-     * @throws IOException when the runner is not provisioned, or its answer cannot be read
+     * <p>MRC-17 (#496): this used to start {@code moon query tasks} and wait
+     * up to 120 s on every call, and it is called by read commands
+     * ({@code repo show}, {@code repo env}, {@code artifacts list}) and by
+     * the derived-data write every checkout move makes. A slow or hung runner
+     * therefore held an install, a sync or a publish. Now:
+     *
+     * <ul>
+     *   <li>the runner's answer is kept in the home ({@link #targetsFile}),
+     *       keyed by the checkout's commit, the bytes of the files the runner
+     *       reads its projects and tasks from ({@code .moon/**&#47;*.yml} and
+     *       every {@code moon.yml}) and the runner version this home holds.
+     *       While none of those move, nothing is started;</li>
+     *   <li>when the key moved, the runner is asked once, for at most
+     *       {@value #QUERY_TIMEOUT_MS} ms ({@value #QUERY_TIMEOUT_PROPERTY}),
+     *       and is stopped when it takes longer;</li>
+     *   <li>a runner that fails or is stopped gives {@code known = false}
+     *       and a problem naming the command that lists the targets. It is
+     *       never an empty list, and nothing is thrown.</li>
+     * </ul>
+     */
+    public static TargetList targetList(SkillStore store, View view) {
+        if (view.binary() == null) {
+            return new TargetList(false, List.of(), "the runner is not provisioned", false);
+        }
+        Path file = targetsFile(store, view.repo());
+        String key = null;
+        try {
+            key = targetsKey(view);
+            if (Files.isRegularFile(file)) {
+                JsonNode kept = JSON.readTree(file.toFile());
+                if (kept.path("schema").asInt() == TARGETS_SCHEMA && key.equals(text(kept, "key"))
+                        && kept.hasNonNull("answer")) {
+                    return new TargetList(true, parseTargets(kept.get("answer").asText(), view.build()),
+                            null, true);
+                }
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            // A kept list that cannot be read is a miss: the runner is asked.
+        }
+        String answer;
+        List<Target> targets;
+        try {
+            answer = queryTasks(view);
+            targets = parseTargets(answer, view.build());
+        } catch (IOException | RuntimeException failed) {
+            return new TargetList(false, List.of(), failed.getMessage() + ", so the targets of mono-repo '"
+                    + view.repo() + "' are not known (this is not an empty list). Nothing was changed. "
+                    + "List them with the runner: cd " + view.checkout() + " && skt moon query tasks ; "
+                    + "then read them again: skill-manager repo show " + view.repo() + " --home "
+                    + store.root(), false);
+        }
+        if (key != null) {
+            try {
+                Map<String, Object> doc = new LinkedHashMap<>();
+                doc.put("schema", TARGETS_SCHEMA);
+                doc.put("repo", view.repo());
+                doc.put("key", key);
+                doc.put("checkout", view.checkout().toString());
+                doc.put("runner_version", view.installedVersion());
+                doc.put("asked_at", Instant.now().toString());
+                doc.put("answer", answer);
+                Fs.ensureDir(file.getParent());
+                Path tmp = Files.createTempFile(file.getParent(), "." + view.repo() + ".", ".tmp");
+                try {
+                    Files.write(tmp, JSON.writeValueAsBytes(doc));
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
+            } catch (IOException | RuntimeException notKept) {
+                // The answer is still the runner's; the next read asks again.
+            }
+        }
+        return new TargetList(true, targets, null, false);
+    }
+
+    /** Forget the kept target list of {@code repo}: it left the home. */
+    public static void forgetTargets(SkillStore store, String repo) throws IOException {
+        Files.deleteIfExists(targetsFile(store, repo));
+    }
+
+    /**
+     * What the kept target list is valid for: the checkout, its commit, the
+     * runner version held, and the bytes of every file the runner reads its
+     * projects and tasks from.
+     */
+    static String targetsKey(View view) throws IOException {
+        Path checkout = view.checkout();
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        List<String> head = List.of(
+                Fs.realOrNormalized(checkout.toAbsolutePath().normalize()).toString(),
+                String.valueOf(GitOps.isGitRepo(checkout) ? GitOps.headHash(checkout) : null),
+                String.valueOf(view.installedVersion()), view.build().version());
+        for (String part : head) {
+            digest.update(part.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+        }
+        List<Path> files = new ArrayList<>();
+        Path moon = checkout.resolve(".moon");
+        Path runnerCache = checkout.resolve(STORE_PATH);
+        Files.walkFileTree(checkout, new java.nio.file.SimpleFileVisitor<>() {
+            @Override public java.nio.file.FileVisitResult preVisitDirectory(
+                    Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+                String name = dir.getFileName() == null ? "" : dir.getFileName().toString();
+                boolean skip = dir.equals(runnerCache) || name.equals(".git") || name.equals("node_modules");
+                return skip ? java.nio.file.FileVisitResult.SKIP_SUBTREE : java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override public java.nio.file.FileVisitResult visitFile(
+                    Path f, java.nio.file.attribute.BasicFileAttributes attrs) {
+                String name = f.getFileName().toString();
+                boolean yaml = name.endsWith(".yml") || name.endsWith(".yaml");
+                if (yaml && (f.startsWith(moon) || name.equals("moon.yml") || name.equals("moon.yaml"))) {
+                    files.add(f);
+                }
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override public java.nio.file.FileVisitResult visitFileFailed(Path f, IOException unreadable) {
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+        files.sort(java.util.Comparator.comparing(Path::toString));
+        for (Path f : files) {
+            digest.update(checkout.relativize(f).toString().getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            if (Files.isRegularFile(f)) digest.update(Files.readAllBytes(f));
+            digest.update((byte) 0);
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    /**
+     * The targets the runner lists in this checkout that the manifest
+     * exposes, in name order, asked of the runner now. Nothing is kept and
+     * nothing kept is read; {@link #targetList} is the call that does not
+     * start the runner for an unchanged checkout.
+     *
+     * @throws IOException when the runner is not provisioned, does not answer
+     *     in time, or its answer cannot be read
      */
     public static List<Target> targets(View view) throws IOException {
         if (view.binary() == null) throw new IOException("the runner is not provisioned");
-        ProcessBuilder pb = new ProcessBuilder(view.binary().toString(), "query", "tasks")
-                .directory(view.checkout().toFile());
-        pb.environment().putAll(view.env());
-        pb.environment().put("MOON_COLOR", "false");
-        pb.environment().putIfAbsent("MOON_TELEMETRY", "false");
-        Path err = Files.createTempFile("sm-moon-query", ".err");
-        pb.redirectError(err.toFile());
-        Process p = pb.start();
-        String out;
+        return parseTargets(queryTasks(view), view.build());
+    }
+
+    /**
+     * {@code moon query tasks} in the checkout: its standard output.
+     *
+     * <p>MRC-17 (#496): the wait was 120 s and began only after the output
+     * had been read to its end, so a runner that hung with its output open
+     * was never stopped. The error file was made before the {@code try}, and
+     * the process started outside it, so a runner that could not start left
+     * the file behind. Both streams now go to files that are removed whatever
+     * happens, and the process and its children are stopped at the limit.
+     */
+    private static String queryTasks(View view) throws IOException {
+        long limit = Long.getLong(QUERY_TIMEOUT_PROPERTY, QUERY_TIMEOUT_MS);
+        Path out = null;
+        Path err = null;
+        Process p = null;
         try {
-            out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!p.waitFor(120, TimeUnit.SECONDS)) {
-                p.destroyForcibly();
-                throw new IOException("`moon query tasks` did not finish in 120 s");
+            out = Files.createTempFile("sm-moon-query", ".out");
+            err = Files.createTempFile("sm-moon-query", ".err");
+            ProcessBuilder pb = new ProcessBuilder(view.binary().toString(), "query", "tasks")
+                    .directory(view.checkout().toFile());
+            pb.environment().putAll(view.env());
+            pb.environment().put("MOON_COLOR", "false");
+            pb.environment().putIfAbsent("MOON_TELEMETRY", "false");
+            pb.redirectInput(ProcessBuilder.Redirect.from(new java.io.File("/dev/null")));
+            pb.redirectOutput(out.toFile());
+            pb.redirectError(err.toFile());
+            p = pb.start();
+            if (!p.waitFor(limit, TimeUnit.MILLISECONDS)) {
+                throw new IOException("`moon query tasks` did not finish in " + limit + " ms in "
+                        + view.checkout() + " and was stopped");
             }
             if (p.exitValue() != 0) {
-                throw new IOException("`moon query tasks` exited " + p.exitValue() + ": "
-                        + Files.readString(err).strip());
+                throw new IOException("`moon query tasks` exited " + p.exitValue() + " in "
+                        + view.checkout() + ": " + Files.readString(err).strip());
             }
+            return Files.readString(out, StandardCharsets.UTF_8);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException(e);
+            throw new IOException("`moon query tasks` was interrupted in " + view.checkout());
         } finally {
-            Files.deleteIfExists(err);
+            if (p != null && p.isAlive()) {
+                p.descendants().forEach(ProcessHandle::destroyForcibly);
+                p.destroyForcibly();
+            }
+            if (out != null) Files.deleteIfExists(out);
+            if (err != null) Files.deleteIfExists(err);
         }
-        return parseTargets(out, view.build());
     }
 
     static List<Target> parseTargets(String json, RepoBuild build) throws IOException {

@@ -436,10 +436,7 @@ public final class SharedStore {
                     copy(source, temp);
                     reanchored += ownAndReanchor(temp, entry, home, output);
                 }
-                for (Path[] pair : prepared) {
-                    deleteTree(pair[1]);
-                    move(pair[0], pair[1]);
-                }
+                swap(home, entry, prepared, previous);
             } catch (IOException | RuntimeException failed) {
                 for (Path[] pair : prepared) deleteTree(pair[0]);
                 // The home keeps whatever it held, so keep what it recorded too.
@@ -453,6 +450,129 @@ public final class SharedStore {
             }
             return new Materialization(entry, false, home, slot, entry.outputs(), reanchored);
         }
+    }
+
+    /** Replaced by tests to make the move of one output fail. */
+    @FunctionalInterface
+    interface Mover {
+        void move(Path from, Path to) throws IOException;
+    }
+
+    static volatile Mover mover = SharedStore::move;
+
+    /**
+     * Put every prepared copy in its place, all of them or none (MRC-17,
+     * #496).
+     *
+     * <p>What stands at an output path is moved aside first, never deleted
+     * first. If any move fails, the copies already placed are removed and
+     * everything set aside goes back, so the home holds exactly what it held
+     * and its record still describes it. Before this each old output was
+     * deleted and then replaced, one at a time: a failure on the second left
+     * the first holding the new entry's bytes, the second gone, and the home
+     * record naming the previous entry.
+     *
+     * <p>Once every output is in place, what was set aside is deleted only
+     * when nothing is lost by it ({@link #disposable}). Anything else is kept
+     * beside the output, under a name that says so, and reported.
+     */
+    private static void swap(Path home, Entry entry, List<Path[]> prepared,
+                             Optional<HomeSlot> previous) throws IOException {
+        Set<String> owned = previous.map(p -> (Set<String>) new LinkedHashSet<>(p.outputs()))
+                .orElse(Set.of());
+        // dest, aside, "true" when the aside may be deleted
+        List<Object[]> asides = new ArrayList<>();
+        List<Path> placed = new ArrayList<>();
+        try {
+            for (Path[] pair : prepared) {
+                Path temp = pair[0];
+                Path dest = pair[1];
+                if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+                    String output = home.relativize(dest).toString().replace('\\', '/');
+                    boolean disposable = disposable(home, output, dest, temp, owned);
+                    Path aside = dest.resolveSibling("." + dest.getFileName() + ".replaced-" + nonce());
+                    mover.move(dest, aside);
+                    asides.add(new Object[] {dest, aside, disposable});
+                }
+                mover.move(temp, dest);
+                placed.add(dest);
+            }
+        } catch (IOException | RuntimeException failed) {
+            for (int i = placed.size() - 1; i >= 0; i--) {
+                try {
+                    deleteTree(placed.get(i));
+                } catch (IOException leftover) {
+                    failed.addSuppressed(leftover);
+                }
+            }
+            for (int i = asides.size() - 1; i >= 0; i--) {
+                Path dest = (Path) asides.get(i)[0];
+                Path aside = (Path) asides.get(i)[1];
+                try {
+                    if (!Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) move(aside, dest);
+                } catch (IOException stranded) {
+                    failed.addSuppressed(new IOException("what stood at " + dest + " is at "
+                            + aside + " and could not be put back", stranded));
+                }
+            }
+            throw failed;
+        }
+        for (Object[] each : asides) {
+            Path dest = (Path) each[0];
+            Path aside = (Path) each[1];
+            if ((Boolean) each[2]) {
+                try {
+                    deleteTree(aside);
+                } catch (IOException leftover) {
+                    Log.warn("shared store: %s was replaced by entry %s; the old copy at %s could "
+                            + "not be removed (%s)", dest, entry.key(), aside, leftover.getMessage());
+                }
+                continue;
+            }
+            Path kept = dest.resolveSibling("." + dest.getFileName() + ".kept-"
+                    + Instant.now().toString().replaceAll("[^0-9TZ]", ""));
+            try {
+                if (Files.exists(kept, LinkOption.NOFOLLOW_LINKS)) {
+                    kept = dest.resolveSibling(kept.getFileName() + "-" + nonce());
+                }
+                move(aside, kept);
+            } catch (IOException unmoved) {
+                kept = aside;
+            }
+            Log.warn("shared store: %s held content this home did not take from the store and "
+                    + "that nothing shows an install can reproduce. It was not deleted: it is at "
+                    + "%s. Entry %s now stands at %s; remove the kept copy once you have what you "
+                    + "need from it", dest, kept, entry.key(), dest);
+        }
+    }
+
+    /**
+     * Whether what stands at an output path may be deleted once the entry's
+     * copy has replaced it: a materialization this home recorded for the slot;
+     * a symbolic link (it holds no bytes of its own); a cold shim; a file
+     * equal to the one replacing it; or a tree that is file for file what an
+     * install recorded ({@link TreeRecord}), which an install reproduces.
+     */
+    private static boolean disposable(Path home, String output, Path dest, Path temp,
+                                      Set<String> owned) {
+        if (owned.contains(output)) return true;
+        if (Files.isSymbolicLink(dest)) return true;
+        try {
+            if (Files.isRegularFile(dest, LinkOption.NOFOLLOW_LINKS)) {
+                if (dev.skillmanager.artifacts.ColdArtifactShim.isCold(dest)) return true;
+                return Files.isRegularFile(temp, LinkOption.NOFOLLOW_LINKS)
+                        && Files.mismatch(dest, temp) < 0;
+            }
+            if (Files.isDirectory(dest, LinkOption.NOFOLLOW_LINKS)) {
+                try (Stream<Path> any = Files.list(dest)) {
+                    if (any.findAny().isEmpty()) return true;
+                }
+                return TreeRecord.whyNot(home, output) == null;
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        }
+        return false;
     }
 
     /**
@@ -794,7 +914,21 @@ public final class SharedStore {
     }
 
     private static byte[] replaceAll(byte[] content, byte[] needle, byte[] with) {
-        int at = indexOf(content, needle, 0);
+        return replaceAnchor(content, needle, with);
+    }
+
+    /**
+     * Replace {@code needle}, a directory path, with {@code with} wherever it
+     * occurs AS THAT PATH: followed by the end, a {@code /}, or a byte that
+     * cannot continue a file name (MRC-17, #496).
+     *
+     * <p>A raw substring replace also rewrote {@code /x/.skill-manager-other}
+     * and {@code /x/.skill-manager.bak}: a reference to a different directory
+     * silently became a path that means something else. The symbolic-link
+     * branch already asked for a boundary; text did not.
+     */
+    public static byte[] replaceAnchor(byte[] content, byte[] needle, byte[] with) {
+        int at = indexOfAnchor(content, needle, 0);
         if (at < 0) return content;
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(content.length);
         int from = 0;
@@ -802,10 +936,32 @@ public final class SharedStore {
             out.write(content, from, at - from);
             out.write(with, 0, with.length);
             from = at + needle.length;
-            at = indexOf(content, needle, from);
+            at = indexOfAnchor(content, needle, from);
         }
         out.write(content, from, content.length - from);
         return out.toByteArray();
+    }
+
+    private static int indexOfAnchor(byte[] content, byte[] needle, int from) {
+        int at = indexOf(content, needle, from);
+        while (at >= 0 && continuesName(content, at + needle.length)) {
+            at = indexOf(content, needle, at + 1);
+        }
+        return at;
+    }
+
+    /** Whether the byte at {@code i} carries on the file name that ended just before it. */
+    private static boolean continuesName(byte[] content, int i) {
+        if (i >= content.length) return false;
+        int b = content[i] & 0xff;
+        if (isNameByte(b)) return true;
+        // "/x/home." ends a sentence; "/x/home.bak" names another directory.
+        return b == '.' && i + 1 < content.length && isNameByte(content[i + 1] & 0xff);
+    }
+
+    private static boolean isNameByte(int b) {
+        return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+                || b == '_' || b == '-' || b == '+' || b == '~' || b == '@' || b >= 0x80;
     }
 
     // ------------------------------------------------------- permissions

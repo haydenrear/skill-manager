@@ -184,9 +184,24 @@ public final class MonoRepoPublisher {
         GitOps.PushOutcome push = GitOps.push(checkout, opts.remote(),
                 onBranch == null ? "HEAD" : "refs/heads/" + onBranch, pushTarget);
         if (!push.ok()) {
+            // MRC-17 (#496): this used to say only that the push was rejected.
+            // The commit was already made and the records already name it, and
+            // nothing said that it was unpublished or how to send it again.
+            String kept = onBranch == null ? "the checkout at " + checkout : onBranch;
+            String again = (dev.skillmanager.store.HomeDescriptor.cliInvocation(target.root())
+                    + " repo publish " + dev.skillmanager.store.HomeDescriptor.shellQuote(repo)
+                    + " --ticket " + dev.skillmanager.store.HomeDescriptor.shellQuote(ticket)
+                    + (opts.direct() ? " --direct" : "") + " "
+                    + dev.skillmanager.store.HomeDescriptor.homeArg(target.root())).strip();
             return result(repo, checkout, publishBranch, opts, head, Status.PUSH_REJECTED, null,
                     "push to " + opts.remote() + "/" + pushTarget + " was rejected: "
-                            + push.log().trim(), committed);
+                            + push.log().trim() + "\nThe commit " + shortSha(head) + " is kept on "
+                            + kept + " (it was not undone), and this home's records name it; no "
+                            + "remote has it yet. Fix what the remote refused, then push it again "
+                            + "with: " + again + "  (that pushes the commit already made and makes "
+                            + "no second one; or: git -C " + checkout + " push " + opts.remote() + " "
+                            + (onBranch == null ? "HEAD" : onBranch) + ":" + pushTarget + ")" + leftOut,
+                    committed);
         }
         if (opts.direct()) {
             Log.warn("%s: pushed straight to %s — no review", repo, opts.baseBranch());
@@ -266,6 +281,11 @@ public final class MonoRepoPublisher {
         while (out.startsWith("./")) out = out.substring(2);
         while (out.endsWith("/")) out = out.substring(0, out.length() - 1);
         return out;
+    }
+
+    private static String shortSha(String sha) {
+        if (sha == null) return "<none>";
+        return sha.length() > 10 ? sha.substring(0, 10) : sha;
     }
 
     private static String commitMessage(Options opts, String ticket, String repo) {

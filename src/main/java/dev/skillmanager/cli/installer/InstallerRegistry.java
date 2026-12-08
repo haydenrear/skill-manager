@@ -233,6 +233,23 @@ public final class InstallerRegistry {
         dev.skillmanager.policy.CacheDescription.CacheClass cacheClass =
                 dev.skillmanager.policy.CacheGuard.classOfBackend(id);
         if (!force && dev.skillmanager.policy.CacheGuard.deferredByCaller(cacheClass)) {
+            // MRC-17 (#496): the deferral used to return before the pin was
+            // compared. Every caller writes the lock row when this returns
+            // normally, so a pin that moved was recorded as installed over a
+            // binary this pass had just declined to touch. Refused instead,
+            // as a moved pin the backend did not reinstall always is: the row
+            // keeps the pin whose artifact the home holds, and the next pass
+            // that is not deferred reinstalls it.
+            String movedWhileDeferred = pinMovedSince(dep, store, lock);
+            if (movedWhileDeferred != null) {
+                throw new CliRefusedException(CliRefusedException.Kind.PIN_MOVED_NOT_REINSTALLED,
+                        skillName, dep.name(),
+                        "cli: " + dep.name() + "'s declared pin moved (" + movedWhileDeferred
+                        + ") and " + cacheClass.wire() + " is deferred for this pass ("
+                        + dev.skillmanager.policy.CacheGuard.DEFER_ENV + "), so it was not "
+                        + "reinstalled; cli-lock.toml still names the old install. Run "
+                        + "`skill-manager build` or a sync that does not defer it");
+            }
             Log.detail("cli: %s left alone — %s is deferred for this pass (%s)", dep.name(),
                     cacheClass.wire(), dev.skillmanager.policy.CacheGuard.DEFER_ENV);
             return InstallOutcome.SKIPPED;
@@ -296,6 +313,12 @@ public final class InstallerRegistry {
                     "cli: " + dep.name() + "'s declared pin moved (" + pinMoved
                     + ") and the " + id + " backend did not reinstall it (" + outcome
                     + "); bin/cli/" + dep.name() + " still holds the old install");
+        }
+        if (outcome == null || outcome == InstallOutcome.INSTALLED) {
+            // MRC-17 (#496): what the backend just wrote, file by file. A lock
+            // row's fingerprint says the INPUTS are unchanged; this is what
+            // lets `cache apply` tell that the TREE is.
+            ClassTools.recordInstalled(store, dep, skillName);
         }
         return outcome == null ? InstallOutcome.INSTALLED : outcome;
     }

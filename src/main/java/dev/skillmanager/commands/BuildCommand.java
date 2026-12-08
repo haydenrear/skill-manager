@@ -244,6 +244,7 @@ public final class BuildCommand implements Callable<Integer> {
                 new Program<>("build-" + plan.steps().size(), effects, receipts -> receipts);
 
         int exit = 0;
+        boolean programFailed = false;
         // `--json` emits exactly ONE document, and it is the BuildReport.
         //
         // Both interpreters emit their own JSON document when constructed with
@@ -265,6 +266,7 @@ public final class BuildCommand implements Callable<Integer> {
                 Executor.Outcome<List<EffectReceipt>> outcome =
                         new Executor(store, gw).run(program);
                 exit = record(outcome.result(), outcomes);
+                programFailed = programFailed(outcome.result(), exit, outcome.applied().size());
                 if (!outcome.applied().isEmpty()) {
                     // Only said when compensations really ran.
                     // RebuildCliArtifact yields none by design, so this line is
@@ -274,8 +276,8 @@ public final class BuildCommand implements Callable<Integer> {
                 }
             }
             if (!dryRun) {
-                for (ArtifactBuild.Step step : runnerSteps) {
-                    if (!runTarget(store, step, force, outcomes)) exit = exit == 0 ? 1 : exit;
+                if (!runRunnerSteps(store, runnerSteps, force, programFailed, outcomes)) {
+                    exit = exit == 0 ? 1 : exit;
                 }
             } else {
                 for (ArtifactBuild.Step step : runnerSteps) {
@@ -324,6 +326,56 @@ public final class BuildCommand implements Callable<Integer> {
             if (attempted && "stale".equals(view.freshnessAfter())) exit = 1;
         }
         return exit;
+    }
+
+    /**
+     * Whether the effect program ahead of the runner steps did not finish
+     * cleanly: an effect failed, the program halted with an exit code, or
+     * effects were rolled back.
+     */
+    public static boolean programFailed(List<EffectReceipt> receipts, int exit, int rolledBack) {
+        if (exit != 0 || rolledBack > 0) return true;
+        for (EffectReceipt receipt : receipts) {
+            if (receipt.status() == dev.skillmanager.effects.EffectStatus.FAILED) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Run the mono-repo build targets of one {@code build}, after its effect
+     * program.
+     *
+     * <p>MRC-17 (#496): the targets used to run whatever the program did. A
+     * build whose CLI rebuild failed, was refused or was rolled back still
+     * ran every requested target, and the rollback line read as if nothing
+     * more had happened. When the program failed, no target is run: each is
+     * recorded as skipped and the output says so, with the command that runs
+     * them.
+     *
+     * @return false when a target failed, or none was run because the program failed
+     */
+    public static boolean runRunnerSteps(SkillStore store, List<ArtifactBuild.Step> runnerSteps,
+                                         boolean force, boolean programFailed,
+                                         Map<String, String> outcomes) {
+        if (runnerSteps.isEmpty()) return true;
+        if (programFailed) {
+            List<String> ids = new ArrayList<>();
+            for (ArtifactBuild.Step step : runnerSteps) {
+                outcomes.put(step.id(), BuildReport.SKIPPED);
+                ids.add(ArtifactBuild.shellWord(step.id()));
+            }
+            Log.error("build: %d build target(s) were not run, because a step before them failed: %s. "
+                    + "Nothing was run in the mono-repo's checkout. Fix the failure above, then run "
+                    + "them: skill-manager build %s --home %s", runnerSteps.size(),
+                    String.join(", ", runnerSteps.stream().map(ArtifactBuild.Step::id).toList()),
+                    String.join(" ", ids), store.root());
+            return false;
+        }
+        boolean ok = true;
+        for (ArtifactBuild.Step step : runnerSteps) {
+            if (!runTarget(store, step, force, outcomes)) ok = false;
+        }
+        return ok;
     }
 
     /**

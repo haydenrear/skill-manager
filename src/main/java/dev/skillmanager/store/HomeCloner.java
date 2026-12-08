@@ -1250,6 +1250,19 @@ public final class HomeCloner {
                                  Map<CacheClass, CacheShape.CloneShape> shapes)
             throws IOException {
         Files.walkFileTree(src, new FileVisitor<Path>() {
+            /** The source's class trees that are links its own description declares; read once, on first need. */
+            private Set<String> declaredLinks;
+
+            private Set<String> declaredSourceLinks() {
+                if (declaredLinks == null) {
+                    declaredLinks = new java.util.HashSet<>();
+                    for (CacheShape.Link link : CacheShape.links(new SkillStore(src))) {
+                        if (link.declared()) declaredLinks.add(link.rel());
+                    }
+                }
+                return declaredLinks;
+            }
+
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
                     throws IOException {
@@ -1288,8 +1301,16 @@ public final class HomeCloner {
                 // declared link to ITS parent. Copying it would hand this home
                 // a link nothing here declared, to a home two levels up; a
                 // link is only ever placed by placeLinks, from the description.
+                //
+                // MRC-17 (#496): this used to leave out EVERY link at a class
+                // tree, declared or not, so a link the source's description
+                // does not declare was dropped and the clone reported clean.
+                // Only a declared one is left out now. Any other is copied like
+                // any link, and the verification reports where it reaches
+                // (FOREIGN_HOME / SYMLINK_TARGET), as it did before MRC-8.
                 if (Files.isSymbolicLink(file)
-                        && rel.replace(java.io.File.separatorChar, '/').equals(CacheShape.treeOf(rel))) {
+                        && rel.replace(java.io.File.separatorChar, '/').equals(CacheShape.treeOf(rel))
+                        && declaredSourceLinks().contains(rel.replace(java.io.File.separatorChar, '/'))) {
                     return FileVisitResult.CONTINUE;
                 }
                 Path target = dst.resolve(rel);
@@ -1755,7 +1776,7 @@ public final class HomeCloner {
         return rewritten[0];
     }
 
-    private static int reanchorLedgers(Path srcRoot, Path dstRoot, List<String> dropped) {
+    static int reanchorLedgers(Path srcRoot, Path dstRoot, List<String> dropped) throws IOException {
         Path dir = dstRoot.resolve("installed");
         if (!Files.isDirectory(dir)) return 0;
         int rewritten = 0;
@@ -1763,7 +1784,23 @@ public final class HomeCloner {
         // (installed/<repo>/<unit>.projections.json) is re-anchored too: left
         // as copied it still names the SOURCE home's agent directories, and
         // the clone's own verification refuses the copy for it.
-        for (Path f : dev.skillmanager.bindings.BindingStore.ledgerFiles(dir)) {
+        //
+        // MRC-17 (#496): a directory of the copy that could not be listed used
+        // to be skipped without a word, so the ledgers under it kept naming the
+        // source home and the count was simply smaller. The clone now stops
+        // and says which directory, because it cannot vouch for those records.
+        java.util.Map<Path, String> unlistable = new java.util.LinkedHashMap<>();
+        List<Path> ledgers = dev.skillmanager.bindings.BindingStore.ledgerFiles(dir, unlistable);
+        if (!unlistable.isEmpty()) {
+            Map.Entry<Path, String> first = unlistable.entrySet().iterator().next();
+            throw new IOException("home clone: could not list " + first.getKey() + " ("
+                    + first.getValue() + "), so the projection records under it were not "
+                    + "rewritten for the new home and may still name the home it was copied "
+                    + "from. The source home " + srcRoot + " was not changed; the copy at "
+                    + dstRoot + " is incomplete. Check that directory's permissions, delete "
+                    + "the copy, and run `skill-manager home clone` again.");
+        }
+        for (Path f : ledgers) {
             try {
                 ProjectionLedger ledger = BindingJson.mapperFor(srcRoot)
                         .readValue(f.toFile(), ProjectionLedger.class);
@@ -2610,6 +2647,25 @@ public final class HomeCloner {
                 Optional<String> derivedFor = dev.skillmanager.repo.MonoRepoDataGenerator
                         .declaredParentReference(new SkillStore(dstRoot), rel);
                 if (derivedFor.isPresent()) {
+                    // MRC-17 (#496): the exemption used to be the whole file,
+                    // so ANY field of it that named the source home was
+                    // excused. Only a mention of the source home's clone of
+                    // this repository is declared; one of anything else in
+                    // that home is a leak here as in any other state file.
+                    String undeclared = !namesStore ? null
+                            : dev.skillmanager.repo.MonoRepoDataGenerator.undeclaredHomeMention(
+                                    file, needleText,
+                                    MonoRepos.homeCheckout(new SkillStore(srcRoot), derivedFor.get()),
+                                    SharedStore.open().root());
+                    if (undeclared != null) {
+                        leaks.add(new Leak(rel, "FILE_CONTENT", "state — derived data of mono-repo "
+                                + derivedFor.get() + " names the home this copy was made from "
+                                + "outside that home's clone of the repository: " + undeclared
+                                + "; regenerate it with `"
+                                + dev.skillmanager.repo.MonoRepoDataGenerator.command(
+                                        new SkillStore(dstRoot), derivedFor.get()) + "`"));
+                        return;
+                    }
                     if (namesStore) {
                         declaredLinks.add(rel + " (derived data of mono-repo " + derivedFor.get()
                                 + ", which this home holds from a parent home's clone)");

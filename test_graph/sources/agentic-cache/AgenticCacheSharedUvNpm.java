@@ -242,6 +242,22 @@ public class AgenticCacheSharedUvNpm {
             boolean shape_the_second_homes_trees_name_no_other_home_or_the_store =
                     foreignMentions.isEmpty();
 
+            // ---- the cost probe, BEFORE any tool runs ------------------
+            // MRC-17 (#496): this probe used to run after the uv tool had been
+            // run below. Running it makes Python write .pyc files into the
+            // environment, and the home it is compared with
+            // (profile_full_second_home_private_bytes, from worktree-b-build)
+            // is probed never having run Python: the shared reading carried
+            // bytecode the private one did not and read higher for that
+            // alone. Both are now read before any run of the tool.
+            Map<String, Path> references = new LinkedHashMap<>();
+            references.put("first_home", first);
+            references.put("store", sharedStore);
+            Map<String, Path> targets = new LinkedHashMap<>();
+            targets.put(AgenticCacheSupport.CLASS_UV_TOOLS, second.resolve("venvs"));
+            targets.put(AgenticCacheSupport.CLASS_NPM, second.resolve("npm"));
+            Map<String, Object> probe = AgenticCacheSupport.classProbe(references, targets);
+
             // ---- both tools run from the second home ---------------------
             Path bin = second.resolve("bin/cli");
             ProcessRecord cowsay = run(ctx, "uvnpm-b-run-cowsay", second,
@@ -276,13 +292,6 @@ public class AgenticCacheSharedUvNpm {
             }
 
             // ---- cost: recorded per class, never judged ------------------
-            Map<String, Path> references = new LinkedHashMap<>();
-            references.put("first_home", first);
-            references.put("store", sharedStore);
-            Map<String, Path> targets = new LinkedHashMap<>();
-            targets.put(AgenticCacheSupport.CLASS_UV_TOOLS, second.resolve("venvs"));
-            targets.put(AgenticCacheSupport.CLASS_NPM, second.resolve("npm"));
-            Map<String, Object> probe = AgenticCacheSupport.classProbe(references, targets);
             Map<String, Object> fullBuild = AgenticCacheSupport.readFragment(ctx, "worktree-b-build");
             Map<String, Object> cost = new LinkedHashMap<>();
             long probeErrors = 0;
@@ -325,6 +334,7 @@ public class AgenticCacheSharedUvNpm {
             fragment.put("lock_rows_read_as_a_private_installs",
                     shape_lock_rows_read_as_a_private_installs);
             fragment.put("cost", cost);
+            fragment.put("cost_probed_before_any_tool_run", true);
             fragment.put("probe_errors", probeErrors);
             fragment.put("second_home_foreign_mentions", foreignMentions);
             AgenticCacheSupport.writeFragment(ctx, "shared-uv-npm", fragment);

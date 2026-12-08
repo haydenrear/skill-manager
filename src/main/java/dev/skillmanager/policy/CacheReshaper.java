@@ -18,6 +18,7 @@ import dev.skillmanager.store.DiskProbe;
 import dev.skillmanager.store.HomeLock;
 import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.SkillStore;
+import dev.skillmanager.store.TreeRecord;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -119,6 +120,14 @@ public final class CacheReshaper {
     private static final int TEXT_LIMIT = 8 * 1024 * 1024;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final AtomicLong NONCE = new AtomicLong();
+
+    /** Removes a tree that was set aside. Replaced by tests that make it fail. */
+    @FunctionalInterface
+    interface AsideDeleter {
+        void delete(Path aside) throws IOException;
+    }
+
+    static volatile AsideDeleter asideDeleter = CacheReshaper::deleteTree;
 
     private CacheReshaper() {}
 
@@ -717,7 +726,18 @@ public final class CacheReshaper {
                 Optional<SharedStore.HomeSlot> held = slots.stream()
                         .filter(slot -> slot.slot().equals(tool.slot())).findFirst();
                 if (held.isPresent() && held.get().outputs().stream().anyMatch(this::realIn)) {
-                    continue; // already a copy of a store entry
+                    // Already a copy of a store entry. MRC-17 (#496): of the
+                    // entry its inputs name NOW, or the plan says which it is
+                    // a copy of. Matching the slot by name alone reported a
+                    // copy of an older entry as the class being in sync.
+                    SharedStore.Key now = ClassTools.keyNow(store, tool);
+                    if (now != null && !now.equals(held.get().key())) {
+                        keep(kept, where, "it is a copy of shared store entry "
+                                + shortKey(held.get().key()) + ", and this home's inputs for "
+                                + tool.id() + " now name entry " + shortKey(now) + "; the copy "
+                                + "is stale and is left as it is. `skill-manager build` rebuilds it");
+                    }
+                    continue;
                 }
                 ClassTools.ShareKey key;
                 try {
@@ -729,6 +749,17 @@ public final class CacheReshaper {
                 List<String> outputs = outputsOf(tool, present);
                 Optional<SharedStore.Entry> entry = shared.find(key.key());
                 if (entry.isEmpty()) {
+                    // MRC-17 (#496): the key is derived from the inputs alone,
+                    // and every home with those inputs takes the entry without
+                    // running an install. So only a tree that is what the
+                    // install wrote may become it.
+                    String changed = whyNotAsInstalled(tool);
+                    if (changed != null) {
+                        keep(kept, where, changed + "; it is not published as shared store entry "
+                                + shortKey(key.key()) + " and stays this home's own. To share "
+                                + "it, rebuild it (`skill-manager build`) and run cache apply again");
+                        continue;
+                    }
                     long apparent = 0;
                     for (String output : outputs) apparent += apparentBytes(home.resolve(output));
                     steps.add(Step.of(Action.PUBLISH, where, "no entry " + shortKey(key.key())
@@ -858,13 +889,32 @@ public final class CacheReshaper {
                     why.add(notReproducible);
                     return new Proof(null, String.join("; ", why));
                 }
+                // MRC-17 (#496): the lock's fingerprint is over the install's
+                // inputs. That they are unchanged does not say the tree is:
+                // only the record of what the install wrote does.
+                String changed = whyNotAsInstalled(tool);
+                if (changed != null) {
+                    why.add(changed);
+                    return new Proof(null, String.join("; ", why));
+                }
             }
             if (!any) {
                 why.add("no cli-lock.toml row accounts for " + rel);
                 return new Proof(null, String.join("; ", why));
             }
             return new Proof(allFromStore ? "it is an unchanged copy of a shared store entry"
-                    : "cli-lock.toml reproduces it (`skill-manager build`)", null);
+                    : "it is file for file what its install recorded, and cli-lock.toml "
+                            + "reproduces it (`skill-manager build`)", null);
+        }
+
+        /** Null when every recorded tree of {@code tool} holds exactly what its install wrote. */
+        private String whyNotAsInstalled(Tool tool) throws IOException {
+            for (String root : ClassTools.recordRoots(tool)) {
+                if (!Files.exists(home.resolve(root), LinkOption.NOFOLLOW_LINKS)) continue;
+                String why = TreeRecord.whyNot(home, root);
+                if (why != null) return why;
+            }
+            return null;
         }
 
         /** Null when the tool's tree is an unchanged copy of an entry the store still holds. */
@@ -944,6 +994,8 @@ public final class CacheReshaper {
         Path home = store.root().toAbsolutePath().normalize();
         Transaction txn = new Transaction(home, plan.cls());
         List<Step> releases = new ArrayList<>();
+        List<String> removedTrees = new ArrayList<>();
+        List<Tool> materializedTools = new ArrayList<>();
         try {
             boolean provisioning = false;
             for (Step step : plan.steps()) {
@@ -955,7 +1007,11 @@ public final class CacheReshaper {
                         }
                         txn.aside(path);
                     }
-                    case REMOVE_TREE, REMOVE_BIN -> txn.aside(path);
+                    case REMOVE_TREE -> {
+                        txn.aside(path);
+                        removedTrees.add(step.path());
+                    }
+                    case REMOVE_BIN -> txn.aside(path);
                     case PLACE_LINK -> {
                         Files.createDirectories(path.getParent());
                         txn.creating(path);
@@ -985,6 +1041,7 @@ public final class CacheReshaper {
                         for (String output : entry.outputs()) txn.aside(home.resolve(output));
                         txn.materializing(step.tool().cls().wire(), step.tool().slot());
                         shared.materialize(step.share().key(), step.tool().slot(), home);
+                        materializedTools.add(step.tool());
                     }
                     case PROVISION -> {
                         if (!provisioning) {
@@ -1008,8 +1065,21 @@ public final class CacheReshaper {
             throw new IOException(failed.getMessage() + ". " + plan.cls().wire() + " was put back "
                     + "as it was; run cache apply again once that is fixed", failed);
         }
-        // Past here the class is in its new shape. A reference that could not
-        // be dropped is a dead one, which `cache store prune` removes.
+        // MRC-17 (#496): saying "committed" is the last thing that can still
+        // be undone, so it is inside the rollback. Before this the journal
+        // write sat after the catch: a failure there left the class in its new
+        // shape under a journal that said "not committed", the caller reported
+        // "put back as it was", and the next apply rolled the new shape back.
+        try {
+            txn.markCommitted();
+        } catch (IOException | RuntimeException failed) {
+            txn.rollback();
+            throw new IOException(failed.getMessage() + ". " + plan.cls().wire() + " was put back "
+                    + "as it was; run cache apply again once that is fixed", failed);
+        }
+        // Past here the class is in its new shape, and nothing below may
+        // report otherwise. A reference that could not be dropped is a dead
+        // one, which `cache store prune` removes.
         for (Step release : releases) {
             int slash = release.path().indexOf('/');
             try {
@@ -1019,7 +1089,30 @@ public final class CacheReshaper {
                 // Not live once the tree is gone or rebuilt; prune drops it.
             }
         }
-        txn.commit();
+        for (String removed : removedTrees) {
+            try {
+                TreeRecord.forgetUnder(home, removed);
+            } catch (IOException | RuntimeException leftover) {
+                // A record of a tree that is gone vouches for nothing.
+            }
+        }
+        for (Tool tool : materializedTools) {
+            for (String root : ClassTools.recordRoots(tool)) {
+                try {
+                    TreeRecord.record(home, root, "materialize");
+                } catch (IOException | RuntimeException unrecorded) {
+                    dev.skillmanager.util.Log.warn("cache apply: could not record what %s holds "
+                            + "(%s); it will not be removed or published until it is rebuilt",
+                            root, unrecorded.getMessage());
+                }
+            }
+        }
+        List<String> leftover = txn.discardAsides();
+        if (!leftover.isEmpty()) {
+            dev.skillmanager.util.Log.warn("cache apply: %s is in its new shape, and the old "
+                    + "copies set aside could not be removed: %s. The next cache apply removes "
+                    + "them, or remove them by hand", plan.cls().wire(), String.join(", ", leftover));
+        }
     }
 
     /** The home a class tree's link target belongs to: the target with {@code rel} taken off. */
@@ -1094,14 +1187,16 @@ public final class CacheReshaper {
                 if (!attrs.isRegularFile() || attrs.size() > TEXT_LIMIT) return FileVisitResult.CONTINUE;
                 byte[] content = Files.readAllBytes(file);
                 if (isBinary(content)) return FileVisitResult.CONTINUE;
-                String text = new String(content, StandardCharsets.ISO_8859_1);
-                String replaced = text;
+                // MRC-17 (#496): as that path, not as a prefix of another
+                // directory's name (SharedStore.replaceAnchor).
+                byte[] replaced = content;
                 for (String needle : needles) {
-                    replaced = replaced.replace(latin(needle), latin(to));
+                    replaced = SharedStore.replaceAnchor(replaced,
+                            needle.getBytes(StandardCharsets.UTF_8), to.getBytes(StandardCharsets.UTF_8));
                 }
-                if (!replaced.equals(text)) {
+                if (replaced != content) {
                     FileTime stamp = attrs.lastModifiedTime();
-                    Files.write(file, replaced.getBytes(StandardCharsets.ISO_8859_1));
+                    Files.write(file, replaced);
                     Files.setLastModifiedTime(file, stamp);
                 }
                 return FileVisitResult.CONTINUE;
@@ -1175,13 +1270,41 @@ public final class CacheReshaper {
         /**
          * The class is in its new shape. Said in the journal first: a run
          * killed while the old trees are being deleted must not be "undone"
-         * by removing the new ones.
+         * by removing the new ones. Throws with nothing deleted, so the
+         * caller can still roll back.
          */
-        void commit() throws IOException {
+        void markCommitted() throws IOException {
             committed = true;
-            journal();
-            for (Path[] pair : asides) deleteTree(pair[1]);
-            Files.deleteIfExists(home.resolve(JOURNAL));
+            try {
+                journal();
+            } catch (IOException | RuntimeException failed) {
+                committed = false;
+                throw failed;
+            }
+        }
+
+        /**
+         * Delete the trees set aside. Returns the ones that could not be
+         * deleted; the journal is kept for them (it says committed, so the
+         * next apply deletes them and undoes nothing).
+         */
+        List<String> discardAsides() {
+            List<String> leftover = new ArrayList<>();
+            for (Path[] pair : asides) {
+                try {
+                    asideDeleter.delete(pair[1]);
+                } catch (IOException | RuntimeException failed) {
+                    leftover.add(pair[1] + " (" + failed.getMessage() + ")");
+                }
+            }
+            if (leftover.isEmpty()) {
+                try {
+                    Files.deleteIfExists(home.resolve(JOURNAL));
+                } catch (IOException kept) {
+                    // It says committed; the next apply reads that and removes it.
+                }
+            }
+            return leftover;
         }
 
         void rollback() {

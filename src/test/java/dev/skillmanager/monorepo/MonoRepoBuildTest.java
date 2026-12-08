@@ -144,8 +144,12 @@ public final class MonoRepoBuildTest {
                         BuildRunner.Provisioned done = quietly(() -> BuildRunner.provision(f.root, REPO, false, null));
                         assertTrue(done.view().provisioned() && done.view().pinMatches(), "the pin is held");
                         assertEquals(null, done.view().refusal(), "a run is allowed");
-                        CliLock.Entry row = CliLock.load(f.root).get("npm", "@moonrepo/cli");
+                        // MRC-17 (#496): the row is the repository's own, npm/<repo>/@moonrepo/cli.
+                        assertEquals("acme/@moonrepo/cli", BuildRunner.lockTool(REPO), "the row's key");
+                        CliLock.Entry row = CliLock.load(f.root).get("npm", BuildRunner.lockTool(REPO));
                         assertTrue(row != null, "a cli-lock.toml row");
+                        assertEquals(null, CliLock.load(f.root).get("npm", "@moonrepo/cli"),
+                                "and none under the package name every mono-repo would share");
                         assertEquals("2.6.8", row.version(), "at the pinned version");
                         assertEquals(List.of(REPO), row.requestedBy(), "requested by the mono-repo");
                         assertEquals("npm:@moonrepo/cli@2.6.8", row.spec(), "with the declared spec");
@@ -573,6 +577,283 @@ public final class MonoRepoBuildTest {
                     }
                 })
 
+                // ------------------------------------------- MRC-17 (#496) review
+
+                .test("MRC-17: two mono-repos pinning different runner versions keep one record each", () -> {
+                    // pr-490 #3.
+                    try (Fixture f = Fixture.create("")) {
+                        f.second("zeta", "2.7.0");
+                        f.fakeRunner(f.root, REPO, "2.6.8");
+                        f.fakeRunner(f.root, "zeta", "2.7.0");
+                        quietly(() -> BuildRunner.provision(f.root, REPO, false, null));
+                        quietly(() -> BuildRunner.provision(f.root, "zeta", false, null));
+                        BuildRunner.View acme = BuildRunner.view(f.root, REPO).orElseThrow();
+                        BuildRunner.View zeta = BuildRunner.view(f.root, "zeta").orElseThrow();
+                        assertEquals(List.of(), zeta.problems(), "the second repository has no problem");
+                        assertEquals(List.of(), acme.problems(), "and the first one's pin did not move");
+                        assertEquals("2.6.8", acme.lock().version(), "acme's record names acme's pin");
+                        assertEquals(List.of(REPO), acme.lock().requestedBy(), "requested by acme alone");
+                        assertEquals("2.7.0", zeta.lock().version(), "zeta's record names zeta's pin");
+                        assertEquals(List.of("zeta"), zeta.lock().requestedBy(), "requested by zeta alone");
+                        assertFalse(acme.lock().tool().equals(zeta.lock().tool()), "two rows, not one");
+                        // Nothing compares the two pins as one shared CLI.
+                        assertEquals(Map.of(), dev.skillmanager.lock.CliClaimants.livePins(
+                                f.root, "npm", "@moonrepo/cli", Map.of()), "neither claims the package's shared row");
+                        CliLock lock = CliLock.load(f.root);
+                        assertEquals(List.of(), dev.skillmanager.lock.CliClaimants.prune(lock, f.root, Map.of()),
+                                "and a sync's prune drops neither requester");
+                        // Provisioning again changes nothing.
+                        assertEquals(List.of(), quietly(() -> BuildRunner.provision(f.root, REPO, false, null)).actions(),
+                                "a second provision of acme has nothing to do");
+
+                        // Removing one leaves the other's record.
+                        dev.skillmanager.effects.MonoRepoRemover.Outcome gone = quietly(() ->
+                                dev.skillmanager.effects.MonoRepoRemover.remove(f.root, null, "zeta", false));
+                        assertEquals(0, gone.exitCode(), gone.detail());
+                        CliLock after = CliLock.load(f.root);
+                        dev.skillmanager.lock.CliClaimants.prune(after, f.root, Map.of());
+                        after.save(f.root);
+                        BuildRunner.View left = BuildRunner.view(f.root, REPO).orElseThrow();
+                        assertEquals("2.6.8", left.lock().version(), "acme's record is as it was");
+                        assertEquals(List.of(REPO), left.lock().requestedBy(), "and still acme's");
+                        assertEquals(List.of(), left.problems(), "with no problem");
+                    }
+                })
+
+                .test("MRC-17: a shared row an older version wrote is read, and provisioning moves each repository to its own", () -> {
+                    // pr-490 #3: the state a home with two mono-repos was left in.
+                    try (Fixture f = Fixture.create("")) {
+                        f.second("zeta", "2.7.0");
+                        f.fakeRunner(f.root, REPO, "2.6.8");
+                        f.fakeRunner(f.root, "zeta", "2.7.0");
+                        quietly(() -> BuildRunner.provision(f.root, "zeta", false, null));
+                        CliLock lock = CliLock.load(f.root);
+                        CliLock.Entry own = lock.get("npm", BuildRunner.lockTool("zeta"));
+                        lock.remove("npm", BuildRunner.lockTool("zeta"));
+                        lock.put(own.withTool("@moonrepo/cli").withRequester(REPO));
+                        lock.save(f.root);
+
+                        BuildRunner.View before = BuildRunner.view(f.root, REPO).orElseThrow();
+                        assertTrue(before.problems().stream().anyMatch(p -> p.contains("pin moved")
+                                && p.contains("repo provision acme")), "the old row is reported, with the command: " + before.problems());
+                        BuildRunner.Provisioned done = quietly(() -> BuildRunner.provision(f.root, REPO, false, null));
+                        assertEquals(List.of(), done.view().problems(), "and that command clears it");
+                        assertEquals("2.6.8", done.view().lock().version(), "acme's own row names acme's pin");
+                        assertEquals(List.of("zeta"), CliLock.load(f.root).get("npm", "@moonrepo/cli").requestedBy(),
+                                "the old row keeps the repository that has not been provisioned since");
+                        quietly(() -> BuildRunner.provision(f.root, "zeta", false, null));
+                        assertEquals(null, CliLock.load(f.root).get("npm", "@moonrepo/cli"), "and goes with its last one");
+                        assertEquals("2.7.0", BuildRunner.view(f.root, "zeta").orElseThrow().lock().version(), "zeta's own row");
+                        assertEquals(List.of(), BuildRunner.view(f.root, "zeta").orElseThrow().problems(), "no problem");
+                    }
+                })
+
+                .test("MRC-17: repo provision --cache link is refused in a home with no parent, and writes nothing", () -> {
+                    // pr-490 #1.
+                    try (Fixture f = Fixture.create("")) {
+                        f.fakeRunner(f.root, "2.6.8");
+                        Path policy = dev.skillmanager.policy.HomePolicy.file(f.root);
+                        String before = Files.exists(policy) ? Files.readString(policy) : null;
+                        Captured refused = capture(new RepoCommand.ProvisionCmd(f.root, REPO).cache("link"));
+                        assertTrue(refused.rc != 0, "refused: rc " + refused.rc + " " + refused.stdout);
+                        assertContains(refused.stdout + refused.stderr, "has no parent home", "with the reason");
+                        assertContains(refused.stdout + refused.stderr, "Nothing was changed", "and that nothing changed");
+                        assertContains(refused.stdout + refused.stderr, "--cache shared", "and what to run");
+                        assertEquals(before, Files.exists(policy) ? Files.readString(policy) : null,
+                                "the home's policy file is as it was");
+                        assertFalse(dev.skillmanager.policy.CacheDescription.HomeFile.read(f.root).own().dirs()
+                                .stream().anyMatch(d -> BuildRunner.STORE_DIR.equals(d.name())),
+                                "no moon-store entry was stated");
+                        assertEquals(null, CliLock.load(f.root).get("npm", BuildRunner.lockTool(REPO)),
+                                "and nothing was provisioned");
+                    }
+                })
+
+                .test("MRC-17: --fix adds a setting at the indent of the keys beside it", () -> {
+                    // pr-490 #2.
+                    try (Fixture f = Fixture.create("")) {
+                        f.fakeRunner(f.root, "2.6.8");
+                        Path ws = MonoRepos.homeCheckout(f.root, REPO).resolve(".moon/workspace.yml");
+                        Files.writeString(ws, "projects:\n    cli: 'cli'\ncache:\n    # how long\n    lifetime: '7 days'\n");
+                        BuildRunner.View fixed = quietly(() -> BuildRunner.provision(f.root, REPO, true, null)).view();
+                        String text = Files.readString(ws);
+                        assertContains(text, "cache:\n    unstable_sharedWorktreeCache: true\n    # how long\n    lifetime: '7 days'\n",
+                                "added at the four spaces the table uses");
+                        assertTrue(fixed.workspace().sharesAcrossWorktrees(), "and the file reads back with both settings");
+                        assertEquals(List.of(), fixed.problems(), "no problem after --fix");
+                    }
+                })
+
+                .test("MRC-17: --fix on a file it cannot edit safely changes nothing and says what to add", () -> {
+                    // pr-490 #2. A `cache:` table written twice: YAML keeps the last, the edit reaches the first.
+                    try (Fixture f = Fixture.create("")) {
+                        f.fakeRunner(f.root, "2.6.8");
+                        Path ws = MonoRepos.homeCheckout(f.root, REPO).resolve(".moon/workspace.yml");
+                        String twice = "projects:\n  cli: 'cli'\ncache:\n  lifetime: '1 day'\ncache:\n  lifetime: '7 days'\n";
+                        Files.writeString(ws, twice);
+                        String said = null;
+                        try {
+                            quietly(() -> BuildRunner.provision(f.root, REPO, true, null));
+                        } catch (IOException refused) {
+                            said = refused.getMessage();
+                        }
+                        assertTrue(said != null, "refused");
+                        assertEquals(twice, Files.readString(ws), "the file is as it was");
+                        assertContains(said, "was not changed", "the refusal says so");
+                        assertContains(said, "unstable_sharedWorktreeCache: true", "and what to add by hand");
+                        // An inline table is refused the same way.
+                        String inline = "projects:\n  cli: 'cli'\ncache: {lifetime: '7 days'}\n";
+                        Files.writeString(ws, inline);
+                        try {
+                            quietly(() -> BuildRunner.provision(f.root, REPO, true, null));
+                            throw new AssertionError("an inline table was edited");
+                        } catch (IOException refused) {
+                            assertContains(refused.getMessage(), "was not changed", "inline: said");
+                        }
+                        assertEquals(inline, Files.readString(ws), "inline: the file is as it was");
+                    }
+                })
+
+                .test("MRC-17: the target list is kept by commit, runner config and pin; an unchanged checkout asks the runner once", () -> {
+                    // pr-490 #6, pr-492 #2.
+                    try (Fixture f = Fixture.create("")) {
+                        f.fakeRunner(f.root, "2.6.8");
+                        quietly(() -> BuildRunner.provision(f.root, REPO, false, null));
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+                        JsonNode first = show(f.root).at("/build/targets");
+                        assertEquals(4, first.size(), "the runner's targets");
+                        assertEquals(1, f.queries(checkout), "asked once");
+                        assertEquals(first, show(f.root).at("/build/targets"), "a second repo show lists the same targets");
+                        assertEquals(4, targetIds(f.root).size(), "the artifact list holds them");
+                        verdict(f.root, ArtifactIds.repoBuildTarget(REPO, "cli:build"));
+                        assertEquals(0, capture(new RepoCommand.EnvCmd(f.root, REPO, null)).rc, "repo env");
+                        dev.skillmanager.store.MonoRepoDerivedData.afterCheckoutMove(f.root, REPO, checkout);
+                        assertEquals(1, f.queries(checkout),
+                                "repo show, artifacts, freshness, repo env and a derived-data write spawned nothing more");
+
+                        // A file the runner reads moved: asked again, once.
+                        Files.writeString(checkout.resolve("cli/moon.yml"), "tasks: {}\n");
+                        show(f.root);
+                        show(f.root);
+                        assertEquals(2, f.queries(checkout), "a new moon.yml: asked again, once");
+                        // The commit moved: asked again, once.
+                        MonoRepoFixture.commit(checkout);
+                        show(f.root);
+                        show(f.root);
+                        assertEquals(3, f.queries(checkout), "a new commit: asked again, once");
+                    }
+                })
+
+                .test("MRC-17: a runner that hangs holds no read and no checkout move: targets unknown, with the command", () -> {
+                    // pr-490 #6, pr-492 #2.
+                    String earlier = System.getProperty("skill-manager.runner.query.timeout.ms");
+                    System.setProperty("skill-manager.runner.query.timeout.ms", "1500");
+                    try (Fixture f = Fixture.create("")) {
+                        f.fakeRunner(f.root, "2.6.8");
+                        quietly(() -> BuildRunner.provision(f.root, REPO, false, null));
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+                        Files.createDirectories(checkout.resolve(".fake-moon"));
+                        Files.writeString(checkout.resolve(".fake-moon/hang"), "");
+                        long t0 = System.nanoTime();
+                        JsonNode doc = show(f.root);
+                        long ms = (System.nanoTime() - t0) / 1_000_000;
+                        assertTrue(ms < 10_000, "repo show came back in " + ms + " ms");
+                        assertEquals("false", doc.at("/build/targets_known").toString(), "the targets are unknown, not none");
+                        assertContains(doc.at("/build/targets_error").asText(), "did not finish", "and why");
+                        assertContains(doc.at("/problems").toString(), "skt moon query tasks", "a problem names the command that lists them");
+                        assertEquals(List.of(), targetIds(f.root), "no target artifact is made up");
+
+                        // The step that moves a checkout is not failed, and its file says the same.
+                        long t1 = System.nanoTime();
+                        quietly(() -> {
+                            dev.skillmanager.store.MonoRepoDerivedData.afterCheckoutMove(f.root, REPO, checkout);
+                            return null;
+                        });
+                        assertTrue((System.nanoTime() - t1) / 1_000_000 < 10_000, "the move's hook came back");
+                        Map<String, Object> file = dev.skillmanager.repo.MonoRepoDataGenerator.read(f.root, REPO);
+                        assertEquals(false, ((Map<?, ?>) file.get("build")).get("targets_known"), "the derived file says unknown");
+
+                        // Once the runner answers, the file is reported as not current, with its command.
+                        Files.delete(checkout.resolve(".fake-moon/hang"));
+                        JsonNode later = show(f.root);
+                        assertEquals("true", later.at("/build/targets_known").toString(), "the targets are read");
+                        assertEquals(4, later.at("/build/targets").size(), "all of them");
+                        assertEquals("false", later.at("/derived/current").toString(), "the file written without them is not current");
+                        assertContains(later.at("/problems").toString(), "repo derive", "and the problem names the command");
+                    } finally {
+                        if (earlier == null) System.clearProperty("skill-manager.runner.query.timeout.ms");
+                        else System.setProperty("skill-manager.runner.query.timeout.ms", earlier);
+                    }
+                })
+
+                .test("MRC-17: placing the store keeps a checkout entry that differs from the store's copy", () -> {
+                    // pr-490 #5.
+                    try (Fixture f = Fixture.create("")) {
+                        f.fakeRunner(f.root, "2.6.8");
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+                        Path userStore = BuildRunner.view(f.root, REPO).orElseThrow().userStore();
+                        Files.createDirectories(checkout.resolve(".moon/cache/manifests/ee"));
+                        Files.writeString(checkout.resolve(".moon/cache/manifests/ee/same"), "one");
+                        Files.writeString(checkout.resolve(".moon/cache/manifests/ee/differs"), "mine");
+                        Files.createDirectories(userStore.resolve("manifests/ee"));
+                        Files.writeString(userStore.resolve("manifests/ee/same"), "one");
+                        Files.writeString(userStore.resolve("manifests/ee/differs"), "theirs");
+
+                        BuildRunner.Provisioned done = quietly(() -> BuildRunner.provision(f.root, REPO, false, null));
+                        assertTrue(done.view().placed(), "placed");
+                        assertEquals("theirs", Files.readString(userStore.resolve("manifests/ee/differs")),
+                                "the store's copy is not overwritten");
+                        Path kept = checkout.resolve(".moon/cache/manifests.not-merged/ee/differs");
+                        assertTrue(Files.isRegularFile(kept), "the checkout's differing copy is kept");
+                        assertEquals("mine", Files.readString(kept), "with its bytes");
+                        assertFalse(Files.exists(checkout.resolve(".moon/cache/manifests.not-merged/ee/same")),
+                                "an identical copy is not kept twice");
+                        assertTrue(done.view().problems().stream().anyMatch(p -> p.contains("manifests.not-merged")
+                                && p.contains("rm -r")), "repo show reports it with what to do: " + done.view().problems());
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(checkout.resolve(".moon/cache/manifests.not-merged"));
+                        assertEquals(List.of(), BuildRunner.view(f.root, REPO).orElseThrow().problems(),
+                                "and stops once the directory is removed");
+                    }
+                })
+
+                .test("MRC-17: a failed or rolled-back build program runs no runner step", () -> {
+                    // pr-490 #4.
+                    dev.skillmanager.effects.SkillEffect rebuild = new dev.skillmanager.effects.SkillEffect
+                            .RebuildCliArtifact("cli-shim:npm/x", "unit", new RepoBuild("moon", "2.6.8", List.of(), List.of()).dependency(), false);
+                    var ok = dev.skillmanager.effects.EffectReceipt.ok(rebuild);
+                    var failed = dev.skillmanager.effects.EffectReceipt.failed(rebuild, "boom");
+                    var skipped = dev.skillmanager.effects.EffectReceipt.skipped(rebuild, "already there");
+                    assertFalse(dev.skillmanager.commands.BuildCommand.programFailed(List.of(ok, skipped), 0, 0), "a clean program");
+                    assertTrue(dev.skillmanager.commands.BuildCommand.programFailed(List.of(ok, failed), 0, 0), "a failed effect");
+                    assertTrue(dev.skillmanager.commands.BuildCommand.programFailed(List.of(ok), 0, 1), "a rollback");
+                    assertTrue(dev.skillmanager.commands.BuildCommand.programFailed(List.of(ok), 4, 0), "a halt");
+                    try (Fixture f = Fixture.create("")) {
+                        f.fakeRunner(f.root, "2.6.8");
+                        quietly(() -> BuildRunner.provision(f.root, REPO, false, null));
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+                        f.hash(checkout, HASH_A);
+                        String id = ArtifactIds.repoBuildTarget(REPO, "cli:build");
+                        ArtifactIndex index = ArtifactIndex.of(f.root);
+                        ArtifactBuild.Step step = ArtifactBuild.of(index, ArtifactFreshness.of(index, f.root), f.root,
+                                ArtifactBuild.Scope.NAMED, List.of(id), false).steps().stream()
+                                .filter(s -> s.id().equals(id)).findFirst().orElseThrow();
+                        Map<String, String> outcomes = dev.skillmanager.artifacts.BuildReport.outcomes();
+                        Captured said = capture(() -> dev.skillmanager.commands.BuildCommand.runRunnerSteps(
+                                f.root, List.of(step), false, true, outcomes) ? 0 : 1);
+                        assertEquals(1, said.rc, "the build is not reported as done");
+                        assertEquals(0, f.builds(checkout), "the runner did not run");
+                        assertFalse(Files.exists(BuildRunner.runLog(f.root, REPO)), "and logged no run");
+                        assertEquals(dev.skillmanager.artifacts.BuildReport.SKIPPED, outcomes.get(id), "the target is reported as skipped");
+                        assertContains(said.stdout + said.stderr, "not run", "the output says the targets were not run");
+                        assertContains(said.stdout + said.stderr, "cli:build", "and names them");
+                        // The same steps after a program that passed do run.
+                        Captured ran = capture(() -> dev.skillmanager.commands.BuildCommand.runRunnerSteps(
+                                f.root, List.of(step), false, false, outcomes) ? 0 : 1);
+                        assertEquals(0, ran.rc, "after a clean program the target runs");
+                        assertEquals(1, f.builds(checkout), "once");
+                    }
+                })
+
                 .runAll();
     }
 
@@ -586,6 +867,8 @@ public final class MonoRepoBuildTest {
             if [ -n "${WRAPPED:-}" ]; then mkdir -p "$state"; echo "$WRAPPED" > "$state/wrapped"; fi
             case "$1" in
               query)
+                mkdir -p "$state"; echo query >> "$state/queries"
+                if [ -f "$state/hang" ]; then sleep 20; fi
                 cat <<'JSON'
             {"tasks": {
               "cli": {
@@ -686,13 +969,47 @@ public final class MonoRepoBuildTest {
 
         /** What the npm backend would have installed into {@code store} for the mono-repo, as a fake. */
         void fakeRunner(SkillStore store, String version) throws IOException {
-            Path pkg = BuildRunner.prefix(store, REPO).resolve("lib/node_modules/@moonrepo/cli");
+            fakeRunner(store, REPO, version);
+        }
+
+        void fakeRunner(SkillStore store, String repo, String version) throws IOException {
+            Path pkg = BuildRunner.prefix(store, repo).resolve("lib/node_modules/@moonrepo/cli");
             Path exe = pkg.resolve("node_modules/@moonrepo/core-test/moon");
             Files.createDirectories(exe.getParent());
             Files.writeString(pkg.resolve("package.json"),
                     "{\"name\": \"@moonrepo/cli\", \"version\": \"" + version + "\"}\n");
             Files.writeString(exe, FAKE_MOON);
             if (!exe.toFile().setExecutable(true)) throw new IOException("chmod " + exe);
+        }
+
+        /**
+         * A second mono-repo in the root home, pinning {@code version}: one
+         * skill of its own, so no member name meets {@code acme}'s.
+         */
+        void second(String name, String version) throws IOException {
+            Path work = tmp.resolve(name + "-work");
+            MonoRepoFixture.write(work, name);
+            for (String dir : List.of("skills", "plugins", "fixtures")) {
+                dev.skillmanager.shared.util.Fs.deleteRecursive(work.resolve(dir));
+            }
+            MonoRepoFixture.skill(work.resolve("skills/" + name + "-only"), name + "-only");
+            Path manifest = work.resolve("skill-manager-repo.toml");
+            String table = "[build]\nrunner = \"moon\"\nversion = \"2.6.8\"\n";
+            Files.writeString(manifest, Files.readString(manifest).replace(table,
+                    "[build]\nrunner = \"moon\"\nversion = \"" + version + "\"\n"));
+            Files.writeString(work.resolve(".gitignore"), ".moon/cache/\n.fake-moon/\n");
+            MonoRepoFixture.commit(work);
+            Path bare = MonoRepoFixture.bare(work, tmp.resolve(name + "-remote.git"));
+            MonoRepoInstaller.Outcome done = quietly(() -> MonoRepoInstaller.install(root, null,
+                    "git+file://" + bare, null,
+                    new MonoRepoInstaller.Options(true, false, false, false, false, false)));
+            assertEquals(0, done.exitCode(), "fixture: the second mono-repo installs");
+        }
+
+        /** How many times the fake runner was asked for its task list in {@code checkout}. */
+        int queries(Path checkout) throws IOException {
+            Path log = checkout.resolve(".fake-moon/queries");
+            return Files.isRegularFile(log) ? Files.readAllLines(log).size() : 0;
         }
 
         /** Move the runner's input hash for {@code checkout}: the oracle. */

@@ -1082,6 +1082,21 @@ public final class LiveInterpreter implements ProgramInterpreter {
      *       {@code <agentPluginsDir>/<name>} entries.</li>
      * </ol>
      */
+    private static List<String> holdersOfTheirFlatName(dev.skillmanager.store.UnitLocator locator,
+                                                       List<String> plugins) {
+        List<String> out = new ArrayList<>();
+        for (String name : plugins) {
+            boolean member = !dev.skillmanager.store.UnitLocator.leaf(name).equals(name);
+            if (member && !locator.holdsFlatName(name, dev.skillmanager.model.UnitKind.PLUGIN)) {
+                Log.info("agents: %s is not registered with any harness: another installed plugin "
+                        + "already goes by '%s' there", name, dev.skillmanager.store.UnitLocator.leaf(name));
+                continue;
+            }
+            out.add(name);
+        }
+        return out;
+    }
+
     private EffectReceipt refreshHarnessPlugins(SkillEffect.RefreshHarnessPlugins e, EffectContext ctx) {
         List<ContextFact> facts = new ArrayList<>();
         int failed = 0;
@@ -1103,8 +1118,16 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // for plugins removed in the same program — the marketplace.json
         // already excludes them, so we just need the harness to drop its
         // own record.
-        List<String> reinstall = e.reinstall();
-        List<String> uninstall = e.uninstall();
+        // MRC-17 (#496): two mono-repo members can share a plugin name
+        // (acme/x and zeta/x). The marketplace lists one of them, the holder
+        // of the flat name, and the other is "not projected". Its name used
+        // to be mapped to the same leaf and passed to the harness anyway,
+        // which re-registered the HOLDER's entry and reported success under
+        // the other member's name. A member that does not hold its flat name
+        // is now left out of both lists.
+        dev.skillmanager.store.UnitLocator flatNames = new dev.skillmanager.store.UnitLocator(ctx.store());
+        List<String> reinstall = holdersOfTheirFlatName(flatNames, e.reinstall());
+        List<String> uninstall = holdersOfTheirFlatName(flatNames, e.uninstall());
 
         // Legacy cleanup: pre-marketplace builds left symlinks under
         // <agentPluginsDir>/<name>. Drop them so the harness doesn't
@@ -2239,6 +2262,17 @@ public final class LiveInterpreter implements ProgramInterpreter {
 
     private EffectReceipt rebuildCliArtifact(SkillEffect.RebuildCliArtifact e) {
         try {
+            // MRC-17 (#496): a mono-repo's pinned runner is recorded under the
+            // repository's own lock key. Rebuilt through the generic path it
+            // would be written to the package's shared row, where two
+            // mono-repos' pins overwrite each other.
+            if (dev.skillmanager.repo.BuildRunner.isRunnerOf(store, e.unitName(), e.dep())) {
+                dev.skillmanager.repo.BuildRunner.View runner = dev.skillmanager.repo.BuildRunner
+                        .view(store, e.unitName()).orElseThrow();
+                dev.skillmanager.repo.BuildRunner.installRunner(store, e.unitName(), runner.build(), true);
+                return EffectReceipt.ok(e, new ContextFact.CliInstalled(
+                        e.unitName(), e.dep().name(), e.dep().backend()));
+            }
             dev.skillmanager.cli.installer.InstallerRegistry registry =
                     new dev.skillmanager.cli.installer.InstallerRegistry();
             // HIS-7. A REBUILD is the one moment this home has a reason to own
@@ -2437,6 +2471,19 @@ public final class LiveInterpreter implements ProgramInterpreter {
             return EffectReceipt.failed(e, e.unitName() + " is a member of mono-repo "
                     + dev.skillmanager.store.UnitLocator.repoOf(e.unitName())
                     + " and is not removed apart from it");
+        }
+        // MRC-17 (#496): a mono-repo's "unit directory" is its CHECKOUT, a git
+        // repository: for a project placement the developer's own working
+        // tree, for a link the parent home's. This effect deletes a directory
+        // and knows nothing of branches, worktrees or unpushed commits, so it
+        // never removes one. The commands refused first; this is the same
+        // refusal for a program built without asking them.
+        if (e.kind() == dev.skillmanager.model.UnitKind.REPO
+                || dev.skillmanager.store.MonoRepos.isInstalled(ctx.store(), e.unitName())) {
+            return EffectReceipt.failed(e, e.unitName() + " is a mono-repo: its checkout is a git "
+                    + "repository and is removed only by `skill-manager repo release "
+                    + e.unitName() + "` (or uninstall/remove), which checks what would be lost "
+                    + "(MonoRepoCustody). Nothing was removed");
         }
         try {
             Path dir = ctx.store().unitDir(e.unitName(), e.kind());

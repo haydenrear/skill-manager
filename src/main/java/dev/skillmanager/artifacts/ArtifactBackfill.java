@@ -132,7 +132,12 @@ public final class ArtifactBackfill {
                 view = dev.skillmanager.repo.BuildRunner.view(store, repo).orElse(null);
                 if (view == null || !view.provisioned()
                         || view.holding() == dev.skillmanager.store.MonoRepos.Holding.LINK) continue;
-                targets = dev.skillmanager.repo.BuildRunner.targets(view);
+                // MRC-17 (#496): the kept list. Every `artifacts list` used to
+                // start the runner here and wait on it.
+                dev.skillmanager.repo.BuildRunner.TargetList listed =
+                        dev.skillmanager.repo.BuildRunner.targetList(store, view);
+                if (!listed.known()) throw new IOException(listed.problem());
+                targets = listed.targets();
             } catch (IOException | RuntimeException unreadable) {
                 Log.warn("artifacts: could not read the build targets of mono-repo %s: %s",
                         repo, unreadable.getMessage());

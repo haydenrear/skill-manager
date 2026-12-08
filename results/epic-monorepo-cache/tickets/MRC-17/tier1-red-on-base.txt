@@ -1,0 +1,22 @@
+# MRC-17 tier 1: the new tests run against the epic tip BEFORE the fixes (a90a542a)
+# tests that need an API the fix adds (TreeRecord, the swap seam, --force) were left out or adapted;
+# every [FAIL] below is a finding reproduced. Full log lines are cut at 420 columns.
+4:== CacheApplyReportTest (24 cases)
+136:  [FAIL] MRC-17 -> link refused: the parent's tree differs and the lock's inputs are unchanged: a tree that differs from the parent's and from what its install wrote is not removed: [Step[action=REMOVE_TREE, path=cache/skill-script-alpha-alpha-tool, detail=cli-lock.toml reproduces it (`skill-manager build`), bytesFreed=532480, bytesNeeded=null, tool=null, share=null, target=null], Step[action=PLACE_LINK, path=cac
+147:  [FAIL] MRC-17 -> none, lazy and link refused: a file added inside a claimed tree: none: refused: [Step[action=REMOVE_TREE, path=cache/skill-script-alpha-alpha-tool, detail=cli-lock.toml reproduces it (`skill-manager build`), bytesFreed=536576, bytesNeeded=null, tool=null, share=null, target=null], Step[action=REMOVE_BIN, path=bin/cli/alpha-tool, detail=it runs out of cache/skill-script-alpha-alpha-tool, bytesFr
+158:  [FAIL] MRC-17 private -> shared: a locally modified tree is kept private, never published: kept, not published: [Step[action=PUBLISH, path=cache/skill-script-alpha-alpha-tool, detail=no entry skill-script/56e3c451774a exists; this home's tree becomes it, bytesFreed=null, bytesNeeded=524811, tool=Tool[cls=SKILL_SCRIPT, backend=skill-script, tool=alpha-tool, unit=alpha, dep=CliDependency[name=alpha-tool, spec=ski
+169:  [FAIL] MRC-17: a materialized copy of an older entry is reported, not called in sync: the stale copy is a step of the plan: []: expected <[KEEP_PRIVATE]> but was <[]>
+181:   → 20 passed, 4 failed
+182:== SharedStoreTest (20 cases)
+200:  [FAIL] MRC-17: content at an output path that this home did not materialize is kept aside, not destroyed: the private tree was kept beside it: [<tmp>/home-unowned-6163942755348869573/.skill-manager/cache/shared-store.json, <tmp>/home-unowned-6163942755348869573/.skill-manager/cache/tree]: expected <1> but was <
+207:  [FAIL] MRC-17: re-anchoring rewrites the building home's path, not a sibling directory that starts with it: only the path itself is this home's now: expected <own=<tmp>/home-other-13256963834392684433/.skill-manager/skills/u
+235:   → 18 passed, 2 failed
+236:== SharedUvNpmStoreTest (27 cases)
+330:  [FAIL] MRC-17 npm shared: an install that places a package beside the declared one is not shared without it: ran <tmp>/uvnpm-shared-11974555013469269809/hoisting/.skill-manager/bin/cli/mrc9-fixture-pkg: node:internal/modules/cjs/loader:1458
+390:  [FAIL] MRC-17 cache apply: a package the recorded install placed beside the declared one is that install's; one added later is not: the sibling is part of the recorded install: npm would be lost: this home has no parent home to hold a copy; no cli-lock.toml row accounts for npm/beta/lib/node_modules/hoisted. Nothing was changed. To keep this home's copy: skill-manager cache set npm private --home /private/var/f
+397:   → 25 passed, 2 failed
+398:== MonoRepoSyncPublishTest (18 cases)
+409:  [FAIL] MRC-17: an ignored file somebody wrote keeps the worktree and the clone; generated output does not; --force deletes and names it: not true: and they block: close-out reads this
+416:  [FAIL] MRC-17: a checkout that is not a readable git repository is refused, not deleted: not true: an unreadable checkout blocks close-out
+423:  [FAIL] MRC-17: the store-removal effect never deletes a mono-repo's checkout: not true: the checkout is still a repository
+435:   → 15 passed, 3 failed

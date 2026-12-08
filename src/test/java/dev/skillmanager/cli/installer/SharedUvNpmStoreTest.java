@@ -63,6 +63,12 @@ public final class SharedUvNpmStoreTest {
     private static final Path PYTHON = interpreter(onPath("python3", "python"));
     private static final Path NODE = onPath("node");
 
+    private static List<Path> bytecode(Path venv) throws IOException {
+        try (var walk = Files.walk(venv)) {
+            return walk.filter(p -> p.getFileName().toString().endsWith(".pyc")).sorted().toList();
+        }
+    }
+
     public static int run() throws Exception {
         Tests.Suite suite = Tests.suite("SharedUvNpmStoreTest");
 
@@ -355,7 +361,20 @@ public final class SharedUvNpmStoreTest {
                     Files.readAllLines(info.resolve("RECORD")).get(1), "other rows are left");
             assertEquals(0, SharedUvTool.repair(venv, python), "a second pass changes nothing");
 
+            // MRC-17 (coordinator addition 3): a RECORD none of whose rows
+            // changes is not written at all, so it stays the store's bytes.
+            // Read-only makes any write of it throw.
+            Path other = Files.createDirectories(sitePackages.resolve("other-2.0.dist-info"));
+            Files.writeString(other.resolve("RECORD"), "other/__init__.py,sha256=x,1\nother-2.0.dist-info/RECORD,,\n");
+            Files.setPosixFilePermissions(other.resolve("RECORD"), PosixFilePermissions.fromString("r--r--r--"));
+            Files.setPosixFilePermissions(info.resolve("RECORD"), PosixFilePermissions.fromString("r--r--r--"));
+            assertEquals(0, SharedUvTool.repair(venv, python), "no row changes: neither RECORD is opened for writing");
+            Files.setPosixFilePermissions(info.resolve("RECORD"), PosixFilePermissions.fromString("rw-r--r--"));
+
+            // MRC-17 (coordinator addition 2): the check writes no bytecode.
+            List<Path> pycBefore = bytecode(venv);
             SharedUvTool.verify(venv, "tool", "1.0");
+            assertEquals(pycBefore, bytecode(venv), "verify left no .pyc in the environment");
             assertEquals(venv.toRealPath().toString(), realPrefix(run(script.toString())).trim(),
                     "the repaired script runs in the environment");
             assertContains(failure(() -> SharedUvTool.verify(venv, "tool", "2.0")),
@@ -699,6 +718,83 @@ public final class SharedUvNpmStoreTest {
             assertEquals(3, scene.count("uv-install"), "uv ran once more, in the child");
             assertEquals(expected, run(child.cliBinDir().resolve(PIP_TOOL).toString()), "and the tool runs");
             assertTrue(Files.isDirectory(parent.root().resolve("venvs/" + PIP_TOOL)), "the parent's is untouched");
+        });
+
+        // ------------------------------------------------------ MRC-17 (#496)
+
+        suite.test("MRC-17 npm shared: a package with dependencies nested under it runs from the second home", () -> {
+            // pr-488 #1, as a global install really lays a package out: its
+            // dependencies are INSIDE the package directory, so the entry
+            // holds them. Live on rimraf@5.0.5 and @moonrepo/cli@2.6.8:
+            // results/epic-monorepo-cache/tickets/MRC-17/live-npm.txt.
+            if (skipWithout("node", NODE)) return;
+            Scene scene = Scene.create();
+            scene.npmExtra = """
+                    mkdir -p "$dir/node_modules/dep"
+                    echo 'module.exports = "dep-ok"' > "$dir/node_modules/dep/index.js"
+                    printf '#!/usr/bin/env node\\nconsole.log(require("dep"))\\n' > "$dir/bin/cli.js"
+                    """;
+            SkillStore first = scene.home("first", "private", "shared");
+            SkillStore second = scene.home("second", "private", "shared");
+            install(first, "npm");
+            install(second, "npm");
+            assertEquals(1, scene.count("npm-install"), "one install for two homes");
+            assertEquals("dep-ok\n", run(second.cliBinDir().resolve(NPM_TOOL).toString()),
+                    "the materialized tool finds its dependency in the second home");
+        });
+
+        suite.test("MRC-17 npm shared: an install that places a package beside the declared one is not shared without it", () -> {
+            // pr-488 #1, the layout the finding assumed. The entry is pruned
+            // to the package directory, so a sibling would be lost to every
+            // home; the package is then installed privately, whole.
+            if (skipWithout("node", NODE)) return;
+            Scene scene = Scene.create();
+            scene.npmExtra = """
+                    mkdir -p "$prefix/lib/node_modules/hoisted"
+                    echo 'module.exports = "hoisted-ok"' > "$prefix/lib/node_modules/hoisted/index.js"
+                    printf '#!/usr/bin/env node\\nconsole.log(require("hoisted"))\\n' > "$dir/bin/cli.js"
+                    """;
+            SkillStore home = scene.home("hoisting", "private", "shared");
+            String log = captureErr(() -> install(home, "npm"));
+            assertEquals("hoisted-ok\n", run(home.cliBinDir().resolve(NPM_TOOL).toString()),
+                    "the installed tool runs: it has the package npm placed beside it");
+            assertEquals(0, scene.store().list().size(), "and no entry was published without that package");
+            assertContains(log, "hoisted", "the reason names what would have been lost");
+            assertContains(log, "Installing it privately", "and what happens instead");
+        });
+
+        suite.test("MRC-17 cache apply: a package the recorded install placed beside the declared one is that install's; one added later is not", () -> {
+            // The caveat MRC-11 raised: a sibling package has no lock row of
+            // its own. It is not "unattributed" when the unit's recorded
+            // install wrote it, and the record is then what proves its bytes.
+            if (skipWithout("node", NODE)) return;
+            Scene scene = Scene.create();
+            scene.npmExtra = """
+                    mkdir -p "$prefix/lib/node_modules/hoisted"
+                    echo 'module.exports = "hoisted-ok"' > "$prefix/lib/node_modules/hoisted/index.js"
+                    """;
+            var only = dev.skillmanager.policy.CacheReshaper.Options.defaults()
+                    .only(java.util.Set.of(CacheClass.NPM));
+            String none = "policy = \"live\"\n\n[cache]\nnpm = \"none\"\n";
+
+            SkillStore later = scene.home("later", "private", "private");
+            installAndRecord(later, "npm");
+            Path added = later.npmDir().resolve(UNIT).resolve("lib/node_modules/added-by-hand");
+            Files.createDirectories(added);
+            Files.writeString(added.resolve("index.js"), "module.exports = 1\n");
+            Files.writeString(later.root().resolve("home.policy.toml"), none);
+            var refused = dev.skillmanager.policy.CacheReshaper.apply(later, only, false).classes().get(0);
+            assertEquals("REFUSED", refused.outcome().name(), "a package nobody installed is not removed");
+            assertContains(refused.plan().refusal(), "added-by-hand", "and the refusal names it");
+            assertTrue(Files.isRegularFile(added.resolve("index.js")), "it is still there");
+
+            SkillStore home = scene.home("hoisting", "private", "private");
+            installAndRecord(home, "npm");
+            Files.writeString(home.root().resolve("home.policy.toml"), none);
+            var applied = dev.skillmanager.policy.CacheReshaper.apply(home, only, false).classes().get(0);
+            assertEquals("APPLIED", applied.outcome().name(), "the sibling is part of the recorded install: "
+                    + applied.plan().refusal());
+            assertFalse(Files.exists(home.npmDir(), LinkOption.NOFOLLOW_LINKS), "npm/ is removed");
         });
 
         return suite.runAll();

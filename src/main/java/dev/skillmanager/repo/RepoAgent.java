@@ -158,6 +158,8 @@ public record RepoAgent(boolean declared, String summary, List<String> statusLin
         out.put("status_lines", statusLines);
         List<Map<String, Object>> entries = new ArrayList<>();
         for (Map.Entry<String, String> e : entryPoints.entrySet()) {
+            // MRC-17 (#496): a path that resolves outside the checkout is not an entry.
+            if (leaves(checkout, e.getValue())) continue;
             Map<String, Object> row = new LinkedHashMap<>();
             Path abs = checkout.resolve(e.getValue());
             row.put("name", e.getKey());
@@ -168,7 +170,7 @@ public record RepoAgent(boolean declared, String summary, List<String> statusLin
         }
         out.put("entry_points", entries);
         Map<String, Object> notesRow = null;
-        if (notes != null) {
+        if (notes != null && !leaves(checkout, notes)) {
             Path abs = checkout.resolve(notes);
             notesRow = new LinkedHashMap<>();
             notesRow.put("path", notes);
@@ -185,15 +187,42 @@ public record RepoAgent(boolean declared, String summary, List<String> statusLin
     public List<String> problemsIn(Path checkout) {
         List<String> out = new ArrayList<>(problems);
         for (Map.Entry<String, String> e : entryPoints.entrySet()) {
-            if (!Files.exists(checkout.resolve(e.getValue()))) {
+            if (leaves(checkout, e.getValue())) {
+                out.add("[agent] entry_points." + e.getKey() + " names " + e.getValue()
+                        + ", which is a link to a place outside the checkout; it is not shown. "
+                        + "Name a file inside the repository in skill-manager-repo.toml");
+            } else if (!Files.exists(checkout.resolve(e.getValue()))) {
                 out.add("[agent] entry_points." + e.getKey() + " names " + e.getValue()
                         + ", which is not in the checkout");
             }
         }
-        if (notes != null && !Files.isRegularFile(checkout.resolve(notes))) {
+        if (notes != null && leaves(checkout, notes)) {
+            out.add("[agent] notes names " + notes + ", which is a link to a place outside the "
+                    + "checkout; it is not shown. Name a file inside the repository in "
+                    + "skill-manager-repo.toml");
+        } else if (notes != null && !Files.isRegularFile(checkout.resolve(notes))) {
             out.add("[agent] notes names " + notes + ", which is not a file in the checkout");
         }
         return out;
+    }
+
+    /**
+     * Whether {@code rel}, which is inside {@code checkout} as written,
+     * resolves through a symbolic link to a place outside it.
+     *
+     * <p>MRC-17 (#496): the rule that these are paths inside the repository
+     * was checked on the text alone. A link inside the checkout that points
+     * out of it passed, was reported present, and was printed to agents as
+     * the repository's read-first entry. A path that does not exist, or whose
+     * link is broken, leaves nothing: it is reported as not there.
+     */
+    private static boolean leaves(Path checkout, String rel) {
+        try {
+            Path root = checkout.toRealPath();
+            return !checkout.resolve(rel).toRealPath().startsWith(root);
+        } catch (java.io.IOException | RuntimeException notThere) {
+            return false;
+        }
     }
 
     /** One printable line, cut to the cap; null when it holds a control character. */

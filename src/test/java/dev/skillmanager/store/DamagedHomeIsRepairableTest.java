@@ -467,6 +467,33 @@ public final class DamagedHomeIsRepairableTest {
                             "and another home's dangling link was not touched");
                 })
 
+                // pr-494 #1.
+                .test("MRC-17: a mono-repo member's projection record that outlived the member is reported, and --fix removes only it", () -> {
+                    Fixture fx = Fixture.build("mrc17-member-ledger");
+                    // A member's ledger is one level down: installed/<repo>/<unit>.projections.json.
+                    Path target = Files.createDirectories(fx.root.getParent().resolve("mrc17-target"));
+                    fx.writeProjectionRecord("acme/gone", target);
+                    // A member that is still recorded keeps its ledger.
+                    fx.writeProjectionRecord("acme/here", target);
+                    Files.writeString(fx.store.resolve("installed/acme/here.json"), "{}\n");
+
+                    List<HomeRepair.Finding> orphans = HomeRepair.detect(fx.store, fx.pin).findings().stream()
+                            .filter(f -> f.kind() == HomeRepair.Kind.ORPHANED_PROJECTION_RECORD).toList();
+                    assertEquals(1, orphans.size(), "exactly the gone member's record; got " + orphans);
+                    assertEquals("installed/acme/gone.projections.json", orphans.get(0).subject(),
+                            "named home-relative, with its repository directory");
+                    assertContains(orphans.get(0).detail(), "acme/gone", "and by the member's qualified name");
+                    assertTrue(orphans.get(0).repairable(), "it is a repair --fix can make");
+
+                    HomeRepair.repair(fx.store, fx.pin);
+                    assertFalse(Files.exists(fx.store.resolve("installed/acme/gone.projections.json")),
+                            "the orphaned member record was deleted");
+                    assertTrue(Files.isRegularFile(fx.store.resolve("installed/acme/here.projections.json")),
+                            "the record of a member still recorded was left alone");
+                    assertTrue(Files.isRegularFile(fx.store.resolve("installed/acme/here.json")),
+                            "and so was its install record");
+                })
+
                 .test("OHV-6: the four marketplace-identity shapes, repaired by touching only what they name", () -> {
                     Fixture fx = Fixture.build("marketplace-identity");
                     fx.damageMarketplaceIdentity();
@@ -1740,8 +1767,9 @@ public final class DamagedHomeIsRepairableTest {
 
         /** A projection ledger for {@code unit}, one SYMLINK projection into {@code targetRoot}. */
         void writeProjectionRecord(String unit, Path targetRoot) throws IOException {
-            Files.createDirectories(store.resolve("installed"));
-            Files.writeString(store.resolve("installed").resolve(unit + ".projections.json"), """
+            Path record = store.resolve("installed").resolve(unit + ".projections.json");
+            Files.createDirectories(record.getParent());
+            Files.writeString(record, """
                     {
                       "unitName" : "%1$s",
                       "bindings" : [ {

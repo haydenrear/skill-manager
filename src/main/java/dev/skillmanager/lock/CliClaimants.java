@@ -125,8 +125,12 @@ public final class CliClaimants {
             }
         }
         // MRC-13 (#476): a mono-repo's [build] table claims its pinned runner.
+        // MRC-17 (#496): under the repository's own key. Claims used to be
+        // collected under the package name, so two mono-repos pinning
+        // different versions were reported as one shared CLI in conflict,
+        // for a runner that is never installed into bin/cli.
         dev.skillmanager.repo.BuildRunner.declared(store).forEach((repo, dep) ->
-                out.computeIfAbsent(dep.backend() + ":" + RequestedVersion.of(dep).tool(),
+                out.computeIfAbsent(dep.backend() + ":" + dev.skillmanager.repo.BuildRunner.lockTool(repo),
                         k -> new LinkedHashMap<>()).putIfAbsent(repo, CliPin.claim(dep)));
         return out;
     }

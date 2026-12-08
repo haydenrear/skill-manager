@@ -246,6 +246,16 @@ public final class SkillScriptBackend implements InstallerBackend {
         // fails the install below. See ForeignBinLinks.
         ForeignBinLinks foreign = ForeignBinLinks.detach(store, "skill-script " + dep.name());
         Map<String, Long> binBefore = binStamps(store);
+        // The script is about to write this home's tree itself, so a tree the
+        // home had taken from the shared store stops being that entry's bytes
+        // with the script's first write.
+        //
+        // MRC-17 (#496): the reference used to be released only after the
+        // script had SUCCEEDED. A script that wrote into the tree and then
+        // failed left the home's record and the store's reference still
+        // claiming the entry for bytes that were no longer it. Released before
+        // the run, the record is true whether the script succeeds or fails.
+        releaseSharedReference(store, slot);
         int rc;
         try {
             rc = Shell.runToLog(cmd, env, logPath);
@@ -260,10 +270,6 @@ public final class SkillScriptBackend implements InstallerBackend {
             throw new IOException("skill-script " + dep.name() + " exited " + rc
                     + " (log: " + logPath + ")" + failureTail(logPath, 40));
         }
-        // The script just wrote this home's tree itself, so a tree the home had
-        // taken from the shared store is no longer that entry's bytes.
-        releaseSharedReference(store, slot);
-
         // Optional verification: if the user told us which binary the
         // script produces, fail fast when it's missing rather than
         // claiming success and letting a downstream `EnsureTool`
@@ -370,8 +376,18 @@ public final class SkillScriptBackend implements InstallerBackend {
                 // Not inputs: git's own store, bytecode Python writes back, and
                 // environments built inside the unit, whose files spell the
                 // home they stand in and so differ in every home.
+                //
+                // MRC-17 (#496): nor what a packaging run leaves in the unit it
+                // installs. The script runs with SKILL_DIR naming the live
+                // unit, so `pip install -e "$SKILL_DIR"` writes <name>.egg-info
+                // (and setuptools .eggs) into it; those were hashed, so the
+                // next key over the same unit differed and a forced run
+                // published a second entry instead of materializing the first.
+                // Only names no author writes by hand: `build` and `dist` are
+                // ordinary directory names and stay inputs.
                 return name.equals(".git") || name.equals("__pycache__")
                         || name.equals(".venv") || name.equals("node_modules")
+                        || name.equals(".eggs") || name.endsWith(".egg-info")
                         ? java.nio.file.FileVisitResult.SKIP_SUBTREE
                         : java.nio.file.FileVisitResult.CONTINUE;
             }
@@ -379,6 +395,11 @@ public final class SkillScriptBackend implements InstallerBackend {
             @Override
             public java.nio.file.FileVisitResult visitFile(
                     Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                String name = file.getFileName().toString();
+                // Bytecode written beside its source (MRC-17), as __pycache__ above.
+                if (name.endsWith(".pyc") || name.endsWith(".pyo")) {
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
                 if (attrs.isRegularFile()) files.add(file);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }

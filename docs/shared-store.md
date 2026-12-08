@@ -190,10 +190,30 @@ removed.
 
 For each output: copy `payload/<output>` to a temporary sibling of
 `<home>/<output>` (`Fs.copyRecursive`, the `COPY_ATTRIBUTES` path `HomeCloner`
-uses), give the owner write permission, re-anchor, then replace
-`<home>/<output>`. A link at an output path is removed, never followed.
+uses), give the owner write permission, re-anchor. When every output is
+prepared, swap them in.
 
-Re-anchoring replaces every anchor with the home's path:
+**The swap is all or nothing** (MRC-17). What stands at an output path is
+renamed aside, never deleted first, and the prepared copy is moved in. If any
+move fails, the copies already placed are removed and everything set aside is
+put back: the home holds what it held, and `cache/shared-store.json` still
+describes it. A link at an output path is removed, never followed.
+
+**What stood there is deleted only when nothing is lost by it.** That is: a
+materialization this home recorded for the slot; a symbolic link; a cold shim;
+a file equal to the one replacing it; an empty directory; or a tree that is
+file for file what an install recorded (`cache/tree-records/`, see
+[cache-description.md](cache-description.md)), which an install reproduces.
+Anything else, a private build nobody recorded or a file some other tool put
+at `bin/cli/<name>`, is kept beside the output as `.<name>.kept-<UTC time>`
+and named in a warning. The entry still takes the output path.
+
+Re-anchoring replaces every anchor with the home's path, **where it occurs as
+that path**: followed by the end of the file, a `/`, or a character that cannot
+continue a file name. `/x/.skill-manager` inside `/x/.skill-manager-other/...`
+or `/x/.skill-manager.bak` is another directory's name and is left alone
+(MRC-17; text used to be a raw substring replace while links already asked for
+the boundary). It is replaced:
 
 - in every non-binary file of at most 8 MiB (a file with a NUL byte is binary),
   keeping the file's modification time;
@@ -272,7 +292,13 @@ existing home is `cache apply` (MRC-11).
 platform, the `install_fingerprint` the lock records (the `skill-scripts/` tree,
 the script path and its args), and every file of the unit root the script runs
 from except `.git/`, `__pycache__/`, `.venv/` and `node_modules/` (derived trees
-that spell the home they stand in, so they differ in every home). The unit's bytes are in the key because
+that spell the home they stand in, so they differ in every home) and the
+packaging by-products `*.egg-info/`, `.eggs/`, `*.pyc` and `*.pyo` (MRC-17: a
+script that runs `pip install -e` on the unit writes them into the unit, and
+the key then moved on every run; `build/` and `dist/` still count, since they
+can be authored). A private run over a tree that came from the store releases
+the home's reference before the script runs, so a failed run never leaves the
+home claiming the entry. The unit's bytes are in the key because
 a script that installs the unit's own package builds a different tree from
 different sources, and the install fingerprint does not cover them.
 
@@ -347,9 +373,18 @@ file named, and installed privately instead:
 | entry-point shebangs, `activate*`, `uv-receipt.toml`, `.pth`, `direct_url.json` | the store's text rewrite: build directory to this home |
 | `bin/python`, `pyvenv.cfg` `home` | left when the link reaches an executable; otherwise linked to the interpreter `uv python find` names now, and `home` set to its directory |
 | a `bin/` script whose `#!` names a Python outside the environment | pointed at `bin/python` |
-| `RECORD` rows of files under `bin/` | hash and size recomputed where the bytes changed |
+| `RECORD` rows of files under `bin/` | hash and size recomputed where the bytes changed; a `RECORD` with no such row is not written |
 | `bin/cli/<entry point>` | linked in the home from `uv-receipt.toml`'s entry points |
 | check | `bin/python` runs, reports this environment as `sys.prefix`, and `importlib.metadata.version(<name>)` is the keyed version; the declared tool is usable from `bin/cli` |
+
+**A rewritten file is private to the home.** A materialized file shares its
+bytes with the store's copy until something writes it. Every file a row of
+this table rewrites (an entry script, `pyvenv.cfg`, a `RECORD` holding an entry
+script's row) is from then on this home's own bytes in full, however small the
+change: for `httpie`, about 106 KB across six `RECORD` files. The check itself
+adds nothing: it runs `bin/python -B` with `PYTHONDONTWRITEBYTECODE=1` (MRC-17;
+it used to leave 8-20 KB of `.pyc` in each home). Bytecode a later run of the
+tool writes is the home's own too.
 
 A copy that fails any step is removed, its reference released, and the tool is
 installed privately with a warning that says which step.
@@ -373,6 +408,16 @@ home is `npm/<unit>/...`: two units asking for one package are two entries.
   that gives none the package is installed privately, with a warning.
 
 **Slot.** `<unit>--<package>` with characters outside `[A-Za-z0-9._-]` replaced.
+
+**Dependencies.** `npm install -g` nests a package's dependencies under the
+package (`lib/node_modules/<pkg>/node_modules`), so the package directory the
+entry keeps holds them. Measured on `rimraf@5.0.5` (41 dependencies) and
+`@moonrepo/cli@2.6.8`, whose platform binary is a separate package: a second
+home that materialized both ran each without an install
+(`results/epic-monorepo-cache/tickets/MRC-17/live-npm.txt`). An install that
+does place a package *beside* the declared one is refused before publishing
+(`requireNothingBeside`) and installed privately, whole: the entry is pruned to
+the package directory and would not hold it.
 
 **Entry.** `npm/<unit>/lib/node_modules/<package>`: the package with the
 dependencies a global install nests under it. Not the prefix, so a unit with

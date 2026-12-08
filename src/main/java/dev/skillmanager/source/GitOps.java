@@ -1063,6 +1063,26 @@ public final class GitOps {
         return out;
     }
 
+    /**
+     * Every path under {@code dir} that git ignores, repository-relative: a
+     * file a pattern matches, or a directory a pattern matches whole (with a
+     * trailing {@code /}). Empty when git cannot say (MRC-17, #496).
+     *
+     * <p>These are the files no commit holds and no push publishes, so the
+     * custody questions "is anything uncommitted" and "is anything unpushed"
+     * are silent about them, and deleting the checkout destroys them.
+     */
+    public static List<String> ignoredPaths(Path dir) {
+        Result r = run(dir, List.of("git", "--no-optional-locks", "status", "--porcelain=v1", "-z",
+                "--ignored=matching", "--untracked-files=all", "--", ":/"));
+        if (r.exit != 0) return List.of();
+        List<String> out = new ArrayList<>();
+        for (String record : r.stdout.split("\0")) {
+            if (record.startsWith("!! ")) out.add(record.substring(3));
+        }
+        return out;
+    }
+
     /** {@code git rev-parse <commit>:<path>}: the tree or blob id at a path of a commit, or null. */
     public static String objectAt(Path dir, String commit, String path) {
         if (commit == null || commit.isBlank() || path == null) return null;

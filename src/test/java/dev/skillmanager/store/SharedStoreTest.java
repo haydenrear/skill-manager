@@ -407,6 +407,135 @@ public final class SharedStoreTest {
             assertTrue(store.find(key).isPresent(), "the entry stands until a prune");
         });
 
+        // ------------------------------------------------ MRC-17 (#496)
+
+        suite.test("MRC-17: a swap that fails on the second output puts the first back; the home and its record are as before", () -> {
+            // pr-486 #1. Each old output was deleted and then replaced, one at
+            // a time, with nothing restored when a later one failed.
+            SharedStore store = SharedStore.at(tmp("store-swap-"));
+            Path home = home("home-swap-");
+            SharedStore.Key one = new SharedStore.Key(CLASS, FP_ONE);
+            SharedStore.Key two = new SharedStore.Key(CLASS, FP_TWO);
+            store.publish(one, null, Map.of(), staging -> tree(staging, "first"));
+            store.publish(two, null, Map.of(), staging -> tree(staging, "second"));
+            store.materialize(one, "slot", home);
+            String treeBefore = digest(home.resolve("cache/tree"));
+            String shimBefore = Files.readString(home.resolve("bin/cli/tool"));
+
+            SharedStore.Mover real = SharedStore.mover;
+            int[] moves = {0};
+            SharedStore.mover = (from, to) -> {
+                // old #1 aside, new #1 in, old #2 aside, then the fourth move fails
+                if (++moves[0] == 4) throw new IOException("Input/output error");
+                real.move(from, to);
+            };
+            try {
+                store.materialize(two, "slot", home);
+                throw new AssertionError("the injected failure did not surface");
+            } catch (IOException expected) {
+                assertContains(expected.getMessage(), "Input/output error", "the failure is reported");
+            } finally {
+                SharedStore.mover = real;
+            }
+
+            assertEquals(treeBefore, digest(home.resolve("cache/tree")), "the tree is the first entry's again");
+            assertEquals(shimBefore, Files.readString(home.resolve("bin/cli/tool")), "and so is the shim");
+            assertEquals(one, SharedStore.materialized(home, CLASS, "slot").orElseThrow().key(),
+                    "the home record names what the home holds");
+            assertEquals(1L, store.references(one).stream().filter(SharedStore.Reference::live).count(),
+                    "the first entry is still referenced");
+            assertEquals(0, store.references(two).size(), "and the second is not");
+            for (String dir : List.of("cache", "bin/cli")) {
+                assertEquals(List.of(), children(home.resolve(dir)).stream()
+                                .map(p -> p.getFileName().toString()).filter(n -> n.startsWith(".")).toList(),
+                        "nothing set aside or half placed is left in " + dir);
+            }
+        });
+
+        suite.test("MRC-17: content at an output path that this home did not materialize is kept aside, not destroyed", () -> {
+            // pr-486 #6. Whatever stood at an output path was deleted unread.
+            SharedStore store = SharedStore.at(tmp("store-unowned-"));
+            Path home = home("home-unowned-");
+            Files.createDirectories(home.resolve("cache/tree/bin"));
+            Files.writeString(home.resolve("cache/tree/bin/tool"), "#!/bin/sh\necho private build\n");
+            Files.writeString(home.resolve("cache/tree/notes.txt"), "a private build nobody recorded\n");
+            Files.createDirectories(home.resolve("bin/cli"));
+            Files.writeString(home.resolve("bin/cli/tool"), "#!/bin/sh\necho somebody else's shim\n");
+            SharedStore.Key key = new SharedStore.Key(CLASS, FP_ONE);
+            store.publish(key, null, Map.of(), staging -> tree(staging, "entry"));
+
+            store.materialize(key, "slot", home);
+
+            assertContains(Files.readString(home.resolve("cache/tree/bin/tool")), "entry", "the entry stands at the output");
+            List<Path> keptTrees = children(home.resolve("cache")).stream()
+                    .filter(p -> p.getFileName().toString().startsWith(".tree.kept-")).toList();
+            assertEquals(1, keptTrees.size(), "the private tree was kept beside it: " + children(home.resolve("cache")));
+            assertEquals("a private build nobody recorded\n", Files.readString(keptTrees.get(0).resolve("notes.txt")),
+                    "with its bytes");
+            List<Path> keptShims = children(home.resolve("bin/cli")).stream()
+                    .filter(p -> p.getFileName().toString().startsWith(".tool.kept-")).toList();
+            assertEquals(1, keptShims.size(), "and so was the shim that was not this entry's");
+            assertContains(Files.readString(keptShims.get(0)), "somebody else's shim", "with its bytes");
+
+            // What the home took from the store is its to replace: nothing is kept the second time.
+            SharedStore.Key next = new SharedStore.Key(CLASS, FP_TWO);
+            store.publish(next, null, Map.of(), staging -> tree(staging, "newer"));
+            store.materialize(next, "slot", home);
+            assertEquals(1L, children(home.resolve("cache")).stream()
+                    .filter(p -> p.getFileName().toString().contains(".kept-")).count(),
+                    "a materialization this home recorded is replaced without a copy");
+        });
+
+        suite.test("MRC-17: a tree an install recorded, a link, and an equal file are replaced without a kept copy", () -> {
+            SharedStore store = SharedStore.at(tmp("store-proven-"));
+            Path home = home("home-proven-");
+            Files.createDirectories(home.resolve("cache/tree/bin"));
+            Files.writeString(home.resolve("cache/tree/bin/tool"), "#!/bin/sh\necho private build\n");
+            TreeRecord.record(home, "cache/tree", "install");
+            Files.createDirectories(home.resolve("bin/cli"));
+            Files.writeString(home.resolve("bin/cli/tool"), "#!/bin/sh\necho shim entry\n");
+            SharedStore.Key key = new SharedStore.Key(CLASS, FP_ONE);
+            store.publish(key, null, Map.of(), staging -> tree(staging, "entry"));
+
+            store.materialize(key, "slot", home);
+
+            assertEquals(List.of(), children(home.resolve("cache")).stream()
+                            .map(p -> p.getFileName().toString()).filter(n -> n.startsWith(".")).toList(),
+                    "the recorded tree is reproducible by its install, so no copy of it is kept");
+            assertEquals(1, children(home.resolve("bin/cli")).size(), "an equal shim holds nothing to keep");
+        });
+
+        suite.test("MRC-17: re-anchoring rewrites the building home's path, not a sibling directory that starts with it", () -> {
+            // pr-486 #2. /x/.skill-manager also matched /x/.skill-manager-other.
+            SharedStore store = SharedStore.at(tmp("store-boundary-"));
+            Path building = home("home-building-");
+            Path other = home("home-other-");
+            SharedStore.Key key = new SharedStore.Key(CLASS, FP_ONE);
+            store.publish(key, building, Map.of(), staging -> {
+                Path tree = staging.resolve("cache/tree");
+                Files.createDirectories(tree);
+                Files.writeString(tree.resolve("paths.txt"),
+                        "own=" + building + "/skills/u\n"
+                                + "sibling=" + building + "-other/skills/u\n"
+                                + "backup=" + building + ".bak/skills/u\n"
+                                + "quoted=\"" + building + "\"\n"
+                                + "sentence ends at " + building + ".\n"
+                                + "last=" + building);
+                return List.of("cache/tree");
+            });
+
+            store.materialize(key, "slot", other);
+
+            assertEquals("own=" + other + "/skills/u\n"
+                            + "sibling=" + building + "-other/skills/u\n"
+                            + "backup=" + building + ".bak/skills/u\n"
+                            + "quoted=\"" + other + "\"\n"
+                            + "sentence ends at " + other + ".\n"
+                            + "last=" + other,
+                    Files.readString(other.resolve("cache/tree/paths.txt")),
+                    "only the path itself is this home's now");
+        });
+
         suite.test("prune and list on a store that was never written do nothing", () -> {
             Path root = tmp("store-absent-").resolve("never");
             SharedStore store = SharedStore.at(root);

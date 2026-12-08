@@ -85,10 +85,34 @@ final class MonoRepoSupport {
         if (isRoot || store.getParent() == null) {
             SmEnv.apply(ctx, pb, home);
         } else {
-            SmEnv.apply(pb, home, SmEnv.sandboxUnder(store.getParent()));
+            SmEnv.apply(pb, home, SmEnv.sandboxUnder(guardedAgentRoot(store)));
         }
         if (rootHome != null) SmEnv.alsoRedirectPosixHome(pb, rootHome);
         return pb;
+    }
+
+    /**
+     * The directory a non-root home's agent directories are derived from: the
+     * one that holds its store. Refused when that is the operator's home or a
+     * directory above it (MRC-17, #496): a caller that passed
+     * {@code ~/.skill-manager} would have had {@code CLAUDE_HOME=~} derived
+     * for it, and the CLI would have projected into the operator's real
+     * {@code ~/.claude}. {@code SmEnv.sandboxOf} never does that; neither does
+     * this.
+     */
+    static Path guardedAgentRoot(Path store) {
+        Path root = real(store.getParent());
+        String userHome = System.getProperty("user.home");
+        if (userHome != null && !userHome.isBlank()) {
+            Path operator = real(Path.of(userHome));
+            if (operator.startsWith(root)) {
+                throw new IllegalStateException("refusing to run against " + store + ": its agent "
+                        + "directories would be derived from " + root + ", which is the operator's "
+                        + "home (" + operator + ") or a directory above it. Graph nodes drive "
+                        + "scratch homes only");
+            }
+        }
+        return store.getParent();
     }
 
     static ProcessRecord git(NodeContext ctx, String label, Path dir, String... args) {

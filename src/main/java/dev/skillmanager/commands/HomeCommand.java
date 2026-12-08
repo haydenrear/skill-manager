@@ -233,7 +233,9 @@ public final class HomeCommand {
                 new java.util.EnumMap<>(dev.skillmanager.policy.CacheDescription.CacheClass.class);
         if (profile != null && !profile.isBlank()) {
             String name = profile.trim();
-            if (dev.skillmanager.policy.CacheDescription.builtinProfile(name) != null) {
+            var builtin = dev.skillmanager.policy.CacheDescription.builtinProfile(name);
+            if (builtin != null) {
+                requireParentForLinks(name, builtin, hasParent, dest);
                 use = name;
             } else {
                 var parentFile = dev.skillmanager.policy.CacheDescription.HomeFile.read(source);
@@ -245,6 +247,7 @@ public final class HomeCommand {
                     throw new CacheChoiceRefused(2, "home clone: --cache-profile " + name
                             + " names no profile; known: " + String.join(", ", resolver.profileNames()));
                 }
+                requireParentForLinks(name, defined, hasParent, dest);
                 classes.putAll(defined);
             }
         }
@@ -278,6 +281,36 @@ public final class HomeCommand {
         }
         return new dev.skillmanager.policy.CacheDescription(use, classes, Map.of(), List.of(),
                 "home clone");
+    }
+
+    /**
+     * Refuse a profile that makes a class a link when the copy has no parent
+     * home to link to.
+     *
+     * <p>MRC-17 (#496): {@code --cache-profile cheap} for a copy made at the
+     * operator root used to be recorded as {@code [cache.creation] use =
+     * "cheap"} although no link could be placed there, while {@code --cache
+     * <class>=link} and {@code cache profile cheap} refused the same thing.
+     * The profile is now refused too, once, naming the classes, before
+     * anything is copied.
+     */
+    private static void requireParentForLinks(
+            String profile,
+            Map<dev.skillmanager.policy.CacheDescription.CacheClass,
+                    dev.skillmanager.policy.CacheDescription.Mode> modes,
+            boolean hasParent, Path dest) throws CacheChoiceRefused {
+        if (hasParent) return;
+        List<String> links = new java.util.ArrayList<>();
+        for (var entry : modes.entrySet()) {
+            if (entry.getValue() == dev.skillmanager.policy.CacheDescription.Mode.LINK) {
+                links.add(entry.getKey().wire() + " = link");
+            }
+        }
+        if (links.isEmpty()) return;
+        throw new CacheChoiceRefused(1, "home clone: --cache-profile " + profile + " is refused: "
+                + String.join(", ", links) + ", and " + dest + " is the operator root home, "
+                + "which has no parent home to link to. Nothing was copied. Run the clone "
+                + "again with --cache-profile full, or without --cache-profile.");
     }
 
     /**
@@ -1842,6 +1875,9 @@ public final class HomeCommand {
                         + ",\"blocked\":" + r.blocked()
                         + ",\"dirty\":" + strings(r.dirty())
                         + ",\"ahead\":" + strings(r.ahead())
+                        + ",\"ignored\":" + strings(r.ignored())
+                        + ",\"unreadable\":" + (r.unreadable() == null ? "null"
+                                : "\"" + esc(r.unreadable()) + "\"")
                         + ",\"detail\":\"" + esc(r.detail())
                         + "\",\"remedy\":" + (r.remedy() == null ? "null" : "\"" + esc(r.remedy()) + "\"")
                         + "}")
