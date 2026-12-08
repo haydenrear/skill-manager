@@ -242,6 +242,67 @@ public final class SkillScriptSharedStoreTest {
             assertContains(runTool(home), home.root().toString(), "and the tool is the home's own build");
         });
 
+        // pr-486 #4.
+        suite.test("MRC-17: a private re-run that FAILS over a materialized tree leaves no claim on the store entry", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("fails", true);
+            installAndRecord(home);
+            SharedStore.Key key = scene.store().list().get(0).key();
+            assertEquals(1, scene.store().references(key).size(), "precondition: the home references the entry");
+
+            // Back to private, and a script that writes into the tree and then fails.
+            Files.writeString(home.root().resolve("home.policy.toml"), "policy = \"live\"\n");
+            Files.writeString(home.skillDir(UNIT).resolve("skill-scripts/install.sh"), """
+                    #!/bin/sh
+                    echo "half written" > "$SKILL_MANAGER_CACHE_DIR/skill-script-$SKILL_NAME-%s/editable.pth"
+                    exit 3
+                    """.formatted(TOOL));
+            try {
+                install(home, false);
+                throw new AssertionError("expected the failing script to fail the install");
+            } catch (IOException expected) {
+                assertContains(expected.getMessage(), "exited 3", "the script's failure is reported");
+            }
+            assertEquals("half written\n", Files.readString(home.root().resolve(TREE + "/editable.pth")),
+                    "precondition: the failed script wrote into the tree the home took from the store");
+            assertTrue(SharedStore.materialized(home.root()).isEmpty(),
+                    "the home no longer records the tree as the entry's: "
+                            + SharedStore.materialized(home.root()));
+            assertEquals(0, scene.store().references(key).size(),
+                    "and the store holds no reference from this home");
+        });
+
+        // pr-486 #5.
+        suite.test("MRC-17: a script that leaves *.egg-info in the unit does not change the entry's key", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("egg", true);
+            // What `pip install -e "$SKILL_DIR"` leaves behind in the unit it installs.
+            Path script = home.skillDir(UNIT).resolve("skill-scripts/install.sh");
+            Files.writeString(script, Files.readString(script) + """
+                    mkdir -p "$SKILL_DIR/alpha.egg-info" "$SKILL_DIR/src/__pycache__" "$SKILL_DIR/.eggs"
+                    echo "Name: alpha" > "$SKILL_DIR/alpha.egg-info/PKG-INFO"
+                    echo bytecode > "$SKILL_DIR/src/__pycache__/module.cpython-312.pyc"
+                    echo bytecode > "$SKILL_DIR/src/module.pyc"
+                    echo egg > "$SKILL_DIR/.eggs/README.txt"
+                    """);
+            install(home, false);
+            assertTrue(Files.isRegularFile(home.skillDir(UNIT).resolve("alpha.egg-info/PKG-INFO")),
+                    "precondition: the build wrote into the unit it was given");
+            assertEquals(1, scene.store().list().size(), "one entry");
+
+            InstallOutcome again = install(home, true);
+
+            assertEquals(InstallOutcome.INSTALLED, again, "installed");
+            assertEquals(1, scene.runs(), "the forced run materialized the entry; the script did not run again");
+            assertEquals(1, scene.store().list().size(), "and no second entry was published");
+
+            // An authored file is still an input: the key is not weakened for those.
+            Files.writeString(home.skillDir(UNIT).resolve("src/module.py"), "VALUE = 3\n");
+            install(home, true);
+            assertEquals(2, scene.runs(), "an edited source is another build");
+            assertEquals(2, scene.store().list().size(), "and another entry");
+        });
+
         suite.test("the artifact DAG names the store entry as the shim's and the tree's input", () -> {
             Scene scene = Scene.create();
             SkillStore first = scene.home("first", true);

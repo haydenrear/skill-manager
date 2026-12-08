@@ -183,6 +183,48 @@ public final class MonoRepoDerivedDataTest {
                     }
                 })
 
+                // pr-492 #1.
+                .test("MRC-17: home verify excuses only the mention of the parent's clone; any other mention of the parent home in the file is a leak", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path dest = f.tmp.resolve("cloned").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), dest, HomeCloner.Options.defaults()));
+                        SkillStore copy = new SkillStore(dest);
+                        Path file = MonoRepoDataGenerator.file(copy, REPO);
+                        String legitimate = Files.readString(file);
+                        assertEquals(List.of(), HomeCloner.verify(f.root.root(), dest, false).leaks(),
+                                "precondition: the file as generated verifies");
+
+                        // The same file, about this home, with one more field that names the parent home.
+                        Files.writeString(file, legitimate.replaceFirst("\\{",
+                                java.util.regex.Matcher.quoteReplacement("{\n  \"mrc17_extra\" : \""
+                                        + f.root.root().resolve("skills/alpha") + "\",")));
+                        assertTrue(MonoRepoDataGenerator.declaredParentReference(copy, "cache/mono-repos/" + REPO + ".json")
+                                        .isPresent(),
+                                "precondition: it is still this home's derived file of a worktree");
+                        HomeCloner.Verification extra = HomeCloner.verify(f.root.root(), dest, false);
+                        HomeCloner.Leak leak = extra.leaks().stream()
+                                .filter(l -> l.path().equals("cache/mono-repos/" + REPO + ".json")).findFirst().orElse(null);
+                        assertTrue(leak != null, "a field that names the parent home outside its clone of the "
+                                + "repository is a leak: " + extra.leaks());
+                        assertContains(leak.detail(), "skills/alpha", "and the leak names the mention");
+                        assertFalse(String.join("\n", extra.declaredLinks()).contains("cache/mono-repos/"),
+                                "and the file is not listed as a declared link");
+
+                        // A repository of a similar name in the parent is not the declared clone either.
+                        Files.writeString(file, legitimate.replaceFirst("\\{",
+                                java.util.regex.Matcher.quoteReplacement("{\n  \"mrc17_extra\" : \""
+                                        + MonoRepos.homeCheckout(f.root, REPO) + "-other\",")));
+                        assertTrue(HomeCloner.verify(f.root.root(), dest, false).leaks().stream()
+                                        .anyMatch(l -> l.path().equals("cache/mono-repos/" + REPO + ".json")),
+                                "nor is the parent's clone of another repository");
+
+                        Files.writeString(file, legitimate);
+                        assertEquals(List.of(), HomeCloner.verify(f.root.root(), dest, false).leaks(),
+                                "and the generated file verifies again");
+                    }
+                })
+
                 .test("provisioning the runner is a change the file is compared on", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);

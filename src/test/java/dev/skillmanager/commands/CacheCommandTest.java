@@ -238,6 +238,39 @@ public final class CacheCommandTest {
                     assertFalse(Files.exists(HomePolicy.file(orphan)), "nothing written");
                 })
 
+                // pr-485 #3.
+                .test("MRC-17: home clone --cache-profile cheap is refused for a copy at the operator root, as cache profile cheap is", () -> {
+                    Fixture f = Fixture.create();
+                    Path userHome = Files.createTempDirectory("cache-cmd-userhome-").toRealPath();
+                    Path operatorRoot = userHome.resolve(".skill-manager");
+                    dev.skillmanager.agent.AgentHomes.setOverride(dev.skillmanager.agent.AgentHomes.HOME, userHome);
+                    try {
+                        HomeCommand.CacheChoiceRefused refused = null;
+                        try {
+                            HomeCommand.creationChoice(f.home, operatorRoot, "cheap", List.of());
+                        } catch (HomeCommand.CacheChoiceRefused e) {
+                            refused = e;
+                        }
+                        assertTrue(refused != null, "cheap is every class as a link, and the operator "
+                                + "root has no parent home: the choice must not be recorded");
+                        assertEquals(CacheCommand.REFUSED_EXIT_CODE, refused.exitCode, "refused, as --cache <class>=link is");
+                        assertContains(refused.getMessage(), "--cache-profile cheap", "names the request");
+                        assertContains(refused.getMessage(), "skill-script = link", "names the classes");
+                        assertContains(refused.getMessage(), "no parent home", "and the reason");
+                        assertContains(refused.getMessage(), "Nothing was copied", "and that nothing was done");
+                        assertFalse(Files.exists(operatorRoot), "nothing was written");
+                        // full names no link, so it is still accepted there.
+                        assertEquals("full", HomeCommand.creationChoice(f.home, operatorRoot, "full", List.of()).use(),
+                                "a profile with no link is recorded as before");
+                    } finally {
+                        dev.skillmanager.agent.AgentHomes.setOverride(dev.skillmanager.agent.AgentHomes.HOME, null);
+                    }
+                    // And anywhere else it is recorded by name, as before.
+                    Path elsewhere = Files.createTempDirectory("cache-cmd-dest-").resolve(".skill-manager");
+                    assertEquals("cheap", HomeCommand.creationChoice(f.home, elsewhere, "cheap", List.of()).use(),
+                            "a copy that has a parent may be cheap");
+                })
+
                 .test("profile takes one a manifest defines, and carries the definition into the home", () -> {
                     Fixture f = Fixture.create();
                     Files.writeString(f.project.resolve("skill-project.toml"), """

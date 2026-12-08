@@ -114,6 +114,39 @@ public final class HomeCloneTest {
                     "and the store side");
         });
 
+        // pr-494 #3.
+        suite.test("MRC-17: a ledger directory that cannot be listed is named, never skipped in silence", () -> {
+            Home src = Home.conventional("src-");
+            Home dst = Home.destination("dst-");
+            Path installed = Files.createDirectories(dst.store.resolve("installed"));
+            Files.writeString(installed.resolve("top.projections.json"), "{}\n");
+            Path member = Files.createDirectories(installed.resolve("mono"));
+            Files.writeString(member.resolve("member.projections.json"), "{}\n");
+            java.util.Set<java.nio.file.attribute.PosixFilePermission> before =
+                    Files.getPosixFilePermissions(member);
+            Files.setPosixFilePermissions(member, java.util.Set.of());
+            try {
+                java.util.Map<Path, String> unlistable = new java.util.LinkedHashMap<>();
+                List<Path> listed = BindingStore.ledgerFiles(installed, unlistable);
+                assertEquals(List.of(installed.resolve("top.projections.json")), listed,
+                        "what could be listed is still listed");
+                assertEquals(java.util.Set.of(member), unlistable.keySet(),
+                        "and the directory that could not be is named, with the reason: " + unlistable);
+
+                // The clone's re-anchor pass does not carry on with a partial list.
+                try {
+                    HomeCloner.reanchorLedgers(src.store, dst.store, new java.util.ArrayList<>());
+                    throw new AssertionError("expected the re-anchor pass to refuse a partial list");
+                } catch (java.io.IOException refused) {
+                    assertContains(refused.getMessage(), "could not list " + member, "names the directory");
+                    assertContains(refused.getMessage(), "was not changed", "says the source is untouched");
+                    assertContains(refused.getMessage(), "home clone", "and the command to run again");
+                }
+            } finally {
+                Files.setPosixFilePermissions(member, before);
+            }
+        });
+
         suite.test("a legacy home full of absolute paths clones into a clean copy", () -> {
             // The owner's home predates the encoding; if the clone cannot
             // migrate it, the feature is useless on the only home that matters.

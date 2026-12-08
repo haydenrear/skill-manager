@@ -365,6 +365,30 @@ public final class CloneCacheProfileTest {
             assertTrue(CacheShape.links(new SkillStore(own)).isEmpty(), "no link was inherited");
         });
 
+        // pr-485 #2.
+        suite.test("MRC-17: an UNDECLARED link at a class tree of the source is reported by the clone, not dropped", () -> {
+            Path source = parentHome();
+            Path third = parentHome();
+            // pm is carried by a default clone. Here it is a link into a third
+            // home, and nothing in the source's description declares it.
+            try (Stream<Path> walk = Files.walk(source.resolve("pm"))) {
+                for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(p);
+            }
+            Files.createSymbolicLink(source.resolve("pm"), third.resolve("pm"));
+            assertFalse(CacheShape.links(new SkillStore(source)).get(0).declared(),
+                    "precondition: the source's own description does not declare the link");
+            Path dest = worktreeHome();
+
+            HomeCloner.Report report = HomeCloner.cloneHome(source, dest);
+
+            assertFalse(report.clean(), "a link into another home that nothing declares fails the clone");
+            HomeCloner.Leak leak = report.leaks().stream()
+                    .filter(l -> l.path().equals("pm")).findFirst().orElse(null);
+            assertTrue(leak != null, "and the leak names the class tree: " + report.leaks());
+            assertEquals("FOREIGN_HOME", leak.kind(), "by the rule that always caught it");
+            assertContains(leak.detail(), third.toString(), "naming the home it reaches");
+        });
+
         // --------------------------------------------------------- refusals
 
         suite.test("a write through a link is refused, names the class and the command, and changes nothing", () -> {

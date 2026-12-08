@@ -245,6 +245,61 @@ public final class MonoRepoDataGenerator {
         return java.util.Optional.of(repo);
     }
 
+    /**
+     * The first mention of {@code sourceHome} in {@code file} that is NOT a
+     * mention of {@code declaredClone} (that home's clone of the repository,
+     * or a path under it); null when every mention is.
+     *
+     * <p>MRC-17 (#496): {@link #declaredParentReference} used to excuse the
+     * whole file, so any field of it could name the parent home. What is
+     * declared is the reference to the parent's clone of this repository:
+     * the value of {@code checkout.object_store} and
+     * {@code build.cache.primary_checkout} for a worktree, and every path
+     * into the checkout for a link. A mention of the parent home that is not
+     * that clone (its units, its records, another repository of a similar
+     * name) is not, and {@code home verify} reports it.
+     *
+     * <p>Counted over the file's raw text, as {@code HomeProvenance} counts
+     * its own exemption: a mention is accounted for only by what follows it.
+     *
+     * @return the mention, shortened to what a reader needs to find it; or
+     *     the reason the file could not be read
+     */
+    public static String undeclaredHomeMention(Path file, String sourceHome, Path declaredClone) {
+        if (file == null || sourceHome == null || sourceHome.isBlank()) return null;
+        String text;
+        try {
+            text = Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException unreadable) {
+            return "the file could not be read (" + unreadable.getMessage() + ")";
+        }
+        String clone = declaredClone == null ? null : declaredClone.toString();
+        for (int at = text.indexOf(sourceHome); at >= 0; at = text.indexOf(sourceHome, at + sourceHome.length())) {
+            if (clone != null && text.startsWith(clone, at) && endsPathSegment(text, at + clone.length())) {
+                continue;
+            }
+            int end = at;
+            while (end < text.length() && end - at < 160 && text.charAt(end) != '"'
+                    && !Character.isWhitespace(text.charAt(end))) {
+                end++;
+            }
+            return text.substring(at, end);
+        }
+        return null;
+    }
+
+    /** Whether the path that ends at {@code at} ends a whole segment there, so {@code acme} is not {@code acme-2}. */
+    private static boolean endsPathSegment(String text, int at) {
+        if (at >= text.length()) return true;
+        char c = text.charAt(at);
+        if (c == '.') return at + 1 >= text.length() || !isNameChar(text.charAt(at + 1));
+        return !isNameChar(c);
+    }
+
+    private static boolean isNameChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '-' || c == '_' || c == '.';
+    }
+
     @SuppressWarnings("unchecked")
     private static String commitOf(Map<String, Object> core) {
         Object checkout = core.get("checkout");
