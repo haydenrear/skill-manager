@@ -61,6 +61,16 @@ public final class MonoRepoRemover {
     }
 
     public static Outcome remove(SkillStore store, GatewayConfig gw, String repo, boolean dryRun) {
+        return remove(store, gw, repo, dryRun, false);
+    }
+
+    /**
+     * @param force delete the files git ignores along with the checkout
+     *              ({@link MonoRepoCustody#release(SkillStore, String, boolean)});
+     *              the outcome names them
+     */
+    public static Outcome remove(SkillStore store, GatewayConfig gw, String repo, boolean dryRun,
+                                 boolean force) {
         if (!MonoRepos.isInstalled(store, repo)) {
             return new Outcome(NOT_FOUND_EXIT_CODE, repo, Holding.NONE, List.of(),
                     "no mono-repo named '" + repo + "' is installed in " + store.root());
@@ -71,7 +81,7 @@ public final class MonoRepoRemover {
         try {
             // The checkout's own custody first: it is the refusal that says what
             // would be LOST, and it does not depend on who else names a member.
-            Optional<String> refusal = MonoRepoCustody.releaseRefusal(store, repo);
+            Optional<String> refusal = MonoRepoCustody.releaseRefusal(store, repo, force);
             if (refusal.isPresent()) {
                 return new Outcome(REFUSED_EXIT_CODE, repo, holds, names, refusal.get());
             }
@@ -112,7 +122,7 @@ public final class MonoRepoRemover {
                             failed.getMessage());
                 }
             }
-            MonoRepoCustody.Released released = MonoRepoCustody.release(store, repo);
+            MonoRepoCustody.Released released = MonoRepoCustody.release(store, repo, force);
             return new Outcome(0, repo, holds, names, released.detail());
         } catch (IOException | RuntimeException failed) {
             return new Outcome(FAILED_EXIT_CODE, repo, holds, names, failed.getMessage());

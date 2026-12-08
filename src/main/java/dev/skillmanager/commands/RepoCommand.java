@@ -273,7 +273,10 @@ public final class RepoCommand implements Callable<Integer> {
                     + "from the primary clone (git worktree remove, then prune) and the primary "
                     + "is never touched. Refused while the checkout holds uncommitted edits or "
                     + "commits its parent lacks; for the primary clone, while any worktree of it "
-                    + "exists, a home links to it, or it holds unpushed commits. Same as "
+                    + "exists, a home links to it, or it holds unpushed commits; and in every "
+                    + "case while it holds files git ignores that are not known generated "
+                    + "output (--force deletes those and names them), or is not a readable git "
+                    + "repository. Same as "
                     + "`uninstall <name>` with an explicit home.")
     public static final class ReleaseCmd implements Callable<Integer> {
 
@@ -288,6 +291,14 @@ public final class RepoCommand implements Callable<Integer> {
 
         @Option(names = "--dry-run", description = "Say what would be removed, or why not; change nothing.")
         boolean dryRun;
+
+        @Option(names = "--force",
+                description = "Delete the files git ignores along with the checkout, and name "
+                        + "them. Without it a checkout holding ignored files that are not known "
+                        + "generated output is refused. Never overrides uncommitted edits, "
+                        + "commits the parent lacks, or a checkout that is not a readable git "
+                        + "repository.")
+        boolean force;
 
         private final SkillStore injectedStore;
 
@@ -316,7 +327,7 @@ public final class RepoCommand implements Callable<Integer> {
             int worst = 0;
             for (String repo : repos) {
                 var removed = dev.skillmanager.effects.MonoRepoRemover.remove(store,
-                        dev.skillmanager.mcp.GatewayConfig.resolve(store, null), repo, dryRun);
+                        dev.skillmanager.mcp.GatewayConfig.resolve(store, null), repo, dryRun, force);
                 if (removed.exitCode() == 0) Log.ok("%s: %s", repo, removed.detail());
                 else Log.error("%s", removed.detail());
                 worst = Math.max(worst, removed.exitCode());

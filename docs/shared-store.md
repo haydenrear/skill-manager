@@ -190,10 +190,30 @@ removed.
 
 For each output: copy `payload/<output>` to a temporary sibling of
 `<home>/<output>` (`Fs.copyRecursive`, the `COPY_ATTRIBUTES` path `HomeCloner`
-uses), give the owner write permission, re-anchor, then replace
-`<home>/<output>`. A link at an output path is removed, never followed.
+uses), give the owner write permission, re-anchor. When every output is
+prepared, swap them in.
 
-Re-anchoring replaces every anchor with the home's path:
+**The swap is all or nothing** (MRC-17). What stands at an output path is
+renamed aside, never deleted first, and the prepared copy is moved in. If any
+move fails, the copies already placed are removed and everything set aside is
+put back: the home holds what it held, and `cache/shared-store.json` still
+describes it. A link at an output path is removed, never followed.
+
+**What stood there is deleted only when nothing is lost by it.** That is: a
+materialization this home recorded for the slot; a symbolic link; a cold shim;
+a file equal to the one replacing it; an empty directory; or a tree that is
+file for file what an install recorded (`cache/tree-records/`, see
+[cache-description.md](cache-description.md)), which an install reproduces.
+Anything else, a private build nobody recorded or a file some other tool put
+at `bin/cli/<name>`, is kept beside the output as `.<name>.kept-<UTC time>`
+and named in a warning. The entry still takes the output path.
+
+Re-anchoring replaces every anchor with the home's path, **where it occurs as
+that path**: followed by the end of the file, a `/`, or a character that cannot
+continue a file name. `/x/.skill-manager` inside `/x/.skill-manager-other/...`
+or `/x/.skill-manager.bak` is another directory's name and is left alone
+(MRC-17; text used to be a raw substring replace while links already asked for
+the boundary). It is replaced:
 
 - in every non-binary file of at most 8 MiB (a file with a NUL byte is binary),
   keeping the file's modification time;
@@ -373,6 +393,16 @@ home is `npm/<unit>/...`: two units asking for one package are two entries.
   that gives none the package is installed privately, with a warning.
 
 **Slot.** `<unit>--<package>` with characters outside `[A-Za-z0-9._-]` replaced.
+
+**Dependencies.** `npm install -g` nests a package's dependencies under the
+package (`lib/node_modules/<pkg>/node_modules`), so the package directory the
+entry keeps holds them. Measured on `rimraf@5.0.5` (41 dependencies) and
+`@moonrepo/cli@2.6.8`, whose platform binary is a separate package: a second
+home that materialized both ran each without an install
+(`results/epic-monorepo-cache/tickets/MRC-17/live-npm.txt`). An install that
+does place a package *beside* the declared one is refused before publishing
+(`requireNothingBeside`) and installed privately, whole: the entry is pruned to
+the package directory and would not hold it.
 
 **Entry.** `npm/<unit>/lib/node_modules/<package>`: the package with the
 dependencies a global install nests under it. Not the prefix, so a unit with

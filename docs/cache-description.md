@@ -397,18 +397,54 @@ has nothing to do.
 | `lazy` | removed once proven; entry points become cold shims. A tree in a class last shaped `lazy`, or never shaped, stays: it is what first use built | link removed; cold shims | nothing |
 | `none` | removed once proven, with its `bin/cli` entries | link and entries removed | nothing |
 
-**Proof before delete.** A tree is removed only when the parent home holds the
-same tree (each home's own path read as "the home", `__pycache__` aside), or
-every tool in it has a `cli-lock.toml` row whose install fingerprint is the one
-its inputs hash to now and nothing in the tree is unaccounted for, or it is an
-unchanged copy of a store entry the store still holds. Otherwise the whole
-class is refused, naming the path and the reason, and exit code is 1.
+**Proof before delete.** A tree is removed only when one of these holds, and
+the step says which:
+
+1. the parent home holds the same tree (each home's own path read as "the
+   home", `__pycache__` aside);
+2. it is an unchanged copy of a store entry the store still holds;
+3. every tool in it has a `cli-lock.toml` row whose install fingerprint is the
+   one its inputs hash to now, **and the tree is file for file what its
+   install recorded**.
+
+The third needs both halves. The lock's fingerprint hashes the install's
+*inputs*; a file added to the tree, or changed in it, moves no input. So every
+completed install, and every materialization, writes what the tree then held
+to `cache/tree-records/<tree>.json`: a digest of each file, its executable
+bit, and each link's target (`TreeRecord`). The proof compares the tree with
+that record and names the first path that was added, changed or is gone.
+`__pycache__`, `*.pyc` and `*.pyo` are left out by rule: an interpreter writes
+them back. A tree with **no record** (installed before records were kept, or
+not by a backend) is not provably what an install produces and is refused,
+saying so; `skill-manager build` reinstalls it and records it. For npm the
+record is of the unit's whole prefix `npm/<unit>`, so a package the install
+placed beside the declared one is part of that install, and one added
+afterwards is named in the refusal.
+
+Otherwise the whole class is refused, naming the path and the reason, and the
+exit code is 1.
+
+**Proof before publishing.** A tree becomes a store entry (`shared`, no entry
+for its key yet) only under the same proof: the key is derived from the inputs
+alone, and every home with those inputs takes the entry without an install
+running. A tree that is not what its install recorded stays private, as a
+`keep-private` step with the reason, and is listed in `kept_private`.
+
+**A copy of an older entry.** A tree materialized from an entry whose key is
+no longer the one this home's inputs name is not called in sync: it is a
+`keep-private` step saying which entry it is a copy of, which entry the inputs
+name now, and that `skill-manager build` rebuilds it; `kept_private` lists it.
 
 **Atomic per class.** Trees are renamed aside, not deleted, until every step of
 the class succeeded; `bin/cli` and `cli-lock.toml` are snapshotted before a
 backend runs. A failure puts the class back. The moves are journalled in
 `cache/reshape-journal.json` first, so an apply that was killed is undone by
-the next one before it plans (`recovered` in the JSON).
+the next one before it plans (`recovered` in the JSON). Writing "committed" to
+the journal is the last step that can be undone and is inside the rollback.
+After it the class is in its new shape and is reported `applied` with its
+record written, whatever happens to the copies set aside: one that cannot be
+deleted is named in a warning, the journal stays (saying committed), and the
+next apply removes it and undoes nothing.
 
 **Not reshaped.** `units`; `[[cache.dir]]` directories; and `repos`, which is
 skipped in a whole-home apply and refused with `--class repos`: a checkout is

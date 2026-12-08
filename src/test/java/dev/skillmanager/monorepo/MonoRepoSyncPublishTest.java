@@ -386,6 +386,135 @@ public final class MonoRepoSyncPublishTest {
                     }
                 })
 
+                // ---------------------------------------------- MRC-17 (#496)
+
+                .test("MRC-17: an ignored file somebody wrote keeps the worktree and the clone; generated output does not; --force deletes and names it", () -> {
+                    // pr-489 #2. Custody asked git what was uncommitted and
+                    // what was unpushed. An ignored file is neither, and
+                    // `git worktree remove` and a recursive delete both take it.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        SkillStore child = f.worktreeHome(f.root, "ticket-17");
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        Path worktree = MonoRepos.homeCheckout(child, REPO);
+                        Files.writeString(primary.resolve(".git/info/exclude"),
+                                ".env\nlocal/\nnode_modules/\ntarget/\n*.pyc\n__pycache__/\n");
+                        Files.writeString(worktree.resolve(".env"), "TOKEN=only-on-this-machine\n");
+                        Files.createDirectories(worktree.resolve("local"));
+                        Files.writeString(worktree.resolve("local/notes.md"), "hand written\n");
+                        Files.createDirectories(worktree.resolve("node_modules/dep"));
+                        Files.writeString(worktree.resolve("node_modules/dep/index.js"), "generated\n");
+                        Files.createDirectories(worktree.resolve("cli/target"));
+                        Files.writeString(worktree.resolve("cli/target/out.jar"), "generated\n");
+                        Files.createDirectories(worktree.resolve(".moon/cache"));
+                        Files.writeString(worktree.resolve(".moon/cache/blob"), "generated\n");
+                        Files.createDirectories(worktree.resolve("cli/__pycache__"));
+                        Files.writeString(worktree.resolve("cli/__pycache__/main.cpython-312.pyc"), "bytecode\n");
+
+                        MonoRepoCustody.Custody custody = MonoRepoCustody.inspect(child, REPO);
+                        assertEquals(List.of(".env", "local/"), sorted(custody.ignored()),
+                                "the authored files are counted; generated output is not");
+                        assertTrue(custody.blocked(), "and they block: close-out reads this");
+                        assertContains(custody.detail(), ".env", "the detail names them");
+
+                        MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
+                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(), "the worktree is not removed");
+                        assertContains(refused.detail(), ".env", "the refusal names the file");
+                        assertContains(refused.detail(), "--force", "and the override");
+                        assertEquals("TOKEN=only-on-this-machine\n", Files.readString(worktree.resolve(".env")), "the file is there");
+                        assertTrue(MonoRepos.isInstalled(child, REPO), "and so is every record");
+                        assertEquals(2, MonoRepos.memberRecords(child, REPO).size(), "members included");
+
+                        MonoRepoRemover.Outcome forced = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false, true));
+                        assertEquals(0, forced.exitCode(), "--force removes it: " + forced.detail());
+                        assertContains(forced.detail(), "--force deleted 2 ignored path(s)", "saying what it deleted");
+                        assertContains(forced.detail(), ".env", "by name");
+                        assertContains(forced.detail(), "local/", "each of them");
+                        assertFalse(Files.exists(worktree), "the worktree is gone");
+
+                        // The primary clone is deleted outright: the same rule.
+                        Files.writeString(primary.resolve(".env"), "TOKEN=primary\n");
+                        MonoRepoRemover.Outcome kept = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
+                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, kept.exitCode(), "the primary is kept");
+                        assertContains(kept.detail(), ".env", "for the same file");
+                        assertTrue(Files.isRegularFile(primary.resolve(".env")), "which is still there");
+                        // --force never overrides work git does know about.
+                        Files.writeString(primary.resolve("cli/main.py"), "print('uncommitted')\n");
+                        MonoRepoRemover.Outcome dirty = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false, true));
+                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, dirty.exitCode(), "an uncommitted edit still refuses under --force");
+                        assertTrue(Files.isDirectory(primary.resolve(".git")), "nothing was removed");
+                    }
+                })
+
+                .test("MRC-17: a checkout that is not a readable git repository is refused, not deleted", () -> {
+                    // pr-489 #1. "git cannot answer" used to read as "nothing to lose".
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        SkillStore child = f.worktreeHome(f.root, "ticket-18");
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        Path worktree = MonoRepos.homeCheckout(child, REPO);
+
+                        // The child's worktree loses its link to the clone.
+                        Files.writeString(worktree.resolve(".git"), "gitdir: /nowhere/at/all\n");
+                        Files.writeString(worktree.resolve("work.txt"), "hours of work\n");
+                        MonoRepoCustody.Custody custody = MonoRepoCustody.inspect(child, REPO);
+                        assertTrue(custody.blocked(), "an unreadable checkout blocks close-out");
+                        assertContains(custody.detail(), "not a readable git repository", "and says why");
+                        MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false, true));
+                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(), "refused, even under --force");
+                        assertEquals("hours of work\n", Files.readString(worktree.resolve("work.txt")), "nothing was deleted");
+                        assertEquals(2, MonoRepos.memberRecords(child, REPO).size(), "and no member was unprojected first");
+
+                        // The operator looks, removes the directory, and the records then go.
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(worktree);
+                        MonoRepoFixture.git(primary, "worktree", "prune");
+                        MonoRepoRemover.Outcome dropped = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
+                        assertEquals(0, dropped.exitCode(), "with no directory there is nothing to lose: " + dropped.detail());
+                        assertFalse(MonoRepos.isInstalled(child, REPO), "the records are dropped");
+
+                        // The primary clone with a damaged .git.
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(primary.resolve(".git"));
+                        MonoRepoRemover.Outcome kept = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
+                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, kept.exitCode(), "the primary is not deleted");
+                        assertContains(kept.detail(), "not a readable git repository", "and says why");
+                        assertTrue(Files.isRegularFile(primary.resolve("cli/main.py")), "its files are there");
+                        assertTrue(MonoRepos.isInstalled(f.root, REPO), "and its records");
+                        try {
+                            MonoRepoCustody.release(f.root, REPO, true);
+                            throw new AssertionError("release deleted a directory custody could not read");
+                        } catch (IOException expected) {
+                            assertContains(expected.getMessage(), "not a readable git repository", "the same decision");
+                        }
+                        assertTrue(Files.isRegularFile(primary.resolve("cli/main.py")), "still there");
+                    }
+                })
+
+                .test("MRC-17: the store-removal effect never deletes a mono-repo's checkout", () -> {
+                    // pr-487 #1. Only the commands refused; a program built for
+                    // the repository's own name deleted the checkout unasked.
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        Files.writeString(primary.resolve("cli/main.py"), "print('uncommitted work')\n");
+
+                        quiet(() -> {
+                            try {
+                                return new dev.skillmanager.effects.LiveInterpreter(f.root, null).run(
+                                        dev.skillmanager.app.RemoveUseCase.buildProgram(f.root, null, REPO,
+                                                List.of(), false));
+                            } catch (Exception refusedAtBuild) {
+                                return null;
+                            }
+                        });
+
+                        assertTrue(Files.isDirectory(primary.resolve(".git")), "the checkout is still a repository");
+                        assertEquals("print('uncommitted work')\n", Files.readString(primary.resolve("cli/main.py")),
+                                "with the work in it");
+                        assertTrue(MonoRepos.isInstalled(f.root, REPO), "and the repository's record");
+                        assertEquals(2, MonoRepos.memberRecords(f.root, REPO).size(), "and its members'");
+                    }
+                })
+
                 .test("a home that links to the primary keeps it; repo release --dry-run changes nothing", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);

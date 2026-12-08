@@ -1842,6 +1842,9 @@ public final class HomeCommand {
                         + ",\"blocked\":" + r.blocked()
                         + ",\"dirty\":" + strings(r.dirty())
                         + ",\"ahead\":" + strings(r.ahead())
+                        + ",\"ignored\":" + strings(r.ignored())
+                        + ",\"unreadable\":" + (r.unreadable() == null ? "null"
+                                : "\"" + esc(r.unreadable()) + "\"")
                         + ",\"detail\":\"" + esc(r.detail())
                         + "\",\"remedy\":" + (r.remedy() == null ? "null" : "\"" + esc(r.remedy()) + "\"")
                         + "}")

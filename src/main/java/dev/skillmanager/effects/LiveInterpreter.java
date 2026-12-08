@@ -2438,6 +2438,19 @@ public final class LiveInterpreter implements ProgramInterpreter {
                     + dev.skillmanager.store.UnitLocator.repoOf(e.unitName())
                     + " and is not removed apart from it");
         }
+        // MRC-17 (#496): a mono-repo's "unit directory" is its CHECKOUT, a git
+        // repository: for a project placement the developer's own working
+        // tree, for a link the parent home's. This effect deletes a directory
+        // and knows nothing of branches, worktrees or unpushed commits, so it
+        // never removes one. The commands refused first; this is the same
+        // refusal for a program built without asking them.
+        if (e.kind() == dev.skillmanager.model.UnitKind.REPO
+                || dev.skillmanager.store.MonoRepos.isInstalled(ctx.store(), e.unitName())) {
+            return EffectReceipt.failed(e, e.unitName() + " is a mono-repo: its checkout is a git "
+                    + "repository and is removed only by `skill-manager repo release "
+                    + e.unitName() + "` (or uninstall/remove), which checks what would be lost "
+                    + "(MonoRepoCustody). Nothing was removed");
+        }
         try {
             Path dir = ctx.store().unitDir(e.unitName(), e.kind());
             if (!java.nio.file.Files.exists(dir)) return EffectReceipt.skipped(e, "not in store");

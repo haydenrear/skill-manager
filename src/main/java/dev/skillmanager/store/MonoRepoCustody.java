@@ -63,13 +63,28 @@ public final class MonoRepoCustody {
      * @param remedy what to run, or null when nothing is blocked
      */
     public record Custody(String repo, Holding holding, Path checkout, Path target, String branch,
-                          List<String> dirty, List<String> ahead, String remedy) {
+                          List<String> dirty, List<String> ahead, String remedy,
+                          List<String> ignored, String unreadable) {
         public Custody {
             dirty = dirty == null ? List.of() : List.copyOf(dirty);
             ahead = ahead == null ? List.of() : List.copyOf(ahead);
+            ignored = ignored == null ? List.of() : List.copyOf(ignored);
         }
 
-        public boolean blocked() { return !dirty.isEmpty() || !ahead.isEmpty(); }
+        /** The shape before MRC-17 counted ignored files and unreadable checkouts. */
+        public Custody(String repo, Holding holding, Path checkout, Path target, String branch,
+                       List<String> dirty, List<String> ahead, String remedy) {
+            this(repo, holding, checkout, target, branch, dirty, ahead, remedy, List.of(), null);
+        }
+
+        public boolean blocked() {
+            return !dirty.isEmpty() || !ahead.isEmpty() || !ignored.isEmpty() || unreadable != null;
+        }
+
+        /** Blocked by nothing but ignored files: the one refusal {@code --force} overrides. */
+        public boolean blockedOnlyByIgnored() {
+            return dirty.isEmpty() && ahead.isEmpty() && unreadable == null && !ignored.isEmpty();
+        }
 
         public String label() { return "repo:" + repo; }
 
@@ -82,6 +97,7 @@ public final class MonoRepoCustody {
                 };
             }
             List<String> parts = new ArrayList<>();
+            if (unreadable != null) parts.add(unreadable);
             if (!dirty.isEmpty()) {
                 parts.add(dirty.size() + " uncommitted path(s) (" + preview(dirty) + ")");
             }
@@ -91,8 +107,84 @@ public final class MonoRepoCustody {
                         + (target == null ? "no remote holds" : target + " lacks")
                         + " (" + preview(ahead) + ")");
             }
+            if (!ignored.isEmpty()) {
+                parts.add(ignored.size() + " path(s) git ignores that are not known generated "
+                        + "output, so no commit or remote holds them (" + preview(ignored) + ")");
+            }
             return String.join("; ", parts);
         }
+    }
+
+    // ------------------------------------------------- what is not in git
+
+    /**
+     * Paths under {@code checkout} that git ignores and that removing the
+     * checkout would destroy for good (MRC-17, #496): a local {@code .env}, a
+     * per-machine config, a hand-written file a {@code .gitignore} excludes.
+     * No commit holds them and no remote ever will, so "nothing uncommitted,
+     * nothing unpushed" says nothing about them.
+     *
+     * <p>Left out, by rule, is what a tool writes back: the caches and output
+     * roots of {@link dev.skillmanager.shared.util.Rederivable} ({@code
+     * __pycache__}, {@code *.pyc}, {@code node_modules}, {@code target},
+     * {@code build}, {@code .venv}, ...), the build runner's {@code
+     * .moon/cache}, {@code .DS_Store}, and every cache directory the
+     * repository's own manifest declares.
+     */
+    public static List<String> authoredIgnored(SkillStore home, String repo, Path checkout) {
+        Set<String> declared = new LinkedHashSet<>();
+        declared.add(dev.skillmanager.model.MonoRepoManifest.RUNNER_STORE_PATH);
+        try {
+            MonoRepos.manifest(home, repo).ifPresent(manifest -> {
+                for (var dir : manifest.cacheForHome().dirs()) {
+                    if (dir.path() != null && !dir.path().isBlank()) declared.add(trimSlashes(dir.path()));
+                }
+            });
+        } catch (IOException | RuntimeException unreadable) {
+            // Without the manifest only the built-in rules apply: more is reported, not less.
+        }
+        List<String> out = new ArrayList<>();
+        for (String path : GitOps.ignoredPaths(checkout)) {
+            if (!generatedIgnored(path, declared)) out.add(path);
+        }
+        return out;
+    }
+
+    static boolean generatedIgnored(String path, Set<String> declared) {
+        String p = trimSlashes(path);
+        if (p.isEmpty()) return true;
+        if (dev.skillmanager.shared.util.Rederivable.isDerived(p)) return true;
+        String name = p.substring(p.lastIndexOf('/') + 1);
+        if (name.equals(".DS_Store")) return true;
+        for (String dir : declared) {
+            if (p.equals(dir) || p.startsWith(dir + "/") || p.endsWith("/" + dir)
+                    || p.contains("/" + dir + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String trimSlashes(String path) {
+        String p = path.trim();
+        while (p.startsWith("./")) p = p.substring(2);
+        while (p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        return p;
+    }
+
+    /**
+     * Why a directory this home would delete as {@code repo}'s checkout cannot
+     * be shown to hold no work, or null. A directory that is not a readable
+     * git repository (a damaged or missing {@code .git}, a plain directory
+     * left under {@code repos/}) answers none of custody's questions, and "no
+     * answer" used to read as "nothing to lose".
+     */
+    static String unreadableCheckout(Holding holds, Path checkout) {
+        if (holds != Holding.WORKTREE && holds != Holding.CLONE && holds != Holding.PRIMARY) return null;
+        if (checkout == null || !Files.exists(checkout, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
+        if (GitOps.isGitRepo(checkout)) return null;
+        return checkout + " is not a readable git repository, so nothing shows whether it holds "
+                + "uncommitted or unpublished work, and it is not deleted";
     }
 
     /**
@@ -108,11 +200,23 @@ public final class MonoRepoCustody {
     public static Custody inspect(SkillStore home, String repo) {
         Holding holds = MonoRepos.holding(home, repo);
         Path checkout = MonoRepos.checkout(home, repo).orElse(null);
+        String unreadable = unreadableCheckout(holds, checkout);
+        if (unreadable != null) {
+            return new Custody(repo, holds, checkout, null, null, List.of(), List.of(),
+                    "look at " + checkout + " and move anything worth keeping out of it, then "
+                            + "remove the directory by hand; its records are dropped by the "
+                            + "next `repo release " + repo + "`",
+                    List.of(), unreadable);
+        }
         if (!holds.hasCheckout() || checkout == null || !GitOps.isGitRepo(checkout)) {
             return new Custody(repo, holds, checkout, null, null, List.of(), List.of(), null);
         }
         String branch = GitOps.currentBranch(checkout);
         List<String> dirty = GitOps.changedPaths(checkout);
+        // Only a checkout this home would DELETE: a link reads the parent's,
+        // and the project checkout is the developer's own and is never removed.
+        List<String> ignored = holds == Holding.WORKTREE || holds == Holding.CLONE
+                || holds == Holding.PRIMARY ? authoredIgnored(home, repo, checkout) : List.of();
         Optional<SkillStore> targetHome = MonoRepos.mergeTarget(home, repo);
         Path target = targetHome.flatMap(t -> MonoRepos.checkout(t, repo)).orElse(null);
         List<String> ahead = target == null
@@ -134,8 +238,13 @@ public final class MonoRepoCustody {
         } else if (!ahead.isEmpty()) {
             remedy = "push the commits in " + checkout + " (no ancestor home holds a checkout to "
                     + "merge them into)";
+        } else if (!ignored.isEmpty()) {
+            remedy = "move them out of " + checkout + " (or delete them), or `"
+                    + (HomeDescriptor.cliInvocation(home.root()) + " repo release "
+                    + HomeDescriptor.shellQuote(repo) + " --force "
+                    + HomeDescriptor.homeArg(home.root())).strip() + "`, which deletes them";
         }
-        return new Custody(repo, holds, checkout, target, branch, dirty, ahead, remedy);
+        return new Custody(repo, holds, checkout, target, branch, dirty, ahead, remedy, ignored, null);
     }
 
     /** Commits {@code checkout}'s HEAD reaches that {@code target}'s HEAD does not. */
@@ -299,8 +408,20 @@ public final class MonoRepoCustody {
      * not hold the primary.
      */
     public static Optional<String> primaryRemovalRefusal(SkillStore store, String repo) {
+        return primaryRemovalRefusal(store, repo, false);
+    }
+
+    /** @param force delete ignored files with the clone instead of refusing over them */
+    public static Optional<String> primaryRemovalRefusal(SkillStore store, String repo, boolean force) {
         if (MonoRepos.holding(store, repo) != Holding.PRIMARY) return Optional.empty();
         Path checkout = MonoRepos.homeCheckout(store, repo);
+        String unreadable = unreadableCheckout(Holding.PRIMARY, checkout);
+        if (unreadable != null) {
+            return Optional.of("the primary clone of mono-repo '" + repo + "' cannot be removed: "
+                    + unreadable + ". Look at it, move anything worth keeping out, remove the "
+                    + "directory by hand, then run this again to drop its records. Nothing was "
+                    + "changed.");
+        }
         if (!GitOps.isGitRepo(checkout)) return Optional.empty();
         List<String> reasons = new ArrayList<>();
 
@@ -329,6 +450,12 @@ public final class MonoRepoCustody {
         List<String> dirty = GitOps.changedPaths(checkout);
         if (!dirty.isEmpty()) {
             reasons.add(dirty.size() + " uncommitted path(s) in it (" + preview(dirty) + ")");
+        }
+        List<String> ignored = force ? List.of() : authoredIgnored(store, repo, checkout);
+        if (!ignored.isEmpty()) {
+            reasons.add(ignored.size() + " path(s) in it that git ignores and that are not known "
+                    + "generated output, so nothing else holds them (" + preview(ignored)
+                    + "); move them out, or pass --force to delete them");
         }
         // The remote-tracking refs can be stale; ask once. A remote that
         // cannot be reached leaves them as they were, which reads as
@@ -385,15 +512,28 @@ public final class MonoRepoCustody {
      * <p>The caller unprojects the members first; this drops their records.
      */
     public static Released release(SkillStore home, String repo) throws IOException {
+        return release(home, repo, false);
+    }
+
+    /**
+     * @param force delete the files git ignores along with the checkout; what
+     *              is deleted is named in the result. Never overrides
+     *              uncommitted edits, unmerged commits or an unreadable checkout.
+     */
+    public static Released release(SkillStore home, String repo, boolean force) throws IOException {
         Holding holds = MonoRepos.holding(home, repo);
         if (!MonoRepos.isInstalled(home, repo)) {
             throw new IOException("'" + repo + "' is not an installed mono-repo of " + home.root());
         }
-        Optional<String> refusal = releaseRefusal(home, repo);
+        Optional<String> refusal = releaseRefusal(home, repo, force);
         if (refusal.isPresent()) throw new IOException(refusal.get());
         Path own = MonoRepos.homeCheckout(home, repo);
+        boolean deletes = holds == Holding.WORKTREE || holds == Holding.CLONE || holds == Holding.PRIMARY;
+        boolean present = Files.exists(own, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        List<String> discarded = force && deletes && present && GitOps.isGitRepo(own)
+                ? authoredIgnored(home, repo, own) : List.of();
         String detail;
-        switch (holds) {
+        switch (deletes && !present ? Holding.NONE : holds) {
             case WORKTREE -> {
                 List<Path> all = GitOps.worktrees(own);
                 Path primary = all.isEmpty() ? null : all.get(0);
@@ -407,7 +547,11 @@ public final class MonoRepoCustody {
                 // already established there is no authored change, so what is
                 // left is generated content (bytecode, build output), which is
                 // never custody: read again, then discard it with the worktree.
-                if (failed != null && Files.isDirectory(own) && GitOps.changedPaths(own).isEmpty()) {
+                // Asked again HERE, of the tree as it is now: --force deletes
+                // ignored files too, and those are custody (MRC-17) unless the
+                // caller said to delete them.
+                if (failed != null && Files.isDirectory(own) && GitOps.changedPaths(own).isEmpty()
+                        && (force || authoredIgnored(home, repo, own).isEmpty())) {
                     failed = GitOps.worktreeRemove(primary, own, true);
                 }
                 if (failed != null) {
@@ -418,26 +562,47 @@ public final class MonoRepoCustody {
                         + " is untouched)";
             }
             case CLONE, PRIMARY -> {
+                // The same decision, at the point of deletion: nothing reaches
+                // this delete with a directory custody could not read.
+                String unreadable = unreadableCheckout(holds, own);
+                if (unreadable != null) throw new IOException(unreadable + ". Nothing was changed.");
                 Fs.deleteRecursive(own);
                 detail = "removed the " + (holds == Holding.PRIMARY ? "primary" : "private")
                         + " clone at " + own;
             }
             case LINK -> detail = "dropped the link; the parent's checkout is untouched";
             case PROJECT -> detail = "dropped the records; the project checkout is untouched";
-            default -> detail = "dropped the records; this home held no checkout";
+            default -> detail = "dropped the records; this home held no checkout"
+                    + (deletes ? " (" + own + " was already gone)" : "");
+        }
+        if (!discarded.isEmpty()) {
+            detail += "; --force deleted " + discarded.size() + " ignored path(s) with it: "
+                    + String.join(", ", discarded);
         }
         MonoRepos.forget(home, repo);
-        return new Released(repo, holds, own, holds == Holding.WORKTREE || holds == Holding.CLONE
-                || holds == Holding.PRIMARY, detail);
+        return new Released(repo, holds, own, deletes && present, detail);
     }
 
     /** Why {@code repo} cannot leave {@code home} now, or empty. */
     public static Optional<String> releaseRefusal(SkillStore home, String repo) {
+        return releaseRefusal(home, repo, false);
+    }
+
+    /**
+     * The ONE decision every removal of a checkout reaches: {@code repo
+     * release}, {@code uninstall}, {@code remove}, and the store-removal
+     * effect of any program ({@code LiveInterpreter.removeFromStore}, which
+     * refuses a mono-repo outright and names this path).
+     *
+     * @param force ignored files do not block; everything else still does
+     */
+    public static Optional<String> releaseRefusal(SkillStore home, String repo, boolean force) {
         Holding holds = MonoRepos.holding(home, repo);
-        if (holds == Holding.PRIMARY) return primaryRemovalRefusal(home, repo);
+        if (holds == Holding.PRIMARY) return primaryRemovalRefusal(home, repo, force);
         if (holds != Holding.WORKTREE && holds != Holding.CLONE) return Optional.empty();
         Custody custody = inspect(home, repo);
         if (!custody.blocked()) return Optional.empty();
+        if (force && custody.blockedOnlyByIgnored()) return Optional.empty();
         return Optional.of("mono-repo '" + repo + "' cannot leave " + home.root() + ": its checkout "
                 + "holds " + custody.detail() + ". " + (custody.remedy() == null ? ""
                         : "Run: " + custody.remedy() + ". ") + "Nothing was changed.");

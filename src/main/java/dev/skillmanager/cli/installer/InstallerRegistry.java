@@ -297,6 +297,12 @@ public final class InstallerRegistry {
                     + ") and the " + id + " backend did not reinstall it (" + outcome
                     + "); bin/cli/" + dep.name() + " still holds the old install");
         }
+        if (outcome == null || outcome == InstallOutcome.INSTALLED) {
+            // MRC-17 (#496): what the backend just wrote, file by file. A lock
+            // row's fingerprint says the INPUTS are unchanged; this is what
+            // lets `cache apply` tell that the TREE is.
+            ClassTools.recordInstalled(store, dep, skillName);
+        }
         return outcome == null ? InstallOutcome.INSTALLED : outcome;
     }
 

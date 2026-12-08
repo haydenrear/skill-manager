@@ -736,6 +736,207 @@ public final class CacheApplyReportTest {
             assertFalse(Files.exists(other.root().resolve("cache/skill-script-big")), "nothing was placed");
         });
 
+        // ------------------------------------------ MRC-17 (#496): proof is of the TREE
+
+        suite.test("MRC-17 -> link refused: the parent's tree differs and the lock's inputs are unchanged", () -> {
+            // pr-491 #1. The lock fingerprint hashes the install's inputs; a
+            // tree changed in place moves none of them.
+            Scene scene = Scene.create();
+            SkillStore parent = scene.home("parent", null, "");
+            SkillStore child = scene.home("child", parent, "");
+            installAndRecord(parent);
+            installAndRecord(child);
+            Files.writeString(child.root().resolve(TREE).resolve("where.txt"), "edited by hand\n");
+            set(child, "skill-script", "link");
+            Map<String, String> before = listing(child.root());
+
+            CacheReshaper.ClassResult row = of(apply(child, false, CacheClass.SKILL_SCRIPT),
+                    CacheClass.SKILL_SCRIPT);
+
+            assertEquals(Outcome.REFUSED, row.outcome(), "a tree that differs from the parent's and "
+                    + "from what its install wrote is not removed: " + row.plan().steps());
+            assertContains(row.plan().refusal(), "where.txt", "naming the file");
+            assertContains(row.plan().refusal(), "changed after the install", "and what is wrong with it");
+            assertEquals(before, listing(child.root()), "nothing was changed");
+            assertEquals("edited by hand\n", Files.readString(child.root().resolve(TREE).resolve("where.txt")),
+                    "the edit is still there");
+        });
+
+        suite.test("MRC-17 -> none, lazy and link refused: a file added inside a claimed tree", () -> {
+            // pr-491 #2. The tree's own path is claimed by a lock row; what is
+            // inside it was never looked at.
+            for (String mode : List.of("none", "link")) {
+                Scene scene = Scene.create();
+                SkillStore parent = scene.home("parent", null, "");
+                SkillStore home = scene.home("home", parent, "");
+                installAndRecord(home);
+                Files.writeString(home.root().resolve(TREE).resolve("notes.txt"), "written by hand\n");
+                set(home, "skill-script", mode);
+                Map<String, String> before = listing(home.root());
+
+                CacheReshaper.ClassResult row = of(apply(home, false, CacheClass.SKILL_SCRIPT),
+                        CacheClass.SKILL_SCRIPT);
+
+                assertEquals(Outcome.REFUSED, row.outcome(), mode + ": refused: " + row.plan().steps());
+                assertContains(row.plan().refusal(), TREE + "/notes.txt", mode + ": naming the file");
+                assertContains(row.plan().refusal(), "added after the install", mode + ": and why");
+                assertEquals(before, listing(home.root()), mode + ": nothing was changed");
+            }
+        });
+
+        suite.test("MRC-17 private -> shared: a locally modified tree is kept private, never published", () -> {
+            // pr-491 #3. The key is derived from the inputs alone, so every
+            // home with those inputs would have taken the modified tree.
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("one", null, "");
+            installAndRecord(home);
+            Files.writeString(home.root().resolve(TREE).resolve("local-only.txt"), "not for other homes\n");
+            set(home, "skill-script", "shared");
+
+            CacheReshaper.Result result = apply(home, false, CacheClass.SKILL_SCRIPT);
+
+            CacheReshaper.ClassPlan plan = of(result, CacheClass.SKILL_SCRIPT).plan();
+            assertEquals(List.of(Action.KEEP_PRIVATE),
+                    plan.steps().stream().map(CacheReshaper.Step::action).toList(),
+                    "kept, not published: " + plan.steps());
+            assertContains(plan.steps().get(0).detail(), "local-only.txt", "the step names the file");
+            assertEquals(0, scene.store().list().size(), "the store holds no entry made from it");
+            assertTrue(Files.isRegularFile(home.root().resolve(TREE).resolve("local-only.txt")),
+                    "the tree is as it was");
+            assertEquals(1, CacheShapeRecord.read(home).get(CacheClass.SKILL_SCRIPT).keptPrivate().size(),
+                    "and the record says it was kept private, with the reason");
+        });
+
+        suite.test("MRC-17: a tree nothing recorded at install is not provably reproducible", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("solo", null, "");
+            installAndRecord(home);
+            assertTrue(dev.skillmanager.store.TreeRecord.exists(home.root(), TREE),
+                    "an install records what it wrote");
+            Files.delete(dev.skillmanager.store.TreeRecord.file(home.root(), TREE));
+            set(home, "skill-script", "none");
+
+            CacheReshaper.ClassResult row = of(apply(home, false, CacheClass.SKILL_SCRIPT),
+                    CacheClass.SKILL_SCRIPT);
+
+            assertEquals(Outcome.REFUSED, row.outcome(), "refused");
+            assertContains(row.plan().refusal(), "nothing recorded what " + TREE + " held", "the reason");
+            assertTrue(Files.isDirectory(home.root().resolve(TREE)), "the tree stayed");
+
+            // Shared: the same proof is asked before publishing.
+            set(home, "skill-script", "shared");
+            CacheReshaper.ClassPlan shared = of(apply(home, false, CacheClass.SKILL_SCRIPT),
+                    CacheClass.SKILL_SCRIPT).plan();
+            assertEquals(List.of(Action.KEEP_PRIVATE),
+                    shared.steps().stream().map(CacheReshaper.Step::action).toList(), "not published either");
+            assertEquals(0, scene.store().list().size(), "no entry");
+        });
+
+        suite.test("MRC-17: bytecode written since the install is not a change, and the tree is still removed", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("solo", null, "");
+            installAndRecord(home);
+            Path tree = home.root().resolve(TREE);
+            Files.createDirectories(tree.resolve("bin/__pycache__"));
+            Files.writeString(tree.resolve("bin/__pycache__/tool.cpython-313.pyc"), "bytecode");
+            Files.writeString(tree.resolve("loose.pyc"), "bytecode");
+            set(home, "skill-script", "none");
+
+            CacheReshaper.ClassResult row = of(apply(home, false, CacheClass.SKILL_SCRIPT),
+                    CacheClass.SKILL_SCRIPT);
+
+            assertEquals(Outcome.APPLIED, row.outcome(), "generated noise is excluded by rule: "
+                    + row.plan().refusal());
+            assertContains(row.plan().steps().get(0).detail(), "file for file what its install recorded",
+                    "the proof names the record");
+            assertFalse(Files.exists(tree, LinkOption.NOFOLLOW_LINKS), "removed");
+            assertFalse(dev.skillmanager.store.TreeRecord.exists(home.root(), TREE),
+                    "and the record of a tree that is gone goes with it");
+        });
+
+        suite.test("MRC-17: a materialized copy of an older entry is reported, not called in sync", () -> {
+            // pr-491 #4. The slot was matched by name; the key it holds was not compared.
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("one", null, "skill-script = \"shared\"\n");
+            installAndRecord(home);
+            assertEquals(Outcome.UNCHANGED, of(apply(home, false, CacheClass.SKILL_SCRIPT),
+                    CacheClass.SKILL_SCRIPT).outcome(), "a fresh copy of the entry: nothing to do");
+            assertEquals(0, CacheShapeRecord.read(home).get(CacheClass.SKILL_SCRIPT).keptPrivate().size(),
+                    "and nothing to report");
+            Path script = home.skillDir(UNIT).resolve("skill-scripts/install.sh");
+            Files.writeString(script, Files.readString(script) + "# a new version of the installer\n");
+
+            CacheReshaper.ClassPlan plan = of(apply(home, false, CacheClass.SKILL_SCRIPT),
+                    CacheClass.SKILL_SCRIPT).plan();
+
+            assertEquals(List.of(Action.KEEP_PRIVATE),
+                    plan.steps().stream().map(CacheReshaper.Step::action).toList(),
+                    "the stale copy is a step of the plan: " + plan.steps());
+            assertContains(plan.steps().get(0).detail(), "stale", "said to be stale");
+            assertContains(plan.steps().get(0).detail(), "skill-manager build", "with what rebuilds it");
+            List<String> kept = CacheShapeRecord.read(home).get(CacheClass.SKILL_SCRIPT).keptPrivate();
+            assertEquals(1, kept.size(), "and the record, which describe and report print, lists it");
+            assertContains(kept.get(0), TREE, "by its tree");
+        });
+
+        suite.test("MRC-17: old trees that cannot be discarded do not undo or misreport an applied class", () -> {
+            // pr-491 #5. Deleting the set-aside trees sat outside the rollback
+            // and inside the failure report: the class was in its new shape,
+            // was reported FAILED "put back as it was", and had no record.
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("solo", null, "");
+            installAndRecord(home);
+            set(home, "skill-script", "none");
+            CacheReshaper.AsideDeleter real = CacheReshaper.asideDeleter;
+            CacheReshaper.asideDeleter = aside -> {
+                throw new IOException("Operation not permitted");
+            };
+            CacheReshaper.ClassResult row;
+            try {
+                row = of(apply(home, false, CacheClass.SKILL_SCRIPT), CacheClass.SKILL_SCRIPT);
+            } finally {
+                CacheReshaper.asideDeleter = real;
+            }
+            assertEquals(Outcome.APPLIED, row.outcome(), "the class IS in its new shape: " + row.error());
+            assertFalse(Files.exists(home.root().resolve(TREE), LinkOption.NOFOLLOW_LINKS), "the tree is gone");
+            assertEquals("none", CacheShapeRecord.read(home).get(CacheClass.SKILL_SCRIPT).mode().wire(),
+                    "and the record says the shape the disk has");
+            assertTrue(Files.isRegularFile(home.root().resolve(CacheReshaper.JOURNAL)),
+                    "the journal stays, saying committed, for the copies still set aside");
+
+            CacheReshaper.Result next = apply(home, false, CacheClass.SKILL_SCRIPT);
+
+            assertEquals(List.of(), next.recovered(), "the next apply undoes nothing");
+            assertFalse(Files.exists(home.root().resolve(TREE), LinkOption.NOFOLLOW_LINKS), "still none");
+            assertFalse(Files.exists(home.root().resolve(CacheReshaper.JOURNAL)), "the journal is done");
+            try (Stream<Path> cache = Files.list(home.root().resolve("cache"))) {
+                assertEquals(List.of(), cache.map(p -> p.getFileName().toString())
+                        .filter(n -> n.contains(".reshape-aside-")).toList(), "and the old copies are removed");
+            }
+        });
+
+        suite.test("MRC-17: cache apply is no scaffolder; it refuses a non-home and a frozen home, writing nothing", () -> {
+            // pr-491 #6. CommandHomeAccess's READ row says "does not lay out a
+            // home", which is what cache apply needs. Its writes are guarded
+            // here: an existing home, a live one, and the home lock.
+            Path nowhere = Files.createTempDirectory("cache-apply-nohome-").toRealPath().resolve("not-a-home");
+            Result none = capture(() -> new CommandLine(new CacheCommand.ApplyCmd())
+                    .execute("--home", nowhere.toString()));
+            assertEquals(dev.skillmanager.store.NotAHomeException.EXIT_CODE, none.rc, "not a home: " + none.out);
+            assertFalse(Files.exists(nowhere), "and nothing was created there");
+
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("frozen", null, "");
+            installAndRecord(home);
+            set(home, "skill-script", "none");
+            Path policy = home.root().resolve("home.policy.toml");
+            Files.writeString(policy, Files.readString(policy).replace("policy = \"live\"", "policy = \"frozen\""));
+            Map<String, String> before = listing(home.root());
+            Result frozen = command(home);
+            assertTrue(frozen.rc != 0, "a frozen home is refused: " + frozen.out);
+            assertEquals(before, listing(home.root()), "and not a byte of it moved");
+        });
+
         return suite.runAll();
     }
 

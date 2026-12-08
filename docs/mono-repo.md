@@ -228,13 +228,25 @@ trunk with its own `sync <repo>`.
 **`home close-out`** treats each mono-repo as one unit of custody. It is
 refused while the checkout holds
 
-- uncommitted edits (generated content does not count), or
-- commits its parent's checkout lacks.
+- uncommitted edits (generated content does not count),
+- commits its parent's checkout lacks,
+- files git **ignores** that are not known generated output (MRC-17), or
+- a directory that is not a readable git repository.
+
+An ignored file is in no commit and on no remote, so "nothing uncommitted,
+nothing unpushed" says nothing about it, and removing the checkout destroys
+it: a local `.env`, a per-machine config, notes a `.gitignore` excludes. They
+are read with `git status --ignored`. Left out by rule is what a tool writes
+back: `__pycache__`, `*.pyc`, `.gradle`, `.pytest_cache`, `.mypy_cache`,
+`.ruff_cache`, `.tox`, `build`, `target`, `node_modules`, `.venv`, `venv`,
+`.DS_Store`, the build runner's `.moon/cache`, and every cache directory the
+repository's own manifest declares (`[[cache.dir]]`).
 
 **A pushed branch does not clear the second**: pushed is not merged, and the
 parent's checkout is what the next home is cloned from. The remedy printed is
 the `home sync` above. In `--json` the verdict carries `repos: [{repo,
-holding, checkout, target, branch, blocked, dirty, ahead, detail, remedy}]`.
+holding, checkout, target, branch, blocked, dirty, ahead, ignored, unreadable,
+detail, remedy}]`.
 
 ## Removing
 
@@ -254,15 +266,37 @@ dropped. What happens to the checkout depends on what the home holds:
 | a link, or the project's own checkout | records only |
 | the primary clone | the clone is deleted, unless refused (below) |
 
-A worktree or a private clone is not removed while it holds uncommitted edits
-or commits its parent lacks (the close-out rule).
+A worktree or a private clone is not removed while it holds uncommitted edits,
+commits its parent lacks, ignored files that are not known generated output,
+or is not a readable git repository (the close-out rule).
+
+**One decision, reached by every removal.** `uninstall`, `remove` and `repo
+release` all go through `MonoRepoCustody.releaseRefusal`, before any member is
+unprojected. The store-removal effect of any other program
+(`RemoveUnitFromStore`) refuses a mono-repo outright and names `repo release`:
+it deletes a directory and knows nothing of branches, worktrees or unpushed
+commits, and a mono-repo's "unit directory" is its checkout (for a project
+placement, the developer's own working tree).
+
+**`repo release --force`** deletes the ignored files with the checkout and
+names each one in its output. It overrides nothing else: uncommitted edits,
+commits the parent lacks and an unreadable checkout still refuse.
+
+**A checkout that is not a readable git repository is never deleted** (a
+damaged or missing `.git`, a plain directory left under `repos/`). Git cannot
+say whether it holds work, and "cannot say" used to read as "nothing to lose".
+Look at it, move out what is worth keeping, remove the directory by hand, and
+run the release again: with no directory there, it drops the records.
 
 **The primary clone outlives its worktrees.** Removing it is refused while
 
 - any git worktree of it exists,
 - any home links to it, or
 - it holds uncommitted edits, or commits no remote has (remotes are fetched
-  once before deciding; an unreachable remote reads as "unpushed").
+  once before deciding; an unreachable remote reads as "unpushed"),
+- it holds ignored files that are not known generated output (`--force`
+  deletes them and names them), or
+- it is not a readable git repository.
 
 Run `repo release --all --home <home>` before deleting a child home's
 directory, so the primary is not left naming a worktree that is gone.
