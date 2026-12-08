@@ -1,0 +1,73 @@
+== test graph sweep 20261208-162843 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=29  graphs_executed=29  graphs_passed=26  graphs_failed=2  graphs_errored=1  graphs_not_run=0
+  PASSED   smoke                       222.8s  build/validation-reports/20261208-162929
+  FAILED   onboard                     110.9s  build/validation-reports/20261208-163250  (node(s) onboard.completed completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict)
+  PASSED   source-tracking             72.7s  build/validation-reports/20261208-163445
+  PASSED   git-latest-source-tracking  50.1s  build/validation-reports/20261208-163555
+  PASSED   plugin-smoke                180.6s  build/validation-reports/20261208-163651
+  PASSED   harness-smoke               84.3s  build/validation-reports/20261208-163947
+  PASSED   doc-smoke                   123.1s  build/validation-reports/20261208-164125
+  PASSED   project-manifest            28.0s  build/validation-reports/20261208-164308
+  PASSED   project-resolve             31.9s  build/validation-reports/20261208-164336
+  PASSED   project-smoke               73.8s  build/validation-reports/20261208-164411
+  PASSED   spec-conformance            32.6s  build/validation-reports/20261208-164522
+  PASSED   project-child-home          56.7s  build/validation-reports/20261208-164600
+  PASSED   home-clone                  112.1s  build/validation-reports/20261208-164659
+  PASSED   home-tripwire               78.3s  build/validation-reports/20261208-164846
+  PASSED   checkout-home               66.0s  build/validation-reports/20261208-165005
+  PASSED   home-sync                   249.8s  build/validation-reports/20261208-165118
+  FAILED   ticket-lifecycle            200.2s  build/validation-reports/20261208-165524  (node(s) ticket.lifecycle.global.home.untouched completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict)
+  PASSED   project-env                 29.6s  build/validation-reports/20261208-165838
+  PASSED   project-libs                25.2s  build/validation-reports/20261208-165907
+  PASSED   project-profiles            31.2s  build/validation-reports/20261208-165932
+  PASSED   artifact-dag                110.0s  build/validation-reports/20261208-170008
+  PASSED   onboarding                  283.0s  build/validation-reports/20261208-170206
+  PASSED   home-integrity              143.9s  build/validation-reports/20261208-170646
+  PASSED   home-verdicts               158.2s  build/validation-reports/20261208-170909
+  PASSED   sync-settles                22.8s  build/validation-reports/20261208-171138
+  PASSED   cli-pin                     11.3s  build/validation-reports/20261208-171200
+  PASSED   honest-pins                 115.5s  build/validation-reports/20261208-171218
+  ERRORED  agentic-cache               1154.4s  build/validation-reports/20261208-171415  (the graph's summary.json says 'errored': a node did not report a verdict (crashed, killed or timed out): Execution failed for task ':agentic-cache'.)
+  PASSED   mono-repo                   174.8s  build/validation-reports/20261208-173332
+ERRORED = the run did not complete (runner, daemon or node process died, or a node never reported a verdict): retry it or fix the environment. FAILED = a node completed and an assertion was red: investigate the code.
+sweep record: <worktree>/test_graph/build/validation-sweeps/20261208-162843/sweep.json
+<worktree>/test_graph/build/validation-sweeps/20261208-162843/outcome.json
+
+== verdicts (from this invocation's sweep ledger, not from exit codes) ==
+  ledger: <worktree>/test_graph/build/validation-sweeps/20261208-162843/sweep.json
+  selected=29 executed=29 passed=26 failed=2 not_run=0
+  PASSED    smoke                        222.832s 
+  FAILED    onboard                      110.863s node(s) onboard.completed completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict
+  PASSED    source-tracking              72.703s 
+  PASSED    git-latest-source-tracking   50.093s 
+  PASSED    plugin-smoke                 180.582s 
+  PASSED    harness-smoke                84.257s 
+  PASSED    doc-smoke                    123.147s 
+  PASSED    project-manifest             28.03s 
+  PASSED    project-resolve              31.912s 
+  PASSED    project-smoke                73.786s 
+  PASSED    spec-conformance             32.62s 
+  PASSED    project-child-home           56.666s 
+  PASSED    home-clone                   112.131s 
+  PASSED    home-tripwire                78.323s 
+  PASSED    checkout-home                66.005s 
+  PASSED    home-sync                    249.794s 
+  FAILED    ticket-lifecycle             200.203s node(s) ticket.lifecycle.global.home.untouched completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict
+  PASSED    project-env                  29.55s 
+  PASSED    project-libs                 25.164s 
+  PASSED    project-profiles             31.229s 
+  PASSED    artifact-dag                 110.008s 
+  PASSED    onboarding                   283.021s 
+  PASSED    home-integrity               143.898s 
+  PASSED    home-verdicts                158.169s 
+  PASSED    sync-settles                 22.799s 
+  PASSED    cli-pin                      11.28s 
+  PASSED    honest-pins                  115.464s 
+  ERRORED   agentic-cache                1154.414s the graph's summary.json says 'errored': a node did not report a verdict (crashed, killed or timed out): Execution failed for task ':agentic-cache'.
+  PASSED    mono-repo                    174.835s 
+  NOT RUN   hyper-experiments            opt-in: skill-manager#143 — reaches github, npm and the live RunPod API; none of the thr
+  NOT RUN   cheap-checks                 opt-in: skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin
+  NOT RUN   session-hooks                opt-in: skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it 
+
+This command always exits 0. A red or undecided graph is a report, not a refusal.
