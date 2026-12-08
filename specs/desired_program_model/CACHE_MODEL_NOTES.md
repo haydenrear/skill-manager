@@ -185,3 +185,47 @@ minutes, so it is not a configuration.
 materialization, `cache report`, `cache apply --dry-run`, the refusal of a
 reshape that would lose unpublished work, the `repos` class's git-worktree
 form (MRC-10), removing a home, and the `home doctor`-style report.
+
+## What the epic agent's model pass changed (MRC-0, 2026-12-07)
+
+The slices above were written before the tickets; this pass brought them to
+the merged code. `results/epic-monorepo-cache/model-pass/README.md` maps each
+reported difference to the element named here.
+
+### `CacheInternal`
+
+- A member of `Classes` is one SLOT, not a whole class: the store is keyed
+  per slot. `StoreClasses` are the classes the store may hold; `repos` and the
+  package-manager bundle are never shared through it
+  (`OnlyStoreClassesAreSharedThroughTheStore`).
+- Store entries carry a fingerprint and `refs`, the references homes hold.
+  `PruneSharedStore` reclaims an entry only when no live home references it
+  (`AStoreEntryIsNotReclaimedWhileReferenced`); a removed home's reference is
+  dead and its entry is reclaimed.
+- A tree that cannot be relocated is installed privately and never placed in
+  the store (`UnrelocatableFallback`).
+- `ALinkIsPresentIffDeclared` became `ALinkIsPresentOnlyIfDeclared`: a
+  declared link can be absent (deferred artifacts, a class not yet built).
+- `cache apply` is modelled: `PlanApply`, `StartApply`, `CommitApply`,
+  `RecoverInterruptedApply`, `DryRunApply`. It deletes a tree only when the
+  content is proven to exist elsewhere (`ApplyNeverDeletesUniqueContent`),
+  is idempotent (`ApplyingTwiceChangesNothing`), refuses classes it cannot
+  move (`ApplyNeverReshapesAnUnmovableClass`), plans a dry run with the real
+  run's planner (`ADryRunIsTheRealRunsPlan`), and journals
+  (`AnInterruptedApplyLeavesTheOldShapeOrTheNew`).
+- The shape record is written by clone AND by apply (`ShapeRecordPolicy`).
+- New configurations: `_store`, `_apply`, `_proof` (healthy), ten regressions,
+  two reach probes. The healthy configurations use one fingerprint; two-key
+  coverage is in `_store` and `_proof`.
+
+### `PluginEnablementInternal`
+
+- Enablement is read per PLACE (the checkout root or a subdirectory) and the
+  most specific enablement REPLACES a less specific one; it is overridden, not
+  removed (`ALessSpecificEnablementIsOverriddenNotRemoved`).
+- A prune removes only its own marketplace's enablements
+  (`APruneRemovesOnlyItsOwnMarketplacesEnablements`).
+- The hook reports the home owning the working directory unless the
+  environment names one; a session prints at most one status.
+- `OneHookRegistrationInASubdirectoryToo` is a FINDING the code does not
+  satisfy (MRC-4-DF-01), declared `finding-fails`.

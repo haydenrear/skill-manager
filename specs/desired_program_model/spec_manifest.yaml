@@ -415,11 +415,14 @@ case_codegen:
 # ---------------------------------------------------------------------------
 # Configurations of the catalog module.
 #
-# MC_program_promotion.cfg is declared `pass` and is NOT YET MEASURED AS ONE:
-# TLC gave no verdict in 1500 s on this model (1,243,848 distinct states, no
-# violation among them) nor in 1800 s on the accepted one. The harness reports
-# that as a timeout, not as declared. See DEF-MRC1-001 in
-# results/epic-monorepo-cache/deferred/MRC-1.yaml.
+# MC_program_promotion.cfg is declared `pass` and MEASURED as one since the
+# epic agent's model pass (MRC-0, DEF-EPIC-002): under CONSTRAINT
+# PromotionBound it finishes with 98,315 distinct states (3,292,643 generated)
+# in about two minutes on one worker, no violation, the same 54 invariants and
+# the same constants. Unbounded, TLC gave no verdict in 1800 s (1,626,416
+# distinct states, no violation among them). PromotionBound in SkillManager.tla
+# says what the bound leaves unexplored. The accepted model's copy is
+# unbounded still.
 # ---------------------------------------------------------------------------
 catalog_model:
   - {module: SkillManager, cfg: MC.cfg,                   expectation: pass}
@@ -543,6 +546,14 @@ slice_models:
   - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_concurrent.cfg,            expectation: "probe-1-violations:ProbeTwoCheckoutsNeverBuildOneKeyAtOnce"}
   - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_ownhash.cfg,          expectation: "regression-fails:FreshnessIsTheRunnersAnswer"}
   - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_percheckoutstore.cfg, expectation: "regression-fails:CheckoutsOfOneRepositoryShareTheRunnerStore"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-13 as built.
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_clone.cfg,                         expectation: pass}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_freshness.cfg,               expectation: "probe-1-violations:ProbeAPassedTargetIsAlwaysFresh"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_none.cfg,                    expectation: "probe-1-violations:ProbeACheckoutUnderNoneNeverBuilds"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_linkwrites.cfg,         expectation: "regression-fails:ALinkedStoreIsNeverWrittenByTheLinkingCheckout"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_nonecaches.cfg,         expectation: "regression-fails:ModeNoneCachesNothing"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_provisiononinstall.cfg, expectation: "regression-fails:ProvisioningIsExplicit"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_worktreesonly.cfg,      expectation: "regression-fails:CheckoutsOfOneRepositoryShareTheRunnerStore"}
 
   - {module: MonoRepoInternal, cfg: MonoRepoInternal.cfg,                        expectation: pass}
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_addshook.cfg,    expectation: "regression-fails:InstallingAMonoRepoAddsNoHook"}
@@ -551,12 +562,22 @@ slice_models:
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_localdir.cfg,    expectation: "regression-fails:ASubpathInstallKeepsItsGitIdentity"}
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_memberpin.cfg,   expectation: "regression-fails:NoMemberIsApartFromItsRepository"}
   - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_recursive.cfg,   expectation: "regression-fails:MembershipIsExactlyTheListedSet"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-10, MRC-14
+  # and MRC-16 as built (the flat-name rule; derived data after an outside move).
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_outside.cfg,                  expectation: pass}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_probe_reach.cfg,              expectation: "probe-2-violations:ProbeDerivedDataIsCurrentEvenAfterAnOutsideMove"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_lastinstalled.cfg, expectation: "regression-fails:ALaterInstallNeverTakesAFlatName"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_trustsfile.cfg,    expectation: "regression-fails:ADerivedFileReportedCurrentIsCurrent"}
 
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal.cfg,                             expectation: pass}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_projectisrepo.cfg,               expectation: pass}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_percommit.cfg,        expectation: "regression-fails:APublishIsExactlyOneCommit"}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_removeprimary.cfg,    expectation: "regression-fails:ThePrimaryCloneOutlivesItsWorktrees"}
   - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_unmergedcloseout.cfg, expectation: "regression-fails:CloseOutNeverStrandsBranchCommits"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-10 and MRC-12 as built.
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_probe_reach.cfg,                 expectation: "probe-1-violations:ProbeAPushedBranchNeverBlocksCloseOut"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_baresyncmoves.cfg,    expectation: "regression-fails:ABareSyncNeverMovesTheProjectsOwnCheckout"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_installintoroot.cfg,  expectation: "regression-fails:AChildHomeInstallNeverWritesTheRootHome"}
   # Added by the epic agent 2026-12-07: MRC-2's configurations and the cache
   # and plugin-enablement slice modules.
   - {module: CacheInternal, cfg: CacheInternal.cfg, expectation: pass}
@@ -569,6 +590,23 @@ slice_models:
   - {module: CacheInternal, cfg: CacheInternal_regression_undeclaredshare.cfg, expectation: "regression-fails:NoTreeNamesAnotherHomeUnlessDeclaredLink"}
   - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink.cfg, expectation: "regression-fails:AWriteAttemptOnALinkIsRefused"}
   - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink_reach.cfg, expectation: "regression-fails:NoHomeWritesAnotherHomesTree"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): the cache slice
+  # brought to what MRC-7, MRC-8, MRC-9 and MRC-11 built.
+  - {module: CacheInternal, cfg: CacheInternal_apply.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_proof.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_store.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_probe_mixedclass.cfg, expectation: "probe-1-violations:ProbeNoClassIsPartMaterializedPartOwned"}
+  - {module: CacheInternal, cfg: CacheInternal_probe_reach.cfg, expectation: "probe-2-violations:ProbeNoEntryADeadReferenceNamesIsReclaimed"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_applyrepos.cfg, expectation: "regression-fails:ApplyNeverReshapesAnUnmovableClass"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_dryrunfromdescription.cfg, expectation: "regression-fails:ADryRunIsTheRealRunsPlan"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_inplaceapply.cfg, expectation: "regression-fails:AnInterruptedApplyLeavesTheOldShapeOrTheNew"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_prunereferenced_refs.cfg, expectation: "regression-fails:AStoreEntryIsNotReclaimedWhileReferenced"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_shapenotstored.cfg, expectation: "regression-fails:ApplyingTwiceChangesNothing"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_shapenotstored_link.cfg, expectation: "regression-fails:ALinkIsPresentOnlyIfDeclared"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_sharepm.cfg, expectation: "regression-fails:OnlyStoreClassesAreSharedThroughTheStore"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_unproventree.cfg, expectation: "regression-fails:ApplyNeverDeletesUniqueContent"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_unrelocatableplaced.cfg, expectation: "regression-fails:ASharedClassHoldsItsEntryOrATreeOfItsOwn"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_fullwithcheap.cfg, expectation: "regression-fails:NothingBeyondTodaysBehaviour"}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal.cfg, expectation: pass}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal_probe_reach.cfg, expectation: "probe-7-violations"}
   - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_bytewalk.cfg, expectation: "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"}
@@ -595,6 +633,11 @@ slice_models:
   - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_additive.cfg, expectation: "regression-fails:OneHookRegistrationPerRefreshedSession"}
   - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_rootskt.cfg, expectation: "regression-fails:HookReportsTheHomeOwningTheWorkingDirectory"}
   - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_stalekept.cfg, expectation: "regression-fails:NoEnablementNamesAnUnlistedPluginAfterPrune"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-4 as built.
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_finding_subdirectory.cfg, expectation: "finding-fails:OneHookRegistrationInASubdirectoryToo"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_everycopyprints.cfg, expectation: "regression-fails:ASessionPrintsAtMostOneStatus"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_pruneforeign.cfg, expectation: "regression-fails:APruneRemovesOnlyItsOwnMarketplacesEnablements"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_replace.cfg, expectation: "regression-fails:ALessSpecificEnablementIsOverriddenNotRemoved"}
 
 validation:
   harness: python3 scripts/model_currency.py --model-dir specs/desired_program_model
