@@ -1,0 +1,174 @@
+# Deferred findings of MRC-21 (#504): what the manual-acceptance fixes left open.
+version: 1
+epic: monorepo-cache
+ticket: MRC-21
+findings:
+  - id: MRC-21-DF-01
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      MAN-1, the half not taken: a tree that is not in the home is not built
+      when its tool is run. The entry point is a cold shim that prints the
+      build command; the docs and the describe note now say that instead of
+      "built on demand".
+    reproduction: >
+      In a fresh `home clone`, run `bin/cli/<tool>` for a tool whose tree the
+      clone left out: exit 86 and the `skill-manager build <id>` line. Pinned
+      by the home-clone graph node `home.clone.relative.wrapper.is.buildable`
+      and `LazyArtifactHomeTest` ("MAN-1: a wrapper that names its tree
+      relative to the home is made cold by a clone too").
+    why_deferred: >
+      Building from inside the shim means a tool invocation that runs an
+      installer (network, minutes, a policy gate that may prompt) in the
+      middle of whatever the agent was doing, and that takes the home lock
+      from a process that did not ask to write. The assignment allowed it only
+      if small; it is not. The three things it named as required are done:
+      `build` rebuilds without `--force`, `home verify` reports the wrapper,
+      and the text says what happens.
+  - id: MRC-21-DF-02
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      MAN-12: an install killed part-way is still completed by `sync <unit>`,
+      not by rerunning `install`, and the `cache/stage-*` directory the kill
+      left is not removed. The rerun now prints `skill-manager sync <unit>`.
+    reproduction: >
+      `HandlerSubstitutabilityTest`, "RejectIfAlreadyInstalled HALTS when unit
+      present on disk": the halt names `skill-manager sync <unit>` and
+      `skill-manager remove <unit>`. The kill itself was not re-run in this
+      ticket; the finding's own reproduction is the evidence for it
+      (`results/epic-monorepo-cache/manual-acceptance/findings.yaml`, MAN-12).
+    why_deferred: >
+      Making the rerun recover needs the install to record that it is in
+      flight (so "already installed" can be told from "half installed") and a
+      resume path through the staged program, which is a change to every
+      install, pre-epic code the epic did not touch. Removing a stage
+      directory is a delete with no proof available that no other process
+      owns it. The assignment's alternative, printing the remedy that works,
+      is what was done.
+  - id: MRC-21-DF-03
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      MAN-11: enablements a non-root home already wrote at user scope are
+      reported and not removed. `refresh-plugins` refuses to add more;
+      `refresh-plugins --report` prints one `STALE:` line per plugin enabled
+      from several skill-manager marketplaces.
+    reproduction: >
+      `PluginEnablementsTest`, "MAN-11: the session report names a plugin
+      enabled at user scope from several homes": three enabled copies give one
+      line and `plugins_with_several_user_scope_copies = 1`.
+    why_deferred: >
+      Removing them means editing the operator's user-scope settings from a
+      home that is not the root home, which MRC-4 forbids on purpose
+      ("the operator's user-scope files are read and never written"), or from
+      the root home judging another home's marketplace stale, which
+      `APruneRemovesOnlyItsOwnMarketplacesEnablements` forbids. A prune of
+      marketplaces whose home no longer exists is a separate rule with its own
+      proof and belongs in a ticket of its own.
+  - id: MRC-21-DF-04
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: decided
+    owner: epic agent
+    summary: >
+      MAN-5: `cache apply` makes one move for `repos`, a link to a checkout of
+      the home's own. Worktree to clone, a checkout to a link and a checkout
+      to nothing stay with `repo release` and the install.
+    reproduction: >
+      `MonoRepoCacheClassTest`, "MAN-5: a checkout that is not a link is never
+      moved by cache apply; the note names the verbs": skipped in a whole-home
+      apply, refused by name, `cache describe` not in sync with a note naming
+      `repo release`, and `apply_needed` does not list `repos`.
+    why_deferred: >
+      Not deferred work: those moves delete a checkout, and the custody check
+      that decides whether a checkout may be deleted (unpushed commits,
+      ignored files somebody wrote, homes that link to it) is `repo release`'s.
+      Giving `cache apply` a second way to delete one would be two custody
+      rules. The move the refusal's remedy needs deletes nothing.
+  - id: MRC-21-DF-05
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      An apply killed while it provisions a checkout for a link-held
+      repository leaves a partial `repos/<name>`; the next apply fails on it
+      ("already holds something") and names the path. It is not removed for
+      the operator.
+    reproduction: >
+      Not run as a kill. The refusal is the one
+      `MonoRepoCacheClassTest`, "MAN-5: nothing at repos/<name> is replaced",
+      pins for a directory somebody else put there.
+    why_deferred: >
+      The reshape journal covers trees it renamed aside; a git worktree or
+      clone in progress is not one, and telling a half-made checkout from a
+      directory an operator made needs a marker written before `git` runs.
+      Keeping the directory and refusing is the choice that loses nothing.
+  - id: MRC-21-DF-06
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The eleven observations at the end of the manual pass
+      (`findings.yaml`, `observations`) were not worked: column alignment in
+      `list`, `repo show` citing `[cache] repos`, the ruff "installed" line,
+      `cli-shim:tar/rg` stale, the gateway re-registration on `sync <repo>`,
+      the reconcile warning per member, skt status wording, install logs under
+      the system temp directory, the uv-tools on_path message, the gateway
+      venv under the install directory, and `SKILL_MANAGER_CONFINE_ROOT` with
+      `skt ticket new`.
+    reproduction: >
+      As recorded in `results/epic-monorepo-cache/manual-acceptance/findings.yaml`.
+    why_deferred: >
+      Outside the assignment, which names MAN-1 to MAN-14. None was given an
+      id or a reproduction by the pass.
+  - id: MRC-21-DF-07
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      A runner flake in the home-clone graph: `home.clone.fixture.built`
+      reported `unitsInstalled=false` once on PR #505 and passed on rerun of
+      the same head. Not chased.
+    reproduction: >
+      Seen once on the CI runner (home-clone job of PR #505); the rerun of
+      that job on the same commit passed, and every local run of home-clone
+      in this ticket passed. No local reproduction.
+    why_deferred: >
+      One occurrence, not reproduced, on a node this ticket did not change.
+      The fixture's install log on the runner is the place to start: which
+      unit the install reported missing, and whether a network fetch timed
+      out.
+  - id: MRC-21-DF-08
+    found_at: "2026-12-08"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The clone's streamed leak scan (files over 8 MiB, read in 1 MiB chunks)
+      over-reports one pattern: a source-home path followed by a run of 64 or
+      more dots that reaches the end of a read, then a name character (for
+      example `<home>` + 64 dots + `bak`). The run is longer than the 64 bytes
+      carried into the next read, so it is judged at the read limit and
+      counted as a leak; the whole-file scan of a smaller file says it is
+      not one.
+    reproduction: >
+      Second review of PR #505, finding F3 (`HomeCloner.indexOfMention`, the
+      `limit - after < MENTION_LOOKAHEAD` guard). Not run as a test.
+      `PathMentionTest` "R1: the clone's streamed leak scan …" covers a run
+      of one dot at a read boundary.
+    why_deferred: >
+      It only over-reports (a clone fails verification it should pass, and
+      says which file), it needs a file over 8 MiB with that byte pattern at
+      a 1 MiB boundary, and the fix (carry the whole dot run, or scan past
+      the limit) changes the carry logic of a hot path for a case no home is
+      known to hold.

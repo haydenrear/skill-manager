@@ -296,7 +296,8 @@ public final class ProvisionHomeCheckout {
         return GitOps.isLinkedWorktree(checkout) ? Holding.WORKTREE : Holding.PRIMARY;
     }
 
-    private static void requireAbsentOrEmpty(Path dest, String repo) throws IOException {
+    /** Refuses unless {@code dest} is absent or an empty directory: a checkout is never placed over anything. */
+    public static void requireAbsentOrEmpty(Path dest, String repo) throws IOException {
         if (!Files.exists(dest, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
         if (Files.isDirectory(dest, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             try (Stream<Path> s = Files.list(dest)) {

@@ -789,6 +789,69 @@ public final class MonoRepoSyncPublishTest {
                     }
                 })
 
+                // MRC-21 (#504), MAN-4. `project resolve --skip-gateway` (gateway null)
+                // recorded the members and projected none of them: the projection
+                // rode on the gateway's agent-config write, so the member reached the
+                // agent only on a later `sync`.
+                .test("MAN-4: project resolve with no gateway projects the members of a project that is a mono-repo", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        Files.writeString(f.work.resolve("skill-project.toml"), "[project]\nname = \"acme-dev\"\n");
+                        SkillStore own = MonoRepoFixture.home(f.work.resolve(".skill-manager"));
+                        SkillProject project = SkillProjectParser.load(f.work);
+                        quiet(() -> ProjectMonoRepos.resolve(own, null, project, true));
+                        Path projected = f.harness.claudeHome().resolve(".claude/skills/alpha");
+                        assertTrue(Files.isSymbolicLink(projected),
+                                "the member is in the agent's skills directory after resolve: " + projected);
+                        assertEquals(f.work.resolve("skills/alpha").toRealPath(), projected.toRealPath(),
+                                "and it is the project tree's own directory");
+                        assertEquals(1, (int) new dev.skillmanager.bindings.BindingStore(own).read("acme/alpha")
+                                        .bindings().stream().filter(b -> b.bindingId().contains("claude")).count(),
+                                "with the binding that records it");
+                        assertFalse(Files.exists(f.harness.claudeHome().resolve(".claude.json")),
+                                "no agent MCP entry is written without a gateway");
+                    }
+                })
+
+                // MRC-21 (#504), MAN-10. In a project that IS the mono-repo the home
+                // and its agent directories sit inside the checkout, and every file
+                // in them was listed as a changed path outside the members: 4,403
+                // lines around the one stray file the list exists to show.
+                .test("MAN-10: case-1 publish does not list the project's own home as changed paths outside the members", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        Files.writeString(f.work.resolve("skill-project.toml"), "[project]\nname = \"acme-dev\"\n");
+                        GitOps.commitPaths(f.work, List.of("skill-project.toml"), "project file");
+                        SkillStore own = MonoRepoFixture.home(f.work.resolve(".skill-manager"));
+                        SkillProject project = SkillProjectParser.load(f.work);
+                        quiet(() -> ProjectMonoRepos.resolve(own, null, project, true));
+                        Files.createDirectories(f.work.resolve(".claude/skills"));
+                        Files.writeString(f.work.resolve(".claude/settings.json"), "{}\n");
+                        Files.writeString(f.work.resolve("skills/alpha/SKILL.md"),
+                                Files.readString(f.work.resolve("skills/alpha/SKILL.md")) + "\nedited\n");
+                        Files.writeString(f.work.resolve("stray.txt"), "not a member\n");
+
+                        MonoRepoPublisher.Plan plan = MonoRepoPublisher.plan(own, REPO, "T-10", List.of());
+                        assertEquals(List.of("skills/alpha/SKILL.md"), plan.covered(), "the member edit is the commit");
+                        assertEquals(List.of("stray.txt"), plan.leftOut(), "the stray file is the one path named as left out");
+                        assertTrue(plan.ofTheHome() > 0, "the home's own files are counted: " + plan.ofTheHome());
+
+                        new ProcessBuilder("git", "-C", f.work.toString(), "remote", "add", "origin", f.bare.toString())
+                                .redirectErrorStream(true).start().waitFor();
+                        UnitPublisher.Result dry = quiet(() -> new MonoRepoPublisher(own, PullRequestOpener.none())
+                                .publish(REPO, new UnitPublisher.Options("T-10", null, "main", "origin", false, true, null),
+                                        "T-10", List.of()));
+                        assertContains(dry.detail(), "1 changed path(s) outside", "one path outside");
+                        assertContains(dry.detail(), "stray.txt", "named");
+                        assertFalse(dry.detail().contains(".skill-manager/installed"), "no home file is listed: " + dry.detail());
+                        assertContains(dry.detail(), "of this project's own home", "they are counted in one clause");
+                        assertFalse(dry.detail().contains("then open a pull request"),
+                                "and with no opener the plan does not promise a pull request: " + dry.detail());
+
+                        // A path under the home that is NAMED is still published: the exclusion is of the listing.
+                        MonoRepoPublisher.Plan named = MonoRepoPublisher.plan(own, REPO, "T-10", List.of(".claude/settings.json"));
+                        assertTrue(named.covered().contains(".claude/settings.json"), "a named path is covered: " + named.covered());
+                    }
+                })
+
                 // ------------------------------------------------------ regressions
 
                 .test("regression: a unit that is its own repository is untouched by any of this", () -> {

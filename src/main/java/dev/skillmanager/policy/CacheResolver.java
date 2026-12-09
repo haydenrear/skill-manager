@@ -480,13 +480,18 @@ public final class CacheResolver {
     }
 
     private static Statement of(CacheDescription d, CacheClass cls, String table) {
+        // MRC-21 (#504), MAN-9: the creation layer's origin already ends in
+        // its table (`…/home.policy.toml [cache.creation]`), and it was
+        // printed twice.
+        String where = d.origin() != null && d.origin().endsWith(table) ? d.origin()
+                : d.origin() + " " + table;
         Mode explicit = d.classes().get(cls);
         if (explicit != null) {
-            return new Statement(explicit, d.origin() + " " + table + " " + cls.wire());
+            return new Statement(explicit, where + " " + cls.wire());
         }
         Mode viaProfile = d.mode(cls);
         return viaProfile == null ? null
-                : new Statement(viaProfile, d.origin() + " " + table + " use = \"" + d.use() + "\"");
+                : new Statement(viaProfile, where + " use = \"" + d.use() + "\"");
     }
 
     // ---------------------------------------------------------------- accessors

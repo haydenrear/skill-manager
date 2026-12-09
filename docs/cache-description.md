@@ -35,6 +35,14 @@ Built-in profiles: `full` (every class `private`; the default layer) and
 `cheap` (`link` for every class that can be a link: all but `units`, which it
 does not name).
 
+`private` says where a class's trees live, not that they are there. A home made
+by `home clone` under `full` holds `pm` and the units, and for `skill-script`,
+`uv-tools`, `npm` and `tools` an entry point per tool with **no tree behind
+it**: a cold shim that exits 86 and prints the `skill-manager build <id>` line
+which builds it. Nothing is built by running the tool, and nothing is built at
+clone time. `skill-manager build --stale` (or `sync`) builds every one; see
+"What is and is not built" below.
+
 ## Types (`dev.skillmanager.policy`)
 
 ```java
@@ -265,7 +273,13 @@ MRC-11 fields. Per class: `applied` (the shape record's row, or null),
 disk) and `in_sync`. Top level: `apply_needed` (classes whose description and
 shape differ), `apply_command` (null when none) and `defers_unbuilt` (whether
 a declared, unbuilt artifact is normal here; a class no layer names then reads
-`private (default)` and is still built on demand). On failure with
+`private (default)` and its trees are still left unbuilt until `skill-manager
+build` is run for them: `cache apply` does not install them). For `repos` the
+row is answered per repository: `mode`, `layer` and `source` are what the
+repositories this home holds resolve to (the mono-repo's manifest is a layer),
+`observed` is how they are held, and `repos[]` lists each one (`name`,
+`holding`, `held_as`, `mode`, `layer`, `source`). `apply_needed` names `repos`
+only when `cache apply` has a move to make for it. On failure with
 `--json` the document is `{"error": "<code>", "message": "..."}`.
 
 ## Clone under a description
@@ -318,6 +332,27 @@ parent said nothing about, and the project layer decides
 | `link` | symbolic link to the parent home's tree | link | n/a | a record per mono-repo; no `repos/` |
 | `lazy` | left out; entry points become cold shims | left out | n/a | n/a |
 | `none` | left out; a use that needs it is refused | left out | n/a | left out |
+
+### What is and is not built
+
+A clone leaves `skill-script`, `uv-tools`, `npm` and `tools` trees out under
+every mode but `link`. Each entry point in `bin/cli` whose tree is not in the
+copy is replaced by a cold shim, whether it was a link into the tree, a wrapper
+holding the tree's absolute path, or a wrapper that names the tree relative to
+the home it stands in (`rel="cache/<tree>/…"`, the form `ShimHomeContract` asks
+for). The cold shim prints the artifact id and the command; **running it builds
+nothing**. To build:
+
+```
+skill-manager build <artifact-id>      # one tool; the id is in the cold shim's message
+skill-manager build --stale            # everything this home declares and does not hold
+```
+
+`build` treats an entry point whose tree is absent as stale and rebuilds it
+without `--force`, and `home verify` reports a wrapper whose target is absent
+(`<entry> -> <path>`, exit 1) with the `build` command for the artifact that
+owns it. With `skill-script = shared` the rebuild is an install like any other
+and takes the store entry when one exists.
 
 - `repos` is never copied and never a symbolic link (MRC-10). Each mono-repo
   the parent holds is resolved on its own, because its manifest is a layer,
@@ -408,6 +443,12 @@ has nothing to do.
 | `lazy` | removed once proven; entry points become cold shims. A tree in a class last shaped `lazy`, or never shaped, stays: it is what first use built | link removed; cold shims | nothing |
 | `none` | removed once proven, with its `bin/cli` entries | link and entries removed | nothing |
 
+Classes are reshaped in dependency order, not table order: `pm`, `tools`,
+`skill-script`, `uv-tools`, `npm`, `units`, `repos`. A backend of `uv-tools` or
+`npm` runs the bundled package managers out of `pm/` and is refused while `pm`
+is still a link, so `pm` is given its own tree first and one apply is enough
+(MRC-21). `--dry-run` and the JSON list the classes in that order.
+
 **Proof before delete.** A tree is removed only when one of these holds, and
 the step says which:
 
@@ -435,6 +476,19 @@ afterwards is named in the refusal.
 Otherwise the whole class is refused, naming the path and the reason, and the
 exit code is 1.
 
+**Entry points are under the same rule** (MRC-21). `-> none` removes a tool's
+`bin/cli/<name>` and `-> lazy` replaces it with a cold shim; `-> private` and
+`-> shared` put the installed one back over whatever stands there. Before any
+of those, a regular file at `bin/cli/<name>` must be one of: the file an
+install or materialization recorded (`cache/tree-records/bin__cli__<name>.json`,
+written beside the tree's record); the same bytes the parent home holds at that
+path; or an unchanged copy of the store entry's. A link and a cold shim need no
+proof. A file that is none of those (a wrapper somebody edited, a script some
+other tool put there) is **kept**: copied to `bin/cli/.<name>.kept-<digest>`
+by a `keep-aside` step before the step that replaces it, and named in a
+warning. The class is not refused for it. A failure later in the class puts
+the entry point back and removes the copy.
+
 **Proof before publishing.** A tree becomes a store entry (`shared`, no entry
 for its key yet) only under the same proof: the key is derived from the inputs
 alone, and every home with those inputs takes the entry without an install
@@ -457,20 +511,63 @@ record written, whatever happens to the copies set aside: one that cannot be
 deleted is named in a warning, the journal stays (saying committed), and the
 next apply removes it and undoes nothing.
 
-**Not reshaped.** `units`; `[[cache.dir]]` directories; and `repos`, which is
-skipped in a whole-home apply and refused with `--class repos`: a checkout is
-moved by the repository and home sync verbs.
+**Not reshaped.** `units` and `[[cache.dir]]` directories.
+
+**`repos`: one move.** A mono-repo this home holds as a **link** (a record
+that reads the parent home's checkout) is given a checkout of its own when its
+description now says `shared` or `private`: a `provision-checkout` step per
+repository, the same provisioning `home clone` does (a detached git worktree of
+the primary clone for `shared`, a full clone for `private`, at the commit the
+parent's checkout holds). This is what the refusal a linked checkout gives a
+write prints:
+
+```
+skill-manager cache set repos shared --home <home>
+skill-manager cache apply --home <home>
+```
+
+Nothing is deleted by it. Before any repository moves, every one the class
+would move is checked: still a link, a parent home that holds it with a
+readable checkout (or as its project), nothing at its `repos/<name>`. If any check fails the class fails and every repository still
+links. A failure while a checkout is being placed removes only the checkout
+that step placed, and only while the home's records still say link. Once a
+repository has its checkout, the home is removed from the primary clone's list
+of linkers, and its member records, which did not change, are read from its own
+checkout.
+
+Repositories are moved one at a time. A failure after an earlier repository
+was given its checkout (git refusing the second, say) does not take the first
+away: it is now a git repository the home reads, and `cache apply` removes no
+checkout. The class reports FAILED with `repos was applied in part`, naming
+each repository given a checkout (and what it is held as now) and each one
+still linking, and the applied-shape record is restated from the holdings.
+Running `cache apply` again moves the rest.
+
+Every other move of a checkout (worktree to clone, a checkout to a link, a
+checkout to nothing) is **not** made by `cache apply`: those delete a checkout,
+which is `repo release`'s decision and custody check. The class is then skipped
+in a whole-home apply and refused with `--class repos`, `cache describe` shows
+it not in sync with a note naming `skill-manager repo release <name>` followed
+by the install, and `apply_needed` does not list it.
 
 `cache apply --json` is `cache-apply/v1`: `home`, `parent_home`, `dry_run`,
 `recovered`, `changes`, `bytes_freed`, `bytes_needed`, `problems`, and per
 class `from`, `to`, `layer`, `source`, `outcome` (`applied`, `unchanged`,
 `planned`, `refused`, `skipped`, `failed`), `refusal`, `skipped`, `error`,
 `bytes_freed`, `bytes_freed_measured`, `bytes_needed`, `bytes_needed_known`,
-`notes` and `steps[]` (`action`, `path`, `target`, `detail`, `tool`,
+`notes` and `steps[]` (`action`, including `keep-aside` and `provision-checkout`, `path`, `target`, `detail`, `tool`,
 `store_key`, `bytes_freed`, `bytes_needed`). Exit 0, 1 on a refusal or
 failure, 2 for an unknown class or not a home. A frozen home is refused.
 
 ### The shape record
+
+For `repos` the row is written from what the home holds when the clone or the
+apply finished, not from the home's own layer: a home whose repositories are
+git worktrees records `shared`. A home whose repositories are held in
+different modes (each manifest is a layer) records `mixed`: the record names no
+single mode, and the per-repository rows of `cache describe` and `cache report`
+say how each is held. `cache describe`, `cache report`, this record (which
+`skt status` prints) and `repo show` read one answer (`policy/ReposShape`).
 
 `cache/applied-shape.json` (`policy/CacheShapeRecord`) is the model's `shaped`:
 per class the mode it was last made to match, the deciding layer, who wrote it

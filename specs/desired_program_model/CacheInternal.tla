@@ -126,10 +126,12 @@
 \* one owning unit per slot. "root" stands for a home with no recorded clone
 \* source; a project home made by `project resolve` (parentless, yet governed
 \* by the project layer) is not in the chain. NotReshapedByApply stands for
-\* everything `cache apply` leaves alone: the repos class (a checkout is moved
-\* by the repository and home-sync verbs -- MonoRepoSyncInternal, where a link
-\* is a RECORD and never a symbolic link), units, and [[cache.dir]] declared
-\* directories. Not modelled: which modes a class honours (units: private
+\* everything `cache apply` never moves or removes: the repos class (a checkout
+\* is moved by the repository and home-sync verbs -- MonoRepoSyncInternal,
+\* where a link is a RECORD and never a symbolic link), units, and
+\* [[cache.dir]] declared directories. MRC-21: a slot of that set held as a
+\* LINK is given a tree of its own when its mode becomes private or shared
+\* (ProvisionsFromLink); that adds a tree and removes none. Not modelled: which modes a class honours (units: private
 \* only; repos: not lazy), `lazy_artifacts` as a statement of the home layer
 \* (it is folded into own[h]; the clone no longer writes the key, and
 \* DefersUnbuiltArtifacts is the tier default that replaced it), path repair
@@ -624,13 +626,26 @@ Proven(h, c) ==
 \*   to private -- an own tree stays and its store reference is released
 \*   to lazy, none -- an own tree is removed once proven
 \* REFUSED, whole slot, nothing changed: a slot apply does not reshape
-\* (NotReshapedByApply), and a tree no proof covers.
+\* (NotReshapedByApply) unless it is ProvisionsFromLink, and a tree no proof
+\* covers.
+\* MRC-21 (#504, MAN-5). The ONE move apply makes in a slot it otherwise
+\* leaves alone: a home that holds the slot as a link (for repos, a record
+\* that reads the parent's checkout) and whose description now says private or
+\* shared is GIVEN a tree of its own. Nothing is removed by it. This is the
+\* remedy the refusal of a write through that link prints; before MRC-21 the
+\* refusal printed `cache set` alone and apply refused the slot.
+ProvisionsFromLink(h, c) ==
+  /\ c \in NotReshapedByApply
+  /\ tree[h][c].kind = "link"
+  /\ Target(h, c) \in {"private", "shared"}
+
 PlanApply(h, c) ==
   LET m == Target(h, c)
       t == tree[h][c]
       f == current[c]
       removes == OwnTree(t) /\ m \in {"link", "lazy", "none"}
-      new == CASE m = "link" ->
+      new == IF ProvisionsFromLink(h, c) THEN Installed(h, f) ELSE
+             CASE m = "link" ->
                     IF ParentHolds(h, c) THEN LinkTo(h) ELSE Absent(h)
                [] m = "private" ->
                     IF OwnTree(t) THEN Installed(h, Content(t)) ELSE Absent(h)
@@ -644,6 +659,7 @@ PlanApply(h, c) ==
   IN [outcome |->
         IF m = shaped[h][c] THEN "nothing"
         ELSE IF c \in NotReshapedByApply /\ ApplyScope = "MOVABLE_CLASSES"
+                /\ ~ProvisionsFromLink(h, c)
           THEN "refuse"
         ELSE IF removes /\ ~Proven(h, c) /\ ApplyDeletePolicy = "PROVEN_ONLY"
           THEN "refuse"
@@ -957,11 +973,16 @@ ApplyingTwiceChangesNothing ==
   (event # NoEvent /\ event.type = "applied") =>
     PlanApply(event.by, event.class).outcome = "nothing"
 
-\* (11, MRC-11) `cache apply` NEVER RESHAPES WHAT IT DOES NOT OWN: a checkout
-\* (the repos class), a unit tree, a declared cache directory.
+\* (11, MRC-11; restated by MRC-21) `cache apply` NEVER MOVES OR REMOVES WHAT
+\* IT DOES NOT OWN: a checkout (the repos class), a unit tree, a declared cache
+\* directory. The one apply such a slot takes is ProvisionsFromLink: the slot
+\* held a link, so the home held no bytes of its own for it, and it holds a
+\* tree of its own afterwards. Read from the journal, which holds the slot as
+\* it was for exactly as long as the apply is in flight.
 ApplyNeverReshapesAnUnmovableClass ==
-  (event # NoEvent /\ event.type = "applied") =>
-    event.class \notin NotReshapedByApply
+  (journal # NoJournal /\ journal.class \in NotReshapedByApply) =>
+    /\ journal.tree.kind = "link"
+    /\ OwnTree(tree[journal.home][journal.class])
 
 \* (12, MRC-11) A DRY RUN IS THE REAL RUN'S PLAN: what --dry-run said of a
 \* slot is what an apply would do to it now.

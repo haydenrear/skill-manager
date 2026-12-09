@@ -85,7 +85,11 @@ public final class TreeRecord {
     public static void record(Path homeRoot, String rel, String by) throws IOException {
         Path home = homeRoot.toAbsolutePath().normalize();
         Path tree = home.resolve(rel);
-        if (!Files.isDirectory(tree, LinkOption.NOFOLLOW_LINKS)) {
+        // MRC-21 (#504), MAN-2: an entry point (bin/cli/<name>) is one regular
+        // file an install wrote outside its tree. It is recorded the same way,
+        // as a "tree" of one file whose path within it is empty.
+        boolean single = Files.isRegularFile(tree, LinkOption.NOFOLLOW_LINKS);
+        if (!single && !Files.isDirectory(tree, LinkOption.NOFOLLOW_LINKS)) {
             forget(home, rel);
             return;
         }
@@ -94,7 +98,7 @@ public final class TreeRecord {
         doc.put("tree", rel);
         doc.put("recorded_at", Instant.now().toString());
         doc.put("by", by);
-        doc.put("files", manifest(home, tree));
+        doc.put("files", single ? Map.of(FILE_ITSELF, fileEntry(home, tree)) : manifest(home, tree));
         Path file = file(home, rel);
         Files.createDirectories(file.getParent());
         Path temp = file.resolveSibling(file.getFileName() + ".tmp-" + System.nanoTime());
@@ -167,6 +171,14 @@ public final class TreeRecord {
                     + "cannot be shown to be what an install produces";
         }
         Path tree = home.resolve(rel);
+        if (root.equals(rel) && recorded.containsKey(FILE_ITSELF)) {
+            // The record of a single file (an entry point).
+            if (!Files.isRegularFile(tree, LinkOption.NOFOLLOW_LINKS)) {
+                return rel + " was recorded as a file and is no longer one";
+            }
+            return recorded.get(FILE_ITSELF).equals(fileEntry(home, tree)) ? null
+                    : rel + " was changed after the install";
+        }
         if (!Files.isDirectory(tree, LinkOption.NOFOLLOW_LINKS)) {
             return rel + " is not a directory of this home";
         }
@@ -207,6 +219,13 @@ public final class TreeRecord {
         } catch (IOException | RuntimeException unreadable) {
             return null;
         }
+    }
+
+    /** The key of a single recorded file within its own record. */
+    private static final String FILE_ITSELF = "";
+
+    private static String fileEntry(Path home, Path file) throws IOException {
+        return (Files.isExecutable(file) ? "x:" : "f:") + digest(file, Files.size(file), spellings(home));
     }
 
     private static Map<String, String> manifest(Path home, Path tree) throws IOException {

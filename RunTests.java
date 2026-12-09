@@ -265,6 +265,7 @@ public class RunTests {
         failures += dev.skillmanager.store.FetcherGitCloneTest.run();
         failures += dev.skillmanager.store.HomePathsTest.run();
         failures += dev.skillmanager.store.HomeCloneTest.run();
+        failures += dev.skillmanager.store.PathMentionTest.run();
         failures += dev.skillmanager.commands.HomeVerifyReportTest.run();
         // HIS-21 (#253): the four diagnostics that reported something that was
         // not so. DEF-102 lives in the execution strategy; DEF-105 and DEF-106
@@ -294,6 +295,9 @@ public class RunTests {
         // MRC-10 (#473): the mono-repo manifest, install, the one locator, both layouts, `repo show`.
         failures += dev.skillmanager.monorepo.MonoRepoManifestTest.run();
         failures += dev.skillmanager.monorepo.MonoRepoInstallTest.run();
+        // MRC-21 (#504): the repos cache class reads the same everywhere, and
+        // the remedy a linked checkout's refusal prints gives it a checkout.
+        failures += dev.skillmanager.monorepo.MonoRepoCacheClassTest.run();
         // MRC-13 (#476): [build], the pinned runner, its store per cache mode, target artifacts, the run log.
         failures += dev.skillmanager.monorepo.MonoRepoBuildTest.run();
         failures += dev.skillmanager.monorepo.MonoRepoSyncPublishTest.run();

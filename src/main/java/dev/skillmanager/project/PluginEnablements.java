@@ -238,6 +238,77 @@ public final class PluginEnablements {
         return new Reconciled(pruned, disabled, released, notes);
     }
 
+    // ========================================================== misdirected
+
+    /**
+     * An agent whose config this process would write for {@code store} is the
+     * operator's user scope, and the home is not the root home.
+     *
+     * @param agent    {@code claude} or {@code codex}
+     * @param variable the environment variable that decided it
+     * @param pointsAt the user-scope directory it names
+     * @param own      this home's own directory for that agent
+     */
+    public record Misdirected(String agent, String variable, Path pointsAt, Path own) {
+
+        /** One line for the operator: what was not done, why, and the command form that works. */
+        public String message(Path storeRoot) {
+            return agent + ": $" + variable + " is " + pointsAt + ", the user-scope directory, and "
+                    + "this home (" + storeRoot + ") is not the root home. Enabling this home's "
+                    + "plugin copies there would load them in every session beside the root "
+                    + "home's, and nothing would remove them: not registered. This home's own "
+                    + "directory is " + own + " — rerun with " + variable + "=" + own
+                    + " (or with " + variable + " unset and " + SkillStore.HOME_ENV + "=" + storeRoot
+                    + ")";
+        }
+    }
+
+    /**
+     * MRC-21 (#504), MAN-11: the agents whose registration must not be made.
+     *
+     * <p>MRC-4 keeps one copy of a plugin in force by writing a disabling entry
+     * into the config of the more specific home. That needs the home to HAVE a
+     * config of its own. A shell that exports {@code CLAUDE_CONFIG_DIR} or
+     * {@code CODEX_HOME} for the operator's user scope hands every home that
+     * one file: each {@code refresh-plugins} then enabled its own copy at user
+     * scope, no disabling entry could be written there (correctly — it would
+     * switch the root home's plugin off everywhere), and three homes left
+     * three enabled copies that no later refresh removed or reported.
+     *
+     * <p>So the registration is refused for that agent, with the variable and
+     * the directory that is this home's. Nothing is weakened: a home whose
+     * agent directory is its own, and the root home, are untouched.
+     */
+    public static List<Misdirected> misdirected(SkillStore store) {
+        if (new PluginMarketplace(store).name().equals(PluginMarketplace.NAME)) return List.of();
+        Path userHome = AgentHomes.userHome();
+        Path homeRoot = AgentHomes.homeRootFor(store.root());
+        List<Misdirected> out = new ArrayList<>();
+        Path userClaude = userHome.resolve(AgentHomes.CLAUDE_DIR_NAME);
+        Path ownClaude = homeRoot.resolve(AgentHomes.CLAUDE_DIR_NAME);
+        Path claudeDir = AgentHomes.claude().configDir();
+        if (!sameFile(ownClaude, userClaude) && sameFile(claudeDir, userClaude)) {
+            out.add(new Misdirected("claude",
+                    AgentHomes.resolve(AgentHomes.CLAUDE_CONFIG_DIR) != null
+                            ? AgentHomes.CLAUDE_CONFIG_DIR : AgentHomes.CLAUDE_HOME,
+                    claudeDir, AgentHomes.resolve(AgentHomes.CLAUDE_CONFIG_DIR) != null
+                            ? ownClaude : homeRoot));
+        }
+        Path userCodex = userHome.resolve(".codex");
+        Path ownCodex = homeRoot.resolve(".codex");
+        Path codexDir = HarnessPluginCli.Codex.codexConfigPath().getParent();
+        if (!sameFile(ownCodex, userCodex) && sameFile(codexDir, userCodex)) {
+            out.add(new Misdirected("codex", AgentHomes.CODEX_HOME, codexDir, ownCodex));
+        }
+        return out;
+    }
+
+    /** {@link #misdirected} for one agent id, or null. */
+    public static Misdirected misdirected(SkillStore store, String agentId) {
+        for (Misdirected m : misdirected(store)) if (m.agent().equals(agentId)) return m;
+        return null;
+    }
+
     /**
      * The keys to switch off: for each plugin this config ENABLES from
      * {@code identity}, its copy in every less specific marketplace, and every
@@ -354,6 +425,33 @@ public final class PluginEnablements {
                     && h.event().equals(event)).count();
         }
 
+        /**
+         * MRC-21 (#504), MAN-11: each plugin a session loads more than one
+         * copy of from skill-manager marketplaces at USER scope, as one line
+         * naming the copies. One home's copy belongs at user scope (the root
+         * home's); the report used to list the copies and say nothing.
+         */
+        public List<String> severalAtUserScope() {
+            Map<String, List<String>> byPlugin = new LinkedHashMap<>();
+            for (Copy c : copies) {
+                if (!c.inForce() || !"user".equals(c.scope())) continue;
+                if (!MarketplaceRegistrations.skillManagerMarketplace(c.marketplace(), null)) continue;
+                byPlugin.computeIfAbsent(c.agent() + ": " + c.plugin(), k -> new ArrayList<>()).add(c.id());
+            }
+            List<String> out = new ArrayList<>();
+            for (Map.Entry<String, List<String>> e : byPlugin.entrySet()) {
+                if (e.getValue().size() < 2) continue;
+                out.add(e.getKey() + " is enabled at user scope from " + e.getValue().size()
+                        + " skill-manager marketplaces (" + String.join(", ", e.getValue())
+                        + "): a session loads every one. Only the root home's ("
+                        + e.getKey().substring(e.getKey().indexOf(": ") + 2) + "@" + PluginMarketplace.NAME
+                        + ") belongs there; the others were enabled by a home run with the "
+                        + "user-scope agent directory exported. Remove each from the user-scope "
+                        + "config's enabled plugins.");
+            }
+            return out;
+        }
+
         /** The report as JSON. The three metric names are stable: the session-hooks graph reads them. */
         public String toJson() {
             ObjectNode root = JSON.createObjectNode();
@@ -370,6 +468,8 @@ public final class PluginEnablements {
             metrics.put("stale_enablements", staleEnablements.size());
             metrics.put("stale_hook_states", staleHookStates.size());
             metrics.put("plugin_copies_in_force", copies.stream().filter(Copy::inForce).count());
+            metrics.put("plugins_with_several_user_scope_copies", severalAtUserScope().size());
+            root.set("severalAtUserScope", JSON.valueToTree(severalAtUserScope()));
             root.set("copies", JSON.valueToTree(copies));
             root.set("hooks", JSON.valueToTree(hooks));
             root.set("staleEnablements", JSON.valueToTree(staleEnablements));

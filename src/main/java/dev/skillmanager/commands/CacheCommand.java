@@ -11,6 +11,7 @@ import dev.skillmanager.policy.CacheResolver.DirDecision;
 import dev.skillmanager.policy.CacheResolver.Layer;
 import dev.skillmanager.policy.CacheShapeRecord;
 import dev.skillmanager.policy.HomePolicy;
+import dev.skillmanager.policy.ReposShape;
 import dev.skillmanager.store.NotAHomeException;
 import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.SkillStore;
@@ -841,7 +842,7 @@ public final class CacheCommand implements Callable<Integer> {
         // MRC-11: the description beside the shape the home was last made to
         // match. `defers_unbuilt` is the tier default the description does not
         // carry (MRC-5-DF-02): a class no layer names reads `private (default)`
-        // and, in a home that defers, is still built on demand.
+        // and, in a home that defers, is left unbuilt until `build` is run.
         boolean defers;
         try {
             defers = CacheResolver.defersArtifacts(store);
@@ -853,18 +854,32 @@ public final class CacheCommand implements Callable<Integer> {
         List<String> pending = new ArrayList<>();
 
         List<Map<String, Object>> classes = new ArrayList<>();
+        // MRC-21 (#504), MAN-3: repos is answered per repository, from what
+        // the home holds; the same reader `cache report` and `cache apply` use.
+        List<ReposShape.Held> held = ReposShape.of(store);
         for (CacheClass cls : CacheClass.values()) {
-            Decision d = resolver.resolve(cls);
+            Decision d = cls == CacheClass.REPOS
+                    ? ReposShape.decision(resolver.resolve(cls), held) : resolver.resolve(cls);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("class", cls.wire());
             row.put("mode", d.mode().wire());
             row.put("layer", d.layer().wire());
             row.put("source", d.source());
             List<String> notes = new ArrayList<>(d.notes());
+            if (cls == CacheClass.REPOS) {
+                for (ReposShape.Held each : held) {
+                    String unmoved = ReposShape.unmovedNote(store, each);
+                    if (unmoved != null) notes.add(unmoved);
+                }
+            }
             boolean provisioned = CacheResolver.LAZY_ARTIFACT_CLASSES.contains(cls);
             if (defers && provisioned && d.layer() == Layer.DEFAULT) {
+                // MRC-21 (#504), MAN-1/MAN-14: nothing builds a tree when its
+                // tool is run. The entry point is a cold shim naming the command.
                 notes.add("no layer names this class; this home defers unbuilt artifacts, so a "
-                        + "tree that is not here is built on demand, not by `cache apply`");
+                        + "tree that is not here stays unbuilt (its entry point names the "
+                        + "command) until `skill-manager build` is run for it; `cache apply` "
+                        + "does not build it");
             }
             if (d.mode() == Mode.LAZY && provisioned
                     && "private".equals(CacheReshaper.observed(store, cls))) {
@@ -877,7 +892,10 @@ public final class CacheCommand implements Callable<Integer> {
             row.put("observed", CacheReshaper.observed(store, cls));
             boolean inSync = CacheReshaper.inSync(store, cls, d.mode(), applied);
             row.put("in_sync", inSync);
-            if (!inSync) pending.add(cls.wire());
+            // Pending only where `cache apply` has something to do: for repos
+            // that is a link whose description now says a checkout of its own.
+            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(held) : !inSync) pending.add(cls.wire());
+            if (cls == CacheClass.REPOS) row.put("repos", ReposShape.rows(held));
             Map<String, Object> declared = new LinkedHashMap<>();
             for (Layer layer : Layer.values()) {
                 Mode said = resolver.declared(layer, cls);
@@ -1035,13 +1053,24 @@ public final class CacheCommand implements Callable<Integer> {
             System.out.printf("%-13s %-8s %-10s %s%n",
                     row.get("class"), row.get("mode"), row.get("layer"), row.get("source"));
             Map<String, Object> applied = (Map<String, Object>) row.get("applied");
+            boolean applies = ((List<String>) report.get("apply_needed")).contains(row.get("class"));
             if (!Boolean.TRUE.equals(row.get("in_sync"))) {
                 System.out.println("    applied: " + (applied == null
                         ? "nothing recorded; the home holds it as " + row.get("observed")
                         : applied.get("mode") + " (by " + applied.get("by") + ")")
-                        + " — differs from the description: run `skill-manager cache apply`");
+                        + " — differs from the description"
+                        + (applies ? ": run `skill-manager cache apply`"
+                                : "; cache apply does not make this move (see the note)"));
             } else if (applied != null) {
                 System.out.println("    applied: " + applied.get("mode") + " (by " + applied.get("by") + ")");
+            }
+            if (row.get("repos") instanceof List<?> repos) {
+                for (Object each : repos) {
+                    Map<String, Object> repo = (Map<String, Object>) each;
+                    System.out.println("    " + repo.get("name") + ": held as " + repo.get("holding")
+                            + " (" + repo.get("held_as") + "); resolves to " + repo.get("mode")
+                            + " (" + repo.get("layer") + ")");
+                }
             }
             printOccupies((List<Map<String, Object>>) row.get("occupies"));
             if (row.get("shared_effect") != null) {

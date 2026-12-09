@@ -354,6 +354,92 @@ public final class CacheApplyReportTest {
             assertTrue(Files.isDirectory(lazy.root().resolve(TREE)), "lazy: the tree its first use built stays");
         });
 
+        // MRC-21 (#504), MAN-2. The entry point is outside the tree's record, so
+        // the proof that guarded the tree said nothing about it: -> none deleted
+        // and -> lazy overwrote a wrapper the operator had edited.
+        suite.test("MAN-2: -> none and -> lazy keep a copy of an entry point nothing proves is the install's", () -> {
+            Scene scene = Scene.create();
+            SkillStore none = scene.home("none", null, "");
+            SkillStore lazy = scene.home("lazy", null, "");
+            SkillStore clean = scene.home("clean", null, "");
+            for (SkillStore each : List.of(none, lazy, clean)) {
+                installAndRecord(each);
+                apply(each, false);
+            }
+            String edit = "# the operator's line\n";
+            for (SkillStore each : List.of(none, lazy)) {
+                Path entry = each.cliBinDir().resolve(TOOL);
+                Files.writeString(entry, Files.readString(entry) + edit);
+            }
+            String edited = Files.readString(none.cliBinDir().resolve(TOOL));
+            set(none, "skill-script", "none");
+            set(lazy, "skill-script", "lazy");
+            set(clean, "skill-script", "none");
+
+            List<String> planned = of(apply(none, true), CacheClass.SKILL_SCRIPT).plan().steps().stream()
+                    .map(CacheReshaper.Step::line).toList();
+            assertEquals(edited, Files.readString(none.cliBinDir().resolve(TOOL)), "the dry run changed nothing");
+            CacheReshaper.Result gone = apply(none, false);
+            assertEquals(Outcome.APPLIED, of(gone, CacheClass.SKILL_SCRIPT).outcome(),
+                    "none: applied: " + of(gone, CacheClass.SKILL_SCRIPT).error());
+            assertEquals(planned, of(gone, CacheClass.SKILL_SCRIPT).plan().steps().stream()
+                    .map(CacheReshaper.Step::line).toList(), "none: the dry run listed the real run");
+            assertEquals(List.of(Action.REMOVE_TREE, Action.KEEP_ASIDE, Action.REMOVE_BIN),
+                    of(gone, CacheClass.SKILL_SCRIPT).plan().steps().stream()
+                            .map(CacheReshaper.Step::action).toList(), "none: the copy is kept before the removal");
+            assertFalse(Files.exists(none.cliBinDir().resolve(TOOL), LinkOption.NOFOLLOW_LINKS),
+                    "none: the entry point is gone from its name");
+            assertEquals(List.of(edited), keptCopies(none), "none: and the operator's file is kept beside it");
+
+            CacheReshaper.Result deferred = apply(lazy, false);
+            assertEquals(List.of(Action.REMOVE_TREE, Action.KEEP_ASIDE, Action.COLD_SHIM),
+                    of(deferred, CacheClass.SKILL_SCRIPT).plan().steps().stream()
+                            .map(CacheReshaper.Step::action).toList(), "lazy: kept, then a cold entry point");
+            assertTrue(ColdArtifactShim.isCold(lazy.cliBinDir().resolve(TOOL)), "lazy: a cold shim stands there");
+            assertEquals(List.of(edited.replace(none.root().toString(), lazy.root().toString())),
+                    keptCopies(lazy), "lazy: and the operator's file is kept beside it");
+
+            // The proof: an entry point that is what its install recorded is removed, no copy.
+            CacheReshaper.Result plain = apply(clean, false);
+            assertEquals(List.of(Action.REMOVE_TREE, Action.REMOVE_BIN),
+                    of(plain, CacheClass.SKILL_SCRIPT).plan().steps().stream()
+                            .map(CacheReshaper.Step::action).toList(), "unedited: nothing to keep");
+            assertEquals(List.of(), keptCopies(clean), "unedited: no copy");
+
+            // A kept copy is not an entry point: the next move of the class leaves it alone.
+            set(none, "skill-script", "private");
+            apply(none, false);
+            set(none, "skill-script", "none");
+            apply(none, false);
+            assertEquals(List.of(edited), keptCopies(none), "the kept copy is still the one copy");
+            assertTrue(HomeCloner.verify(none.root(), false).leaks().isEmpty(),
+                    "home verify: " + HomeCloner.verify(none.root(), false).leaks());
+        });
+
+        suite.test("MAN-2: a failure after the copy was kept puts the entry point back and leaves no copy", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("solo", null, "");
+            installAndRecord(home);
+            apply(home, false);
+            Path entry = home.cliBinDir().resolve(TOOL);
+            Files.writeString(entry, Files.readString(entry) + "# the operator's line\n");
+            String edited = Files.readString(entry);
+            set(home, "skill-script", "none");
+            // The step after the copy fails.
+            CacheReshaper.beforeStep = step -> {
+                if (step.action() == Action.REMOVE_BIN) throw new IOException("injected: the removal failed");
+            };
+            try {
+                CacheReshaper.Result failed = apply(home, false);
+                assertEquals(Outcome.FAILED, of(failed, CacheClass.SKILL_SCRIPT).outcome(), "the class failed");
+            } finally {
+                CacheReshaper.beforeStep = step -> { };
+            }
+            assertEquals(edited, Files.readString(entry), "the entry point is as the operator left it");
+            assertTrue(Files.isDirectory(home.root().resolve(TREE)), "the tree is back");
+            assertEquals(List.of(), keptCopies(home), "and no copy was left behind");
+        });
+
         suite.test("-> none refused when nothing proves the tree can be had again", () -> {
             Scene scene = Scene.create();
             SkillStore home = scene.home("solo", null, "");
@@ -502,6 +588,49 @@ public final class CacheApplyReportTest {
             assertEquals(Outcome.REFUSED, of(refused, CacheClass.PM).outcome(), "a pm that differs is not removed");
             assertContains(of(refused, CacheClass.PM).plan().refusal(), "uv/0.1/bin/extra", "naming the file");
             assertTrue(Files.isRegularFile(child.root().resolve("pm/uv/0.1/bin/extra")), "and it is still there");
+        });
+
+        // MRC-21 (#504), MAN-8. Classes were reshaped in declaration order, with
+        // pm after the classes whose backends need it. After the parent home
+        // moved, the first apply failed on those classes (pm was still a link)
+        // and printed the remedy the operator had just run; the second succeeded.
+        suite.test("MAN-8: pm is reshaped before the classes whose backends need it, so one apply is enough", () -> {
+            Scene scene = Scene.create();
+            SkillStore parent = scene.home("parent", null, "");
+            installAndRecord(parent);
+            Path uv = parent.root().resolve("pm/uv/0.1/bin/uv");
+            Files.createDirectories(uv.getParent());
+            Files.writeString(uv, "#!/bin/sh\necho uv\n");
+            Fs.makeExecutable(uv);
+            Path dest = scene.tmp.resolve("wt/.skill-manager");
+            HomeCloner.cloneHome(parent.root(), dest, HomeCloner.Options.defaults().creation(
+                    new CacheDescription("cheap", Map.of(), Map.of(), List.of(), "test")));
+            SkillStore child = new SkillStore(dest);
+            assertTrue(Files.isSymbolicLink(dest.resolve("pm")) && Files.isSymbolicLink(dest.resolve(TREE)),
+                    "precondition: pm and the tool's tree are links to the parent");
+            // The parent home moves: link cannot be honoured here any more.
+            Files.move(parent.root().getParent(), scene.tmp.resolve("parent-moved"));
+
+            // A backend that needs the bundled package managers, as uv-tools and npm do.
+            CacheReshaper.Options needsPm = CacheReshaper.Options.defaults().provisioner((store, tool) -> {
+                CacheGuard.requireWritable(store, "provisioning " + tool.id(), CacheClass.PM);
+                ClassTools.provision(store, tool);
+            });
+            CacheReshaper.Result dry = CacheReshaper.apply(child, needsPm, true);
+            List<CacheClass> order = dry.plan().classes().stream().map(CacheReshaper.ClassPlan::cls).toList();
+            assertTrue(order.indexOf(CacheClass.PM) < order.indexOf(CacheClass.SKILL_SCRIPT)
+                            && order.indexOf(CacheClass.PM) < order.indexOf(CacheClass.UV_TOOLS)
+                            && order.indexOf(CacheClass.PM) < order.indexOf(CacheClass.NPM),
+                    "the plan (and so the dry run) lists pm before the classes that need it: " + order);
+            CacheReshaper.Result first = CacheReshaper.apply(child, needsPm, false);
+            assertFalse(first.failed(), "the first apply does not fail: " + first.classes().stream()
+                    .filter(c -> c.outcome() == Outcome.FAILED).map(c -> c.plan().cls().wire() + ": " + c.error()).toList());
+            assertEquals(order, first.plan().classes().stream().map(CacheReshaper.ClassPlan::cls).toList(),
+                    "and runs in the order the dry run listed");
+            assertEquals(Outcome.APPLIED, of(first, CacheClass.SKILL_SCRIPT).outcome(), "the tool was provisioned");
+            assertFalse(Files.isSymbolicLink(dest.resolve("pm")), "pm is this home's own");
+            assertContains(runTool(child), dest + "/" + TREE, "and the tool runs from this home");
+            assertFalse(CacheReshaper.apply(child, needsPm, false).plan().changes(), "a second apply has nothing to do");
         });
 
         suite.test("units is never reshaped; repos is refused by name and left alone otherwise", () -> {
@@ -1100,6 +1229,17 @@ public final class CacheApplyReportTest {
                         : Files.isRegularFile(p) ? Files.size(p) + ":" + Files.getLastModifiedTime(p)
                                 + ":" + java.util.Arrays.hashCode(Files.readAllBytes(p))
                         : "<dir>");
+            }
+        }
+        return out;
+    }
+
+    /** The contents of every copy kept beside an entry point in {@code store}'s bin/cli. */
+    private static List<String> keptCopies(SkillStore store) throws IOException {
+        List<String> out = new ArrayList<>();
+        try (Stream<Path> entries = Files.list(store.cliBinDir())) {
+            for (Path each : entries.sorted().toList()) {
+                if (each.getFileName().toString().contains(".kept-")) out.add(Files.readString(each));
             }
         }
         return out;

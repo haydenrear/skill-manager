@@ -78,8 +78,11 @@ public final class CacheReport {
         Reading classTotal = Reading.empty();
         List<Map<String, Object>> classes = new ArrayList<>();
         List<String> pending = new ArrayList<>();
+        List<ReposShape.Held> heldRepos = ReposShape.of(store);
         for (CacheClass cls : CacheClass.values()) {
-            Decision decision = resolver.resolve(cls);
+            // MAN-3: the same answer `cache describe` gives for repos.
+            Decision decision = cls == CacheClass.REPOS
+                    ? ReposShape.decision(resolver.resolve(cls), heldRepos) : resolver.resolve(cls);
             Applied applied = record.get(cls);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("class", cls.wire());
@@ -90,7 +93,8 @@ public final class CacheReport {
             row.put("observed", CacheReshaper.observed(store, cls));
             boolean inSync = CacheReshaper.inSync(store, cls, decision.mode(), applied);
             row.put("in_sync", inSync);
-            if (!inSync) pending.add(cls.wire());
+            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(heldRepos) : !inSync) pending.add(cls.wire());
+            if (cls == CacheClass.REPOS) row.put("repos", ReposShape.rows(heldRepos));
 
             Reading own = Reading.empty();
             long reachable = 0;
@@ -241,7 +245,7 @@ public final class CacheReport {
     public static Map<String, Object> appliedRow(Applied applied) {
         if (applied == null) return null;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("mode", applied.mode().wire());
+        out.put("mode", applied.modeWire());
         out.put("layer", applied.layer());
         out.put("by", applied.by());
         out.put("at", applied.at());

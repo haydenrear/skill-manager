@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static dev.skillmanager._lib.test.Tests.assertContains;
 import static dev.skillmanager._lib.test.Tests.assertEquals;
 import static dev.skillmanager._lib.test.Tests.assertTrue;
 
@@ -33,7 +34,7 @@ public final class PluginEnablementsTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** A driver that records what it was asked to prune and edits nothing. */
-    private static final class RecordingDriver implements HarnessPluginCli.Driver {
+    private static class RecordingDriver implements HarnessPluginCli.Driver {
         final String agent;
         final boolean available;
         final List<String> pruned = new ArrayList<>();
@@ -87,6 +88,39 @@ public final class PluginEnablementsTest {
         void close() {
             h.close();
             AgentHomes.restoreOverrides(displaced);
+        }
+    }
+
+    /** A driver that records every registration it is asked to make. */
+    private static HarnessPluginCli.Driver registering(String agent, List<String> asked) {
+        return new RecordingDriver(agent, true) {
+            @Override public HarnessPluginCli.Result ensureMarketplaceAdded(Path root, String name) {
+                asked.add(agent + ":add");
+                return new HarnessPluginCli.Result(0, "", "");
+            }
+            @Override public HarnessPluginCli.Result reinstallPlugin(String plugin, String name) {
+                asked.add(agent + ":install " + plugin);
+                return new HarnessPluginCli.Result(0, "", "");
+            }
+        };
+    }
+
+    private record Captured(int rc, String text) {}
+
+    private static Captured capture(java.util.concurrent.Callable<Integer> body) throws Exception {
+        java.io.PrintStream out = System.out;
+        java.io.PrintStream err = System.err;
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        try {
+            java.io.PrintStream both = new java.io.PrintStream(buf, true, java.nio.charset.StandardCharsets.UTF_8);
+            System.setOut(both);
+            System.setErr(both);
+            int rc = body.call();
+            both.flush();
+            return new Captured(rc, buf.toString(java.nio.charset.StandardCharsets.UTF_8));
+        } finally {
+            System.setOut(out);
+            System.setErr(err);
         }
     }
 
@@ -356,6 +390,82 @@ public final class PluginEnablementsTest {
                 assertEquals(Boolean.TRUE, MarketplaceRegistrations.claudeEnabledPlugins(f.userSettings())
                         .get("alpha@skill-manager"), "the root's plugin stays on everywhere");
                 assertTrue(r.notes().stream().anyMatch(n -> n.contains("user-scope")), "and it says why: " + r);
+            } finally {
+                f.close();
+            }
+        });
+
+        // MRC-21 (#504), MAN-11.
+        suite.test("MAN-11: refresh-plugins refuses to register a non-root home's plugins at the user scope", () -> {
+            Fixture f = Fixture.create();
+            try {
+                // An operator shell that exports the user-scope directories.
+                AgentHomes.setOverride(AgentHomes.CLAUDE_CONFIG_DIR, f.userHome().resolve(".claude"));
+                AgentHomes.setOverride(AgentHomes.CODEX_HOME, f.userHome().resolve(".codex"));
+                List<String> asked = new ArrayList<>();
+                HarnessPluginCli.Driver claude = registering("claude", asked);
+                HarnessPluginCli.Driver codex = registering("codex", asked);
+                assertEquals(List.of("claude", "codex"), PluginEnablements.misdirected(f.h().store()).stream()
+                        .map(PluginEnablements.Misdirected::agent).toList(), "both agents are detected");
+                HarnessPluginCli.overrideDriversForTesting(List.of(claude, codex));
+                Captured out;
+                try {
+                    out = capture(() -> new HomeCommand.RefreshPluginsCmd(f.h().store()).call());
+                } finally {
+                    HarnessPluginCli.clearDriverOverrideForTesting();
+                }
+                assertEquals(1, out.rc(), "the command refuses: " + out.text());
+                assertEquals(List.of(), asked, "no driver was asked to add a marketplace or install a plugin");
+                assertContains(out.text(), "CLAUDE_CONFIG_DIR", "naming the variable");
+                assertContains(out.text(), AgentHomes.homeRootFor(f.h().store().root()).resolve(".claude").toString(),
+                        "and the directory that is this home's own");
+                assertTrue(!Files.exists(f.userSettings()), "the user-scope settings were not created");
+
+                // The same home with its own agent directories registers as before.
+                AgentHomes.setOverride(AgentHomes.CLAUDE_CONFIG_DIR, f.h().claudeHome().resolve(".claude"));
+                AgentHomes.setOverride(AgentHomes.CODEX_HOME, f.h().codexHome());
+                assertEquals(List.of(), PluginEnablements.misdirected(f.h().store()), "its own directories are fine");
+                HarnessPluginCli.overrideDriversForTesting(List.of(claude, codex));
+                try {
+                    assertEquals(0, capture(() -> new HomeCommand.RefreshPluginsCmd(f.h().store()).call()).rc(), "exit 0");
+                } finally {
+                    HarnessPluginCli.clearDriverOverrideForTesting();
+                }
+                assertTrue(asked.contains("claude:add") && asked.contains("claude:install alpha")
+                        && asked.contains("codex:add"), "and both drivers registered: " + asked);
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("MAN-11: the session report names a plugin enabled at user scope from several homes", () -> {
+            Fixture f = Fixture.create();
+            try {
+                Path other = Files.createTempDirectory("pe-other-");
+                for (String name : List.of("skill-manager", "skill-manager-aaaa1111", "skill-manager-bbbb2222")) {
+                    write(other.resolve(name + "/.claude-plugin/marketplace.json"), """
+                            {"name":"%s","owner":{"name":"skill-manager"},"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}"""
+                            .formatted(name));
+                }
+                write(f.userSettings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@skill-manager": true,
+                            "alpha@skill-manager-aaaa1111": true,
+                            "alpha@skill-manager-bbbb2222": true
+                          },
+                          "extraKnownMarketplaces": {
+                            "skill-manager": {"source": {"source": "directory", "path": "%1$s/skill-manager"}},
+                            "skill-manager-aaaa1111": {"source": {"source": "directory", "path": "%1$s/skill-manager-aaaa1111"}},
+                            "skill-manager-bbbb2222": {"source": {"source": "directory", "path": "%1$s/skill-manager-bbbb2222"}}
+                          }
+                        }""".formatted(other));
+                PluginEnablements.Session session = PluginEnablements.session(f.userHome(), f.userHome(),
+                        f.userHome().resolve(".claude"), f.userHome().resolve(".codex"));
+                assertEquals(1, session.severalAtUserScope().size(), "one line: " + session.severalAtUserScope()
+                        + " copies=" + session.copies());
+                assertContains(session.severalAtUserScope().get(0), "3 skill-manager marketplaces", "with the count");
+                assertContains(session.toJson(), "\"plugins_with_several_user_scope_copies\" : 1", "and a metric");
             } finally {
                 f.close();
             }

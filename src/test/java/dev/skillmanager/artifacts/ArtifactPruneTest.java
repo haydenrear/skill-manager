@@ -51,6 +51,31 @@ public final class ArtifactPruneTest {
                     "reported by id: " + pruned);
         });
 
+        // MRC-21 (#504), MAN-2, found by the artifact-dag graph
+        // (uninstall.prunes.the.subgraph): an install now records the entry
+        // point it wrote, and the record outlived the uninstall that removed
+        // the entry point, so the home was not what it was before the install.
+        suite.test("MRC-21: an uninstalled tool's entry-point record goes with the entry point", () -> {
+            SkillStore store = ArtifactsFixture.seed();
+            dev.skillmanager.model.CliDependency dep = null;
+            for (var unit : store.listInstalledUnits().units()) {
+                for (var each : unit.cliDependencies()) {
+                    if ("skill-script".equals(each.backend())) dep = each;
+                }
+            }
+            assertTrue(dep != null, "the fixture declares a skill-script tool");
+            dev.skillmanager.cli.installer.ClassTools.recordEntryPoint(store, "alpha-script", "install");
+            Path record = dev.skillmanager.store.TreeRecord.file(store.root(), "bin/cli/alpha-script");
+            assertTrue(Files.isRegularFile(record), "precondition: the install recorded its entry point");
+
+            uninstall(store, "alpha");
+            dev.skillmanager.lock.CliDependencyCleaner.pruneIfOrphan(store, "alpha", dep);
+
+            assertFalse(Files.exists(store.cliBinDir().resolve("alpha-script"), LinkOption.NOFOLLOW_LINKS),
+                    "the entry point is removed with its unit");
+            assertFalse(Files.exists(record), "and the record of it is not left describing nothing");
+        });
+
         suite.test("pruning a shim drops its cli-lock.toml row", () -> {
             SkillStore store = ArtifactsFixture.seed();
             record(store);

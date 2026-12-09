@@ -159,6 +159,14 @@ public final class HandlerSubstitutabilityTest {
                         : h.store().pluginsDir().resolve("widget")).toString();
                 assertTrue(r.errorMessage() != null && r.errorMessage().contains(expectedDir),
                         k + ": halt message points at on-disk location (" + expectedDir + ")");
+                // MRC-21 (#504), MAN-12. An install killed part-way leaves the unit
+                // in the store, and this halt is what the rerun meets. "Remove it
+                // first" was its only advice; `sync <unit>` is what completes it.
+                assertTrue(r.errorMessage().contains("skill-manager sync widget"),
+                        k + ": the halt names the command that completes an interrupted install: "
+                                + r.errorMessage());
+                assertTrue(r.errorMessage().contains("skill-manager remove widget"),
+                        k + ": and still the one that reinstalls: " + r.errorMessage());
             });
         }
 

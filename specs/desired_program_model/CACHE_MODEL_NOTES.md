@@ -209,8 +209,10 @@ reported difference to the element named here.
 - `cache apply` is modelled: `PlanApply`, `StartApply`, `CommitApply`,
   `RecoverInterruptedApply`, `DryRunApply`. It deletes a tree only when the
   content is proven to exist elsewhere (`ApplyNeverDeletesUniqueContent`),
-  is idempotent (`ApplyingTwiceChangesNothing`), refuses classes it cannot
-  move (`ApplyNeverReshapesAnUnmovableClass`), plans a dry run with the real
+  is idempotent (`ApplyingTwiceChangesNothing`), never moves or removes a
+  tree of a class it does not own (`ApplyNeverReshapesAnUnmovableClass`; since
+  MRC-21 the one apply such a slot takes is `ProvisionsFromLink`, which gives
+  a link-held slot a tree of its own and removes nothing), plans a dry run with the real
   run's planner (`ADryRunIsTheRealRunsPlan`), and journals
   (`AnInterruptedApplyLeavesTheOldShapeOrTheNew`).
 - The shape record is written by clone AND by apply (`ShapeRecordPolicy`).

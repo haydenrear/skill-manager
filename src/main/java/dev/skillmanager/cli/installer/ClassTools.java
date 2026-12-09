@@ -182,11 +182,44 @@ public final class ClassTools {
                 if (classTree != null && Files.isSymbolicLink(home.resolve(classTree))) continue;
                 TreeRecord.record(home, root, "install");
             }
+            recordEntryPoint(store, binary, "install");
         } catch (IOException | RuntimeException failed) {
             dev.skillmanager.util.Log.warn("cli: could not record what %s installed (%s); cache "
                     + "apply will not remove or publish its tree until it is installed again",
                     dep.name(), failed.getMessage());
         }
+    }
+
+    /**
+     * Record the entry point {@code bin/cli/<binary>} as it stands, when it is
+     * a regular file (MRC-21 #504, MAN-2). A wrapper an install writes there is
+     * outside every tree record, so nothing could show that the file
+     * {@code cache apply} was about to remove or replace was the one the
+     * install wrote and not one edited since. A link holds no bytes of its own
+     * and a cold shim is generated: neither is recorded.
+     */
+    public static void recordEntryPoint(SkillStore store, String binary, String by) {
+        if (binary == null || binary.isBlank()) return;
+        Path home = store.root().toAbsolutePath().normalize();
+        Path entry = store.cliBinDir().resolve(binary);
+        String rel = entryPointRel(binary);
+        try {
+            if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
+                    && !dev.skillmanager.artifacts.ColdArtifactShim.isCold(entry)) {
+                TreeRecord.record(home, rel, by);
+            } else {
+                TreeRecord.forget(home, rel);
+            }
+        } catch (IOException | RuntimeException failed) {
+            dev.skillmanager.util.Log.warn("cli: could not record the entry point %s (%s); cache "
+                    + "apply keeps a copy of it aside before it removes or replaces it",
+                    rel, failed.getMessage());
+        }
+    }
+
+    /** Home-relative path of the entry point named {@code binary}. */
+    public static String entryPointRel(String binary) {
+        return "bin/cli/" + binary;
     }
 
     /** The class trees of {@code cls} that {@code shim} runs out of, home-relative. */
@@ -216,6 +249,9 @@ public final class ClassTools {
         if (!Files.isDirectory(bin)) return out;
         try (Stream<Path> entries = Files.list(bin)) {
             for (Path entry : entries.sorted().toList()) {
+                // A dot name is a copy kept or set aside beside an entry point
+                // (.<name>.kept-*, .<name>.replaced-*), never an entry point.
+                if (entry.getFileName().toString().startsWith(".")) continue;
                 boolean into = false;
                 if (Files.isSymbolicLink(entry)) {
                     Path hop = entry;
