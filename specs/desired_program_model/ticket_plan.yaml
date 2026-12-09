@@ -1499,7 +1499,7 @@ tickets:
   - id: MRC-21
     github_issue: https://github.com/haydenrear/skill-manager/issues/504
     title: "Fix what the manual acceptance pass found"
-    status: in_progress
+    status: merged
     role: implementation
     schedule_revision: 7
     wave: 12

@@ -172,3 +172,41 @@ findings:
       a 1 MiB boundary, and the fix (carry the whole dot run, or scan past
       the limit) changes the carry logic of a hot path for a case no home is
       known to hold.
+  - id: MRC-21-DF-09
+    found_at: "2026-12-09"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The repos preflight in cache apply checks only that the parent's
+      skill-manager-repo.toml is readable, not that it parses. With two
+      linked repositories where the second parent's manifest is malformed,
+      the first is given its own checkout before the second fails, and the
+      apply reports "applied in part". Found by the third review of PR #505
+      (review attempt e3u5 follow-up). Fix: parse the manifest in the
+      preflight with MonoRepoParser.load.
+  - id: MRC-21-DF-10
+    found_at: "2026-12-09"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      In a clone that fails verification, if dropping the parent's linker
+      note throws after the link record was marked released, the report and
+      the applied record still say the link was released while the parent's
+      note still names the copy. The log line tells the operator to run
+      repo release. Found by the third review of PR #505. Fix: add the
+      outcome only after dropLinker succeeds, and say "release pending"
+      otherwise.
+  - id: MRC-21-DF-11
+    found_at: "2026-12-09"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      recordReleasedRepos reads applied-shape.json and rewrites it. If the
+      earlier recordAppliedShape write failed (it only warns), read() returns
+      an empty record and the rewrite keeps only the repos row, dropping the
+      other classes' rows. Only reachable after a failed record write in a
+      clone that has already failed verification. Found by the third review
+      of PR #505. Fix: skip the rewrite when the file is absent or unreadable.
