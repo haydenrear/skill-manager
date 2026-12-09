@@ -191,6 +191,21 @@ time, as above:
 | artifact-dag | PASSED | `20261208-232856` |
 | agentic-cache | PASSED | `20261208-233110` (own 6 GiB volume, released after) |
 
+### Second review (F1-F3)
+
+The review of `4ea8c4c1..19632d44` found three more. Each fixed one was red
+first and is green now (`MonoRepoCacheClassTest`, 13 cases).
+
+| id | finding | disposition | test |
+| --- | --- | --- | --- |
+| F1 | after a failed clone released its links, `applied-shape.json` still said `link` for repos and the clone report printed `acme: link (link)` | fixed: the release returns the outcomes it changed (holding none) and the repos row is restated from the holdings, `none` when the copy holds nothing | "MAN-6: a clone that fails verification …" (record, `cache describe` applied column and report row say none and released) |
+| F2 | the R4 preflight checked only that a parent home exists | fixed: it checks the parent holds each repository with a readable checkout (or as its project), as `ProvisionHomeCheckout.provision` needs | "F2: a repository the parent no longer holds is refused before any repository moves" |
+| F3 | the streamed leak scan over-reports `<home>` + 64 or more dots + a name at a read boundary | deferred, MRC-21-DF-08 | none |
+
+Commit `6330c0fc`: `jbang RunTests.java` ALL PASSED (2078 passes, 0 failed);
+home-clone PASSED `20261208-235840`, mono-repo PASSED `20261209-000047`,
+agentic-cache PASSED `20261209-000420` (own volume, released).
+
 ### The two new nodes, seen red and green
 
 Each was run with the fix it pins switched off in the working tree, then with
