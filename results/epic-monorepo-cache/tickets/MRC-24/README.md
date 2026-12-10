@@ -12,7 +12,7 @@ Each item was reproduced as a failing test before its fix, and seen green after.
 | MAN2-6 | `MonoRepoInstallTest` "MAN2-6: …" (red: the offered bare name was itself ambiguous) | `./<unit>` names the unit installed alone; offered by the refusal; accepted by sync, uninstall, remove |
 | MAN2-8, 9, 16 | plugin `test_status.py`, `test_monorepo.py` (5 new cases) | plugin #315: seven-class cache line; parent from `home.provenance.json`; runner read from disk, remedy `repo derive` |
 | MAN2-13 | `CacheApplyReportTest` lazy case (step text and `home clone --help`, the latter seen red against the old HomeCommand) | wording |
-| MAN2-14 | (doc) | docs/mono-repo.md |
+| MAN2-14 | — | deferred (MRC-24-DF-07): the first rewording was untrue against the code (review R2); doc restored |
 | #484-2 | `CacheCommandTest` "review #484-2" | `cacheModes` names the class with an `error` |
 | #484-3 | `CacheCommandTest` "review #484-3" | `cache set`/`profile` call `HomePolicy.requireLive` |
 | #484-5 | `CacheResolverTest` "review #484-5" | an unreachable home link yields to `lazy_artifacts` |
@@ -25,6 +25,14 @@ Each item was reproduced as a failing test before its fix, and seen green after.
 Deferred (with reasons): [`../../deferred/MRC-24.yaml`](../../deferred/MRC-24.yaml):
 MAN2-5 (in `GitOps.commitPaths`, MRC-22's file), MAN2-11, 12, 15, 17, and the
 product half of MAN2-16.
+
+## Review of #510 (three findings, all verified)
+
+| finding | verified by | fix |
+| --- | --- | --- |
+| R1: `./X` became `X` and uninstall/remove/sync acted on a mono-repo `X` | `MonoRepoInstallTest` "review of #510 R1" red: `uninstall ./acme` exited 0 having removed the mono-repo | `UnitLocator.ownRefusal`: `./X` is refused while a mono-repo `X` is installed (they share `installed/X.json`) |
+| R2: the sync doc said unpushed commits merge without `--merge` | code read: `SyncGitHandler` refuses unless the target is strictly ahead | doc restored; MAN2-14 deferred for a reproduction |
+| R3: `--check` met its target on a bounded pass | `model_currency.py --self-test` red (2 failures) | new expectation `pass-bounded[:Name]`; `pass` is not met by a bounded run; `MC_program_promotion.cfg` declared `pass-bounded:PromotionBound` (TLC re-run: as declared) |
 
 ## Validation
 
@@ -43,6 +51,9 @@ product half of MAN2-16.
 | home-clone | PASSED | 20261210-232242 |
 | artifact-dag | PASSED | 20261210-232441 |
 | agentic-cache (6 GiB dedicated volume) | PASSED; `the_gateway_was_stopped`, root deleted | 20261210-233258 |
+| mono-repo (after review fixes) | PASSED | 20261210-234805 |
+
+After the review fixes `jbang RunTests.java` is ALL PASSED again.
 
 - CI on #510: unit tests, agentic-cache, doc-smoke and pytest green.
   "Lint release signal for rebase merge" is red because every commit subject
@@ -52,4 +63,4 @@ product half of MAN2-16.
 ## Temp homes left
 
 Four graph temp homes, `$TMPDIR/sm-testgraph-{2667966950306810993,
-3379077546777470902, 6559980017892113607, 6996146668163910006}`, were left in place.
+3379077546777470902, 6559980017892113607, 6996146668163910006, 5026659388558237405}`, were left in place.
