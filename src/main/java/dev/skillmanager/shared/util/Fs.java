@@ -132,6 +132,37 @@ public final class Fs {
         }
     }
 
+    /**
+     * Replace the content of {@code file} with {@code content} so that a
+     * reader sees the old bytes or the new, never a part (MRC-23, #508): a
+     * sibling temp file, then a rename over the file. A crash or a full disk
+     * leaves the file as it was.
+     *
+     * <p>A symbolic link is written THROUGH, never replaced: the rename lands
+     * on the link's target, in the target's directory, so the link and
+     * whatever else shares the target stay as they were (review #481-4).
+     */
+    public static void writeAtomically(Path file, String content) throws IOException {
+        Path target = file;
+        if (Files.isSymbolicLink(file)) {
+            target = file.toRealPath();
+        }
+        Path dir = target.toAbsolutePath().getParent();
+        if (dir != null) ensureDir(dir);
+        Path tmp = (dir == null ? Path.of(".") : dir)
+                .resolve("." + target.getFileName() + ".tmp-" + ProcessHandle.current().pid() + "-" + System.nanoTime());
+        try {
+            Files.writeString(tmp, content, java.nio.charset.StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException atomicUnsupported) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     public static void ensureDir(Path p) throws IOException {
         if (!Files.exists(p)) Files.createDirectories(p);
     }

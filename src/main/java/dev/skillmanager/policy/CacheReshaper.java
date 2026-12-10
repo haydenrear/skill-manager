@@ -378,6 +378,70 @@ public final class CacheReshaper {
         return new Plan(home, resolver.parentHome(), classes, resolver.problems());
     }
 
+    /**
+     * One tree, or entry point, of a home that nothing proves holds only what
+     * an install wrote (MRC-23, #508, MAN2-4).
+     *
+     * @param cls    the class it belongs to
+     * @param path   home-relative path of the tree, file or entry point
+     * @param reason why it cannot be shown to be what an install produced
+     */
+    public record Unproven(CacheClass cls, String path, String reason) {}
+
+    /** The classes whose trees an install records ({@link TreeRecord}); the ones {@link #unprovenTrees} reads. */
+    public static final List<CacheClass> RECORDED_CLASSES =
+            List.of(CacheClass.SKILL_SCRIPT, CacheClass.UV_TOOLS, CacheClass.NPM);
+
+    /**
+     * Every tree of a recorded class this home holds as its own (not a link),
+     * and every entry point that runs out of one, that removing the home would
+     * destroy work in: the same proof {@code cache apply} asks before it
+     * removes a tree, without the half that asks whether the lock can rebuild
+     * it (a home that is going away is not rebuilt).
+     *
+     * <p>A tree is proven when the parent home holds the same tree, when it
+     * is an unchanged copy of a shared store entry, or when it is file for
+     * file what its install recorded. Anything else is listed, naming the
+     * first path that differs. Reads only.
+     *
+     * <p>{@code home close-out} refuses on a non-empty answer, so a teardown
+     * ({@code skt ticket close}, {@code skt ticket sweep}) does not delete a
+     * hand edit in a cache tree that {@code cache apply} would have refused to
+     * delete.
+     */
+    public static List<Unproven> unprovenTrees(SkillStore store) {
+        Path home = store.root().toAbsolutePath().normalize();
+        CacheResolver resolver;
+        try {
+            resolver = CacheResolver.forHome(store);
+        } catch (IOException | RuntimeException unreadable) {
+            // The record proof needs no description; only the parent's copy does.
+            resolver = CacheResolver.builder().build();
+        }
+        CacheShapeRecord record;
+        try {
+            record = CacheShapeRecord.read(store);
+        } catch (RuntimeException unreadable) {
+            record = null;
+        }
+        List<Unproven> out = new ArrayList<>();
+        for (CacheClass cls : RECORDED_CLASSES) {
+            try {
+                Planner planner = new Planner(store, home, resolver, record, false,
+                        Options.defaults(), cls, false);
+                out.addAll(planner.unproven());
+            } catch (IOException | RuntimeException unreadable) {
+                for (String rel : CacheShape.trees(home, cls)) {
+                    if (Files.isSymbolicLink(home.resolve(rel))) continue;
+                    out.add(new Unproven(cls, rel, "it could not be read ("
+                            + unreadable.getMessage() + "), so nothing shows it holds only what an "
+                            + "install wrote"));
+                }
+            }
+        }
+        return out;
+    }
+
     /** What the disk shows for a class, in one word. */
     public static String observed(SkillStore store, CacheClass cls) {
         Path home = store.root().toAbsolutePath().normalize();
@@ -443,7 +507,7 @@ public final class CacheReshaper {
             this.store = store;
             this.home = home;
             this.resolver = resolver;
-            this.applied = record.get(cls);
+            this.applied = record == null ? null : record.get(cls);
             this.defers = defers;
             this.options = options;
             this.cls = cls;
@@ -1027,7 +1091,48 @@ public final class CacheReshaper {
 
         private record Proof(String proved, String reason) {}
 
+        /** {@link CacheReshaper#unprovenTrees} for this class. */
+        List<Unproven> unproven() throws IOException {
+            tools = ClassTools.of(store, cls);
+            slots = SharedStore.materialized(home).stream()
+                    .filter(slot -> slot.key().cacheClass().equals(cls.wire())).toList();
+            List<Unproven> out = new ArrayList<>();
+            for (String rel : trees()) {
+                if (isLink(rel)) continue;
+                // A directory a home scaffolds and nothing wrote into (no file,
+                // no link anywhere under it) holds nothing to lose.
+                if (holdsNoFile(home.resolve(rel))) continue;
+                Proof proof = proveRemovable(rel, false);
+                if (proof.reason() != null) out.add(new Unproven(cls, rel, proof.reason()));
+                for (String bin : ClassTools.binsInto(store, rel)) {
+                    String binRel = "bin/cli/" + bin;
+                    Path entry = home.resolve(binRel);
+                    if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) continue;
+                    if (ColdArtifactShim.isCold(entry)) continue;
+                    String why = whyEntryPointUnproven(binRel);
+                    if (why != null) out.add(new Unproven(cls, binRel, why));
+                }
+            }
+            return out;
+        }
+
         private Proof proveRemovable(String rel) throws IOException {
+            return proveRemovable(rel, true);
+        }
+
+        private static boolean holdsNoFile(Path tree) throws IOException {
+            if (!Files.isDirectory(tree, LinkOption.NOFOLLOW_LINKS)) return false;
+            try (Stream<Path> walk = Files.walk(tree)) {
+                return walk.allMatch(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS));
+            }
+        }
+
+        /**
+         * @param rebuildable also ask that the lock can rebuild the tree: a
+         *     reshape that removes it may need it again; a home being removed
+         *     does not
+         */
+        private Proof proveRemovable(String rel, boolean rebuildable) throws IOException {
             List<String> why = new ArrayList<>();
             if (parent == null) {
                 why.add("this home has no parent home to hold a copy");
@@ -1060,7 +1165,7 @@ public final class CacheReshaper {
                 String notFromStore = whyNotAStoreCopy(tool);
                 if (notFromStore == null) continue;
                 allFromStore = false;
-                String notReproducible = ClassTools.whyNotReproducible(store, tool);
+                String notReproducible = rebuildable ? ClassTools.whyNotReproducible(store, tool) : null;
                 if (notReproducible != null) {
                     why.add(notReproducible);
                     return new Proof(null, String.join("; ", why));

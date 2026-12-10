@@ -588,7 +588,30 @@ public final class UnitSupersession {
                     ? dev.skillmanager.store.UnitLocator.repoOf(unit) : unit;
             dir = dev.skillmanager.store.MonoRepos.checkout(store, repo).orElse(null);
         }
-        if (dir == null || !GitOps.isGitRepo(dir)) return null;
+        if (dir == null) return null;
+        if (!GitOps.isGitRepo(dir)) {
+            // MRC-23 (#508, review #483-1): a unit installed from a subdirectory
+            // of its repository is a plain copy; its git history is the
+            // checkout under cache/unit-repos. Its edits are proven absent
+            // only by that checkout: the unit directory is file for file the
+            // checkout's copy of it, and the checkout itself is clean and
+            // published. Anything else blocks, as an edited checkout does.
+            java.util.Optional<InstalledUnit> record = new UnitStore(store).read(unit);
+            if (record.isEmpty() || !record.get().isSubpathInstall()) return null;
+            java.util.Optional<dev.skillmanager.source.UnitRepo.Location> loc =
+                    dev.skillmanager.source.UnitRepo.of(store, record.get());
+            if (loc.isEmpty() || !GitOps.isGitRepo(loc.get().root())) {
+                return "it was installed from a subdirectory of its repository and this home holds no "
+                        + "checkout of that repository"
+                        + (loc.isEmpty() ? "" : " (" + loc.get().root() + ")")
+                        + ", so nothing shows its directory holds no local edits";
+            }
+            String differs = firstDifference(dir, loc.get().unitDir());
+            if (differs != null) {
+                return "it has local edits (" + differs + " differs from its repository's checkout)";
+            }
+            dir = loc.get().root();
+        }
         if (GitOps.hasWorktreeChanges(dir)) {
             return "it has uncommitted changes";
         }
@@ -603,6 +626,53 @@ public final class UnitSupersession {
             }
         }
         return null;
+    }
+
+    /**
+     * The first path at which the tree {@code a} differs from the tree
+     * {@code b} (a {@code .git} entry at either root aside), or null when they
+     * hold the same files, bytes and links.
+     */
+    static String firstDifference(Path a, Path b) {
+        try {
+            java.util.Map<String, Path> left = listing(a);
+            java.util.Map<String, Path> right = listing(b);
+            java.util.Set<String> names = new java.util.TreeSet<>(left.keySet());
+            names.addAll(right.keySet());
+            for (String rel : names) {
+                Path x = left.get(rel);
+                Path y = right.get(rel);
+                if (x == null || y == null) return rel;
+                boolean xl = java.nio.file.Files.isSymbolicLink(x);
+                boolean yl = java.nio.file.Files.isSymbolicLink(y);
+                if (xl || yl) {
+                    if (!(xl && yl) || !java.nio.file.Files.readSymbolicLink(x)
+                            .equals(java.nio.file.Files.readSymbolicLink(y))) return rel;
+                    continue;
+                }
+                boolean xd = java.nio.file.Files.isDirectory(x);
+                if (xd != java.nio.file.Files.isDirectory(y)) return rel;
+                if (xd) continue;
+                if (java.nio.file.Files.mismatch(x, y) != -1) return rel;
+            }
+            return null;
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            return "the tree (it could not be read: " + unreadable.getMessage() + ")";
+        }
+    }
+
+    private static java.util.Map<String, Path> listing(Path top) throws java.io.IOException {
+        java.util.Map<String, Path> out = new java.util.TreeMap<>();
+        if (!java.nio.file.Files.isDirectory(top)) return out;
+        try (java.util.stream.Stream<Path> walk = java.nio.file.Files.walk(top)) {
+            for (Path p : (Iterable<Path>) walk::iterator) {
+                if (p.equals(top)) continue;
+                Path rel = top.relativize(p);
+                if (rel.getName(0).toString().equals(".git")) continue;
+                out.put(rel.toString().replace('\\', '/'), p);
+            }
+        }
+        return out;
     }
 
     /** Where {@code unit} lives in this home, or null when it is not installed. */

@@ -63,6 +63,29 @@ public final class HomePolicyTest {
             assertEquals(HomePolicy.LIVE, HomePolicy.load(store), "thawed read back");
         });
 
+        suite.test("#484-4: home.policy.toml is replaced whole, never rewritten in place", () -> {
+            // MRC-23 (#508). A write in place truncates the file first: a crash
+            // or a full disk then leaves the policy line and the [cache] tables
+            // half written. A replace leaves a reader the old file or the new.
+            // Seen from outside: a hard link made before the write still holds
+            // the old bytes (an in-place write would change both names).
+            SkillStore store = newStore("policy-atomic-");
+            Files.writeString(HomePolicy.file(store), "policy = \"live\"\n\n[cache]\nnpm = \"private\"\n");
+            Path before = HomePolicy.file(store).resolveSibling("policy-before.toml");
+            Files.createLink(before, HomePolicy.file(store));
+            String old = Files.readString(before);
+
+            HomePolicy.write(store, HomePolicy.FROZEN);
+
+            assertEquals(old, Files.readString(before), "the old file was not truncated and rewritten");
+            assertContains(Files.readString(HomePolicy.file(store)), "policy = \"frozen\"", "the new one is in place");
+            assertContains(Files.readString(HomePolicy.file(store)), "npm = \"private\"", "the tables carried");
+            try (var entries = Files.list(store.root())) {
+                assertEquals(List.of(), entries.map(p -> p.getFileName().toString())
+                        .filter(n -> n.contains(".tmp")).toList(), "no temp file left behind");
+            }
+        });
+
         suite.test("an unrecognized policy value fails loudly instead of defaulting to live", () -> {
             SkillStore store = newStore("policy-unknown-");
             Files.writeString(HomePolicy.file(store), "policy = \"read-only\"\n");

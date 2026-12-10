@@ -89,6 +89,22 @@ final class SubpathSync {
             return EffectReceipt.partial(e, why, new ContextFact.SyncGitFailed(name, why));
         }
 
+        // MRC-23 (#508, review #483-3): a sync that failed (not a conflict:
+        // a pin that could not be checked out, edits whose stash would not pop
+        // back, a record that could not be written) may have left the
+        // checkout anywhere, and the edits mirrored into it only in a stash.
+        // The unit directory still holds them: nothing is copied over it.
+        // The checkout goes back to where it was; its stash is left alone.
+        String failure = failure(receipt);
+        if (failure != null) {
+            if (GitOps.isMidMerge(repo)) GitOps.mergeAbort(repo);
+            if (before != null) GitOps.resetHard(repo, before);
+            String why = failure + " — nothing was copied over the unit directory: your edits are "
+                    + "still in " + unitDir + (GitOps.hasStash(repo)
+                            ? " (a copy is also kept in the stash of " + repo + ")" : "");
+            return EffectReceipt.partial(e, why, new ContextFact.SyncGitFailed(name, why));
+        }
+
         if (!UnitRepo.mirrorOut(loc, unitDir)) {
             // Upstream moved or removed the unit's directory. The checkout has
             // moved; the unit directory keeps what it had.
@@ -110,6 +126,15 @@ final class SubpathSync {
         }
         if (receipt.status() == EffectStatus.OK) watch.afterUpstreamMove();
         return receipt;
+    }
+
+    /** Why the sync failed, when the receipt reports a failure that is not a conflict; else null. */
+    private static String failure(EffectReceipt receipt) {
+        if (receipt.status() == EffectStatus.OK) return null;
+        for (ContextFact fact : receipt.facts()) {
+            if (fact instanceof ContextFact.SyncGitFailed f) return f.reason();
+        }
+        return null;
     }
 
     /** The conflicted files a receipt reports, or null when it reports no conflict. */

@@ -1726,8 +1726,11 @@ public final class HomeCommand {
             // it, which is exactly "what the caller must act on" — so it stays,
             // bounded rather than unbounded.
             Log.errorList("", lines);
-            Log.error("%d unit(s) in %s would be lost if it were removed now",
-                    verdict.blockerCount(), verdict.home());
+            // MRC-23 (#508): a cache tree is not a unit; the count says which is which.
+            int trees = verdict.trees().size();
+            Log.error("%d unit(s)%s in %s would be lost if it were removed now",
+                    verdict.blockerCount() - trees,
+                    trees == 0 ? "" : " and " + trees + " edited cache tree(s)", verdict.home());
             return verdict.exitCode();
         }
     }
@@ -1861,6 +1864,12 @@ public final class HomeCommand {
                 + ",\"blockers\":" + blockers
                 + ",\"selfObtainable\":" + obtainable
                 + ",\"repos\":" + custodyJson(verdict.repos())
+                + ",\"trees\":" + verdict.trees().stream()
+                        .map(t -> "{\"class\":\"" + t.cls().wire()
+                                + "\",\"path\":\"" + esc(t.path())
+                                + "\",\"reason\":\"" + esc(t.reason())
+                                + "\",\"remedy\":\"" + esc(HomeCloseOut.treeRemedy(verdict.home(), t)) + "\"}")
+                        .collect(java.util.stream.Collectors.joining(",", "[", "]"))
                 + ",\"units\":" + unitsJson(verdict.units()) + "}";
     }
 
@@ -2973,11 +2982,12 @@ public final class HomeCommand {
             notes.addAll(reconciled.notes());
             if (json) {
                 System.out.println("""
-                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"refused":[%s],"pruned":[%s],"disabled":[%s],"released":[%s],"notes":[%s]}"""
+                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"refused":[%s],"pruned":[%s],"disabled":[%s],"released":[%s],"failures":[%s],"notes":[%s]}"""
                         .formatted(esc(marketplaceName), plugins.size(), registered, attempted,
                                 jsonStrings(refused),
                                 jsonStrings(reconciled.pruned()), jsonStrings(reconciled.disabled()),
-                                jsonStrings(reconciled.released()), jsonStrings(notes)));
+                                jsonStrings(reconciled.released()), jsonStrings(reconciled.failures()),
+                                jsonStrings(notes)));
             } else {
                 Log.ok("marketplace '%s' regenerated with %d plugin(s); %d/%d harness driver(s) registered",
                         marketplaceName, plugins.size(), registered, attempted);
@@ -2991,12 +3001,15 @@ public final class HomeCommand {
                     Log.ok("released %s: this home no longer enables that plugin", key);
                 }
                 for (String note : notes) Log.warn("%s", note);
+                for (String failure : reconciled.failures()) Log.error("%s", failure);
             }
             // Missing/failed harness CLIs are non-fatal by design (matching the
             // RefreshHarnessPlugins effect): the marketplace on disk is the
             // durable outcome; registration is re-attemptable. A refused agent
-            // is not: the command was asked to register and declined to.
-            return refused.isEmpty() ? 0 : 1;
+            // is not: the command was asked to register and declined to. Nor is
+            // a reconciliation that left an entry and its record apart, or a
+            // harness copy it could not prune (MRC-23, #508).
+            return refused.isEmpty() && !reconciled.failed() ? 0 : 1;
         }
     }
 

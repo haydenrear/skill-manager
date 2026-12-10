@@ -899,14 +899,12 @@ public final class MarketplaceRegistrations {
         return inner.equals(table + "." + key) || inner.equals(table + ".\"" + key + "\"");
     }
 
+    /**
+     * MRC-23 (#508, review #481-4): a settings file that is a symbolic link (a
+     * checkout sharing one file) is written through to its target; the link
+     * is never replaced by a private copy.
+     */
     private static void writeAtomically(Path file, String content) throws IOException {
-        Path tmp = file.resolveSibling(file.getFileName() + ".skill-manager-tmp");
-        Files.writeString(tmp, content, StandardCharsets.UTF_8);
-        try {
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException atomicUnsupported) {
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        }
+        dev.skillmanager.shared.util.Fs.writeAtomically(file, content);
     }
 }

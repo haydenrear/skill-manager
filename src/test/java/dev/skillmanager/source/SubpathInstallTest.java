@@ -484,6 +484,54 @@ public final class SubpathInstallTest {
             }
         });
 
+        // MRC-23 (#508), review #483-1: a subpath unit's directory is a plain
+        // copy, so `isGitRepo(dir)` said "nothing to protect" and a retirement
+        // deleted its local edits.
+        suite.test("#483-1: a retirement is blocked by a local edit in a subpath unit's directory", () -> {
+            Mono m = Mono.create();
+            try (TestHarness h = TestHarness.create()) {
+                install(h, "git+" + m.bare + "#:" + SUBPATH, null);
+                Path unitDir = h.store().skillDir(UNIT);
+                assertEquals(null, dev.skillmanager.lifecycle.UnitSupersession.blockedFrom(h.store(), UNIT),
+                        "an untouched, published subpath unit may be retired");
+
+                Files.writeString(unitDir.resolve("LOCAL-EDIT.md"), "uncommitted work\n");
+                String why = dev.skillmanager.lifecycle.UnitSupersession.blockedFrom(h.store(), UNIT);
+                assertTrue(why != null && why.contains("local edits") && why.contains("LOCAL-EDIT.md"),
+                        "an added file blocks, named: " + why);
+
+                Files.delete(unitDir.resolve("LOCAL-EDIT.md"));
+                Files.writeString(unitDir.resolve("SKILL.md"), Files.readString(unitDir.resolve("SKILL.md")) + "\nmine\n");
+                why = dev.skillmanager.lifecycle.UnitSupersession.blockedFrom(h.store(), UNIT);
+                assertTrue(why != null && why.contains("SKILL.md"), "a changed file blocks: " + why);
+                assertTrue(Files.readString(unitDir.resolve("SKILL.md")).endsWith("mine\n"), "the check wrote nothing");
+            }
+        });
+
+        suite.test("#483-1: a subpath unit whose checkout is gone cannot be shown clean, and blocks", () -> {
+            Mono m = Mono.create();
+            try (TestHarness h = TestHarness.create()) {
+                install(h, "git+" + m.bare + "#:" + SUBPATH, null);
+                UnitRepo.discard(h.store(), UNIT, UnitKind.SKILL);
+                String why = dev.skillmanager.lifecycle.UnitSupersession.blockedFrom(h.store(), UNIT);
+                assertTrue(why != null && why.contains("holds no checkout"), "blocked: " + why);
+            }
+        });
+
+        suite.test("#483-1: a subpath unit whose checkout holds a commit on no remote blocks", () -> {
+            Mono m = Mono.create();
+            try (TestHarness h = TestHarness.create()) {
+                InstalledUnit rec = install(h, "git+" + m.bare + "#:" + SUBPATH, null);
+                Path checkout = UnitRepo.of(h.store(), rec).orElseThrow().root();
+                Files.writeString(checkout.resolve(SUBPATH).resolve("committed.md"), "local commit\n");
+                Files.writeString(h.store().skillDir(UNIT).resolve("committed.md"), "local commit\n");
+                git(checkout, "add", "-A");
+                git(checkout, "commit", "-q", "-m", "local only");
+                assertEquals("it has commits that are on no remote",
+                        dev.skillmanager.lifecycle.UnitSupersession.blockedFrom(h.store(), UNIT), "blocked");
+            }
+        });
+
         return suite.runAll();
     }
 

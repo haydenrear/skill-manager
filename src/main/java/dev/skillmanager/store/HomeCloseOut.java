@@ -112,13 +112,29 @@ public final class HomeCloseOut {
              * {@code units}: what it would lose is uncommitted edits and
              * commits its parent's checkout lacks ({@link MonoRepoCustody}).
              */
-            List<MonoRepoCustody.Custody> repos
+            List<MonoRepoCustody.Custody> repos,
+            /**
+             * MRC-23 (#508), MAN2-4: each cache tree, or entry point, of the
+             * home that nothing proves holds only what an install wrote
+             * ({@link dev.skillmanager.policy.CacheReshaper#unprovenTrees}).
+             * Removing the home would delete it; {@code cache apply} refuses
+             * the same delete.
+             */
+            List<dev.skillmanager.policy.CacheReshaper.Unproven> trees
     ) {
         public Verdict {
             blockers = blockers == null ? List.of() : List.copyOf(blockers);
             units = units == null ? List.of() : List.copyOf(units);
             selfObtainable = selfObtainable == null ? List.of() : List.copyOf(selfObtainable);
             repos = repos == null ? List.of() : List.copyOf(repos);
+            trees = trees == null ? List.of() : List.copyOf(trees);
+        }
+
+        /** Pre-MRC-23 shape, kept so existing call sites and tests still read. */
+        public Verdict(Path home, Path into, boolean safe,
+                       List<Blocker> blockers, List<UnitSync> units,
+                       List<SelfObtainable> selfObtainable, List<MonoRepoCustody.Custody> repos) {
+            this(home, into, safe, blockers, units, selfObtainable, repos, List.of());
         }
 
         /** Pre-MRC-12 shape, kept so existing call sites and tests still read. */
@@ -139,8 +155,8 @@ public final class HomeCloseOut {
             return repos.stream().filter(MonoRepoCustody.Custody::blocked).toList();
         }
 
-        /** Everything that refuses the removal: units, and mono-repo checkouts. */
-        public int blockerCount() { return blockers.size() + blockedRepos().size(); }
+        /** Everything that refuses the removal: units, mono-repo checkouts and cache trees. */
+        public int blockerCount() { return blockers.size() + blockedRepos().size() + trees.size(); }
 
         public int exitCode() { return safe ? 0 : BLOCKED_EXIT_CODE; }
     }
@@ -244,8 +260,13 @@ public final class HomeCloseOut {
         // held-back edits and over commits the parent's checkout lacks.
         List<MonoRepoCustody.Custody> repos = MonoRepoCustody.inspect(home);
         boolean reposSafe = repos.stream().noneMatch(MonoRepoCustody.Custody::blocked);
-        return new Verdict(homeRoot, intoRoot, blockers.isEmpty() && reposSafe, blockers,
-                report.units(), selfObtainable, repos);
+        // MRC-23 (#508), MAN2-4: the cache trees go with the home too. Each is
+        // held to the proof `cache apply` asks before it removes a tree; one
+        // that fails it holds work nothing else has, and refuses the removal.
+        List<dev.skillmanager.policy.CacheReshaper.Unproven> trees =
+                dev.skillmanager.policy.CacheReshaper.unprovenTrees(home);
+        return new Verdict(homeRoot, intoRoot, blockers.isEmpty() && reposSafe && trees.isEmpty(),
+                blockers, report.units(), selfObtainable, repos, trees);
     }
 
     /**
@@ -470,6 +491,19 @@ public final class HomeCloseOut {
      * construction — so there must be no call path that can claim to have.
      * Issue #133.
      */
+    /**
+     * What clears a cache-tree blocker. Nothing here moves a tree into the
+     * project home: a cache tree is built per home, so the work in it is the
+     * operator's to keep (copy it out) or to give up (remove it; whichever
+     * home needs the tree builds it again).
+     */
+    public static String treeRemedy(Path home, dev.skillmanager.policy.CacheReshaper.Unproven tree) {
+        Path at = home.resolve(tree.path());
+        return "copy what you want to keep out of " + at + "; then, to give up the rest, remove "
+                + HomeDescriptor.shellQuote(at.toString()) + " (a home that needs it builds it "
+                + "again) and run close-out again";
+    }
+
     public static List<String> render(Verdict verdict) {
         List<String> out = new ArrayList<>();
         for (UnitSync unit : verdict.units()) {
@@ -491,6 +525,10 @@ public final class HomeCloseOut {
             if (!repo.blocked()) continue;
             out.add("  %-18s %s — %s".formatted("unmerged checkout", repo.label(), repo.detail()));
             out.add("  fix %s: %s".formatted(repo.label(), repo.remedy()));
+        }
+        for (dev.skillmanager.policy.CacheReshaper.Unproven tree : verdict.trees()) {
+            out.add("  %-18s %s — %s".formatted("edited cache tree", tree.path(), tree.reason()));
+            out.add("  fix %s: %s".formatted(tree.path(), treeRemedy(verdict.home(), tree)));
         }
         // M4 of #229's review: the caveat reaches four surfaces and this one
         // dropped it. Every remedy above names a build, and when that build
