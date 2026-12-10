@@ -153,6 +153,16 @@ public final class Fs {
                 .resolve("." + target.getFileName() + ".tmp-" + ProcessHandle.current().pid() + "-" + System.nanoTime());
         try {
             Files.writeString(tmp, content, java.nio.charset.StandardCharsets.UTF_8);
+            // MRC-23 review R2: the replacement keeps the file's mode, so a
+            // 0600 file is not left readable by the umask's default. (The
+            // owner is the writing user's, as it was for an in-place write.)
+            if (Files.isRegularFile(target)) {
+                try {
+                    Files.setPosixFilePermissions(tmp, Files.getPosixFilePermissions(target));
+                } catch (UnsupportedOperationException notPosix) {
+                    // No POSIX modes on this filesystem: nothing to carry.
+                }
+            }
             try {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (java.nio.file.AtomicMoveNotSupportedException atomicUnsupported) {

@@ -86,6 +86,15 @@ public final class HomePolicyTest {
             }
         });
 
+        suite.test("R2: a 0600 home.policy.toml stays 0600 when it is replaced", () -> {
+            SkillStore store = newStore("policy-mode-");
+            Files.writeString(HomePolicy.file(store), "policy = \"live\"\n");
+            var owner = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+            Files.setPosixFilePermissions(HomePolicy.file(store), owner);
+            HomePolicy.write(store, HomePolicy.FROZEN);
+            assertEquals(owner, Files.getPosixFilePermissions(HomePolicy.file(store)), "mode kept");
+        });
+
         suite.test("an unrecognized policy value fails loudly instead of defaulting to live", () -> {
             SkillStore store = newStore("policy-unknown-");
             Files.writeString(HomePolicy.file(store), "policy = \"read-only\"\n");

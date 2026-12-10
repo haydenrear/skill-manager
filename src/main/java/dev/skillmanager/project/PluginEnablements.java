@@ -107,14 +107,18 @@ public final class PluginEnablements {
     }
 
     /**
-     * Whether a harness CLI's answer to {@code pruneStale} means the plugin is
-     * not installed there (so nothing survives), as opposed to a failure that
-     * leaves the harness's copy in place.
+     * Whether a harness CLI's answer to {@code pruneStale} for {@code key}
+     * means the plugin is not installed there, so nothing survives. Only the
+     * CLI's own answer for that key counts (MRC-23 review R3): measured on
+     * claude-code, {@code Plugin "<plugin>@<marketplace>" not found in
+     * installed plugins} with exit 1. {@code codex plugin remove} exits 0 for a
+     * plugin it has no copy of, so it needs no reading. Any other non-zero
+     * answer, whatever it says is missing, is a failure.
      */
-    static boolean alreadyGone(HarnessPluginCli.Result result) {
-        String said = ((result.stdout() == null ? "" : result.stdout()) + "\n"
-                + (result.stderr() == null ? "" : result.stderr())).toLowerCase(java.util.Locale.ROOT);
-        return said.contains("not found") || said.contains("not installed") || said.contains("no such plugin");
+    static boolean alreadyGone(HarnessPluginCli.Result result, String key) {
+        String said = (result.stdout() == null ? "" : result.stdout()) + "\n"
+                + (result.stderr() == null ? "" : result.stderr());
+        return said.contains("Plugin \"" + key + "\" not found in installed plugins");
     }
 
     /**
@@ -180,7 +184,7 @@ public final class PluginEnablements {
                 if (!d.agentId().equals(agent) || !d.available()) continue;
                 try {
                     HarnessPluginCli.Result result = d.pruneStale(plugin, identity);
-                    if (result != null && !result.ok() && !alreadyGone(result)) {
+                    if (result != null && !result.ok() && !alreadyGone(result, e.key())) {
                         harnessKept = true;
                         failures.add(agent + ": could not uninstall " + e.key() + " (exit "
                                 + result.exitCode() + ": " + firstLine(result) + "); its enablement "
@@ -243,6 +247,12 @@ public final class PluginEnablements {
                             public boolean release(String key) throws IOException {
                                 return MarketplaceRegistrations.removeClaudeDisabled(claudeSettings, key);
                             }
+                            public boolean enable(String key) throws IOException {
+                                return MarketplaceRegistrations.setClaudeEnabled(claudeSettings, key, true);
+                            }
+                            public Boolean value(String key) {
+                                return MarketplaceRegistrations.claudeEnabledPlugins(claudeSettings).get(key);
+                            }
                         });
         Path codexOwn = codexConfig;
         Side codex = sameFile(codexConfig, userCodexConfig)
@@ -257,6 +267,12 @@ public final class PluginEnablements {
                             }
                             public boolean release(String key) throws IOException {
                                 return MarketplaceRegistrations.removeCodexDisabled(codexOwn, key);
+                            }
+                            public boolean enable(String key) throws IOException {
+                                return MarketplaceRegistrations.setCodexEnabled(codexOwn, key, true);
+                            }
+                            public Boolean value(String key) {
+                                return MarketplaceRegistrations.codexPlugins(codexOwn).get(key);
                             }
                         });
 
@@ -320,6 +336,10 @@ public final class PluginEnablements {
     private interface Writer {
         boolean disable(String key) throws IOException;
         boolean release(String key) throws IOException;
+        /** Put {@code key} back to {@code true} (it was enabled before this run wrote it false). */
+        boolean enable(String key) throws IOException;
+        /** The value {@code key} has now, or null when absent. */
+        Boolean value(String key);
     }
 
     /**
@@ -334,6 +354,8 @@ public final class PluginEnablements {
         final Writer writer;
         final Set<String> owned = new LinkedHashSet<>();
         final List<String> wroteNow = new ArrayList<>();
+        /** What each key in {@link #wroteNow} held before: null for absent. */
+        final Map<String, Boolean> prior = new java.util.HashMap<>();
         final List<String> toRelease = new ArrayList<>();
         final boolean untouched;
 
@@ -365,7 +387,9 @@ public final class PluginEnablements {
             for (String key : wanted) {
                 boolean ours = before.contains(key);
                 try {
+                    Boolean had = writer.value(key);
                     if (writer.disable(key)) {
+                        prior.put(key, had);
                         wroteNow.add(key);
                         owned.add(key);
                         disabled.add(agent + ":" + key);
@@ -398,9 +422,13 @@ public final class PluginEnablements {
         }
 
         void rollBack(List<String> disabled, List<String> failures) {
+            // MRC-23 review R1: a restore, not a removal. An entry that was
+            // absent goes; one that was true (the operator's) is true again.
             for (String key : wroteNow) {
                 try {
-                    if (writer.release(key)) disabled.remove(agent + ":" + key);
+                    boolean undone = Boolean.TRUE.equals(prior.get(key))
+                            ? writer.enable(key) : writer.release(key);
+                    if (undone) disabled.remove(agent + ":" + key);
                 } catch (IOException io) {
                     failures.add(agent + ": could not take out " + key + " from " + file + " after the "
                             + "record failed — " + io.getMessage() + "; remove it by hand");

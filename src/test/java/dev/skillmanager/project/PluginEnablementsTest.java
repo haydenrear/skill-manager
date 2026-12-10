@@ -748,7 +748,8 @@ public final class PluginEnablementsTest {
 
                 RecordingDriver notInstalled = new RecordingDriver("claude", true) {
                     @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
-                        return new HarnessPluginCli.Result(1, "", "Plugin gone not found in installed plugins");
+                        return new HarnessPluginCli.Result(1, "", "✘ Failed to uninstall plugin \"" + plugin + "@" + name
+                                + "\": Plugin \"" + plugin + "@" + name + "\" not found in installed plugins");
                     }
                 };
                 PluginEnablements.Reconciled again = f.reconcile(notInstalled);
@@ -818,6 +819,83 @@ public final class PluginEnablementsTest {
                 f.h().run(new dev.skillmanager.effects.SkillEffect.SyncAgents(List.of(unit), gw));
                 assertTrue(Files.isSymbolicLink(f.h().claudeHome().resolve(".claude/skills/solo")),
                         "projected into the home's own directory");
+            } finally {
+                f.close();
+            }
+        });
+
+        // ------------------------------------------------ MRC-23 review of #512
+
+        suite.test("R1: a failed record write puts back the value each entry had, an operator's true included", () -> {
+            Fixture f = Fixture.create();
+            try {
+                String before = """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true,
+                            "alpha@skill-manager": true
+                          }
+                        }""".formatted(f.identity());
+                write(f.settings(), before);
+                Files.createDirectories(new PluginMarketplace(f.h().store()).root()
+                        .resolve(PluginEnablements.OVERRIDES_FILENAME).resolve("in-the-way"));
+
+                PluginEnablements.Reconciled r = f.reconcile();
+
+                assertTrue(r.failed(), "a failure: " + r);
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "the operator's true is back: " + Files.readString(f.settings()));
+                assertEquals(before, Files.readString(f.settings()), "the file is as it was");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("R2: a 0600 settings file stays 0600, also behind a link", () -> {
+            Path dir = Files.createTempDirectory("pe-mode-");
+            Path settings = dir.resolve("settings.json");
+            Files.writeString(settings, "{\n  \"enabledPlugins\": {}\n}");
+            var owner = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+            Files.setPosixFilePermissions(settings, owner);
+            assertTrue(MarketplaceRegistrations.setClaudeEnabled(settings, "x@y", false), "written");
+            assertEquals(owner, Files.getPosixFilePermissions(settings), "mode kept");
+
+            Path link = dir.resolve("proj/.claude/settings.json");
+            Files.createDirectories(link.getParent());
+            Files.createSymbolicLink(link, settings);
+            assertTrue(MarketplaceRegistrations.removeClaudeDisabled(link, "x@y"), "written through");
+            assertTrue(Files.isSymbolicLink(link) && Files.isRegularFile(settings, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                    "link stays a link, the target a regular file");
+            assertEquals(owner, Files.getPosixFilePermissions(settings), "the target's mode kept");
+        });
+
+        suite.test("R3: only the CLI's own not-installed answer for this plugin counts as already gone", () -> {
+            Fixture f = Fixture.create();
+            try {
+                for (String said : List.of(
+                        "Error: cache directory /x/plugins/cache not found",
+                        "✘ Failed to uninstall plugin \"other@" + f.identity() + "\": Plugin \"other@"
+                                + f.identity() + "\" not found in installed plugins")) {
+                    write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"gone@%s\": true\n  }\n}".formatted(f.identity()));
+                    RecordingDriver failing = new RecordingDriver("claude", true) {
+                        @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
+                            return new HarnessPluginCli.Result(1, "", said);
+                        }
+                    };
+                    PluginEnablements.Reconciled r = f.reconcile(failing);
+                    assertEquals(List.of(), r.pruned(), "not pruned on: " + said + " -> " + r);
+                    assertTrue(r.failed(), "a failure on: " + said);
+                    assertTrue(MarketplaceRegistrations.claudeEnabledPlugins(f.settings()).containsKey("gone@" + f.identity()),
+                            "the enablement stays");
+                }
+                // Measured: claude-code's answer for a plugin it has no copy of.
+                RecordingDriver absent = new RecordingDriver("claude", true) {
+                    @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
+                        return new HarnessPluginCli.Result(1, "", "✘ Failed to uninstall plugin \"" + plugin + "@" + name
+                                + "\": Plugin \"" + plugin + "@" + name + "\" not found in installed plugins");
+                    }
+                };
+                assertEquals(List.of("claude:gone@" + f.identity()), f.reconcile(absent).pruned(), "that one prunes");
             } finally {
                 f.close();
             }
