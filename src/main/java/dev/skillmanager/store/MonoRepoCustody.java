@@ -441,7 +441,14 @@ public final class MonoRepoCustody {
             return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, commits,
                     target + " is mid-merge; finish or abort it there, then re-run. Nothing was changed");
         }
-        if (!GitOps.porcelainStatus(target).isBlank()) {
+        String targetStatus = GitOps.porcelainStatusNoLock(target);
+        if (targetStatus == null) {
+            // MRC-22: a failed `git status` is not a clean parent.
+            return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, commits,
+                    "git status failed in " + target + ", so nothing shows it holds no held-back "
+                            + "work; repair it there, then re-run. Nothing was changed");
+        }
+        if (!targetStatus.isBlank()) {
             return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, commits,
                     target + " has uncommitted edits; a merge is not made over held-back work. "
                             + "Commit or publish them there, then re-run. Nothing was changed");
