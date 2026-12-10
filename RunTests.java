@@ -304,6 +304,8 @@ public class RunTests {
         failures += dev.skillmanager.monorepo.MonoRepoBuildTest.run();
         failures += dev.skillmanager.monorepo.MonoRepoSyncPublishTest.run();
         failures += dev.skillmanager.monorepo.MonoRepoDerivedDataTest.run();
+        // MRC-22 (#507): custody never deletes git work that exists nowhere else.
+        failures += dev.skillmanager.monorepo.MonoRepoCustodyKeepsGitWorkTest.run();
         failures += dev.skillmanager.cli.installer.CliShimPrunerTest.run();
         // HIS-9 (#226): the write-confinement guard, its two DEF-007 delete
         // call sites, and the producer boundary.

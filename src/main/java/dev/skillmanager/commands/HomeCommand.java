@@ -1876,6 +1876,7 @@ public final class HomeCommand {
                         + ",\"dirty\":" + strings(r.dirty())
                         + ",\"ahead\":" + strings(r.ahead())
                         + ",\"ignored\":" + strings(r.ignored())
+                        + ",\"stranded\":" + strings(r.stranded())
                         + ",\"unreadable\":" + (r.unreadable() == null ? "null"
                                 : "\"" + esc(r.unreadable()) + "\"")
                         + ",\"detail\":\"" + esc(r.detail())
