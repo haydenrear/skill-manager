@@ -322,6 +322,22 @@ public final class SubpathInstallTest {
             }
         });
 
+        suite.test("review #483-2: a root coordinate is not answered by a subpath unit when the repository has a root unit", () -> {
+            try (TestHarness h = TestHarness.create()) {
+                Path top = Files.createTempDirectory("root-and-below-");
+                UnitFixtures.scaffoldSkill(top, "work", DepSpec.empty());
+                UnitFixtures.scaffoldSkill(top.resolve("work/pkg"), "solo", DepSpec.empty());
+                Path bare = publish(top.resolve("work"));
+                InstalledUnit rec = install(h, "git+" + bare + "#:pkg/solo", null);
+                assertEquals("solo", rec.name(), "only the unit below the root is installed");
+                assertTrue(new UnitStore(h.store()).findInstalledNameByOrigin(bare.toString()).isEmpty(),
+                        "the root coordinate names the root unit, which is not installed, not solo");
+                assertEquals("solo", new UnitStore(h.store())
+                                .findInstalledNameByOrigin(bare.toString(), "pkg/solo").orElseThrow(),
+                        "solo is still found by its own path");
+            }
+        });
+
         suite.test("two units of one repository are two resolutions, each found by its own path", () -> {
             Mono m = Mono.create();
             try (TestHarness h = TestHarness.create()) {

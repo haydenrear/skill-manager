@@ -37,6 +37,7 @@ public class RunMrc24 {
             "dev.skillmanager.commands.CacheCommandTest",
             "dev.skillmanager.policy.CacheDescriptionTest",
             "dev.skillmanager.policy.CacheResolverTest",
+            "dev.skillmanager.source.SubpathInstallTest",
     };
 
     public static void main(String[] args) throws Exception {
