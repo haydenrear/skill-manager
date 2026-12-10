@@ -5,6 +5,7 @@
     python3 scripts/model_currency.py                    # (a)-(d): every .cfg + the tests
     python3 scripts/model_currency.py --model-dir specs/desired_program_model
     python3 scripts/model_currency.py --only 'SkillManager'   # (d) for matching cfgs
+    python3 scripts/model_currency.py --self-test        # can it tell a bounded pass?
 
 The four clauses (monorepo-cache epic, #463; built by MRC-1, #464):
 
@@ -36,6 +37,10 @@ Configuration rows live in the manifest under `catalog_model:` and
                             reading it does not satisfy.
   probe-N-violations[:Name] run with `-continue`; exactly N distinct
                             invariants/properties are violated, Name among them.
+
+A `pass` under a CONSTRAINT or ACTION_CONSTRAINT in the .cfg is a pass over a
+BOUNDED state space: the result carries `bounded: true` and the constraint
+names, and the reading counts it as `pass_bounded`, never as a plain `pass`.
 
 It reports; it does not gate. Exit status is 0 unless the harness itself could
 not run, or `--check` is given and a clause misses its target.
@@ -310,6 +315,39 @@ def _continue_shim(directory: Path) -> Path | None:
     return directory
 
 
+CONSTRAINT_LINE = re.compile(r"^\s*(ACTION_CONSTRAINTS?|CONSTRAINTS?)\b(.*)$")
+
+
+def bounded_by(cfg_text: str) -> list[str]:
+    """The state constraints a .cfg applies. TLC explores only the states they
+    admit, so a `pass` under one is a verdict on that bounded space only."""
+    names: list[str] = []
+    collecting = False
+    for raw in cfg_text.splitlines():
+        line = raw.split("\\*", 1)[0].strip()
+        if not line:
+            continue
+        found = CONSTRAINT_LINE.match(line)
+        if found:
+            collecting = True
+            names += found.group(2).split()
+        elif collecting and re.match(r"^[A-Za-z_]\w*$", line) and line.upper() != line:
+            names.append(line)        # a name continued on the next line
+        else:
+            collecting = False
+    return names
+
+
+def observed_counts(results: dict[str, dict]) -> dict[str, int]:
+    """Outcomes over a run. A bounded pass is its own column: summing it into
+    `pass` overstates coverage (#497 review, finding 3)."""
+    counts = {o: 0 for o in ("pass", "pass_bounded", "violation", "error", "timeout")}
+    for r in results.values():
+        key = "pass_bounded" if r["outcome"] == "pass" and r.get("bounded") else r["outcome"]
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
 def run_tlc(model_dir: Path, module: str, cfg: str, keep_going: bool, timeout: int) -> dict:
     """One configuration through <model-dir>/run_tlc.sh, in a private copy.
 
@@ -317,6 +355,8 @@ def run_tlc(model_dir: Path, module: str, cfg: str, keep_going: bool, timeout: i
     second in one directory collide; a copy per run also keeps the tree clean.
     """
     started = time.monotonic()
+    constraints = bounded_by((model_dir / cfg).read_text(encoding="utf-8", errors="replace"))
+    bound = {"bounded": bool(constraints), "constraints": constraints}
     with tempfile.TemporaryDirectory(prefix="model-currency-") as tmp:
         work = Path(tmp) / "model"
         work.mkdir()
@@ -335,7 +375,7 @@ def run_tlc(model_dir: Path, module: str, cfg: str, keep_going: bool, timeout: i
             shim_dir = Path(tmp) / "bin"
             shim_dir.mkdir()
             if _continue_shim(shim_dir) is None:
-                return {"outcome": "error", "violated": [], "seconds": 0.0, "detail": "no tlc2 to wrap for -continue"}
+                return {"outcome": "error", "violated": [], "seconds": 0.0, "detail": "no tlc2 to wrap for -continue", **bound}
             env["PATH"] = f"{shim_dir}{os.pathsep}{env.get('PATH', '')}"
         try:
             proc = subprocess.run(
@@ -346,7 +386,7 @@ def run_tlc(model_dir: Path, module: str, cfg: str, keep_going: bool, timeout: i
         except subprocess.TimeoutExpired as exc:
             out = (exc.stdout or b"").decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
             return {"outcome": "timeout", "violated": [], "seconds": round(time.monotonic() - started, 1),
-                    "detail": f"no verdict within {timeout}s", "states": _states(out)}
+                    "detail": f"no verdict within {timeout}s", "states": _states(out), **bound}
     violated = sorted(set(
         re.findall(r"Invariant (\S+) is violated", out)
         + re.findall(r"Action property (\S+) is violated", out)
@@ -360,7 +400,7 @@ def run_tlc(model_dir: Path, module: str, cfg: str, keep_going: bool, timeout: i
     else:
         outcome = "error"
     result = {"outcome": outcome, "violated": violated, "exit_code": code,
-              "seconds": round(time.monotonic() - started, 1), "states": _states(out)}
+              "seconds": round(time.monotonic() - started, 1), "states": _states(out), **bound}
     if outcome == "error":
         result["detail"] = " | ".join(line.strip() for line in out.splitlines() if "rror" in line)[:400] or out[-400:]
     return result
@@ -438,7 +478,8 @@ def clause_d(root: Path, model_dir: Path, manifest: dict, rows: dict[str, dict],
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         for cfg, result in pool.map(one, plan):
             results[cfg] = result
-            print(f"  tlc {cfg}: {result['outcome']} {','.join(result['violated'])} ({result['seconds']}s)",
+            shown = result["outcome"] + (" (bounded: " + ",".join(result["constraints"]) + ")" if result.get("bounded") else "")
+            print(f"  tlc {cfg}: {shown} {','.join(result['violated'])} ({result['seconds']}s)",
                   file=sys.stderr, flush=True)
 
     as_declared, not_as_declared = [], []
@@ -459,8 +500,7 @@ def clause_d(root: Path, model_dir: Path, manifest: dict, rows: dict[str, dict],
         "configs_run": len(plan),
         "configs_as_declared": len(as_declared),
         "not_as_declared": not_as_declared,
-        "observed": {o: sum(1 for r in results.values() if r["outcome"] == o)
-                     for o in ("pass", "violation", "error", "timeout")},
+        "observed": observed_counts(results),
         "results": results,
         "tests": run_tests(root, model_dir) if not only else {"status": "not run (--only)"},
     })
@@ -505,7 +545,8 @@ def render(reading: dict) -> str:
     if "configs_run" in d:
         obs = d["observed"]
         lines.append(f"    TLC ran {d['configs_run']}: as declared {d['configs_as_declared']};"
-                     f" observed pass {obs['pass']}, violation {obs['violation']},"
+                     f" observed pass {obs['pass']}, pass under a bound {obs['pass_bounded']},"
+                     f" violation {obs['violation']},"
                      f" error {obs['error']}, timeout {obs['timeout']}")
         lines += [f"    NOT AS DECLARED {line}" for line in d["not_as_declared"]]
         lines.append(f"    tests: {d['tests'].get('summary') or d['tests'].get('detail') or d['tests']['status']}")
@@ -526,7 +567,37 @@ def targets_met(reading: dict) -> bool:
     return met
 
 
+def self_test() -> int:
+    """Can the reading tell a bounded pass from a plain one? A fake run_tlc.sh
+    answers "no error" for two configurations, one under a CONSTRAINT."""
+    failures = []
+    with tempfile.TemporaryDirectory(prefix="model-currency-selftest-") as tmp:
+        model = Path(tmp)
+        (model / "M.tla").write_text("---- MODULE M ----\n====\n")
+        (model / "run_tlc.sh").write_text('echo "Model checking completed. No error has been found."\n'
+                                          'echo "7 states generated, 5 distinct states found, 0 states left on queue."\n')
+        (model / "plain.cfg").write_text("SPECIFICATION Spec\nINVARIANT Inv\n")
+        (model / "bound.cfg").write_text("SPECIFICATION Spec\n\\* bounded\nCONSTRAINT Bound\n  Other\nINVARIANT Inv\n")
+        results = {cfg: run_tlc(model, "M.tla", cfg, False, 60) for cfg in ("plain.cfg", "bound.cfg")}
+        plain, bound = results["plain.cfg"], results["bound.cfg"]
+        if plain["outcome"] != "pass" or plain.get("bounded") is not False:
+            failures.append(f"plain.cfg: wanted an unbounded pass, got {plain}")
+        if bound["outcome"] != "pass" or bound.get("bounded") is not True or bound.get("constraints") != ["Bound", "Other"]:
+            failures.append(f"bound.cfg: wanted a pass marked bounded by Bound, Other; got {bound}")
+        counts = observed_counts(results)
+        if (counts["pass"], counts["pass_bounded"]) != (1, 1):
+            failures.append(f"observed counts a bounded pass as a plain one: {counts}")
+        if not judge("pass", bound)[0]:
+            failures.append("a bounded pass no longer meets a `pass` declaration")
+    for line in failures:
+        print("self-test FAIL " + line)
+    print("self-test: " + ("ok" if not failures else f"{len(failures)} failure(s)"))
+    return 1 if failures else 0
+
+
 def main() -> int:
+    if "--self-test" in sys.argv[1:]:
+        return self_test()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model-dir", default="specs/program_model", help="default: specs/program_model")
     parser.add_argument("--counts", action="store_true", help="(a)-(c) and the declarations of (d); no TLC, no tests")
