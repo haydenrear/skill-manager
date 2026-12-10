@@ -228,6 +228,44 @@ public final class MonoRepoInstallTest {
                     }
                 })
 
+                .test("MAN2-6: a unit installed alone under a member's name is offered, and addressed, by a name of its own", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        UnitFixtures.scaffoldSkill(f.root.skillsDir(), "alpha", DepSpec.empty());
+                        UnitLocator locator = new UnitLocator(f.root);
+                        UnitLocator.Ambiguous ambiguous = (UnitLocator.Ambiguous) locator.locate("alpha");
+                        // Every name the refusal offers addresses exactly one candidate.
+                        for (UnitLocator.Found candidate : ambiguous.candidates()) {
+                            String offered = UnitLocator.addressingName(candidate);
+                            assertContains(ambiguous.message(), offered, "the refusal offers " + offered);
+                            UnitLocator.Result again = locator.locate(offered);
+                            assertTrue(again instanceof UnitLocator.Resolved,
+                                    "the offered name '" + offered + "' resolves: " + again);
+                            assertEquals(candidate.dir(), again.found().orElseThrow().dir(), "to that candidate");
+                        }
+                        String own = UnitLocator.addressingName(ambiguous.candidates().stream()
+                                .filter(c -> c.place() == Place.HOME).findFirst().orElseThrow());
+                        assertEquals("./alpha", own, "the unit of its own is offered as ./alpha");
+                        assertTrue(locator.locate("./beta") instanceof UnitLocator.NotFound,
+                                "./<name> never reaches a member");
+                        for (String verb : List.of("sync", "uninstall", "remove")) {
+                            assertTrue(MonoRepos.apartRefusal(f.root, own, verb).isEmpty(),
+                                    verb + " " + own + " is not refused");
+                        }
+                        // The command reads its home from SKILL_MANAGER_HOME: point it at this fixture's
+                        // (the harness's close clears the override).
+                        dev.skillmanager.agent.AgentHomes.setOverride(SkillStore.HOME_ENV, f.root.root());
+                        assertEquals(f.root.root(), SkillStore.defaultStore().root(), "the command's home is the fixture's");
+                        dev.skillmanager.commands.UninstallCommand uninstall = new dev.skillmanager.commands.UninstallCommand();
+                        new picocli.CommandLine(uninstall).parseArgs(own);
+                        Captured out = capture(uninstall);
+                        assertEquals(0, out.rc, "uninstall " + own + ": " + out.stdout + out.stderr);
+                        assertFalse(Files.exists(f.root.skillsDir().resolve("alpha")), "the unit of its own is gone");
+                        assertEquals("acme/alpha", locator.require("alpha").name(), "and the member stands, now the only alpha");
+                        assertTrue(Files.isDirectory(locator.require("acme/alpha").dir()), "with its directory");
+                    }
+                })
+
                 .test("a member does not sync, upgrade, uninstall or remove apart from its repository", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);
