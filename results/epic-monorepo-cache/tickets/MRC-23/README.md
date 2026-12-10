@@ -63,6 +63,17 @@ test in which the proof fails and nothing is changed.
 
 ## Validation
 
-See the PR for the run ids. Unit: `jbang RunTests.java`. Graphs (through the
-host lock): session-hooks, home-integrity, home-clone, ticket-lifecycle,
-agentic-cache. No graph node was added.
+- Unit: `jbang RunTests.java` ALL PASSED (local, on 980ccbcd). The first full
+  run found 11 close-out tests red: an empty scaffolded `venvs/` was read as an
+  unproven tree; a class directory with no file in it now holds nothing to
+  lose (pinned in "MAN2-4: an untouched tree …").
+- Red-before-fix: each row above, the deciding line switched off, run with
+  `jbang RunMrc23.java <suite>`.
+- Graphs, through the host lock, on 980ccbcd: session-hooks PASSED
+  (20261210-230859), home-integrity PASSED (20261210-231026), home-clone
+  PASSED (20261210-231258), ticket-lifecycle PASSED (20261210-231500),
+  agentic-cache PASSED on a 6g volume (20261210-232643). No graph node added.
+- Model: `scripts/model_currency.py --check`: 0 of 96 command paths
+  uncatalogued; no spec changed.
+- Plugin: `tests/test_ticket_sweep.py` + `tests/test_ticket_lifecycle.py`, 69
+  passed.
