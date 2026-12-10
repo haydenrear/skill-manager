@@ -36,6 +36,7 @@ public class RunMrc24 {
             "dev.skillmanager.monorepo.MonoRepoInstallTest",
             "dev.skillmanager.commands.CacheCommandTest",
             "dev.skillmanager.policy.CacheDescriptionTest",
+            "dev.skillmanager.policy.CacheResolverTest",
     };
 
     public static void main(String[] args) throws Exception {
