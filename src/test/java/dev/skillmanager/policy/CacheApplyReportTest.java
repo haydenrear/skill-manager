@@ -729,6 +729,31 @@ public final class CacheApplyReportTest {
             assertContains(report(child).out, "VIA STORE", "the human report has the columns");
         });
 
+        suite.test("MAN2-10: after the shared store moves, the report finds each entry where the store section does", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("one", null, "");
+            installAndRecord(home);
+            set(home, "skill-script", "shared");
+            apply(home, false, CacheClass.SKILL_SCRIPT);
+            Path moved = scene.tmp().resolve("store-moved");
+            Files.move(scene.storeRoot(), moved);
+            System.setProperty(SharedStore.PROPERTY, moved.toString());
+            try {
+                Result out = report(home, "--json", "--store");
+                assertEquals(0, out.rc, "report reports");
+                JsonNode doc = JSON.readTree(out.out);
+                assertEquals(1, doc.get("store").get("entries").asInt(), "precondition: the store section lists it");
+                JsonNode entry = classRow(doc, "skill-script").get("shared_store").get("entries").get(0);
+                assertTrue(entry.get("entry_present").asBoolean(),
+                        "the class row finds the entry in the configured store: " + entry);
+                assertEquals(moved.toString(), entry.get("store").asText(), "and names the store it is in");
+                String text = report(home, "--store").out;
+                assertFalse(text.contains("the entry is gone"), "the human report agrees: " + text);
+            } finally {
+                System.setProperty(SharedStore.PROPERTY, scene.storeRoot().toString());
+            }
+        });
+
         suite.test("a declared cache directory is reported, links unfollowed, and cache apply leaves it alone", () -> {
             Scene scene = Scene.create();
             SkillStore home = scene.home("one", null, "");

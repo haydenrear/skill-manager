@@ -534,8 +534,7 @@ public final class CacheReshaper {
                     continue;
                 }
                 if (parent == null) {
-                    notes.add(each.repo() + " is a link and this home has no parent home to "
-                            + "provision a checkout from");
+                    notes.add(ReposShape.noParentNote(each.repo()));
                     continue;
                 }
                 steps.add(Step.of(Action.PROVISION_CHECKOUT, MonoRepos.DIR + "/" + each.repo(),
@@ -750,7 +749,8 @@ public final class CacheReshaper {
                 // 3. It is an unchanged copy of the entry point a store entry provides.
                 for (SharedStore.HomeSlot slot : slots) {
                     if (slot.store() == null || !slot.outputs().contains(binRel)) continue;
-                    Optional<SharedStore.Entry> entry = SharedStore.at(slot.store()).find(slot.key());
+                    Optional<SharedStore.Entry> entry = SharedStore.locate(slot, options.store())
+                            .map(SharedStore.Located::entry);
                     if (entry.isEmpty()) continue;
                     Path provided = entry.get().payload().resolve(binRel);
                     if (!Files.isRegularFile(provided, LinkOption.NOFOLLOW_LINKS)) continue;
@@ -1098,7 +1098,8 @@ public final class CacheReshaper {
             Optional<SharedStore.HomeSlot> held = slots.stream()
                     .filter(slot -> slot.slot().equals(tool.slot())).findFirst();
             if (held.isEmpty() || held.get().store() == null) return "not taken from the store";
-            Optional<SharedStore.Entry> entry = SharedStore.at(held.get().store()).find(held.get().key());
+            Optional<SharedStore.Entry> entry = SharedStore.locate(held.get(), options.store())
+                    .map(SharedStore.Located::entry);
             if (entry.isEmpty()) return "its store entry is gone";
             List<String> anchors = new ArrayList<>(entry.get().stagingAnchors());
             anchors.addAll(entry.get().homeAnchors());

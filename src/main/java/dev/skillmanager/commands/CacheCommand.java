@@ -894,7 +894,7 @@ public final class CacheCommand implements Callable<Integer> {
             row.put("in_sync", inSync);
             // Pending only where `cache apply` has something to do: for repos
             // that is a link whose description now says a checkout of its own.
-            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(held) : !inSync) pending.add(cls.wire());
+            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(store, held) : !inSync) pending.add(cls.wire());
             if (cls == CacheClass.REPOS) row.put("repos", ReposShape.rows(held));
             Map<String, Object> declared = new LinkedHashMap<>();
             for (Layer layer : Layer.values()) {
