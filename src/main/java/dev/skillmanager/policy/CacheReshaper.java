@@ -672,8 +672,8 @@ public final class CacheReshaper {
                     releases(rel);
                 }
                 if (lazy) {
-                    coldShims(rel, "it runs out of $SKILL_MANAGER_HOME/" + rel + ", which this "
-                            + "home builds on demand", steps);
+                    coldShims(rel, "it runs out of $SKILL_MANAGER_HOME/" + rel + ", which stays "
+                            + "unbuilt until `skill-manager build` is run for it", steps);
                 } else {
                     for (String bin : ClassTools.binsInto(store, rel)) {
                         keepUnproven("bin/cli/" + bin, steps);

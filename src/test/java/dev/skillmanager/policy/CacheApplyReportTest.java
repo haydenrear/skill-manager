@@ -346,6 +346,20 @@ public final class CacheApplyReportTest {
                     of(deferred, CacheClass.SKILL_SCRIPT).plan().steps().stream()
                             .map(CacheReshaper.Step::action).toList(), "lazy: tree, then a cold entry point");
             assertTrue(ColdArtifactShim.isCold(lazy.cliBinDir().resolve(TOOL)), "lazy: buildable on demand");
+            // MAN2-13: nothing builds a tree when its tool is run; the step must not say it does.
+            for (CacheReshaper.Step step : of(deferred, CacheClass.SKILL_SCRIPT).plan().steps()) {
+                assertFalse(step.line().contains("on demand"), "MAN2-13: the step says what happens: " + step.line());
+            }
+            for (Class<?> cmd : List.of(dev.skillmanager.commands.HomeCommand.class)) {
+                java.io.StringWriter help = new java.io.StringWriter();
+                picocli.CommandLine line = new picocli.CommandLine(new dev.skillmanager.commands.HomeCommand());
+                for (String sub : List.of("clone", "policy")) {
+                    if (line.getSubcommands().get(sub) == null) continue;
+                    String usage = line.getSubcommands().get(sub).getUsageMessage();
+                    assertFalse(usage.replaceAll("\\s+", " ").contains("on demand"),
+                            "MAN2-13: home " + sub + " --help does not say artifacts build on demand: " + usage);
+                }
+            }
 
             // First use builds it; a lazy class keeps what its first use built.
             installAndRecord(lazy, true);
