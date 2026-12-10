@@ -1,0 +1,342 @@
+# Second manual verification pass -- epic monorepo-cache (#463), machine-readable findings.
+#
+# Schema: git-epic-workflow references/finalize.md section 2c and spec-double-2
+# bug-attribution standard (channel operator-doing-the-work, `missed_by` for the layer
+# that should have caught it, `blind` for the green that could not see it).
+# Paths: `<scratch>` is the tester's scratch root, `~` the operator's home.
+# Nothing here was fixed. No product code, test, graph or spec was changed.
+
+meta:
+  epic: monorepo-cache
+  epic_issue: 463
+  pass: 2
+  tested_commit: "8a29c9b3"
+  tested_branch: "epic/monorepo-cache (skill-manager)"
+  plugin_commit: "63c9f9a4"
+  plugin_branch: "origin/epic/monorepo-cache (tla-spec-dev-plugin, fresh clone)"
+  written: "2026-12-10"
+  tester: "Claude Opus 5.5 (agent), driving the raw build (`<scratch>/src/skill-manager/skill-manager`, jbang) as operator and agent"
+  channel: operator-doing-the-work
+  counts:
+    data_loss: 4
+    untrue_record: 5
+    stranded_work: 1
+    refuses_valid_use: 1
+    confusing: 5
+    doc: 2
+    total: 18
+  regressions_from_mrc21: ["MAN2-7"]
+
+regression_check:
+  - {id: "MAN-1", result: fixed, note: "default clone makes m2s (relative wrapper) a cold shim; `build --stale` builds it; `home verify` names the dangling target until then"}
+  - {id: "MAN-2", result: fixed, note: "an edited bin/cli/m2s is kept as bin/cli/.m2s.kept-<digest> on -> none"}
+  - {id: "MAN-3", result: changed, note: "describe, report, applied-shape.json and repo show agree; skt status's cache line still says `(every class)` over five classes only (MAN2-8)"}
+  - {id: "MAN-4", result: fixed, note: "case-1 resolve projects the member into .claude/skills in the same run"}
+  - {id: "MAN-5", result: fixed, note: "cache set repos shared + cache apply gives a link home a worktree"}
+  - {id: "MAN-6", result: fixed, note: "clones to <root>/.skill-manager-x and -y verify"}
+  - {id: "MAN-7", result: fixed, note: "refusal prints `home shims --home`; following it lets `skt moon run cli:build` run"}
+  - {id: "MAN-8", result: fixed, note: "after the parent moved, one apply reshaped pm first and converged"}
+  - {id: "MAN-9", result: fixed, note: "repos row is one statement; no doubled [cache.creation]"}
+  - {id: "MAN-10", result: fixed, note: "dry run names stray.txt and counts 33 home files without listing them"}
+  - {id: "MAN-11", result: "fixed in part", note: "refresh-plugins refuses (exit 1) at user scope; `sync` in the same environment still writes skills and MCP entries there (MAN2-18); existing entries not removed (DF-03)"}
+  - {id: "MAN-12", result: "not re-run", note: "deferred as MRC-21-DF-02; the kill was not repeated"}
+  - {id: "MAN-13", result: fixed, note: "docs/mono-repo.md now says skill-project.toml with [project] is required"}
+  - {id: "MAN-14", result: fixed, note: "skt ticket new --help says nothing is built at creation; docs say the same"}
+
+findings:
+  - id: "MAN2-1"
+    title: "removing a primary clone destroys a git stash: the stash pathspec matches nothing"
+    area: "mono-repo custody (uninstall / remove / repo release of the primary clone)"
+    severity: "data loss"
+    regression_from_mrc21: false
+    reproduction:
+      - "skill-manager install git+file://<scratch>/remotes/mono.git --yes   (home root2: primary clone)"
+      - "cd <root2>/repos/hello-mono-repo; echo stashme >> README.md; git stash"
+      - "skill-manager uninstall hello-mono-repo --dry-run   ('would ... remove ... (primary)')"
+      - "skill-manager uninstall hello-mono-repo --yes       ('removed the primary clone'); the stash commit exists nowhere"
+    expected: "docs/mono-repo.md: the primary clone is not removed while it holds 'commits no remote has'; GitOps.unpushedCommits javadoc: 'commits reachable from any local branch, HEAD or stash'"
+    actual: "git rev-list ... --glob=refs/stash --not --remotes returns nothing: --glob without a wildcard means refs/stash/*, so the stash is never counted. A side branch IS caught (b37df77 refused) -- only the stash is lost."
+    cause: "GitOps.unpushedCommits passes `--glob=refs/stash`; `refs/stash` (a plain rev) is what was meant"
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'glob=refs/stash' -> 9f8a4ad6 (MRC-12: a mono-repo syncs once, publishes as one commit, and moves between homes by git)"
+    missed_by: "unit: no GitOps/MonoRepoCustody test stashes before asking; graph mono-repo release nodes commit on branches only"
+    blind: "dry run and real run exit 0"
+
+  - id: "MAN2-2"
+    title: "a private-clone child's custody reads HEAD only: commits on another branch and stashes are deleted by repo release and pass home close-out"
+    area: "mono-repo custody (private clone in a child home)"
+    severity: "data loss"
+    regression_from_mrc21: false
+    reproduction:
+      - "skill-manager home clone --from <scratch>/homes/root/.skill-manager --to <scratch>/homes/priv/.skill-manager --cache repos=private"
+      - "in priv's repos/hello-mono-repo: git stash an edit; skill-manager repo release hello-mono-repo   (clone removed, stash gone)"
+      - "reinstall; git switch -c side; commit cli/side.txt; git switch main; skill-manager repo release hello-mono-repo   (clone removed, commit 4a29b35 gone)"
+      - "3-tier: t3 (repos private, cloned from t2): commit on side3, back to main; skill-manager home close-out --home <t3> --into <t2>   -> '✓ ... holds nothing that removing it would destroy'"
+    expected: "docs/mono-repo.md: 'A worktree or a private clone is not removed while it holds ... commits its parent lacks'; close-out refuses for 'commits its parent's checkout lacks'"
+    actual: "MonoRepoCustody.aheadOf compares only the checkout's HEAD with the merge target's HEAD. A private clone has its own object store, so every other branch, tag and the stash exist only there and are destroyed with it."
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'aheadOf(checkout, target)' MonoRepoCustody.java -> 9f8a4ad6 (MRC-12)"
+    missed_by: "unit: MonoRepoCustody tests commit on HEAD; graph: no node makes a side branch in a private clone"
+    blind: "repo release exit 0; home close-out exit 0 and a green sentence"
+
+  - id: "MAN2-3"
+    title: "the primary clone is removed while a moved child home still uses it as its object store"
+    area: "mono-repo custody (primary removal, moved middle tier)"
+    severity: "data loss"
+    regression_from_mrc21: false
+    reproduction:
+      - "home clone root2 -> r2c (worktree); in r2c's checkout: git commit cli/childwork.txt (2d138c7, detached)"
+      - "mv <scratch>/homes/r2c <scratch>/homes/r2c-deleted"
+      - "SKILL_MANAGER_HOME=<root2> skill-manager uninstall hello-mono-repo --yes   -> 'removed the primary clone'"
+      - "git -C <r2c-deleted>/.skill-manager/repos/hello-mono-repo log   -> 'not a git repository'; 2d138c7 exists nowhere"
+    expected: "docs/mono-repo.md: removing the primary is refused while 'any git worktree of it exists'"
+    actual: "primaryRemovalRefusal skips a registered worktree whose directory is not where git recorded it (`!Files.isDirectory(worktree)) continue`), and unpushedCommits does not read other worktrees' HEADs, so a commit held only by that worktree's HEAD goes with the object store."
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'would lose their object' MonoRepoCustody.java -> 9f8a4ad6 (MRC-12)"
+    missed_by: "graph/unit: worktree homes are released or deleted, never moved, before the primary goes"
+    blind: "uninstall exit 0"
+
+  - id: "MAN2-4"
+    title: "home close-out says a home holds nothing removing it would destroy while its cache trees hold hand edits; skt ticket sweep then deletes them"
+    area: "close-out / sweep vs cache-class trees"
+    severity: "data loss"
+    severity_note: "documented scope gap (close-out reads units only), but the verdict sentence is untrue and cache apply protects the same edits"
+    regression_from_mrc21: false
+    reproduction:
+      - "skt ticket new T-1 --path <scratch>/work/proj-T-1 ; skill-manager build --stale (in T-1's home)"
+      - "edit T-1 home cache/skill-script-m2-tools-m2s/data.txt and npm/m2-tools/lib/node_modules/semver/index.js"
+      - "commit and land the worktree's own git work; skt ticket sweep --target main --yes"
+      - "also: t3 home close-out with an edited tree and npm file -> '✓ ... holds nothing that removing it would destroy'"
+    expected: "the gate's own sentence: 'holds nothing that removing it would destroy'; docs/cache-description.md proof-before-delete: a tree is removed only when its record proves nothing in it is the operator's"
+    actual: "T-1 removed ('removed T-1 ... held 45.6 MiB of its own'); both edits gone. `cache apply` in the same home refuses the same delete ('data.txt was changed after the install')."
+    introduced_by: "pre-epic"
+    introduced_evidence: "the verdict sentence is 7468b4f9 (2026-07-27, home sync return path); 'home sync and home close-out reconcile units only' is MRC-8 (70b7a264)"
+    surfaced_by: "MRC-11 (tree records and proof-before-delete exist; the gate does not read them)"
+    missed_by: "graph session/ticket-lifecycle nodes edit units, never trees, before close"
+    blind: "close-out exit 0; sweep 'removed'"
+
+  - id: "MAN2-5"
+    title: "repo publish refuses a change that is one new file in a nested member directory"
+    area: "mono-repo publish"
+    severity: "refuses valid use"
+    regression_from_mrc21: false
+    reproduction:
+      - "in <root>/.skill-manager-y's worktree: echo B > plugins/hello-mono-plugin/README.md (new file, nothing else)"
+      - "skill-manager repo publish hello-mono-repo --ticket P3 --no-pr   -> '✗ could not commit 1 path(s) ... nothing was pushed' (exit 1, every rerun)"
+      - "git-level: in a plain clone of the example, `git add -A -- ':(top,literal)plugins/hello-mono-plugin/NEW.md' ':(top,exclude,glob)**/__pycache__/**'` leaves NEW.md untracked (git 2.54.0); without the exclude, or with a second path, it is staged"
+    expected: "docs/mono-repo.md: each member path is committed; `--dry-run` 'prints exactly the paths the commit would hold' (it lists the file)"
+    actual: "GitOps.commitPaths' add stages nothing, `diff --cached --quiet` reads clean, commitPaths returns null. Adding a second changed path makes it work (P4 committed both)."
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'commitPaths(' -> 9f8a4ad6 (MRC-12); the exclude list is #400 (23e79559)"
+    missed_by: "MonoRepoPublishOneCommit edits existing files only"
+    blind: "dry run green and lists the path"
+
+  - id: "MAN2-6"
+    title: "a unit installed alone under a member's name cannot be addressed at all"
+    area: "mono-repo names"
+    severity: "stranded work"
+    regression_from_mrc21: false
+    reproduction:
+      - "home root2 holds hello-mono-repo; skill-manager install 'git+file://<scratch>/remotes/mono.git#main:plugins/hello-mono-plugin' --yes   (installs)"
+      - "skill-manager uninstall hello-mono-plugin   -> \"'hello-mono-plugin' is ambiguous ... (hello-mono-plugin, hello-mono-repo/hello-mono-plugin). Name one of them.\""
+      - "remove / sync hello-mono-plugin: the same refusal"
+    expected: "docs/mono-repo.md: 'When several do, the command is refused and lists them' -- by names that address them"
+    actual: "the name listed for the standalone unit is the ambiguous bare name; UnitLocator has no other spelling for it, so it cannot be uninstalled, removed or synced while the member exists. The install also printed 'unit root is not installed; install the unit before validating imports'."
+    introduced_by: "MRC-10"
+    introduced_evidence: "git log -S 'installed units have that name' -> 2a80cbd3 (MRC-10)"
+    missed_by: "unit: UnitLocator ambiguity tests use two members of two repositories, not a standalone unit"
+    blind: "install exit 0"
+
+  - id: "MAN2-7"
+    title: "cache describe lists repos in apply_needed and says run cache apply for a link-held repository whose parent is gone; cache apply says the home already matches"
+    area: "cache describe / cache report vs cache apply, repos class"
+    severity: "untrue record"
+    regression_from_mrc21: true
+    reproduction:
+      - "home clone p8 (from root) ; build ; home clone p8 -> c8 --cache-profile cheap ; mv p8 p8-moved"
+      - "SKILL_MANAGER_HOME=<c8> skill-manager cache describe --json   -> apply_needed ['repos'], apply_command set; human: 'applied: link ... run skill-manager cache apply'"
+      - "skill-manager cache apply   -> repos [skipped] 'no parent home to provision a checkout from'; 'this home already matches its description; nothing was changed.'"
+    expected: "docs/cache-description.md: '`apply_needed` names `repos` only when `cache apply` has a move to make for it'"
+    actual: "ReposShape.applyNeeded counts a link whose description says private/shared as applicable without asking whether a parent exists; the loop never ends."
+    introduced_by: "MRC-21"
+    introduced_evidence: "git log -S 'applyNeeded(List<Held>' -> ce82e564 (MRC-21: fix what the manual acceptance pass found)"
+    missed_by: "MonoRepoCacheClassTest MAN-5 cases all have a parent"
+    blind: "both exit 0"
+
+  - id: "MAN2-8"
+    title: "skt status prints `applied <mode> (every class)` from five classes, while units and repos differ"
+    area: "skt status cache line (plugin)"
+    severity: "untrue record"
+    regression_from_mrc21: false
+    reproduction:
+      - "worktree home wt-def (repos=shared): skt status -> 'cache applied private (every class)'; applied-shape.json repos = shared"
+      - "skt ticket new T-2 --cache-profile cheap: skt status -> 'cache profile cheap; applied link (every class)'; the record has units = private"
+    expected: "MRC-21 MAN-3: 'skt status prints the record'; one answer across surfaces"
+    actual: "status.py CACHE_CLASSES = (skill-script, uv-tools, npm, tools, pm); `_modes` calls that 'every class'. The mono-repos line beside it says repos=shared."
+    introduced_by: "MRC-11"
+    introduced_evidence: "plugin git log -S 'CACHE_CLASSES = (' -> f979942d (MRC-11: skt status cache line)"
+    missed_by: "plugin unit tests feed records whose seven rows agree"
+    blind: "skt exit 0"
+
+  - id: "MAN2-9"
+    title: "skt status names the operator root as the parent of any project-tier home, including one cloned from another home"
+    area: "skt status / skt publish parent resolution (plugin)"
+    severity: "untrue record"
+    severity_note: "`skt publish` syncs 'to the parent above', so an edit in t3 would go to the root and skip t2"
+    regression_from_mrc21: false
+    reproduction:
+      - "home clone root -> t1 -> t2 -> t3; in t3: skt status -> 'parent <scratch>/homes/root/.skill-manager -- this home was cloned from it and syncs back to it'; home.provenance.json clonedFrom = t2"
+      - "without SKT_ROOT_HOME, a scratch clone of a scratch root printed 'parent ~/.skill-manager'"
+    expected: "a home's parent is the home it was cloned from (home.provenance.json; docs/cache-description.md 'A parent is the home home.provenance.json records this one was cloned from')"
+    actual: "publish._parent_home uses the tier convention (project tier -> homes.root_home()); the descent record is read only when the convention fails"
+    introduced_by: "pre-epic"
+    introduced_evidence: "plugin c5808275 (#37, 2026-08-26) made the descent record a fallback only"
+    surfaced_by: "MRC-8 (home clone from any home under a profile) and the 3-tier layouts MRC-10 provisions"
+    missed_by: "plugin tests build two tiers only"
+    blind: "skt exit 0"
+
+  - id: "MAN2-10"
+    title: "after the shared store moves, cache report says each entry is gone while the store summary lists them live"
+    area: "shared store location"
+    severity: "untrue record"
+    regression_from_mrc21: false
+    reproduction:
+      - "mv <scratch>/store <scratch>/store-moved ; SKILL_MANAGER_SHARED_STORE=<scratch>/store-moved"
+      - "skill-manager cache report --store (home sx)"
+    expected: "one answer: the configured store holds these entries"
+    actual: "per class: 'from store entry ... -- the entry is gone'; the store section: '3 entries ... 5 live reference(s), 0 unreferenced'. The home record pins the store's absolute path."
+    introduced_by: "MRC-7"
+    introduced_evidence: "git log -S 'the entry is gone' -> 2b804179 (MRC-7)"
+    missed_by: "store tests open one store path per run"
+    blind: "exit 0"
+
+  - id: "MAN2-11"
+    title: "lazy -> none leaves a cold shim whose printed build is refused; link -> none removes the entry"
+    area: "cache apply, entry points"
+    severity: "confusing"
+    regression_from_mrc21: false
+    reproduction:
+      - "home mx: cache set skill-script lazy; cache apply; cache set skill-script none; cache apply  ('already matches')"
+      - "bin/cli/m2s -> 'build it: skill-manager build cli-shim:skill-script/m2s'; that build -> 'refused: the cache description ... leaves skill-script out'"
+    expected: "docs/cache-description.md: none 'removed once proven, with its bin/cli entries'"
+    actual: "from lazy the class is 'nothing', so the cold shim stays and names a dead-end remedy; from link the entry is removed (none -> lazy likewise leaves no entry point at all)"
+    introduced_by: "MRC-11"
+    introduced_evidence: "CacheReshaper plan table, ceb8921a (MRC-11)"
+    missed_by: "AgenticCacheApplyReport walks one transition per class"
+    blind: "exit 0"
+
+  - id: "MAN2-12"
+    title: "the keep-private remedy does not rebuild, and build --force in private mode overwrites the edit it protected"
+    area: "cache apply -> shared, kept private"
+    severity: "confusing"
+    regression_from_mrc21: false
+    reproduction:
+      - "edit cache/skill-script-m2-tools-m2s/data.txt; cache set skill-script shared; cache apply -> keep-private '... To share it, rebuild it (`skill-manager build`) and run cache apply again'"
+      - "skill-manager build -> nothing; build cli-shim:skill-script/m2s -> 'already current -- pass --force'"
+      - "in private mode: build cli-shim:skill-script/m2s --force -> data.txt back to payload-v1, no kept copy (in shared mode the same build kept .skill-script-...kept-<time>)"
+    expected: "a printed remedy works as printed; proof-before-delete"
+    actual: "the remedy needs --force; with --force the private path replaces the operator's edit silently"
+    introduced_by: "MRC-11"
+    introduced_evidence: "keep-private step text, CacheReshaper (ceb8921a)"
+    missed_by: "no node follows the keep-private remedy"
+    blind: "exit 0"
+
+  - id: "MAN2-13"
+    title: "'builds on demand' survives in cache apply and home clone --help after DF-01 removed it from the docs"
+    area: "wording"
+    severity: "doc"
+    regression_from_mrc21: false
+    reproduction:
+      - "cache apply -> lazy: 'cold-shim bin/cli/m2s ... which this home builds on demand'"
+      - "skill-manager home clone --help: '--lazy-artifacts ... declares its artifacts and builds them on demand'"
+    expected: "docs/cache-description.md: 'running it builds nothing'"
+    actual: "both strings say the opposite"
+    introduced_by: "MRC-11"
+    introduced_evidence: "CacheReshaper.java:677 -> ceb8921a (MRC-11); the help text is pre-epic 5662d49b"
+    missed_by: "prose is not read against behaviour"
+    blind: "n/a"
+
+  - id: "MAN2-14"
+    title: "sync <repo> merges a checkout that holds unpushed commits without --merge"
+    area: "mono-repo sync"
+    severity: "doc"
+    regression_from_mrc21: false
+    reproduction:
+      - "t1 worktree holds 85cff8f (merged from t2, unpushed); remote main moved"
+      - "skill-manager sync hello-mono-repo (no --merge) -> '85cff8f672 -> 80d1c0ae55 ... 1 merged' (a merge commit on home/t1-...)"
+    expected: "docs/mono-repo.md: 'a checkout with uncommitted edits or unpushed commits is not moved without --merge'"
+    actual: "uncommitted edits refuse as documented; unpushed commits are merged silently (nothing lost)"
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'is not moved without' docs -> 9f8a4ad6 (MRC-12)"
+    missed_by: "sync nodes test the dirty case only"
+    blind: "exit 0"
+
+  - id: "MAN2-15"
+    title: "npm link -> private drops the mono-repo's build runner"
+    area: "cache apply, npm class"
+    severity: "confusing"
+    regression_from_mrc21: false
+    reproduction:
+      - "cheap home mx: cache set npm private; cache apply -> 'note: npm:@moonrepo/cli is in cli-lock.toml and no installed unit declares it; it is not provisioned'"
+    expected: "cache apply re-provisions what the home ran before (the [build] runner the repository pins)"
+    actual: "moon/moonx links are detached and not rebuilt; `repo provision` is needed and nothing says so"
+    introduced_by: "MRC-11"
+    introduced_evidence: "CacheReshaper.java:836 note, ceb8921a (MRC-11); the runner as an npm install is MRC-13"
+    missed_by: "agentic-cache fixtures hold no mono-repo"
+    blind: "apply exit 0 [applied]"
+
+  - id: "MAN2-16"
+    title: "after build --stale installs the runner, skt status still says moon NOT provisioned"
+    area: "derived data / skt status"
+    severity: "untrue record"
+    regression_from_mrc21: false
+    reproduction:
+      - "home clone t2 -> t3; skill-manager build --stale (installs npm:@moonrepo/cli); skt status -> 'moon 2.6.8 NOT provisioned (skill-manager repo provision ...)'"
+      - "repo show: runner installed; 'derived data ... is stale (the build runner was provisioned or removed ...)'"
+    expected: "skt status reads what is provisioned; or names `repo derive`"
+    actual: "build does not refresh the derived data, and skt prints the stale value with the provision remedy"
+    introduced_by: "MRC-14"
+    introduced_evidence: "plugin c39e9530 (MRC-14: skt status reads the derived data); staleness reason a670034d (MRC-14)"
+    missed_by: "nodes provision with `repo provision`, which re-derives"
+    blind: "exit 0"
+
+  - id: "MAN2-17"
+    title: "a store entry edited by hand is materialized into new homes with no check"
+    area: "shared store integrity"
+    severity: "confusing"
+    regression_from_mrc21: false
+    reproduction:
+      - "chmod u+w <store>/v1/entries/skill-script/59bf.../payload/cache/skill-script-m2-tools-m2s/data.txt; write payload-XX; chmod u-w"
+      - "home clone root -> sx --cache skill-script=shared; build --stale -> 'materialized from shared store entry'; m2s prints 'payload-XX'"
+    expected: "docs/shared-store.md rule 1: an entry is written once and never modified"
+    actual: "entry.json holds files/bytes only, no digest; store list, cache report and home verify see nothing"
+    introduced_by: "MRC-7"
+    introduced_evidence: "SharedStore entry.json schema, 2b804179 (MRC-7)"
+    missed_by: "no layer tampers with an entry"
+    blind: "exit 0"
+
+  - id: "MAN2-18"
+    title: "with user-scope agent variables, sync in a non-root home still projects skills and MCP entries into the user scope"
+    area: "MAN-11 guard coverage"
+    severity: "confusing"
+    regression_from_mrc21: false
+    reproduction:
+      - "HOME=<scratch>/fakehome CLAUDE_CONFIG_DIR=<scratch>/fakehome/.claude CODEX_HOME=<scratch>/fakehome/.codex, SKILL_MANAGER_HOME=wt-def"
+      - "skill-manager home refresh-plugins -> refused, exit 1 (MAN-11 fix)"
+      - "skill-manager sync --yes -> exit 0; fakehome/.claude/skills/{m2-tools,hello-mono-skill}, .claude.json and .codex/config.toml written"
+    expected: "MRC-21 MAN-11: a non-root home is not registered at user scope"
+    actual: "only plugin enablement is guarded; skills and MCP entries of the worktree home land at user scope"
+    introduced_by: "pre-epic"
+    introduced_evidence: "projection honours CLAUDE_CONFIG_DIR since before the epic; MRC-21 guarded PluginEnablements only"
+    surfaced_by: "MRC-21"
+    missed_by: "PluginEnablementsTest covers refresh-plugins only"
+    blind: "sync exit 0"
+
+observations:
+  - "home clone cold-shims bin/cli/moon but leaves bin/cli/moonx a dangling link; home verify fails until build --stale"
+  - "after the middle tier moved, t3's repo release calls its private clone 'the primary clone'"
+  - "skt ticket new prints 'created epic worktree' in a project with no epic"
+  - "moon writes ~/.moon, ~/.proto and ~/Library/Caches/BytecodeAlliance.wasmtime under $HOME (seen with a scratch HOME)"
+  - "a link home's agent projection dangles after its parent syncs a member rename until the link home syncs; repo show and skt flag stale derived data (remedy names repo derive, not sync)"
+  - "install logs still go to the system temp directory (DF-06)"
+  - "moon cache corruption: editing one blob by hand did not change a restored output; inconclusive, not reported"
