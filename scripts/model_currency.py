@@ -38,9 +38,16 @@ Configuration rows live in the manifest under `catalog_model:` and
   probe-N-violations[:Name] run with `-continue`; exactly N distinct
                             invariants/properties are violated, Name among them.
 
+  pass-bounded[:Name]       TLC finishes with no error over a BOUNDED state
+                            space: the .cfg has a CONSTRAINT (named Name).
+
 A `pass` under a CONSTRAINT or ACTION_CONSTRAINT in the .cfg is a pass over a
 BOUNDED state space: the result carries `bounded: true` and the constraint
 names, and the reading counts it as `pass_bounded`, never as a plain `pass`.
+The gate is the same: a bounded pass meets only a `pass-bounded` declaration,
+so `--check` fails a configuration declared `pass` that is checked under a
+bound nobody declared. A `pass-bounded` configuration is a verdict on the
+bounded space only, and the manifest row says which bound.
 
 It reports; it does not gate. Exit status is 0 unless the harness itself could
 not run, or `--check` is given and a clause misses its target.
@@ -79,7 +86,8 @@ CLI_SOURCES = ("src/main/java/dev/skillmanager/cli", "src/main/java/dev/skillman
 ROOT_COMMAND_CLASS = "SkillManagerCli"
 ROW_KEYS = ("catalog_model", "slice_models")
 EXPECTATION = re.compile(
-    r"^(?:(pass)|(regression-fails|finding-fails)(?::(\w+))?|probe-(\d+)-violations(?::(\w+))?)$"
+    r"^(?:(pass)|(regression-fails|finding-fails)(?::(\w+))?|probe-(\d+)-violations(?::(\w+))?"
+    r"|(pass-bounded)(?::(\w+))?)$"
 )
 
 
@@ -416,7 +424,18 @@ def judge(expectation: str, result: dict) -> tuple[bool, str]:
     if not match:
         return False, f"unreadable expectation {expectation!r}"
     if match.group(1):
+        # A pass under a CONSTRAINT the declaration does not name is not a
+        # pass over the whole space; it does not meet `pass` (review of #510, R3).
+        if result["outcome"] == "pass" and result.get("bounded"):
+            return False, ("an unbounded pass (the run is bounded by "
+                           + ",".join(result.get("constraints") or []) + "; declare pass-bounded:<Constraint>)")
         return result["outcome"] == "pass", "pass"
+    if match.group(6):
+        named = match.group(7)
+        wanted = "a pass bounded by " + (named or "a declared CONSTRAINT")
+        if result["outcome"] != "pass" or not result.get("bounded"):
+            return False, wanted
+        return (named is None or named in (result.get("constraints") or [])), wanted
     if match.group(2):
         if result["outcome"] != "violation":
             return False, "a violation"
@@ -587,8 +606,18 @@ def self_test() -> int:
         counts = observed_counts(results)
         if (counts["pass"], counts["pass_bounded"]) != (1, 1):
             failures.append(f"observed counts a bounded pass as a plain one: {counts}")
-        if not judge("pass", bound)[0]:
-            failures.append("a bounded pass no longer meets a `pass` declaration")
+        # Review of #510 (R3): the gate, not only the reading. A bounded pass
+        # meets only a declaration that names the bound.
+        if judge("pass", bound)[0]:
+            failures.append("an UNdeclared bounded pass meets a plain `pass` declaration")
+        if not judge("pass", plain)[0]:
+            failures.append("an unbounded pass no longer meets `pass`")
+        if not judge("pass-bounded:Bound", bound)[0] or not judge("pass-bounded", bound)[0]:
+            failures.append("a declared bounded pass does not meet `pass-bounded[:Bound]`")
+        if judge("pass-bounded:Elsewhere", bound)[0]:
+            failures.append("`pass-bounded:Elsewhere` is met by a run bounded by Bound, Other")
+        if judge("pass-bounded", plain)[0]:
+            failures.append("an unbounded pass meets a `pass-bounded` declaration")
     for line in failures:
         print("self-test FAIL " + line)
     print("self-test: " + ("ok" if not failures else f"{len(failures)} failure(s)"))
