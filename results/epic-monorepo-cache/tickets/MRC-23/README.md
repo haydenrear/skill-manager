@@ -61,19 +61,37 @@ test in which the proof fails and nothing is changed.
 | `SubpathSync` after a failed git half | the unit directory (by `mirrorOut`) | not reached on `SyncGitFailed`; the checkout is reset, its stash kept | `SubpathSyncStrandedWorkTest` (edit intact, reason names where) |
 | `SyncAgents` | links and MCP entries at user scope | not written for a misdirected agent | "MAN2-18 …" (user scope empty) |
 
+## Review of #512 (R1-R3)
+
+Each finding was reproduced as a red test first (run with the fix absent),
+then fixed.
+
+| finding | red test | fix |
+| --- | --- | --- |
+| R1: rollback removed an operator's `true` | PluginEnablementsTest "R1: a failed record write puts back the value each entry had, an operator's true included" | `Side` keeps each written key's prior value; rollback sets `true` back, removes only what was absent |
+| R2: atomic write dropped the file's mode | PluginEnablementsTest "R2: a 0600 settings file stays 0600, also behind a link", HomePolicyTest "R2: a 0600 home.policy.toml stays 0600 when it is replaced" | `Fs.writeAtomically` copies the target's POSIX permissions onto the temp file before the rename; the link stays a link |
+| R3: any "not found" counted as already gone | PluginEnablementsTest "R3: only the CLI's own not-installed answer for this plugin counts as already gone" | `alreadyGone(result, key)` matches only claude's `Plugin "<key>" not found in installed plugins` (measured: claude-code exits 1 with that line; `codex plugin remove` exits 0 for a plugin it lacks); anything else is a failure and keeps the enablement |
+
+Data loss: R1 closes a loss (the operator's `true`); R2 writes the same
+bytes as before with the old mode; R3 prunes less, never more.
+
 ## Validation
 
-- Unit: `jbang RunTests.java` ALL PASSED (local, on 980ccbcd). The first full
-  run found 11 close-out tests red: an empty scaffolded `venvs/` was read as an
+All results below were taken on 5d2b14df (code head). The commit after it
+changes only this README.
+
+- Unit: `jbang RunTests.java` ALL PASSED. The first full
+  run of the original change found 11 close-out tests red: an empty scaffolded `venvs/` was read as an
   unproven tree; a class directory with no file in it now holds nothing to
   lose (pinned in "MAN2-4: an untouched tree …").
-- Red-before-fix: each row above, the deciding line switched off, run with
+- Red-before-fix: each row above, the deciding line switched off (or, for
+  R1-R3, the test written before the fix), run with
   `jbang RunMrc23.java <suite>`.
-- Graphs, through the host lock, on 980ccbcd: session-hooks PASSED
-  (20261210-230859), home-integrity PASSED (20261210-231026), home-clone
-  PASSED (20261210-231258), ticket-lifecycle PASSED (20261210-231500),
-  agentic-cache PASSED on a 6g volume (20261210-232643). No graph node added.
-- Model: `scripts/model_currency.py --check`: 0 of 96 command paths
-  uncatalogued; no spec changed.
+- Graphs, through the host lock, on 5d2b14df: session-hooks PASSED
+  (20261210-235144), home-integrity PASSED (20261210-235317). Earlier, on
+  980ccbcd (before the review fixes): home-clone PASSED (20261210-231258),
+  ticket-lifecycle PASSED (20261210-231500), agentic-cache PASSED on a 6g
+  volume (20261210-232643). No graph node added.
+- Model: `scripts/model_currency.py --check`: 0 of 96 command paths uncatalogued; no spec changed.
 - Plugin: `tests/test_ticket_sweep.py` + `tests/test_ticket_lifecycle.py`, 69
   passed.
