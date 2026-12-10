@@ -33,6 +33,9 @@ public class RunMrc24 {
     private static final String[] SUITES = {
             "dev.skillmanager.monorepo.MonoRepoCacheClassTest",
             "dev.skillmanager.policy.CacheApplyReportTest",
+            "dev.skillmanager.monorepo.MonoRepoInstallTest",
+            "dev.skillmanager.commands.CacheCommandTest",
+            "dev.skillmanager.policy.CacheDescriptionTest",
     };
 
     public static void main(String[] args) throws Exception {

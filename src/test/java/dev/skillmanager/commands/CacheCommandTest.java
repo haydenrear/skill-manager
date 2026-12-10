@@ -346,6 +346,37 @@ public final class CacheCommandTest {
                     assertEquals("unit", rows.get(1).get("layer"), "which decides it");
                 })
 
+                .test("review #484-3: a frozen home refuses cache set and cache profile, writing nothing", () -> {
+                    Fixture f = Fixture.create();
+                    Path policy = f.home.root().resolve("home.policy.toml");
+                    Files.writeString(policy, "policy = \"frozen\"\n");
+                    Map<String, String> before = listing(f.home.root());
+                    Result setOut = set(f.home, "npm", "none");
+                    assertTrue(setOut.rc != 0, "cache set is refused in a frozen home: " + setOut.out);
+                    assertContains(setOut.out, "frozen", "saying why");
+                    Result profileOut = profile(f.home, "full");
+                    assertTrue(profileOut.rc != 0, "cache profile is refused in a frozen home: " + profileOut.out);
+                    assertContains(profileOut.out, "frozen", "saying why");
+                    assertEquals(before, listing(f.home.root()), "and not a byte of the home changed");
+                })
+
+                .test("review #484-2: an unreadable description is said, not shown as 'no output under a cache class'", () -> {
+                    Fixture f = Fixture.create();
+                    Path policy = f.home.root().resolve("home.policy.toml");
+                    Files.writeString(policy, (Files.exists(policy) ? Files.readString(policy) : "")
+                            + "\n[cache]\nskill-script = \"sideways\"\n");
+                    Artifact artifact = new Artifact("skill-script-tree:alpha/tool",
+                            ArtifactKind.values()[0], "alpha", List.of(),
+                            List.of(Artifact.Output.inHome("cache/skill-script-alpha-tool", Artifact.Presence.MISSING)),
+                            null, Map.of(), Map.of(), null, null);
+                    List<Map<String, Object>> rows = ArtifactsCommand.cacheModes(f.home, artifact);
+                    assertEquals(1, rows.size(), "the output's class is still named: " + rows);
+                    assertEquals("skill-script", rows.get(0).get("class"), "which class");
+                    assertEquals(null, rows.get(0).get("mode"), "no mode is invented");
+                    assertContains(String.valueOf(rows.get(0).get("error")), "could not be read",
+                            "and the row says the description could not be read");
+                })
+
                 .test("a path maps to the class whose tree holds it", () -> {
                     assertEquals(CacheClass.SKILL_SCRIPT, CacheCommand.classOf("cache/skill-script-a-b/venv/bin/x"), "skill-script");
                     assertEquals(null, CacheCommand.classOf("cache/other"), "the rest of cache/ is no class");
