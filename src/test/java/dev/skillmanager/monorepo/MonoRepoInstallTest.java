@@ -266,6 +266,33 @@ public final class MonoRepoInstallTest {
                     }
                 })
 
+                .test("review of #510 R1: ./<name> never acts on a mono-repo of that name (uninstall, remove, sync)", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        // A unit installed alone under the mono-repo's own name (no install gate refuses
+                        // this direction; the two would share installed/<name>.json).
+                        UnitFixtures.scaffoldSkill(f.root.skillsDir(), REPO, DepSpec.empty());
+                        dev.skillmanager.agent.AgentHomes.setOverride(SkillStore.HOME_ENV, f.root.root());
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+                        java.util.List<java.util.function.Supplier<Object>> commands = List.of(
+                                dev.skillmanager.commands.UninstallCommand::new,
+                                dev.skillmanager.commands.RemoveCommand::new,
+                                () -> new dev.skillmanager.commands.SyncCommand(f.root));
+                        for (java.util.function.Supplier<Object> make : commands) {
+                            Object command = make.get();
+                            new picocli.CommandLine(command).parseArgs("./" + REPO);
+                            Captured out = capture((Callable<Integer>) command);
+                            String verb = command.getClass().getSimpleName();
+                            assertTrue(out.rc != 0, verb + " ./" + REPO + " is refused: " + out.stdout + out.stderr);
+                            assertContains(out.stdout + out.stderr, "mono-repo", verb + " says why");
+                            assertTrue(MonoRepos.isInstalled(f.root, REPO), verb + ": the mono-repo is still installed");
+                            assertTrue(Files.isDirectory(checkout.resolve(".git")), verb + ": its checkout stands");
+                            assertEquals(f.head, MonoRepoFixture.head(checkout), verb + ": unmoved");
+                            assertTrue(Files.isDirectory(f.root.skillsDir().resolve(REPO)), verb + ": the home unit stands too");
+                        }
+                    }
+                })
+
                 .test("a member does not sync, upgrade, uninstall or remove apart from its repository", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);

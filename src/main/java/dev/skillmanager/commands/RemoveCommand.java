@@ -44,12 +44,13 @@ public final class RemoveCommand implements Callable<Integer> {
         }
         // MAN2-6: `./<unit>` names the unit installed alone in this home
         // when a member shares its bare name. From here on it is that unit.
-        String own = new dev.skillmanager.store.UnitLocator(store).ownNameOrNull(name);
-        if (own == null) {
-            Log.warn("unit not found: %s", name);
+        dev.skillmanager.store.UnitLocator locator = new dev.skillmanager.store.UnitLocator(store);
+        var ownRefusal = locator.ownRefusal(name);
+        if (ownRefusal.isPresent()) {
+            Log.error("%s", ownRefusal.get());
             return 1;
         }
-        name = own;
+        name = locator.ownNameOrNull(name);
         // MRC-12 (#475): a mono-repo leaves whole. Its members are
         // unprojected, its checkout goes by what this home holds (a git
         // worktree is removed and pruned, never the primary clone it belongs

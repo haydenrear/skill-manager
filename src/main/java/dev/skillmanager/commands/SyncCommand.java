@@ -238,12 +238,13 @@ public final class SyncCommand implements Callable<Integer> {
             }
             // MAN2-6: `./<unit>` names the unit installed alone in this home
             // when a member shares its bare name. From here on it is that unit.
-            String own = new dev.skillmanager.store.UnitLocator(store).ownNameOrNull(name);
-            if (own == null) {
-                Log.error("not installed: %s", name);
-                return 3;
+            dev.skillmanager.store.UnitLocator locator = new dev.skillmanager.store.UnitLocator(store);
+            var ownRefusal = locator.ownRefusal(name);
+            if (ownRefusal.isPresent()) {
+                Log.error("%s", ownRefusal.get());
+                return 1;
             }
-            name = own;
+            name = locator.ownNameOrNull(name);
         }
         if (monoRepo && fromDir != null) {
             Log.error("--from applies a directory to one unit; a mono-repo syncs from its remote: "

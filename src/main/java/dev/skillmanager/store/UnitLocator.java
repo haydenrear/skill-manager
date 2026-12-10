@@ -176,7 +176,29 @@ public final class UnitLocator {
      */
     public String ownNameOrNull(String name) {
         if (name == null || !name.startsWith(OWN_PREFIX)) return name;
+        if (MonoRepos.isInstalled(store, name.substring(OWN_PREFIX.length()))) return null;
         return locate(name) instanceof Resolved r && r.unit().place() == Place.HOME ? r.unit().name() : null;
+    }
+
+    /**
+     * Why {@code ./<unit>} cannot be acted on, or empty when it can (or the
+     * name is not that spelling). {@code ./<unit>} never reaches a mono-repo:
+     * a mono-repo of that name shares {@code installed/<unit>.json} with the
+     * unit, so every verb downstream would act on the repository instead
+     * (review of #510, R1). That is refused, never resolved.
+     */
+    public Optional<String> ownRefusal(String name) {
+        if (name == null || !name.startsWith(OWN_PREFIX)) return Optional.empty();
+        String bare = name.substring(OWN_PREFIX.length());
+        if (MonoRepos.isInstalled(store, bare)) {
+            return Optional.of("'" + name + "' names a unit installed alone, and a mono-repo named '" + bare
+                    + "' is installed: the two share the record installed/" + bare + ".json, so no verb "
+                    + "can act on the one without the other. Refused; nothing was changed.");
+        }
+        if (ownNameOrNull(name) == null) {
+            return Optional.of("no unit is installed alone in this home under '" + bare + "' (" + name + ")");
+        }
+        return Optional.empty();
     }
 
     /** The mono-repo a member name belongs to, or null for any other name. */
