@@ -176,10 +176,9 @@ skill-manager sync                        # every unit, and every mono-repo once
 
 The repository is the unit of sync. There is one fetch and one checkout move,
 made under the rules a single unit syncs by: a checkout with uncommitted edits
-is not moved without `--merge`; a checkout holding commits the remote lacks is
-merged with the remote's tip (a merge commit on its branch; nothing is lost);
-a conflict leaves the merge open for you and records `MERGE_CONFLICT`, and a
-failed move is rolled back.
+or unpushed commits is not moved without `--merge`, a conflict leaves the
+merge open for you and records `MERGE_CONFLICT`, and a failed move is rolled
+back.
 
 Then, in the same step, every member record is restated from the manifest as
 it is at the new commit: a member added upstream gets a record, a member

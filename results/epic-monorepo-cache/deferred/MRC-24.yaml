@@ -90,3 +90,21 @@ findings:
     why_deferred: >
       repo show already says the data is stale and why; making build re-derive
       is a convenience, not a correction of a record.
+  - id: MRC-24-DF-07
+    source: "manual-acceptance-2 MAN2-14"
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The manual pass saw `sync <repo>` without --merge merge a checkout that
+      held an unpushed commit (85cff8f); docs/mono-repo.md says such a checkout
+      is not moved without --merge.
+    why_deferred: >
+      The code refuses that case (MonoRepoSync javadoc; SyncGitHandler returns
+      "extra local changes -- re-run with --merge" unless the target is
+      strictly ahead of HEAD, a fast-forward). The observed commit may already
+      have been in the target's history (it was merged from t2). MRC-24 first
+      reworded the doc to match the observation; review of #510 (R2) showed
+      that untrue against the code, so the doc is restored and the
+      observation needs a reproduction before either side changes.
