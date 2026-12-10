@@ -1,0 +1,82 @@
+{
+  "status": "incomplete",
+  "findings": [],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "MOON_BASE=HEAD (MonoRepoBuildSupport.java:92 and :104, AgenticCacheMonoRepoBuild.java:110-111) rests on a moon mechanism the tree does not show. The comment says moon diffs the checkout against GITHUB_BASE_REF or master before running a task, and cites run 48133198914, which is not in the tree. The product (src/main/java/dev/skillmanager/repo/BuildRunner.java) never passes --affected or a base, and grep finds no MOON_BASE or GITHUB_BASE_REF in src/main. So the variable may be a no-op for `moon run cli:build`. No node here can observe whether it changes anything, so the CI-only failure it fixes is unverified by this tree.",
+    "The ordering rationale for moving MonoRepoSktStatus last (build.gradle.kts:2031-2035, 2083-2088; MonoRepoSktStatus.java:53-55) assumes a failed node stops the nodes planned after it. CLAUDE.md says a sweep runs Gradle with --continue, which does not stop later graphs. CI invokes a single graph through run.py (ci.yml:936). The tree does not show which mode the node-level runner uses, so the claim that the five build nodes were kept from starting is not established here.",
+    "The CI plugin provisioning step (ci.yml:866-890) pins TSD_SHA to the tip of a mutable branch, epic/monorepo-cache. The plugin source is not in this tree, so the hook-count and file-list assertions in MonoRepoSktStatus.java:119-135 cannot be checked against the pinned hooks/ or skills/skt sources here.",
+    "The CI step lays the plugin at `<checkout>/.skill-manager/plugins/tla-spec-dev`, which is where SessionHooksKit.pluginSource looks, via SmEnv.repoRoot(). I did not read SmEnv.repoRoot() to confirm that it resolves to the checkout root on a runner, so that path agreement is unverified.",
+    "The `matrix.graph == 'mono-repo'` condition on the provisioning step (ci.yml:886) is only exercised when the PR touches mono-repo graph sources, per select-graph-set.py. A later change to ci.yml alone, such as bumping TSD_SHA, selects no graph, so the step's own failure paths (fetch error, missing file) are not run by any PR gate. The step has no test.",
+    "Under the default OFFLINE mode, the mono-repo build nodes now fail NOT RUN instead of passing as skipped (MonoRepoBuildSupport.skipped, lines 161-177). The AgenticCacheMonoRepoBuild.skipped path (AgenticCacheMonoRepoBuild.java:291-298) was changed in parallel and matches. I did not find a node or graph in the tree that exercises the OFFLINE_OK=1 pass path, so that path has no coverage here.",
+    "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. They were not inspected, though they are outside the test_graph and CI paths in this diff."
+  ],
+  "base": "69582b43f0bdae10e66f0f566e7002582636c7e4",
+  "head": "7d8a01dc300b541e6faf18e07ad5cb2260a4f999",
+  "attempt": "attempt-6kmwgxd7",
+  "executionId": "01a261fe-a80f-79f1-b86f-6d953febdc0d",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261fe-a80f-79f1-b86f-6d953febdc0d",
+    "outcome": "succeeded",
+    "durationMillis": 99189,
+    "tokens": 606856,
+    "cost_usd": 0.02761713
+  },
+  "rows": [
+    {
+      "id": "REVIEW-6kmwgxd7-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "MOON_BASE=HEAD (MonoRepoBuildSupport.java:92 and :104, AgenticCacheMonoRepoBuild.java:110-111) rests on a moon mechanism the tree does not show. The comment says moon diffs the checkout against GITHUB_BASE_REF or master before running a task, and cites run 48133198914, which is not in the tree. The product (src/main/java/dev/skillmanager/repo/BuildRunner.java) never passes --affected or a base, and grep finds no MOON_BASE or GITHUB_BASE_REF in src/main. So the variable may be a no-op for `moon run cli:build`. No node here can observe whether it changes anything, so the CI-only failure it fixes is unverified by this tree.",
+      "observed": "MOON_BASE=HEAD (MonoRepoBuildSupport.java:92 and :104, AgenticCacheMonoRepoBuild.java:110-111) rests on a moon mechanism the tree does not show. The comment says moon diffs the checkout against GITHUB_BASE_REF or master before running a task, and cites run 48133198914, which is not in the tree. The product (src/main/java/dev/skillmanager/repo/BuildRunner.java) never passes --affected or a base, and grep finds no MOON_BASE or GITHUB_BASE_REF in src/main. So the variable may be a no-op for `moon run cli:build`. No node here can observe whether it changes anything, so the CI-only failure it fixes is unverified by this tree."
+    },
+    {
+      "id": "REVIEW-6kmwgxd7-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The ordering rationale for moving MonoRepoSktStatus last (build.gradle.kts:2031-2035, 2083-2088; MonoRepoSktStatus.java:53-55) assumes a failed node stops the nodes planned after it. CLAUDE.md says a sweep runs Gradle with --continue, which does not stop later graphs. CI invokes a single graph through run.py (ci.yml:936). The tree does not show which mode the node-level runner uses, so the claim that the five build nodes were kept from starting is not established here.",
+      "observed": "The ordering rationale for moving MonoRepoSktStatus last (build.gradle.kts:2031-2035, 2083-2088; MonoRepoSktStatus.java:53-55) assumes a failed node stops the nodes planned after it. CLAUDE.md says a sweep runs Gradle with --continue, which does not stop later graphs. CI invokes a single graph through run.py (ci.yml:936). The tree does not show which mode the node-level runner uses, so the claim that the five build nodes were kept from starting is not established here."
+    },
+    {
+      "id": "REVIEW-6kmwgxd7-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The CI plugin provisioning step (ci.yml:866-890) pins TSD_SHA to the tip of a mutable branch, epic/monorepo-cache. The plugin source is not in this tree, so the hook-count and file-list assertions in MonoRepoSktStatus.java:119-135 cannot be checked against the pinned hooks/ or skills/skt sources here.",
+      "observed": "The CI plugin provisioning step (ci.yml:866-890) pins TSD_SHA to the tip of a mutable branch, epic/monorepo-cache. The plugin source is not in this tree, so the hook-count and file-list assertions in MonoRepoSktStatus.java:119-135 cannot be checked against the pinned hooks/ or skills/skt sources here."
+    },
+    {
+      "id": "REVIEW-6kmwgxd7-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The CI step lays the plugin at `<checkout>/.skill-manager/plugins/tla-spec-dev`, which is where SessionHooksKit.pluginSource looks, via SmEnv.repoRoot(). I did not read SmEnv.repoRoot() to confirm that it resolves to the checkout root on a runner, so that path agreement is unverified.",
+      "observed": "The CI step lays the plugin at `<checkout>/.skill-manager/plugins/tla-spec-dev`, which is where SessionHooksKit.pluginSource looks, via SmEnv.repoRoot(). I did not read SmEnv.repoRoot() to confirm that it resolves to the checkout root on a runner, so that path agreement is unverified."
+    },
+    {
+      "id": "REVIEW-6kmwgxd7-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The `matrix.graph == 'mono-repo'` condition on the provisioning step (ci.yml:886) is only exercised when the PR touches mono-repo graph sources, per select-graph-set.py. A later change to ci.yml alone, such as bumping TSD_SHA, selects no graph, so the step's own failure paths (fetch error, missing file) are not run by any PR gate. The step has no test.",
+      "observed": "The `matrix.graph == 'mono-repo'` condition on the provisioning step (ci.yml:886) is only exercised when the PR touches mono-repo graph sources, per select-graph-set.py. A later change to ci.yml alone, such as bumping TSD_SHA, selects no graph, so the step's own failure paths (fetch error, missing file) are not run by any PR gate. The step has no test."
+    },
+    {
+      "id": "REVIEW-6kmwgxd7-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Under the default OFFLINE mode, the mono-repo build nodes now fail NOT RUN instead of passing as skipped (MonoRepoBuildSupport.skipped, lines 161-177). The AgenticCacheMonoRepoBuild.skipped path (AgenticCacheMonoRepoBuild.java:291-298) was changed in parallel and matches. I did not find a node or graph in the tree that exercises the OFFLINE_OK=1 pass path, so that path has no coverage here.",
+      "observed": "Under the default OFFLINE mode, the mono-repo build nodes now fail NOT RUN instead of passing as skipped (MonoRepoBuildSupport.skipped, lines 161-177). The AgenticCacheMonoRepoBuild.skipped path (AgenticCacheMonoRepoBuild.java:291-298) was changed in parallel and matches. I did not find a node or graph in the tree that exercises the OFFLINE_OK=1 pass path, so that path has no coverage here."
+    },
+    {
+      "id": "REVIEW-6kmwgxd7-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. They were not inspected, though they are outside the test_graph and CI paths in this diff.",
+      "observed": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. They were not inspected, though they are outside the test_graph and CI paths in this diff."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-6kmwgxd7/.meta-harness/evidence/01a261fe-a80f-79f1-b86f-6d953febdc0d",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-6kmwgxd7/review.json"
+}
