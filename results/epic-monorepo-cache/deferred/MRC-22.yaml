@@ -45,3 +45,24 @@ findings:
       Not a deletion path. Every custody decision now asks the strict
       variants (changedPathsIfKnown, ignoredPaths, unpushedCommits,
       localTips, worktreeEntries), which return empty when git cannot say.
+  - id: MRC-22-DF-03
+    found_at: "2026-12-10"
+    severity: moderate
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Found by this ticket's new graph node on CI (ubuntu, PR #511 run
+      48668485177): `home clone --from <root> --to <dst> --cache
+      repos=private` exits 1, "clone verification FAILED -- 1 path(s) reach
+      outside this copy: FILE_CONTENT cache/mono-repos/hello-mono-repo.json
+      (state)". The copy, its records and its private clone are left in
+      place. HomeCloner excuses a parent mention in that file only for a
+      WORKTREE or LINK holding (MonoRepoDataGenerator.declaredParentReference);
+      for a private CLONE the regenerated file still names the source home.
+    reproduction: >
+      test_graph mono-repo, node mono.repo.private.clone.keeps.git.work, log
+      home-clone-private. The node's precondition reads the clone and its
+      records, not the exit code, so the custody assertions still run.
+    why_deferred: >
+      Not custody: the clone verification of a different command. Which
+      field names the source home was not established from the CI log alone.

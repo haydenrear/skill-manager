@@ -56,8 +56,12 @@ public class MonoRepoPrivateCloneKeepsGitWork {
 
             ProcessRecord made = MonoRepoSupport.sm(ctx, "home-clone-private", home,
                     "home", "clone", "--from", home, "--to", childRaw, "--cache", "repos=private");
-            boolean controlOwnClone = made.exitCode() == 0
-                    && Files.isDirectory(clone.resolve(".git"), LinkOption.NOFOLLOW_LINKS);
+            // The precondition is the clone, not the clone's exit code: on CI the
+            // copy's verification refuses the derived data file of a private
+            // clone (MRC-22-DF-03, not this node's subject) and exits 1 with the
+            // copy, its records and its clone left in place.
+            boolean controlOwnClone = Files.isDirectory(clone.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
+                    && Files.isRegularFile(child.resolve("installed").resolve(MonoRepoSupport.REPO + ".json"));
 
             // 2. A stash.
             Path edited = clone.resolve("README.md");
@@ -104,7 +108,7 @@ public class MonoRepoPrivateCloneKeepsGitWork {
                             + stashRelease.exitCode() + " release(side) rc=" + sideRelease.exitCode()
                             + " release(clean) rc=" + released.exitCode()))
                     .process(made).process(stashRelease).process(sideRelease).process(released)
-                    .assertion("control_home_clone_gives_a_private_clone", controlOwnClone)
+                    .assertion("control_home_clone_gives_a_private_clone_with_its_records", controlOwnClone)
                     .assertion("release_refused_over_a_stash_and_names_it", stashRefused)
                     .assertion("the_stash_is_still_in_the_clone", stashKept)
                     .assertion("release_refused_over_a_side_branch_commit_and_names_it", sideRefused)
