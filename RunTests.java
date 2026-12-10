@@ -225,6 +225,8 @@ public class RunTests {
         failures += ProjectToRootPromotionTest.run();
         failures += dev.skillmanager.project.RootSyncStaleManifestTest.run();
         failures += dev.skillmanager._lib.test.SourcesAreGreppableTest.run();
+        // MRC-22 (#507): no tracked symlink leaves the repository.
+        failures += dev.skillmanager._lib.test.TrackedSymlinksStayInsideTest.run();
         failures += PluginMarketplaceTest.run();
         failures += HarnessPluginCliTest.run();
         failures += dev.skillmanager.project.MarketplaceRegistrationsTest.run();
