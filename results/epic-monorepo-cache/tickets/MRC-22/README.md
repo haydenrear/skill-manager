@@ -58,3 +58,54 @@ Epic #463, branch `feature/mrc-22-custody` into `epic/monorepo-cache`.
 `sm-testgraph-11463257362198829219`, `sm-testgraph-mono-2274758624785365851`,
 `sm-testgraph-13943720998764294075` (its project and worktree homes were on the
 released agentic-cache volume).
+
+## Review of #511 (R1-R3)
+
+The fault used by the new tests is `git config status.showUntrackedFiles bogus`:
+`git status` then fails while `reset`, `merge` and `rev-parse` still work. A
+corrupt index was not enough, because git then refuses the reset too and the
+destructive half could not be seen (measured in a scratch repo).
+
+| finding | fix | test (each seen red first) |
+| --- | --- | --- |
+| R1 source: `porcelainStatus` / `hasWorktreeChanges` / `isDirty` / `changedPaths` read a failure as clean | they throw the checked `GitOps.Unreadable`; `headHashKnown` tells an unborn HEAD from an unreadable one | "R1: git status that fails is never 'clean' at the source" (also `setAside` refuses) |
+| R1 `MonoRepoSync` reset over edits | reads HEAD and status first; on Unreadable, refuses before moving; the rollback's second status check fails closed | "R1: sync <repo> does not reset over an edit..." (red: the edit was destroyed) |
+| R1 `UnitSupersession.blockedFrom` -> retirement | Unreadable blocks | "R1: a migration does not retire..." |
+| R1 `ChildHomeMaterializer.checkoutIsModified` | Unreadable is modified | "R1: the materializer reads ... as modified" |
+| R1 `MonoRepoCustody` syncOne / aheadOf / held count | unreadable HEAD refuses (not "up to date"); aheadOf says cannot say; the plan says status failed | "R1: home sync refuses (never 'up to date')..." |
+| R2 per-worktree refs | `localTips` for a worktree adds `refs/worktree/*`, `refs/bisect/*` | "R2: a per-worktree ref ..." |
+| R3 | `docs/mono-repo.md`: a worktree with no merge target is judged over the whole store | doc only |
+
+Other callers moved to a decision by the checked exception: the overwrite gate
+`DereferencedStoreLinks.worktreeChangesBeyond` (a failure is a change it cannot
+exclude, so the sync refuses and names why), `isAuthoredDirty` (unreadable HEAD
+= moved on), `UnitTrunkPull` (FAILED, nothing pulled), `ProjectLibResolver`
+(refuses before its `reset --hard FETCH_HEAD`), `UnitPublisher` and
+`MonoRepoPublisher` (refuse), `BuildRunner` run line (`dirty: "unknown: ..."`),
+the MERGE_CONFLICT self-heal in `LiveInterpreter` (not cleared unless git
+answers; `unmergedFilesIfKnown`).
+
+### Every other GitOps method that maps a git failure to empty/false/null
+
+| method | failure reads as | disposition |
+| --- | --- | --- |
+| `headHash` | null | reporting only now; deciders use `headHashKnown` (custody, MonoRepoSync, isDirty, isAuthoredDirty). 50 remaining callers record or print a commit |
+| `porcelainStatusNoLock` | null | already "cannot say"; its callers check null |
+| `changedPathsIfKnown`, `ignoredPaths`, `unpushedCommits`, `localTips`, `worktreeEntries`, `reachableNotFrom`, `notHeldBy`, `unmergedFilesIfKnown` | empty Optional | cannot say, by type |
+| `isAncestor`, `hasCommit`, `containsAll` | false | the safe direction for every caller: "not contained" refuses |
+| `publishedRefContaining` | null | the safe direction: "on no remote" refuses |
+| `revList` | empty | in aheadOf falls back to naming HEAD (still blocks) |
+| `commitsBetween` | -1 | documented "cannot say" |
+| `unmergedFiles` | empty | guards before a merge (SyncGitPin, home sync) are followed by a status check that now refuses; the self-heal that clears a record uses the IfKnown form |
+| `worktrees` | empty | release of a worktree throws on it ("does not name the clone"); RepoCommand / BuildRunner report |
+| `hasStash` | false | `SubpathSync.putBack` stops dropping stashes of its own scratch mirror (not a user tree); `ReportUseCase` reports |
+| `indexEntries`, `pathsOfCommit`, `refListing`, `blobText`, `cleanTree`, `cleanCommit`, `unitGitIdentity`, `refreshIndex` | empty/null | identity and reporting reads: a failure is "no clean identity" (re-digest / modified), not deletion |
+| `currentBranch`, `originUrl`, `remoteUrl`, `remoteBranchHash`, `remoteDefaultBranch`, `detectInstallRef`, `repoRoot`, `pathInRepo` | null | naming and reporting; no deletion is decided on them |
+| `isGitRepo`, `isAvailable`, `branchExists` | false | "not a repository" is decided first and custody's `unreadableCheckout` refuses a directory that is not one |
+| `fetchAllRemotes`, `fetchRef`, `clone`, `checkoutDetached`, `switchToBranch`, `setOrigin`, `initLocalSnapshot`, `mergeAbort`, `resetHard`, `stashPop`, `commitAll`, `commitPaths`, `worktreeAddDetached`, `worktreeRemove`, `deleteMergedBranch`, `checkoutPaths` | false/null = "the action failed" | an action's own result, which each caller already treats as a failure |
+
+### Validation after the review fixes
+
+- `jbang RunTests.java`: ALL PASSED (MonoRepoCustodyKeepsGitWorkTest 15/15; the six new cases were 6 red before the fix).
+- Graphs via the lock wrapper: mono-repo PASSED (20261211-002727), home-clone PASSED (20261211-003316), home-sync PASSED (20261211-003618), home-integrity PASSED.
+- No graph node was added in this round; graph temp homes from it are left in `$TMPDIR` (`sm-testgraph-*`).
