@@ -272,13 +272,25 @@ refused while the checkout holds
 - any other local name holding a commit that exists nowhere else (MRC-22):
   in a private clone every branch, tag and stash entry; in a worktree or a
   clone, every entry of HEAD's reflog (a commit made detached and switched
-  away from). Such a commit is held elsewhere when a remote-tracking ref
+  away from); in a worktree also its own refs (`refs/worktree/*`,
+  `refs/bisect/*`), which `git worktree remove` deletes with it. Such a
+  commit is held elsewhere when a remote-tracking ref
   reaches it, or the parent's checkout reaches it from a branch, a tag, a
   remote-tracking ref or its HEAD,
 - files git **ignores** that are not known generated output (MRC-17), or
 - a directory that is not a readable git repository, or one git cannot answer
   about (a failed `git status`, for example over a corrupt index: "cannot
-  say" refuses, it never reads as "nothing there").
+  say" refuses, it never reads as "nothing there"). The same holds outside
+  custody: every caller that resets, retires or overwrites a checkout refuses
+  when `git status` or HEAD cannot be read (`sync <repo>`, a migration's
+  retirement, a pull, a project lib ref switch, a child-home
+  materialization), and a report says it cannot say.
+
+**It can refuse more than it must** in one case, on purpose: a git worktree
+whose home has no ancestor holding a checkout to merge into is judged against
+the remotes over the WHOLE shared store (`GitOps.unpushedCommits`), so a
+sibling home's unpushed branch or stash blocks its close-out too. Normally the
+primary's home is that ancestor and this does not arise.
 
 An ignored file is in no commit and on no remote, so "nothing uncommitted,
 nothing unpushed" says nothing about it, and removing the checkout destroys

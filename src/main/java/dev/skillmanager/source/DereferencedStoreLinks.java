@@ -136,7 +136,15 @@ public final class DereferencedStoreLinks {
      * that has to explain a refusal can name the paths it is refusing over.
      */
     public static List<String> worktreeChangesBeyond(Path storeDir, Set<String> excluded) {
-        String status = GitOps.porcelainStatus(storeDir);
+        String status;
+        try {
+            status = GitOps.porcelainStatus(storeDir);
+        } catch (GitOps.Unreadable unreadable) {
+            // MRC-22 review R1: every caller of this is a "may I overwrite?"
+            // gate. A failed status is one line it cannot exclude, so the gate
+            // refuses and names why.
+            return List.of("?? (" + unreadable.getMessage() + "; cannot say what is uncommitted)");
+        }
         List<String> out = new ArrayList<>();
         if (status == null || status.isBlank()) return out;
         for (String line : status.split("\n")) {
@@ -189,8 +197,12 @@ public final class DereferencedStoreLinks {
     public static boolean isAuthoredDirty(Path storeDir, String baselineHash) {
         if (hasAuthoredWorktreeChanges(storeDir)) return true;
         if (baselineHash == null || baselineHash.isBlank()) return false;
-        String head = GitOps.headHash(storeDir);
-        return head != null && !head.equals(baselineHash);
+        try {
+            String head = GitOps.headHashKnown(storeDir);
+            return head != null && !head.equals(baselineHash);
+        } catch (GitOps.Unreadable unreadable) {
+            return true;  // cannot say HEAD is the baseline: treated as moved on
+        }
     }
 
     /**

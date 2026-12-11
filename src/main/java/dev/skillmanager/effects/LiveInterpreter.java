@@ -1360,7 +1360,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // silently left un-reconciled.
         boolean cleared = switch (e.kind()) {
             case MERGE_CONFLICT -> clearIf(ctx, e.unitName(), e.kind(),
-                    GitOps.isGitRepo(dir) && GitOps.unmergedFiles(dir).isEmpty());
+                    GitOps.isGitRepo(dir) && GitOps.unmergedFilesIfKnown(dir).map(List::isEmpty).orElse(false));
             case NO_GIT_REMOTE -> clearIf(ctx, e.unitName(), e.kind(),
                     GitOps.isGitRepo(dir) && GitOps.originUrl(dir) != null);
             // Cleared when the unit became git-tracked — OR when the record

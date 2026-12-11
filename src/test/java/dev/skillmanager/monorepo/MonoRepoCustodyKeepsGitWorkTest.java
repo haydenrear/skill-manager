@@ -272,7 +272,154 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                     }
                 })
 
+                // ------------------------------- review of #511: R1 and R2
+
+                .test("R1: git status that fails is never 'clean' at the source: hasWorktreeChanges throws, setAside refuses", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        Files.writeString(primary.resolve("cli/main.py"), "print('uncommitted')\n");
+                        poisonStatus(primary);
+                        boolean threw = false;
+                        try {
+                            GitOps.hasWorktreeChanges(primary);
+                        } catch (Exception unreadable) {
+                            threw = true;
+                        }
+                        assertTrue(threw, "a failed git status is an exception, not 'no changes'");
+                        GitOps.SetAside aside = GitOps.setAside(primary, "test");
+                        assertFalse(aside.ok(), "setAside does not report a tree it could not read as clean");
+                        assertEquals("print('uncommitted')\n", Files.readString(primary.resolve("cli/main.py")),
+                                "the edit is there");
+                    }
+                })
+
+                .test("R1: sync <repo> does not reset over an edit a failed git status could not show", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        String before = MonoRepoFixture.head(primary);
+                        // Upstream moves to a commit whose manifest is refused: the
+                        // path that used to `reset --hard` back to before.
+                        Path work = f.tmp.resolve("work");
+                        Files.writeString(work.resolve("skill-manager-repo.toml"), "[repo\nbroken = \n");
+                        MonoRepoFixture.commit(work);
+                        MonoRepoFixture.git(work, "push", "-q", f.bare.toString(), "HEAD:main");
+                        Files.writeString(primary.resolve("cli/main.py"), "print('uncommitted')\n");
+                        poisonStatus(primary);
+
+                        quiet(() -> {
+                            dev.skillmanager.commands.SyncCommand sync = new dev.skillmanager.commands.SyncCommand(f.root);
+                            new picocli.CommandLine(sync).parseArgs(REPO, "--skip-mcp");
+                            return sync.call();
+                        });
+                        assertEquals("print('uncommitted')\n", Files.readString(primary.resolve("cli/main.py")),
+                                "the uncommitted edit survives");
+                        assertEquals(before, MonoRepoFixture.head(primary), "and the checkout did not move");
+                    }
+                })
+
+                .test("R1: a migration does not retire a checkout whose git status fails", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        Files.writeString(primary.resolve("cli/main.py"), "print('uncommitted')\n");
+                        poisonStatus(primary);
+                        String blocked = dev.skillmanager.lifecycle.UnitSupersession.blockedFrom(f.root, REPO);
+                        assertTrue(blocked != null, "retirement is blocked: git cannot say the checkout holds no work");
+                        assertContains(blocked, "git", "and the reason names git");
+                    }
+                })
+
+                .test("R1: the materializer reads a checkout whose git status fails as modified", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root);
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+                        // A record whose history is the checkout's own: only the
+                        // working tree can answer "modified".
+                        java.lang.reflect.Method digest = dev.skillmanager.bindings.ChildHomeMaterializer.class
+                                .getDeclaredMethod("gitHistoryDigest", Path.class);
+                        digest.setAccessible(true);
+                        String history = (String) digest.invoke(null, primary);
+                        assertTrue(history != null, "precondition: a history digest");
+                        var record = new dev.skillmanager.bindings.ChildHomeMaterializer.MaterializationRecord(
+                                1, REPO, "skill", "checkout", null, MonoRepoFixture.head(primary), null, null,
+                                null, history, null, java.util.Map.of(), null);
+                        Files.writeString(primary.resolve("cli/main.py"), "print('uncommitted')\n");
+                        poisonStatus(primary);
+                        java.lang.reflect.Method m = dev.skillmanager.bindings.ChildHomeMaterializer.class
+                                .getDeclaredMethod("checkoutIsModified", Path.class,
+                                        dev.skillmanager.bindings.ChildHomeMaterializer.MaterializationRecord.class);
+                        m.setAccessible(true);
+                        Object modified;
+                        try {
+                            modified = m.invoke(null, primary, record);
+                        } catch (java.lang.reflect.InvocationTargetException failed) {
+                            throw new AssertionError("asked, it threw instead of answering 'modified': "
+                                    + failed.getCause(), failed.getCause());
+                        }
+                        assertEquals(Boolean.TRUE, modified, "unreadable is modified, as its javadoc says");
+                    }
+                })
+
+                .test("R1: home sync refuses (never 'up to date') when the child's HEAD cannot be read, and says when status failed", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root);
+                        SkillStore child = f.childHome(f.root, "ticket", Mode.SHARED, Holding.WORKTREE);
+                        Path worktree = MonoRepos.homeCheckout(child, REPO);
+                        MonoRepoFixture.git(worktree, "switch", "-q", "-c", MonoRepos.homeBranch(child));
+                        commit(worktree, "cli/child.txt", "child work\n");
+                        Path primary = MonoRepos.homeCheckout(f.root, REPO);
+
+                        // status fails: the plan must not say "no uncommitted paths".
+                        poisonStatus(primary);
+                        MonoRepoCustody.RepoSync plan = MonoRepoCustody.syncToParent(child, f.root, true).get(0);
+                        assertContains(plan.detail(), "git status failed", "the plan says it cannot count held paths: "
+                                + plan.detail());
+                        MonoRepoFixture.git(primary, "config", "--unset", "status.showUntrackedFiles");
+
+                        // HEAD names an object that is not there.
+                        Path head = Path.of(MonoRepoFixture.git(worktree, "rev-parse", "--path-format=absolute",
+                                "--git-path", "HEAD").strip());
+                        Files.writeString(head, "1234567890123456789012345678901234567890\n");
+                        MonoRepoCustody.RepoSync sync = MonoRepoCustody.syncToParent(child, f.root, false).get(0);
+                        assertEquals(MonoRepoCustody.SyncStatus.REFUSED, sync.status(),
+                                "refused, not up to date: " + sync.detail());
+                        assertTrue(MonoRepoCustody.inspect(child, REPO).blocked(), "and close-out is blocked");
+                    }
+                })
+
+                .test("R2: a per-worktree ref (refs/worktree/*) holding the only copy of a commit keeps the worktree", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root);
+                        SkillStore child = f.childHome(f.root, "ticket", Mode.SHARED, Holding.WORKTREE);
+                        Path worktree = MonoRepos.homeCheckout(child, REPO);
+                        String before = MonoRepoFixture.head(worktree);
+                        String kept = commit(worktree, "cli/kept.txt", "kept only by a worktree ref\n");
+                        MonoRepoFixture.git(worktree, "update-ref", "refs/worktree/keep", kept);
+                        MonoRepoFixture.git(worktree, "checkout", "-q", "--detach", before);
+                        MonoRepoFixture.git(worktree, "reflog", "expire", "--expire=now", "--all");
+
+                        MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
+                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(),
+                                "repo release refuses: " + refused.detail());
+                        assertContains(refused.detail(), "refs/worktree/keep", "naming the ref");
+                        assertTrue(GitOps.hasCommit(worktree, kept), "the commit is there");
+                    }
+                })
+
                 .runAll();
+    }
+
+    /**
+     * Make {@code git status} (and only status) fail in {@code checkout}'s
+     * repository while reset, merge and rev-parse still work: the failure
+     * that lets a caller that reads "failed" as "clean" go on to destroy.
+     * A corrupt index is not used here because git then refuses the reset
+     * too, and the destructive half could not be seen.
+     */
+    private static void poisonStatus(Path checkout) throws IOException {
+        MonoRepoFixture.git(checkout, "config", "status.showUntrackedFiles", "bogus");
     }
 
     /** Commit one file in {@code checkout} as it stands (a branch, or detached). Returns the commit. */

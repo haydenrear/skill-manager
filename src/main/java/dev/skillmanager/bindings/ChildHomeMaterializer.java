@@ -645,7 +645,11 @@ public final class ChildHomeMaterializer {
      */
     private static boolean checkoutIsModified(Path dest, MaterializationRecord record) {
         if (!GitOps.isAvailable() || !GitOps.isGitRepo(dest)) return true;
-        if (GitOps.hasWorktreeChanges(dest)) return true;
+        try {
+            if (GitOps.hasWorktreeChanges(dest)) return true;
+        } catch (GitOps.Unreadable unreadable) {
+            return true;  // MRC-22 review R1: the javadoc's rule, now kept
+        }
         return gitHistoryMovedOn(dest, record);
     }
 

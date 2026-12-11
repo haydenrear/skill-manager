@@ -420,9 +420,46 @@ public final class GitOps {
         }
     }
 
+    /**
+     * Git ran and did not answer a question about a working tree or its
+     * history (MRC-22, #507 review R1). CHECKED, and not an IOException, so
+     * that no caller can let it fall through as "clean", "no changes" or "no
+     * HEAD": each one decides, at the call, what "cannot say" means for it --
+     * a caller that deletes, resets or retires refuses; a caller that reports
+     * says it cannot say.
+     */
+    public static final class Unreadable extends Exception {
+        public Unreadable(Path dir, String question, String said) {
+            super("git could not answer `" + question + "` in " + dir
+                    + (said == null || said.isBlank() ? "" : ": " + said.strip().lines().findFirst().orElse("")));
+        }
+    }
+
+    /**
+     * The commit HEAD names, or null. Null means "no answer" as much as "no
+     * commit": a reporting caller only. A caller that decides anything from
+     * HEAD asks {@link #headHashKnown}.
+     */
     public static String headHash(Path dir) {
         Result r = run(dir, List.of("git", "rev-parse", "HEAD"));
         return r.exit == 0 ? r.stdout.trim() : null;
+    }
+
+    /**
+     * The commit HEAD names; null ONLY for an unborn HEAD (a branch with no
+     * commit yet). A HEAD naming an object that is not there, or any other
+     * failure, is {@link Unreadable} (MRC-22 review R1).
+     */
+    public static String headHashKnown(Path dir) throws Unreadable {
+        Result r = run(dir, List.of("git", "rev-parse", "--verify", "--quiet", "HEAD" + COMMIT));
+        String sha = r.stdout.strip();
+        if (r.exit == 0 && sha.matches("[0-9a-f]{40,64}")) return sha;
+        Result sym = run(dir, List.of("git", "symbolic-ref", "-q", "HEAD"));
+        if (sym.exit == 0 && !sym.stdout.isBlank()) {
+            Result ref = run(dir, List.of("git", "show-ref", "--verify", "--quiet", sym.stdout.strip()));
+            if (ref.exit == 1) return null;
+        }
+        throw new Unreadable(dir, "git rev-parse HEAD", r.stdout);
     }
 
     public static String originUrl(Path dir) {
@@ -607,12 +644,18 @@ public final class GitOps {
         return run(dir, List.of("git", "fetch", "--all", "--no-tags", "--quiet")).exit == 0;
     }
 
-    public static String porcelainStatus(Path dir) {
+    /**
+     * {@code git status --porcelain}. MRC-22 review R1: a failed status used
+     * to come back as {@code ""}, "nothing changed", and callers then reset
+     * or retired over edits the failure hid.
+     */
+    public static String porcelainStatus(Path dir) throws Unreadable {
         Result r = run(dir, List.of("git", "status", "--porcelain"));
-        return r.exit == 0 ? r.stdout : "";
+        if (r.exit != 0) throw new Unreadable(dir, "git status", r.stdout);
+        return r.stdout;
     }
 
-    public static boolean hasWorktreeChanges(Path dir) {
+    public static boolean hasWorktreeChanges(Path dir) throws Unreadable {
         return !porcelainStatus(dir).isBlank();
     }
 
@@ -630,10 +673,10 @@ public final class GitOps {
         return r.exit == 0 ? r.stdout : null;
     }
 
-    public static boolean isDirty(Path dir, String baselineHash) {
+    public static boolean isDirty(Path dir, String baselineHash) throws Unreadable {
         if (hasWorktreeChanges(dir)) return true;
         if (baselineHash == null || baselineHash.isBlank()) return false;
-        String head = headHash(dir);
+        String head = headHashKnown(dir);
         return head != null && !head.equals(baselineHash);
     }
 
@@ -691,6 +734,16 @@ public final class GitOps {
         Result r = run(dir, List.of("git", "diff", "--name-only", "--diff-filter=U"));
         if (r.exit != 0 || r.stdout.isBlank()) return List.of();
         return List.of(r.stdout.trim().split("\\r?\\n"));
+    }
+
+    /**
+     * {@link #unmergedFiles}, or EMPTY when git cannot say (MRC-22 review R1):
+     * for a caller that would CLEAR a recorded conflict on "none left".
+     */
+    public static java.util.Optional<List<String>> unmergedFilesIfKnown(Path dir) {
+        Result r = run(dir, List.of("git", "diff", "--name-only", "--diff-filter=U"));
+        if (r.exit != 0) return java.util.Optional.empty();
+        return java.util.Optional.of(r.stdout.isBlank() ? List.of() : List.of(r.stdout.trim().split("\\r?\\n")));
     }
 
     /** One row of {@code git ls-files --stage}: the tracked mode, object and path. */
@@ -786,7 +839,7 @@ public final class GitOps {
      * stashed (working tree had changes), false if the tree was clean (nothing
      * to do) or the stash failed.
      */
-    private static boolean stashAll(Path dir, String message) {
+    private static boolean stashAll(Path dir, String message) throws Unreadable {
         if (porcelainStatus(dir).isBlank()) return false;
         Result r = run(dir, List.of("git",
                 "-c", "user.email=skill-manager@localhost",
@@ -815,9 +868,17 @@ public final class GitOps {
      * {@code failure} says why, for the caller's refusal.
      */
     public static SetAside setAside(Path dir, String message) {
-        if (porcelainStatus(dir).isBlank()) return new SetAside(false, null);
-        boolean stashed = stashAll(dir, message);
-        if (stashed && porcelainStatus(dir).isBlank()) return new SetAside(true, null);
+        boolean stashed = false;
+        try {
+            if (porcelainStatus(dir).isBlank()) return new SetAside(false, null);
+            stashed = stashAll(dir, message);
+            if (stashed && porcelainStatus(dir).isBlank()) return new SetAside(true, null);
+        } catch (Unreadable unreadable) {
+            // MRC-22 review R1: "cannot say" is not "clean"; the caller resets next.
+            if (stashed) stashPop(dir);
+            return new SetAside(false, unreadable.getMessage() + ", so nothing shows the tree holds no "
+                    + "local edits; refusing to reset over them — nothing was changed");
+        }
         if (stashed) stashPop(dir);
         return new SetAside(false, "could not set the local edits aside (git stash "
                 + (stashed ? "left the tree dirty" : "failed")
@@ -1041,8 +1102,10 @@ public final class GitOps {
      * has to choose among. {@code '/'}-separated; a rename lists its new path.
      * Reads only ({@code --no-optional-locks}).
      */
-    public static List<String> changedPaths(Path dir) {
-        return changedPathsIfKnown(dir).orElse(List.of());
+    public static List<String> changedPaths(Path dir) throws Unreadable {
+        java.util.Optional<List<String>> known = changedPathsIfKnown(dir);
+        if (known.isEmpty()) throw new Unreadable(dir, "git status", null);
+        return known.get();
     }
 
     /**
@@ -1237,12 +1300,27 @@ public final class GitOps {
      */
     public static java.util.Optional<List<Tip>> localTips(Path dir, boolean wholeStore) {
         List<Tip> tips = new ArrayList<>();
-        Result head = run(dir, List.of("git", "rev-parse", "--verify", "--quiet", "HEAD" + COMMIT));
-        if (head.exit == 0 && head.stdout.strip().matches("[0-9a-f]{40,64}")) {
-            tips.add(new Tip("HEAD", head.stdout.strip()));
-        } else if (head.exit != 1 || !head.stdout.isBlank()) {
-            // 1 with nothing said is an unborn HEAD; anything else is git failing.
+        try {
+            String head = headHashKnown(dir);
+            if (head != null) tips.add(new Tip("HEAD", head));
+        } catch (Unreadable unreadable) {
             return java.util.Optional.empty();
+        }
+        if (!wholeStore) {
+            // MRC-22 review R2: refs private to this worktree (refs/worktree/*,
+            // refs/bisect/*) live in its admin directory, which `git worktree
+            // remove` deletes with it.
+            Result own = run(dir, List.of("git", "for-each-ref",
+                    "--format=%(refname)%00%(objecttype)%00%(objectname)%00%(*objecttype)%00%(*objectname)",
+                    "refs/worktree/", "refs/bisect/"));
+            if (own.exit != 0) return java.util.Optional.empty();
+            for (String line : own.stdout.split("\n")) {
+                if (line.isBlank()) continue;
+                String[] f = line.split("\0", -1);
+                if (f.length < 5) continue;
+                if (f[1].equals("commit")) tips.add(new Tip(f[0], f[2]));
+                else if (f[3].equals("commit")) tips.add(new Tip(f[0], f[4]));
+            }
         }
         if (wholeStore) {
             Result refs = run(dir, List.of("git", "for-each-ref",

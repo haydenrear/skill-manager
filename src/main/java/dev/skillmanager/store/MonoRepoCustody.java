@@ -251,7 +251,7 @@ public final class MonoRepoCustody {
         if (ignoredRead.isEmpty()) unanswered.add("git status --ignored");
         Optional<List<String>> aheadRead = target == null
                 ? GitOps.unpushedCommits(checkout, LISTED)
-                : Optional.of(aheadOf(checkout, target));
+                : aheadOf(checkout, target);
         if (aheadRead.isEmpty()) unanswered.add("which commits no remote has");
         Optional<List<String>> strandedRead = deletes && target != null
                 ? stranded(checkout, holds, target) : Optional.of(List.of());
@@ -350,18 +350,28 @@ public final class MonoRepoCustody {
         return Optional.of(out);
     }
 
-    /** Commits {@code checkout}'s HEAD reaches that {@code target}'s HEAD does not. */
-    private static List<String> aheadOf(Path checkout, Path target) {
-        String head = GitOps.headHash(checkout);
-        if (head == null) return List.of();
-        if (sameDir(checkout, target)) return List.of();
+    /**
+     * Commits {@code checkout}'s HEAD reaches that {@code target}'s HEAD does
+     * not. EMPTY when git cannot read the checkout's HEAD (MRC-22 review R1:
+     * a failed rev-parse used to read as "nothing ahead"). An unborn HEAD has
+     * nothing ahead. A target git cannot answer about reads as lacking.
+     */
+    private static Optional<List<String>> aheadOf(Path checkout, Path target) {
+        String head;
+        try {
+            head = GitOps.headHashKnown(checkout);
+        } catch (GitOps.Unreadable unreadable) {
+            return Optional.empty();
+        }
+        if (head == null) return Optional.of(List.of());
+        if (sameDir(checkout, target)) return Optional.of(List.of());
         // Asked of the TARGET: with a private clone the child's commits may
         // not be in the target's object store at all, which reads as "lacks".
-        if (GitOps.isAncestor(target, head, "HEAD")) return List.of();
+        if (GitOps.isAncestor(target, head, "HEAD")) return Optional.of(List.of());
         String targetHead = GitOps.headHash(target);
         List<String> listed = targetHead == null ? List.of() : GitOps.revList(checkout,
                 targetHead + ".." + head, LISTED);
-        return listed.isEmpty() ? List.of(head.substring(0, Math.min(10, head.length()))) : listed;
+        return Optional.of(listed.isEmpty() ? List.of(head.substring(0, Math.min(10, head.length()))) : listed);
     }
 
     // ------------------------------------------------------------ home sync
@@ -423,15 +433,29 @@ public final class MonoRepoCustody {
                     "no ancestor home holds a checkout to merge into");
         }
         String branch = GitOps.currentBranch(checkout);
-        String head = GitOps.headHash(checkout);
+        String head;
+        try {
+            head = GitOps.headHashKnown(checkout);
+        } catch (GitOps.Unreadable unreadable) {
+            // MRC-22 review R1: a HEAD git cannot read is not "up to date".
+            return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, List.of(),
+                    unreadable.getMessage() + ", so nothing shows which commits this home holds; "
+                            + "repair it there, then re-run. Nothing was changed");
+        }
         if (head == null || sameDir(checkout, target) || GitOps.isAncestor(target, head, "HEAD")) {
             return new RepoSync(repo, SyncStatus.UP_TO_DATE, checkout, target, branch, List.of(),
                     "the parent's checkout already holds this home's commits");
         }
-        List<String> commits = aheadOf(checkout, target);
-        int held = GitOps.changedPaths(checkout).size();
-        String heldNote = held == 0 ? "" : "; " + held + " uncommitted path(s) stay in " + checkout
-                + " (a merge carries commits)";
+        List<String> commits = aheadOf(checkout, target).orElse(List.of());
+        String heldNote;
+        try {
+            int held = GitOps.changedPaths(checkout).size();
+            heldNote = held == 0 ? "" : "; " + held + " uncommitted path(s) stay in " + checkout
+                    + " (a merge carries commits)";
+        } catch (GitOps.Unreadable unreadable) {
+            heldNote = "; git status failed in " + checkout + ", so it cannot say which uncommitted "
+                    + "paths stay there (a merge carries commits only)";
+        }
         if (dryRun) {
             return new RepoSync(repo, SyncStatus.PLANNED, checkout, target, branch, commits,
                     "would merge " + (branch == null ? head : branch) + " into " + target + heldNote);

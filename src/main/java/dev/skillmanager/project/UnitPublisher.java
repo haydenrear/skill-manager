@@ -199,7 +199,13 @@ public final class UnitPublisher {
                     "no `" + opts.remote() + "` remote configured in " + repo);
         }
 
-        boolean dirty = GitOps.hasWorktreeChanges(repo);
+        boolean dirty;
+        try {
+            dirty = GitOps.hasWorktreeChanges(repo);
+        } catch (GitOps.Unreadable unreadable) {
+            return new Result(unitName, kind, repo, branch, opts.baseBranch(), opts.remote(), null,
+                    Status.REFUSED, null, unreadable.getMessage() + "; nothing was committed or pushed");
+        }
         if (opts.dryRun()) {
             return new Result(unitName, kind, repo, branch, opts.baseBranch(), opts.remote(),
                     GitOps.headHash(repo), Status.PLANNED, null,
