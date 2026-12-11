@@ -52,3 +52,35 @@ findings:
       gone. Removing entries already written is the MRC-21-DF-03 question
       (editing the operator's user scope from a non-root home) and stays
       with it.
+  - id: MRC-23-DF-10
+    found_at: "2026-12-11"
+    severity: major
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Releasing a codex enablement whose prior was absent removes the whole
+      [plugins."<key>"] table (MarketplaceRegistrations.removeCodexDisabled
+      via cutTable), including any line the operator added to that table
+      after this home created it. Third review of PR #512 (attempt
+      nmrpvogw). Carried into the next fix ticket: remove only the
+      `enabled` key, and the table only when it is then empty.
+  - id: MRC-23-DF-11
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      An overrides record written before prior values were kept: on release,
+      an entry with no stored prior is left as `false` and drops out of the
+      record, so it is never released afterwards (an untracked `false`).
+      The README's "never deleted" claim holds but the entry is stranded.
+      Third review of PR #512.
+  - id: MRC-23-DF-12
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Fs.newTempBeside can throw after creating the temp file (chmod
+      failure), before writeAtomically's cleanup is entered, leaving a
+      hidden .<name>.tmp-* file beside the target. Third review of PR #512.
