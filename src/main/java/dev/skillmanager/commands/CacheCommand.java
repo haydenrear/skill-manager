@@ -171,6 +171,9 @@ public final class CacheCommand implements Callable<Integer> {
                 return UNKNOWN_NAME_EXIT_CODE;
             }
             try {
+                // Review of #484 (n 3): a frozen home refuses every in-place
+                // write, the description included, as cache apply does.
+                HomePolicy.requireLive(store, "cache set");
                 if (wanted != null) {
                     String refusal = refusal(store, cls, wanted);
                     if (refusal != null) {
@@ -224,6 +227,7 @@ public final class CacheCommand implements Callable<Integer> {
             SkillStore store = requireHome(injectedStore, home, "cache profile");
             if (store == null) return NotAHomeException.EXIT_CODE;
             try {
+                HomePolicy.requireLive(store, "cache profile");
                 CacheResolver resolver = CacheResolver.forHome(store);
                 Map<CacheClass, Mode> body = resolver.profile(name);
                 if (body == null) {
@@ -894,7 +898,7 @@ public final class CacheCommand implements Callable<Integer> {
             row.put("in_sync", inSync);
             // Pending only where `cache apply` has something to do: for repos
             // that is a link whose description now says a checkout of its own.
-            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(held) : !inSync) pending.add(cls.wire());
+            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(store, held) : !inSync) pending.add(cls.wire());
             if (cls == CacheClass.REPOS) row.put("repos", ReposShape.rows(held));
             Map<String, Object> declared = new LinkedHashMap<>();
             for (Layer layer : Layer.values()) {

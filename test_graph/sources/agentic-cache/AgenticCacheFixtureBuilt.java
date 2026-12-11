@@ -158,12 +158,18 @@ public class AgenticCacheFixtureBuilt {
             fragment.put("project_home", projectHome);
             AgenticCacheSupport.writeFragment(ctx, "fixture", fragment);
 
+            // Asserted, not only measured (#482-4): a gateway left running
+            // holds the run's volume open at release.
+            boolean the_gateway_was_stopped = gatewayDown.exitCode() == 0;
+
             boolean pass = every_fixture_unit_installed && every_declared_artifact_is_on_disk
                     && the_bundled_package_managers_are_in_pm
-                    && the_probe_answered_for_every_file;
+                    && the_probe_answered_for_every_file
+                    && the_gateway_was_stopped;
             NodeResult result = pass
                     ? NodeResult.pass(SPEC.id())
                     : NodeResult.fail(SPEC.id(), "steps=" + stepJson + " populated=" + populated
+                            + " gatewayDownExit=" + gatewayDown.exitCode()
                             + " everyDeclaredArtifactOnDisk=" + every_declared_artifact_is_on_disk
                             + " probeErrors=" + census.get("probe_errors")
                             + " samples=" + census.get("probe_error_samples"));
@@ -171,6 +177,7 @@ public class AgenticCacheFixtureBuilt {
             return result
                     .process(gatewayDown)
                     .metric("gatewayDownExit", gatewayDown.exitCode())
+                    .assertion("the_gateway_was_stopped", the_gateway_was_stopped)
                     .assertion("every_fixture_unit_installed", every_fixture_unit_installed)
                     .assertion("every_declared_artifact_is_on_disk",
                             every_declared_artifact_is_on_disk)

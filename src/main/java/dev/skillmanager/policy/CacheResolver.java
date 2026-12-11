@@ -439,8 +439,15 @@ public final class CacheResolver {
             case CREATION -> of(creation, cls, "[cache.creation]");
             case HOME -> {
                 Statement own = of(home, cls, "[cache]");
-                if (own != null) yield own;
-                if (lazyArtifacts == null || !LAZY_ARTIFACT_CLASSES.contains(cls)) yield null;
+                boolean keyApplies = lazyArtifacts != null && LAZY_ARTIFACT_CLASSES.contains(cls);
+                if (own != null && (honourable(own.mode) || !keyApplies)) yield own;
+                if (own != null) {
+                    // Review of #484 (n 5): the home's own link cannot reach a
+                    // parent; lazy_artifacts in the same file still speaks.
+                    notes.add(Layer.HOME.wire() + " says link (" + own.source + "), which does not reach "
+                            + "this home: it has no parent home to link to");
+                }
+                if (!keyApplies) yield null;
                 yield new Statement(lazyArtifacts ? Mode.LAZY : Mode.PRIVATE,
                         HomePolicy.FILENAME + " " + HomePolicy.LAZY_ARTIFACTS_KEY + " = " + lazyArtifacts);
             }

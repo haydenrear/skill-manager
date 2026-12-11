@@ -1,0 +1,140 @@
+# Deferred findings of MRC-24 (#509): what the records/refusals/harness ticket left open.
+version: 1
+epic: monorepo-cache
+ticket: MRC-24
+findings:
+  - id: MRC-24-DF-01
+    source: "manual-acceptance-2 MAN2-5"
+    found_at: "2026-12-10"
+    severity: major
+    disposition: deferred
+    owner: MRC-22 (or the epic agent after MRC-22 merges)
+    summary: >
+      repo publish whose only change is one new file in a nested member
+      directory fails "could not commit": `git add -A -- ':(top,literal)<path>'
+      ':(top,exclude,glob)**/__pycache__/**'` stages nothing.
+    reproduction: >
+      findings.yaml MAN2-5 reproduction; at git level, the add above in a plain
+      clone of the example leaves the new file untracked.
+    why_deferred: >
+      The pathspec is built and run inside GitOps.commitPaths
+      (src/main/java/dev/skillmanager/source/GitOps.java), which MRC-22 owns in
+      this wave. A workaround in MonoRepoPublisher would shadow the real fix.
+      A unit test that publishes a single new nested file is the reproduction
+      to add with the fix.
+  - id: MRC-24-DF-02
+    source: "manual-acceptance-2 MAN2-11"
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      lazy -> none keeps a cold shim whose printed build is refused (the
+      description leaves the class out); link -> none removes the entry point.
+    why_deferred: >
+      Not a wording fix: it changes CacheReshaper's plan table for the
+      lazy -> none and none -> lazy transitions (remove or re-create the entry
+      point), which needs its own proof-before-delete case and the
+      agentic-cache apply node walking two transitions per class.
+  - id: MRC-24-DF-03
+    source: "manual-acceptance-2 MAN2-12"
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The keep-private remedy ("rebuild it and run cache apply again") does not
+      rebuild without --force, and `build --force` in private mode overwrites
+      the protected edit with no kept copy.
+    why_deferred: >
+      The second half is a delete path in the private-mode build (keep a copy
+      of an operator-edited tree as the shared path does); under step-size rule
+      4 it needs a data-loss checklist and its own tests. Too large to fold in.
+  - id: MRC-24-DF-04
+    source: "manual-acceptance-2 MAN2-15"
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      npm link -> private detaches the mono-repo's moon runner and does not
+      re-provision it; `repo provision` is needed and nothing says so.
+    why_deferred: >
+      The fix is a provisioning step for the [build] runner inside cache apply
+      (or a note naming `repo provision`); the runner is not a unit, so it is
+      a new step kind in CacheReshaper, not a wording change.
+  - id: MRC-24-DF-05
+    source: "manual-acceptance-2 MAN2-17"
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      A store entry edited by hand is materialized into new homes unchecked:
+      entry.json records files and bytes, no digest.
+    why_deferred: >
+      Needs a digest in the entry schema (a store format change, v1 -> v1 with
+      an optional field, plus a verify path in materialize and store list).
+  - id: MRC-24-DF-06
+    source: "manual-acceptance-2 MAN2-16 (product half)"
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      `build --stale` installs the build runner without re-deriving the
+      mono-repo's derived data, so `repo show` reports it stale until
+      `repo derive`. The untrue record (skt status "moon NOT provisioned") is
+      fixed in the plugin (tla-spec-dev-plugin, MRC-24): skt compares the
+      derived file with the runner on disk and names `repo derive`.
+    why_deferred: >
+      repo show already says the data is stale and why; making build re-derive
+      is a convenience, not a correction of a record.
+  - id: MRC-24-DF-07
+    source: "manual-acceptance-2 MAN2-14"
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The manual pass saw `sync <repo>` without --merge merge a checkout that
+      held an unpushed commit (85cff8f); docs/mono-repo.md says such a checkout
+      is not moved without --merge.
+    why_deferred: >
+      The code refuses that case (MonoRepoSync javadoc; SyncGitHandler returns
+      "extra local changes -- re-run with --merge" unless the target is
+      strictly ahead of HEAD, a fast-forward). The observed commit may already
+      have been in the target's history (it was merged from t2). MRC-24 first
+      reworded the doc to match the observation; review of #510 (R2) showed
+      that untrue against the code, so the doc is restored and the
+      observation needs a reproduction before either side changes.
+  - id: MRC-24-DF-08
+    found_at: "2026-12-10"
+    severity: major
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Bare-name ambiguity: with a home unit skills/X and an installed
+      mono-repo X, `uninstall X`, `remove X` and `sync X` act on the
+      mono-repo (MonoRepos.apartRefusal returns empty for an installed
+      mono-repo name before the collision check). `./X` is refused in that
+      case since 957a0117, so the standalone unit has no name that reaches
+      it. Found by the third review of PR #510 (attempt 7bor1dob). Carried
+      into the next fix ticket: a bare name that matches both must refuse
+      and offer two unambiguous names.
+  - id: MRC-24-DF-09
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      `sync ./X` with nothing installed under X exits 1 (ownRefusal) where
+      `sync X` exits 3 for the same condition. Third review of PR #510.
+  - id: MRC-24-DF-10
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      model_currency.py judge() refusal text calls a bounded run "an
+      unbounded pass"; the gate itself is correct. Third review of PR #510.

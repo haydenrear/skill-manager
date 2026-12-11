@@ -413,7 +413,8 @@ public final class Fetcher {
         return locateSkillRoot(dir);
     }
 
-    private static boolean holdsUnit(Path dir) {
+    /** Whether {@code dir} is a unit's root: a plugin, harness, doc-repo or skill manifest is there. */
+    public static boolean holdsUnit(Path dir) {
         return dev.skillmanager.model.PluginParser.looksLikePlugin(dir)
                 || dev.skillmanager.model.HarnessParser.looksLikeHarness(dir)
                 || dev.skillmanager.model.DocRepoParser.looksLikeDocRepo(dir)

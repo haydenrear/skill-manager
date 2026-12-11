@@ -201,6 +201,27 @@ public final class SharedStore {
                            Map<String, String> facts, String materializedAt) {}
 
     /**
+     * Where the entry a home slot was materialized from is now: the store the
+     * home recorded, else {@code configured} (MAN2-10: a store that was moved
+     * and re-configured still holds the entry; the home record pins the old
+     * absolute path). Empty when neither holds it.
+     */
+    public static Optional<Located> locate(HomeSlot slot, SharedStore configured) {
+        if (slot.store() != null) {
+            Optional<Entry> recorded = at(slot.store()).find(slot.key());
+            if (recorded.isPresent()) return Optional.of(new Located(slot.store(), recorded.get()));
+        }
+        if (configured != null) {
+            Optional<Entry> found = configured.find(slot.key());
+            if (found.isPresent()) return Optional.of(new Located(configured.root(), found.get()));
+        }
+        return Optional.empty();
+    }
+
+    /** An entry and the store root it was found in. */
+    public record Located(Path store, Entry entry) {}
+
+    /**
      * @param built whether this call built the entry (false: it was already
      *              there, or another builder published it first)
      * @param reanchored files and links rewritten to name this home

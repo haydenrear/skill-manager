@@ -207,8 +207,8 @@ public final class CliArtifact {
         // scan, because it holds no reference into a provisionable root either.
         if (dev.skillmanager.artifacts.ColdArtifactShim.isCold(artifact)) {
             return new Verdict(artifact,
-                    "declared and not built — this home builds its artifacts on demand,"
-                            + " and the entry point names the command that builds this one");
+                    "declared and not built — this home defers its artifacts; nothing builds"
+                            + " one when its tool is run, and the entry point names the command that builds this one");
         }
         if (homeRoot != null) {
             // HIS-7. The shape a clone leaves for every PARENT-STORE shim, and

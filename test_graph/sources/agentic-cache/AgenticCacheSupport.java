@@ -490,27 +490,51 @@ final class AgenticCacheSupport {
      * is inside {@code env.prepared}'s temp home and is left, as every other
      * graph leaves its own.
      *
-     * <p>Deletes only a path this run can prove is its own: absolute, a
-     * direct child of the directory {@value #VOLUME_ENV} names, and named
-     * after {@code env.prepared}'s temp home.
+     * <p>Which volume the run was on is the one {@code agentic.cache.instrument.checked}
+     * MEASURED ({@code volume.kind} in its fragment, from {@link #describeVolume}),
+     * not whether {@value #VOLUME_ENV} happens to be set: a run asked for a
+     * dedicated volume and handed a plain directory is a shared-volume run, and
+     * its root is not this node's to delete (#482 review, finding 2). The kind
+     * is measured again here, so a volume released since is not trusted either.
+     *
+     * <p>Deletes only a path this run can prove is its own: the root the
+     * instrument recorded, absolute, a direct child of a mount of its own, and
+     * named after {@code env.prepared}'s temp home.
      */
+    @SuppressWarnings("unchecked")
     static Map<String, Object> releaseRoot(NodeContext ctx) throws IOException {
         Map<String, Object> out = new LinkedHashMap<>();
-        String requested = System.getenv(VOLUME_ENV);
-        if (requested == null || requested.isBlank()) {
+        Path root = root(ctx).toAbsolutePath().normalize();
+        Map<String, Object> instrument = readFragment(ctx, "instrument");
+        Object recorded = instrument == null ? null : instrument.get("volume");
+        Map<String, Object> volume = recorded instanceof Map<?, ?> m ? (Map<String, Object>) m : null;
+        out.put("root", root.toString());
+        if (volume == null) {
+            out.put("owned", false);
             out.put("deleted", false);
-            out.put("reason", "shared volume: the root stays in env.prepared's temp home");
+            out.put("reason", "refused: the instrument recorded no volume kind for this run");
             return out;
         }
-        Path root = root(ctx).toAbsolutePath().normalize();
-        Path volume = Path.of(requested).toAbsolutePath().normalize();
-        boolean owned = root.isAbsolute() && volume.equals(root.getParent())
+        out.put("measured_kind", volume.get("kind"));
+        if (!VOLUME_DEDICATED.equals(volume.get("kind"))) {
+            out.put("deleted", false);
+            out.put("reason", "shared volume (measured): the root stays in env.prepared's temp home");
+            return out;
+        }
+        Path parent = root.getParent();
+        boolean parentIsOwnMount = parent != null && parent.getParent() != null
+                && Files.isDirectory(parent)
+                && !Files.getFileStore(parent).equals(Files.getFileStore(parent.getParent()));
+        boolean owned = root.isAbsolute()
+                && volume.get("root") != null
+                && root.equals(Path.of(String.valueOf(volume.get("root"))).toAbsolutePath().normalize())
+                && parentIsOwnMount
                 && root.getFileName().toString().startsWith("sm-testgraph-");
-        out.put("root", root.toString());
+        out.put("parent_is_own_mount_now", parentIsOwnMount);
         out.put("owned", owned);
         if (!owned) {
             out.put("deleted", false);
-            out.put("reason", "refused: not provably this run's root");
+            out.put("reason", "refused: not provably this run's root on a dedicated volume");
             return out;
         }
         // MRC-7 (#470): store entries are sealed read-only, directories

@@ -107,8 +107,28 @@ public final class UnitStore {
             }
             match = unit.name();
         }
-        if (match == null && wanted == null && below.size() == 1) return Optional.of(below.iterator().next());
+        if (match == null && wanted == null && below.size() == 1) {
+            String only = below.iterator().next();
+            // Review of #483 (n 2): the fallback is for a unit the fetcher
+            // found by walking, which it does only when the repository's root
+            // holds no unit. When the repository on disk shows a unit (or a
+            // mono-repo) at its root, the root coordinate names THAT unit,
+            // which is not installed.
+            if (rootHoldsAUnit(only)) return Optional.empty();
+            return Optional.of(only);
+        }
         return Optional.ofNullable(match);
+    }
+
+    private boolean rootHoldsAUnit(String name) {
+        Optional<InstalledUnit> record = read(name);
+        if (record.isEmpty()) return false;
+        Optional<UnitRepo.Location> loc = UnitRepo.of(store, record.get());
+        if (loc.isEmpty() || !loc.get().below()) return false;
+        Path root = loc.get().root();
+        if (!Files.isDirectory(root)) return false;
+        return dev.skillmanager.store.Fetcher.holdsUnit(root)
+                || dev.skillmanager.model.MonoRepoParser.looksLikeMonoRepo(root);
     }
 
     public static boolean sameOrigin(String expected, String actual) {
