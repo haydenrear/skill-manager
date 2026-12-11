@@ -109,6 +109,18 @@ which the lock reader refuses: another reason the state is refused at install.
 | `SyncGitPin` `resetHard` | local commits past the baseline | a recorded baseline equal to HEAD, or the pin containing HEAD; a null baseline now refuses | DF-05 null-baseline case: HEAD and file intact |
 | `refreshSourceRecord` | the record's `gitHash` | HEAD read with `headHashKnown`; unreadable keeps the old hash | DF-05 unreadable case |
 
+## Review of #514 (attempt ix7mmmdi: R1-R3)
+
+| finding | red test | fix |
+| --- | --- | --- |
+| R1: each case's `sm-case-*` scratch (about 2,100 per full run) was never deleted | `RealHomeGuardTest` "a passing case's scratch is deleted, read-only entries included; a link out of it is not followed" (red with the delete switched off) | `Tests.deleteScratch`: only an `sm-case-*` directory directly under `java.io.tmpdir`, resolved; each directory made writable first; links removed as links, never followed; nothing outside it touched. A failed case keeps its scratch and prints `[SCRATCH KEPT] <path>` (pinned by "a failing case's scratch is kept, and its path printed") |
+| R2: an `installed/<name>.json` that cannot be parsed read as absent, so the DF-08 guard let a unit replace a mono-repo's record | `MonoRepoInstallTest` "review R2: ..." (red: the install exited 0 over a record cut short) | `UnitStore.readKnown` (an existing, unreadable record is an `IOException`, "cannot be read"); used by the record writer's guard and by the install check. `read()` is unchanged for every other caller |
+| R3: the no-baseline pin refusal said "re-run with --merge", which a pinned sync never reads | `SyncGitPinTest` "review R3: ..." (red on the old wording) | the refusal names `skill-manager sync <unit>` without a pin (after pushing or dropping any local commits); the test runs that remedy, sees a baseline recorded, and the pinned sync then lands on the pin |
+
+Data loss: R1 deletes only a directory the case created, checked by its real
+path and prefix, and never follows a link out of it; R2 refuses where it used
+to overwrite.
+
 ## Validation
 
 - Unit: `jbang RunTests.java` ALL PASSED with the guard armed, after the merge
