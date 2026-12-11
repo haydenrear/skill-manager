@@ -37,6 +37,8 @@ public class RunMrc25 {
             "dev.skillmanager.project.MarketplaceRegistrationsTest",
             "dev.skillmanager.project.PluginEnablementsTest",
             "dev.skillmanager.policy.HomePolicyTest",
+            "dev.skillmanager.effects.SubpathSyncStrandedWorkTest",
+            "dev.skillmanager.effects.SyncGitPinTest",
     };
 
     public static void main(String[] args) throws Exception {
