@@ -92,8 +92,18 @@ public final class MonoRepoSync {
             return EffectReceipt.failed(e, List.of(new ContextFact.SyncGitFailed(repo, why)), why);
         }
 
-        String headBefore = GitOps.headHash(checkout);
-        boolean cleanBefore = GitOps.porcelainStatus(checkout).isBlank();
+        // MRC-22 review R1: both are read so that a failure is a refusal here,
+        // before anything moves, and never a "clean" that a reset trusts later.
+        String headBefore;
+        boolean cleanBefore;
+        try {
+            headBefore = GitOps.headHashKnown(checkout);
+            cleanBefore = GitOps.porcelainStatus(checkout).isBlank();
+        } catch (GitOps.Unreadable unreadable) {
+            String why = unreadable.getMessage() + "; mono-repo '" + repo + "' is not synced, so nothing "
+                    + "is moved or reset over work git could not show. Nothing was changed";
+            return EffectReceipt.failed(e, List.of(new ContextFact.SyncGitFailed(repo, why)), why);
+        }
         EffectReceipt moved = SyncGitHandler.inRepository(e, ctx, trackingTrunk(store, repo, src), checkout);
         if (moved.status() != EffectStatus.OK) return moved;
         keepInstalledAt(ctx, repo, src);
@@ -105,7 +115,7 @@ public final class MonoRepoSync {
             String headAfter = GitOps.headHash(checkout);
             boolean undone = false;
             if (headBefore != null && !headBefore.equals(headAfter) && cleanBefore
-                    && GitOps.porcelainStatus(checkout).isBlank()) {
+                    && cleanNow(checkout)) {
                 // The move added upstream's commits and nothing else, and the
                 // tree is clean on both sides of it: going back loses nothing.
                 undone = GitOps.resetHard(checkout, headBefore);
@@ -259,5 +269,14 @@ public final class MonoRepoSync {
     private static String shortSha(String sha) {
         if (sha == null) return "<none>";
         return sha.length() > 10 ? sha.substring(0, 10) : sha;
+    }
+
+    /** A status that fails is not clean (MRC-22 review R1): no reset follows it. */
+    private static boolean cleanNow(Path checkout) {
+        try {
+            return GitOps.porcelainStatus(checkout).isBlank();
+        } catch (GitOps.Unreadable unreadable) {
+            return false;
+        }
     }
 }

@@ -1,0 +1,68 @@
+# Deferred findings of MRC-22 (#507): what the custody fixes left open.
+version: 1
+epic: monorepo-cache
+ticket: MRC-22
+findings:
+  - id: MRC-22-DF-01
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Item 3, the alternates half: an alternates user of the primary clone is
+      found only among the homes the primary's home knows of (registered
+      below it, or noted in the clone's skill-manager-linkers). A clone made
+      by hand elsewhere with `git clone --reference` or `--shared` points at
+      the primary's object store, and nothing on the primary's side records
+      that, so it cannot be seen before the primary is removed.
+    reproduction: >
+      git clone --shared <home>/repos/<repo> /elsewhere/c; then `uninstall
+      <repo>` in that home with nothing else blocking: removed, and
+      /elsewhere/c loses its objects. skill-manager itself makes no such
+      clone (no `--reference`, `--shared` or alternates file anywhere in
+      src/main).
+    why_deferred: >
+      The pointer runs one way, from the borrower to the store. Finding every
+      borrower means scanning the filesystem. The homes skill-manager made
+      are checked (MonoRepoCustody.alternatesUsers); registered worktrees,
+      present or missing, refuse the removal.
+  - id: MRC-22-DF-02
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Item 5, outside custody: GitOps.changedPaths still returns an empty
+      list when `git status` fails, for its one remaining caller,
+      MonoRepoPublisher (what a publish stages). That path deletes nothing:
+      a failed status there publishes nothing rather than losing work. (The
+      home sync merge guard, which read GitOps.porcelainStatus the same way,
+      now refuses on a failed status.)
+    reproduction: >
+      Not run; read from the code: corrupt .git/index in a checkout, then
+      `repo publish <repo>` finds no changed path to stage.
+    why_deferred: >
+      Not a deletion path. Every custody decision now asks the strict
+      variants (changedPathsIfKnown, ignoredPaths, unpushedCommits,
+      localTips, worktreeEntries), which return empty when git cannot say.
+  - id: MRC-22-DF-03
+    found_at: "2026-12-10"
+    severity: moderate
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Found by this ticket's new graph node on CI (ubuntu, PR #511 run
+      48668485177) and again locally on macOS (run 20261210-233934): `home clone --from <root> --to <dst> --cache
+      repos=private` exits 1, "clone verification FAILED -- 1 path(s) reach
+      outside this copy: FILE_CONTENT cache/mono-repos/hello-mono-repo.json
+      (state)". The copy, its records and its private clone are left in
+      place. HomeCloner excuses a parent mention in that file only for a
+      WORKTREE or LINK holding (MonoRepoDataGenerator.declaredParentReference);
+      for a private CLONE the regenerated file still names the source home.
+    reproduction: >
+      test_graph mono-repo, node mono.repo.private.clone.keeps.git.work, log
+      home-clone-private. The node's precondition reads the clone and its
+      records, not the exit code, so the custody assertions still run.
+    why_deferred: >
+      Not custody: the clone verification of a different command. Which
+      field names the source home was not established from the CI log alone.

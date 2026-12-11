@@ -2083,6 +2083,9 @@ validationGraph {
         node("sources/mono-repo/MonoRepoPublishOneCommit.java")
         node("sources/mono-repo/MonoRepoSyncRestatesMembers.java")
         node("sources/mono-repo/MonoRepoCloseOutCustody.java")
+        // MRC-22 (#507, MAN2-2): a private clone's stash and side-branch
+        // commit keep it; its own home under <scratch>/mrc22/.
+        node("sources/mono-repo/MonoRepoPrivateCloneKeepsGitWork.java")
         // MRC-14 (#477): the derived data file. (skt status reading it is last.)
         node("sources/mono-repo/MonoRepoDerivedDataWritten.java")
         // MRC-13 (#476): builds through the pinned runner. Each provisions it

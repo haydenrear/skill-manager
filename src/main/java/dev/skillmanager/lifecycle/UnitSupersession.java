@@ -612,8 +612,13 @@ public final class UnitSupersession {
             }
             dir = loc.get().root();
         }
-        if (GitOps.hasWorktreeChanges(dir)) {
-            return "it has uncommitted changes";
+        try {
+            if (GitOps.hasWorktreeChanges(dir)) {
+                return "it has uncommitted changes";
+            }
+        } catch (GitOps.Unreadable unreadable) {
+            // MRC-22 review R1: retiring deletes the checkout.
+            return unreadable.getMessage() + ", so nothing shows it holds no uncommitted changes";
         }
         if (GitOps.publishedRefContaining(dir) == null) {
             // The local refs can be days stale: a home that never fetched reads

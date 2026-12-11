@@ -1321,7 +1321,16 @@ public final class BuildRunner {
         line.put("checkout", view.checkout().toAbsolutePath().normalize().toString());
         boolean git = GitOps.isGitRepo(view.checkout());
         line.put("commit", git ? GitOps.headHash(view.checkout()) : null);
-        line.put("dirty", git ? GitOps.hasWorktreeChanges(view.checkout()) : null);
+        Object dirty = null;
+        if (git) {
+            try {
+                dirty = GitOps.hasWorktreeChanges(view.checkout());
+            } catch (GitOps.Unreadable unreadable) {
+                // A report: it says it cannot say (MRC-22 review R1).
+                dirty = "unknown: " + unreadable.getMessage();
+            }
+        }
+        line.put("dirty", dirty);
         line.put("runner", view.build().runner());
         line.put("runner_version", view.installedVersion());
         line.put("args", args);
