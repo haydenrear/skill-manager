@@ -61,7 +61,7 @@ test in which the proof fails and nothing is changed.
 | `SubpathSync` after a failed git half | the unit directory (by `mirrorOut`) | not reached on `SyncGitFailed`; the checkout is reset, its stash kept | `SubpathSyncStrandedWorkTest` (edit intact, reason names where) |
 | `SyncAgents` | links and MCP entries at user scope | not written for a misdirected agent | "MAN2-18 …" (user scope empty) |
 
-## Review of #512 (R1-R3)
+## Review of #512 (R1-R3, R5-R6)
 
 Each finding was reproduced as a red test first (run with the fix absent),
 then fixed.
@@ -71,13 +71,16 @@ then fixed.
 | R1: rollback removed an operator's `true` | PluginEnablementsTest "R1: a failed record write puts back the value each entry had, an operator's true included" | `Side` keeps each written key's prior value; rollback sets `true` back, removes only what was absent |
 | R2: atomic write dropped the file's mode | PluginEnablementsTest "R2: a 0600 settings file stays 0600, also behind a link", HomePolicyTest "R2: a 0600 home.policy.toml stays 0600 when it is replaced" | `Fs.writeAtomically` copies the target's POSIX permissions onto the temp file before the rename; the link stays a link |
 | R3: any "not found" counted as already gone | PluginEnablementsTest "R3: only the CLI's own not-installed answer for this plugin counts as already gone" | `alreadyGone(result, key)` matches only claude's `Plugin "<key>" not found in installed plugins` (measured: claude-code exits 1 with that line; `codex plugin remove` exits 0 for a plugin it lacks); anything else is a failure and keeps the enablement |
+| R5: a successful release deleted an operator's `true` | PluginEnablementsTest "R5: a release puts back the value the entry had before this home wrote it", "R5: a record from before prior values were kept leaves its entries as they are, and says so" | `.enablement-overrides.json` gains `prior` (`true` / `absent` per key, written at the first disable); release restores it; a key with no recorded prior is left as it is and named in the notes |
+| R6: the temp file was readable before its mode was copied | HomePolicyTest "R6: the replacement of a 0600 file is never readable by others, not even before its first byte" | `Fs.newTempBeside` creates the temp file with the target's mode as a file attribute, then sets it exactly |
 
-Data loss: R1 closes a loss (the operator's `true`); R2 writes the same
+Data loss: R1 and R5 close a loss (the operator's `true`, on the failed and the ordinary path); an older record's entry is never deleted; R2 writes the same
 bytes as before with the old mode; R3 prunes less, never more.
 
 ## Validation
 
-All results below were taken on 5d2b14df (code head). The commit after it
+Results below were taken on eb7b835a (code head: the R5/R6 fixes on top of
+the merge of origin/epic/monorepo-cache, da4f51a2). The commit after it
 changes only this README.
 
 - Unit: `jbang RunTests.java` ALL PASSED. The first full
@@ -87,8 +90,10 @@ changes only this README.
 - Red-before-fix: each row above, the deciding line switched off (or, for
   R1-R3, the test written before the fix), run with
   `jbang RunMrc23.java <suite>`.
-- Graphs, through the host lock, on 5d2b14df: session-hooks PASSED
-  (20261210-235144), home-integrity PASSED (20261210-235317). Earlier, on
+- Graphs, through the host lock, on eb7b835a: session-hooks PASSED
+  (20261211-001346), home-integrity PASSED (20261211-001513). On 5d2b14df:
+  session-hooks PASSED (20261210-235144), home-integrity PASSED
+  (20261210-235317). Earlier, on
   980ccbcd (before the review fixes): home-clone PASSED (20261210-231258),
   ticket-lifecycle PASSED (20261210-231500), agentic-cache PASSED on a 6g
   volume (20261210-232643). No graph node added.
