@@ -235,8 +235,8 @@ public final class PluginEnablements {
 
         Path claudeSettings = MarketplaceRegistrations.claudeSettings(claudeDir);
         Side claude = sameFile(claudeSettings, userClaudeSettings)
-                ? Side.untouched("claude", userClaudeSettings, before.claude(), notes)
-                : new Side("claude", claudeSettings, before.claude(),
+                ? Side.untouched("claude", userClaudeSettings, before.claude(), before.claudePrior(), notes)
+                : new Side("claude", claudeSettings, before.claude(), before.claudePrior(),
                         wanted(keepFor, identity, lessSpecific,
                                 MarketplaceRegistrations.claudeEnabledPlugins(claudeSettings),
                                 MarketplaceRegistrations.claudeEnabledPlugins(userClaudeSettings)),
@@ -256,8 +256,8 @@ public final class PluginEnablements {
                         });
         Path codexOwn = codexConfig;
         Side codex = sameFile(codexConfig, userCodexConfig)
-                ? Side.untouched("codex", userCodexConfig, before.codex(), notes)
-                : new Side("codex", codexConfig, before.codex(),
+                ? Side.untouched("codex", userCodexConfig, before.codex(), before.codexPrior(), notes)
+                : new Side("codex", codexConfig, before.codex(), before.codexPrior(),
                         wanted(keepFor, identity, lessSpecific,
                                 MarketplaceRegistrations.codexPlugins(codexConfig),
                                 MarketplaceRegistrations.codexPlugins(userCodexConfig)),
@@ -291,7 +291,8 @@ public final class PluginEnablements {
         //      a later release of one already gone changes nothing.
         claude.disable(disabled, failures);
         codex.disable(disabled, failures);
-        Overrides intermediate = new Overrides(claude.ownedWithReleases(), codex.ownedWithReleases());
+        Overrides intermediate = new Overrides(claude.ownedWithReleases(), codex.ownedWithReleases(),
+                claude.priors(claude.ownedWithReleases()), codex.priors(codex.ownedWithReleases()));
         if (!intermediate.equals(before)) {
             try {
                 intermediate.write(mp.root());
@@ -304,9 +305,10 @@ public final class PluginEnablements {
                 return new Reconciled(pruned, disabled, released, notes, failures);
             }
         }
-        claude.release(released, failures);
-        codex.release(released, failures);
-        Overrides after = new Overrides(claude.owned(), codex.owned());
+        claude.release(released, notes, failures);
+        codex.release(released, notes, failures);
+        Overrides after = new Overrides(claude.owned(), codex.owned(),
+                claude.priors(claude.owned()), codex.priors(codex.owned()));
         if (!after.equals(intermediate)) {
             try {
                 after.write(mp.root());
@@ -350,34 +352,45 @@ public final class PluginEnablements {
         final String agent;
         final Path file;
         final List<String> before;
+        /** What each recorded key held before this home first wrote it: {@code true} or {@code absent}. */
+        final Map<String, String> beforePrior;
+        /** The same, for every key this home owns after this run. */
+        final Map<String, String> prior = new java.util.LinkedHashMap<>();
         final Set<String> wanted;
         final Writer writer;
         final Set<String> owned = new LinkedHashSet<>();
         final List<String> wroteNow = new ArrayList<>();
-        /** What each key in {@link #wroteNow} held before: null for absent. */
-        final Map<String, Boolean> prior = new java.util.HashMap<>();
+        /** What each key in {@link #wroteNow} held just before this run wrote it: null for absent. */
+        final Map<String, Boolean> hadNow = new java.util.HashMap<>();
         final List<String> toRelease = new ArrayList<>();
         final boolean untouched;
 
-        Side(String agent, Path file, List<String> before, Set<String> wanted, Writer writer) {
-            this(agent, file, before, wanted, writer, false);
+        Side(String agent, Path file, List<String> before, Map<String, String> beforePrior,
+             Set<String> wanted, Writer writer) {
+            this(agent, file, before, beforePrior, wanted, writer, false);
         }
 
-        private Side(String agent, Path file, List<String> before, Set<String> wanted,
-                     Writer writer, boolean untouched) {
+        private Side(String agent, Path file, List<String> before, Map<String, String> beforePrior,
+                     Set<String> wanted, Writer writer, boolean untouched) {
             this.agent = agent;
             this.file = file;
             this.before = before;
+            this.beforePrior = beforePrior;
+            for (String key : before) {
+                String p = beforePrior.get(key);
+                if (p != null) prior.put(key, p);
+            }
             this.wanted = wanted;
             this.writer = writer;
             this.untouched = untouched;
         }
 
         /** A config that is the user scope: nothing written, the record carried as it was. */
-        static Side untouched(String agent, Path userScope, List<String> before, List<String> notes) {
+        static Side untouched(String agent, Path userScope, List<String> before,
+                              Map<String, String> beforePrior, List<String> notes) {
             notes.add(agent + ": this home's config is the user-scope " + userScope
                     + " — no disabling entry written there");
-            Side side = new Side(agent, userScope, before, new LinkedHashSet<>(before), null, true);
+            Side side = new Side(agent, userScope, before, beforePrior, new LinkedHashSet<>(before), null, true);
             side.owned.addAll(before);
             return side;
         }
@@ -389,7 +402,11 @@ public final class PluginEnablements {
                 try {
                     Boolean had = writer.value(key);
                     if (writer.disable(key)) {
-                        prior.put(key, had);
+                        hadNow.put(key, had);
+                        // MRC-23 review R5: the value before this home's first
+                        // write is what a release puts back. A key this home
+                        // wrote earlier keeps the value recorded then.
+                        if (!ours) prior.put(key, had == null ? ABSENT : String.valueOf(had));
                         wroteNow.add(key);
                         owned.add(key);
                         disabled.add(agent + ":" + key);
@@ -415,6 +432,16 @@ public final class PluginEnablements {
             return List.copyOf(owned);
         }
 
+        /** The recorded prior value of each of {@code keys} that has one. */
+        Map<String, String> priors(List<String> keys) {
+            Map<String, String> out = new java.util.LinkedHashMap<>();
+            for (String key : keys) {
+                String p = prior.get(key);
+                if (p != null) out.put(key, p);
+            }
+            return out;
+        }
+
         List<String> ownedWithReleases() {
             Set<String> out = new LinkedHashSet<>(owned);
             out.addAll(toRelease);
@@ -426,7 +453,7 @@ public final class PluginEnablements {
             // absent goes; one that was true (the operator's) is true again.
             for (String key : wroteNow) {
                 try {
-                    boolean undone = Boolean.TRUE.equals(prior.get(key))
+                    boolean undone = Boolean.TRUE.equals(hadNow.get(key))
                             ? writer.enable(key) : writer.release(key);
                     if (undone) disabled.remove(agent + ":" + key);
                 } catch (IOException io) {
@@ -436,11 +463,27 @@ public final class PluginEnablements {
             }
         }
 
-        void release(List<String> released, List<String> failures) {
+        void release(List<String> released, List<String> notes, List<String> failures) {
             if (untouched) return;
             for (String key : toRelease) {
+                // MRC-23 review R5: a release restores, it does not delete. An
+                // entry that was absent goes; one that was the operator's true
+                // is true again; one whose earlier value this home never
+                // recorded (a record from before prior values were kept) is
+                // left as it is, and the operator is told.
+                String was = beforePrior.get(key);
                 try {
-                    if (writer.release(key)) released.add(agent + ":" + key);
+                    if (TRUE.equals(was)) {
+                        if (Boolean.FALSE.equals(writer.value(key)) && writer.enable(key)) {
+                            released.add(agent + ":" + key);
+                        }
+                    } else if (ABSENT.equals(was)) {
+                        if (writer.release(key)) released.add(agent + ":" + key);
+                    } else {
+                        notes.add(agent + ": " + key + " in " + file + " was written by this home before it "
+                                + "recorded what the entry held; left as it is (remove it by hand if nothing "
+                                + "should switch that plugin off)");
+                    }
                 } catch (IOException io) {
                     failures.add(agent + ": could not release " + key + " — " + io.getMessage());
                     owned.add(key);
@@ -588,15 +631,29 @@ public final class PluginEnablements {
         return MarketplaceRegistrations.samePath(a.toString(), b);
     }
 
-    /** The disabling entries this home wrote, so only those are ever released. */
-    record Overrides(List<String> claude, List<String> codex) {
+    private static final String ABSENT = "absent";
+    private static final String TRUE = "true";
+
+    /**
+     * The disabling entries this home wrote, so only those are ever released,
+     * and what each held before this home first wrote it ({@code true} or
+     * {@code absent}), so a release puts that back. A key with no prior value
+     * comes from a record written before they were kept.
+     */
+    record Overrides(List<String> claude, List<String> codex,
+                     Map<String, String> claudePrior, Map<String, String> codexPrior) {
+
+        Overrides(List<String> claude, List<String> codex) {
+            this(claude, codex, Map.of(), Map.of());
+        }
 
         static Overrides read(Path marketplaceRoot) {
             Path file = marketplaceRoot.resolve(OVERRIDES_FILENAME);
             if (!Files.isRegularFile(file)) return new Overrides(List.of(), List.of());
             try {
                 JsonNode root = JSON.readTree(Files.readString(file, StandardCharsets.UTF_8));
-                return new Overrides(strings(root.path("claude")), strings(root.path("codex")));
+                return new Overrides(strings(root.path("claude")), strings(root.path("codex")),
+                        priors(root.path("prior").path("claude")), priors(root.path("prior").path("codex")));
             } catch (IOException | RuntimeException unreadable) {
                 return new Overrides(List.of(), List.of());
             }
@@ -608,10 +665,26 @@ public final class PluginEnablements {
             claude.forEach(c::add);
             ArrayNode x = root.putArray("codex");
             codex.forEach(x::add);
+            ObjectNode prior = root.putObject("prior");
+            ObjectNode pc = prior.putObject("claude");
+            claudePrior.forEach(pc::put);
+            ObjectNode px = prior.putObject("codex");
+            codexPrior.forEach(px::put);
             Files.createDirectories(marketplaceRoot);
             Files.writeString(marketplaceRoot.resolve(OVERRIDES_FILENAME),
                     JSON.writerWithDefaultPrettyPrinter().writeValueAsString(root) + "\n",
                     StandardCharsets.UTF_8);
+        }
+
+        private static Map<String, String> priors(JsonNode object) {
+            Map<String, String> out = new java.util.LinkedHashMap<>();
+            if (object.isObject()) {
+                object.fields().forEachRemaining(e -> {
+                    String v = e.getValue().asText();
+                    if (TRUE.equals(v) || ABSENT.equals(v)) out.put(e.getKey(), v);
+                });
+            }
+            return java.util.Collections.unmodifiableMap(out);
         }
 
         private static List<String> strings(JsonNode array) {

@@ -147,22 +147,9 @@ public final class Fs {
         if (Files.isSymbolicLink(file)) {
             target = file.toRealPath();
         }
-        Path dir = target.toAbsolutePath().getParent();
-        if (dir != null) ensureDir(dir);
-        Path tmp = (dir == null ? Path.of(".") : dir)
-                .resolve("." + target.getFileName() + ".tmp-" + ProcessHandle.current().pid() + "-" + System.nanoTime());
+        Path tmp = newTempBeside(target);
         try {
             Files.writeString(tmp, content, java.nio.charset.StandardCharsets.UTF_8);
-            // MRC-23 review R2: the replacement keeps the file's mode, so a
-            // 0600 file is not left readable by the umask's default. (The
-            // owner is the writing user's, as it was for an in-place write.)
-            if (Files.isRegularFile(target)) {
-                try {
-                    Files.setPosixFilePermissions(tmp, Files.getPosixFilePermissions(target));
-                } catch (UnsupportedOperationException notPosix) {
-                    // No POSIX modes on this filesystem: nothing to carry.
-                }
-            }
             try {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (java.nio.file.AtomicMoveNotSupportedException atomicUnsupported) {
@@ -171,6 +158,42 @@ public final class Fs {
         } finally {
             Files.deleteIfExists(tmp);
         }
+    }
+
+    /**
+     * An empty temp file in {@code target}'s directory, for a write that
+     * replaces {@code target} by rename.
+     */
+    public static Path newTempBeside(Path target) throws IOException {
+        return newTempBeside(target, created -> {});
+    }
+
+    /** As {@link #newTempBeside(Path)}; {@code onCreated} sees the file the moment it exists (a test seam). */
+    public static Path newTempBeside(Path target, java.util.function.Consumer<Path> onCreated) throws IOException {
+        Path dir = target.toAbsolutePath().getParent();
+        if (dir != null) ensureDir(dir);
+        Path tmp = (dir == null ? Path.of(".") : dir)
+                .resolve("." + target.getFileName() + ".tmp-" + ProcessHandle.current().pid() + "-" + System.nanoTime());
+        // MRC-23 review R6: created with the target's mode, so no byte of a
+        // 0600 file's replacement is ever readable by others. The umask can
+        // only narrow that mode; it is set exactly once the file exists.
+        Set<PosixFilePermission> mode = null;
+        if (Files.isRegularFile(target)) {
+            try {
+                mode = Files.getPosixFilePermissions(target);
+            } catch (UnsupportedOperationException notPosix) {
+                // No POSIX modes on this filesystem.
+            }
+        }
+        if (mode == null) {
+            Files.createFile(tmp);
+            onCreated.accept(tmp);
+        } else {
+            Files.createFile(tmp, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(mode));
+            onCreated.accept(tmp);
+            Files.setPosixFilePermissions(tmp, mode);
+        }
+        return tmp;
     }
 
     public static void ensureDir(Path p) throws IOException {

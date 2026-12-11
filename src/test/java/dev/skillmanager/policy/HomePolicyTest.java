@@ -95,6 +95,29 @@ public final class HomePolicyTest {
             assertEquals(owner, Files.getPosixFilePermissions(HomePolicy.file(store)), "mode kept");
         });
 
+        suite.test("R6: the replacement of a 0600 file is never readable by others, not even before its first byte", () -> {
+            Path dir = Files.createTempDirectory("fs-mode-");
+            Path target = dir.resolve("secret.toml");
+            Files.writeString(target, "x\n");
+            var owner = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+            Files.setPosixFilePermissions(target, owner);
+            // Watch every file appear in the directory: each must already carry
+            // the target's mode when it is first seen.
+            java.util.concurrent.atomic.AtomicReference<String> seen = new java.util.concurrent.atomic.AtomicReference<>();
+            Path tmp = dev.skillmanager.shared.util.Fs.newTempBeside(target, created -> {
+                try {
+                    seen.compareAndSet(null, java.nio.file.attribute.PosixFilePermissions.toString(
+                            Files.getPosixFilePermissions(created)));
+                } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+            });
+            try {
+                assertEquals("rw-------", seen.get(), "mode at creation");
+                assertEquals(owner, Files.getPosixFilePermissions(tmp), "mode after");
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
+        });
+
         suite.test("an unrecognized policy value fails loudly instead of defaulting to live", () -> {
             SkillStore store = newStore("policy-unknown-");
             Files.writeString(HomePolicy.file(store), "policy = \"read-only\"\n");

@@ -901,6 +901,57 @@ public final class PluginEnablementsTest {
             }
         });
 
+        suite.test("R5: a release puts back the value the entry had before this home wrote it", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true,
+                            "alpha@skill-manager": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), "[plugins.\"alpha@%s\"]\nenabled = true\n\n[plugins.\"alpha@skill-manager\"]\nenabled = true\n"
+                        .formatted(f.identity()));
+                f.reconcile();
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "disabled while this home holds alpha");
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.codexPlugins(f.codex()).get("alpha@skill-manager"),
+                        "codex too");
+
+                dev.skillmanager.shared.util.Fs.deleteRecursive(f.h().store().pluginsDir().resolve("alpha"));
+                PluginEnablements.Reconciled gone = PluginEnablements.reconcile(f.h().store(), List.of(), List.of());
+                assertTrue(gone.released().contains("claude:alpha@skill-manager")
+                        && gone.released().contains("codex:alpha@skill-manager"), "released: " + gone);
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "the operator's true is back: " + Files.readString(f.settings()));
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.codexPlugins(f.codex()).get("alpha@skill-manager"),
+                        "codex's true is back: " + Files.readString(f.codex()));
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("R5: a record from before prior values were kept leaves its entries as they are, and says so", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"alpha@skill-manager\": false\n  }\n}");
+                Path record = new PluginMarketplace(f.h().store()).root().resolve(PluginEnablements.OVERRIDES_FILENAME);
+                Files.createDirectories(record.getParent());
+                Files.writeString(record, "{\n  \"claude\" : [ \"alpha@skill-manager\" ],\n  \"codex\" : [ ]\n}\n");
+
+                dev.skillmanager.shared.util.Fs.deleteRecursive(f.h().store().pluginsDir().resolve("alpha"));
+                PluginEnablements.Reconciled r = PluginEnablements.reconcile(f.h().store(), List.of(), List.of());
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "not deleted: its value before is unknown");
+                assertTrue(!r.released().contains("claude:alpha@skill-manager"), "not counted as released: " + r);
+                assertTrue(r.notes().stream().anyMatch(n -> n.contains("alpha@skill-manager") && n.contains("left as it is")),
+                        "said so: " + r.notes());
+            } finally {
+                f.close();
+            }
+        });
+
         return suite.runAll();
     }
 
