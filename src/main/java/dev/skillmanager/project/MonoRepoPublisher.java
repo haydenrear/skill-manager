@@ -275,7 +275,13 @@ public final class MonoRepoPublisher {
         List<String> covered = new ArrayList<>();
         List<String> leftOut = new ArrayList<>();
         int ofTheHome = 0;
-        for (String changed : GitOps.changedPaths(checkout)) {
+        List<String> changedPaths;
+        try {
+            changedPaths = GitOps.changedPaths(checkout);
+        } catch (GitOps.Unreadable unreadable) {
+            throw new IOException(unreadable.getMessage() + "; nothing was committed or pushed");
+        }
+        for (String changed : changedPaths) {
             if (under(changed, roots)) covered.add(changed);
             else if (under(changed, homeRoots)) ofTheHome++;
             else leftOut.add(changed);

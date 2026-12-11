@@ -61,29 +61,43 @@ public final class MonoRepoCustody {
      * @param ahead  commits this checkout's HEAD reaches that {@code target}'s
      *               does not (with no target: that no remote holds)
      * @param remedy what to run, or null when nothing is blocked
+     * @param stranded MRC-22 (#507): the local names other than HEAD -- a
+     *                 branch, a tag, a stash entry, a HEAD reflog entry --
+     *                 holding commits neither a remote nor {@code target}
+     *                 holds, each as {@code "<name> <commit>"}
      */
     public record Custody(String repo, Holding holding, Path checkout, Path target, String branch,
                           List<String> dirty, List<String> ahead, String remedy,
-                          List<String> ignored, String unreadable) {
+                          List<String> ignored, String unreadable, List<String> stranded) {
         public Custody {
             dirty = dirty == null ? List.of() : List.copyOf(dirty);
             ahead = ahead == null ? List.of() : List.copyOf(ahead);
             ignored = ignored == null ? List.of() : List.copyOf(ignored);
+            stranded = stranded == null ? List.of() : List.copyOf(stranded);
+        }
+
+        /** The shape before MRC-22 counted every local name. */
+        public Custody(String repo, Holding holding, Path checkout, Path target, String branch,
+                       List<String> dirty, List<String> ahead, String remedy,
+                       List<String> ignored, String unreadable) {
+            this(repo, holding, checkout, target, branch, dirty, ahead, remedy, ignored, unreadable, List.of());
         }
 
         /** The shape before MRC-17 counted ignored files and unreadable checkouts. */
         public Custody(String repo, Holding holding, Path checkout, Path target, String branch,
                        List<String> dirty, List<String> ahead, String remedy) {
-            this(repo, holding, checkout, target, branch, dirty, ahead, remedy, List.of(), null);
+            this(repo, holding, checkout, target, branch, dirty, ahead, remedy, List.of(), null, List.of());
         }
 
         public boolean blocked() {
-            return !dirty.isEmpty() || !ahead.isEmpty() || !ignored.isEmpty() || unreadable != null;
+            return !dirty.isEmpty() || !ahead.isEmpty() || !ignored.isEmpty() || unreadable != null
+                    || !stranded.isEmpty();
         }
 
         /** Blocked by nothing but ignored files: the one refusal {@code --force} overrides. */
         public boolean blockedOnlyByIgnored() {
-            return dirty.isEmpty() && ahead.isEmpty() && unreadable == null && !ignored.isEmpty();
+            return dirty.isEmpty() && ahead.isEmpty() && unreadable == null && stranded.isEmpty()
+                    && !ignored.isEmpty();
         }
 
         public String label() { return "repo:" + repo; }
@@ -107,6 +121,11 @@ public final class MonoRepoCustody {
                         + (target == null ? "no remote holds" : target + " lacks")
                         + " (" + preview(ahead) + ")");
             }
+            if (!stranded.isEmpty()) {
+                parts.add(stranded.size() + (stranded.size() >= LISTED ? "+" : "") + " local name(s) "
+                        + "hold commits that no remote" + (target == null ? "" : " and not " + target)
+                        + " holds, so they exist only here (" + preview(stranded) + ")");
+            }
             if (!ignored.isEmpty()) {
                 parts.add(ignored.size() + " path(s) git ignores that are not known generated "
                         + "output, so no commit or remote holds them (" + preview(ignored) + ")");
@@ -129,9 +148,13 @@ public final class MonoRepoCustody {
      * __pycache__}, {@code *.pyc}, {@code node_modules}, {@code target},
      * {@code build}, {@code .venv}, ...), the build runner's {@code
      * .moon/cache}, {@code .DS_Store}, and every cache directory the
-     * repository's own manifest declares.
+     * repository's own manifest declares, AT the path it declares (MRC-22: a
+     * declared {@code cache} no longer excuses {@code services/cache/.env}).
+     *
+     * @return the paths, or EMPTY when git cannot say (MRC-22, #507); a failed
+     *         {@code git status} used to read as "nothing ignored"
      */
-    public static List<String> authoredIgnored(SkillStore home, String repo, Path checkout) {
+    public static Optional<List<String>> authoredIgnoredIfKnown(SkillStore home, String repo, Path checkout) {
         Set<String> declared = new LinkedHashSet<>();
         declared.add(dev.skillmanager.model.MonoRepoManifest.RUNNER_STORE_PATH);
         try {
@@ -143,11 +166,13 @@ public final class MonoRepoCustody {
         } catch (IOException | RuntimeException unreadable) {
             // Without the manifest only the built-in rules apply: more is reported, not less.
         }
+        Optional<List<String>> ignored = GitOps.ignoredPaths(checkout);
+        if (ignored.isEmpty()) return Optional.empty();
         List<String> out = new ArrayList<>();
-        for (String path : GitOps.ignoredPaths(checkout)) {
+        for (String path : ignored.get()) {
             if (!generatedIgnored(path, declared)) out.add(path);
         }
-        return out;
+        return Optional.of(out);
     }
 
     static boolean generatedIgnored(String path, Set<String> declared) {
@@ -156,11 +181,10 @@ public final class MonoRepoCustody {
         if (dev.skillmanager.shared.util.Rederivable.isDerived(p)) return true;
         String name = p.substring(p.lastIndexOf('/') + 1);
         if (name.equals(".DS_Store")) return true;
+        // A declared cache directory is a path from the repository root
+        // (review #498-1): the same name deeper down is somebody's directory.
         for (String dir : declared) {
-            if (p.equals(dir) || p.startsWith(dir + "/") || p.endsWith("/" + dir)
-                    || p.contains("/" + dir + "/")) {
-                return true;
-            }
+            if (p.equals(dir) || p.startsWith(dir + "/")) return true;
         }
         return false;
     }
@@ -212,16 +236,39 @@ public final class MonoRepoCustody {
             return new Custody(repo, holds, checkout, null, null, List.of(), List.of(), null);
         }
         String branch = GitOps.currentBranch(checkout);
-        List<String> dirty = GitOps.changedPaths(checkout);
         // Only a checkout this home would DELETE: a link reads the parent's,
         // and the project checkout is the developer's own and is never removed.
-        List<String> ignored = holds == Holding.WORKTREE || holds == Holding.CLONE
-                || holds == Holding.PRIMARY ? authoredIgnored(home, repo, checkout) : List.of();
+        boolean deletes = holds == Holding.WORKTREE || holds == Holding.CLONE || holds == Holding.PRIMARY;
         Optional<SkillStore> targetHome = MonoRepos.mergeTarget(home, repo);
         Path target = targetHome.flatMap(t -> MonoRepos.checkout(t, repo)).orElse(null);
-        List<String> ahead = target == null
+        // MRC-22 (#507): every question below is asked so that git failing
+        // reads as "cannot say", which refuses, never as "nothing there".
+        List<String> unanswered = new ArrayList<>();
+        Optional<List<String>> dirtyRead = GitOps.changedPathsIfKnown(checkout);
+        if (dirtyRead.isEmpty()) unanswered.add("git status");
+        Optional<List<String>> ignoredRead = deletes ? authoredIgnoredIfKnown(home, repo, checkout)
+                : Optional.of(List.of());
+        if (ignoredRead.isEmpty()) unanswered.add("git status --ignored");
+        Optional<List<String>> aheadRead = target == null
                 ? GitOps.unpushedCommits(checkout, LISTED)
                 : aheadOf(checkout, target);
+        if (aheadRead.isEmpty()) unanswered.add("which commits no remote has");
+        Optional<List<String>> strandedRead = deletes && target != null
+                ? stranded(checkout, holds, target) : Optional.of(List.of());
+        if (strandedRead.isEmpty()) unanswered.add("which local refs hold commits found nowhere else");
+        if (!unanswered.isEmpty()) {
+            String why = "git could not answer " + String.join(", ", unanswered) + " in " + checkout
+                    + ", so nothing shows whether it holds uncommitted or unpublished work, and it is "
+                    + "not deleted";
+            return new Custody(repo, holds, checkout, target, branch, dirtyRead.orElse(List.of()),
+                    aheadRead.orElse(List.of()), "repair the repository at " + checkout + " (`git -C "
+                            + checkout + " status` says what is wrong) and run this again",
+                    ignoredRead.orElse(List.of()), why, strandedRead.orElse(List.of()));
+        }
+        List<String> dirty = dirtyRead.get();
+        List<String> ignored = ignoredRead.get();
+        List<String> ahead = aheadRead.get();
+        List<String> stranded = strandedRead.get();
 
         String remedy = null;
         if (!dirty.isEmpty()) {
@@ -238,27 +285,93 @@ public final class MonoRepoCustody {
         } else if (!ahead.isEmpty()) {
             remedy = "push the commits in " + checkout + " (no ancestor home holds a checkout to "
                     + "merge them into)";
+        } else if (!stranded.isEmpty()) {
+            remedy = "push each of them, or merge it into " + target + ", or -- if it is not wanted -- "
+                    + "delete it there yourself (`git branch -D`, `git tag -d`, `git stash drop`); "
+                    + "skill-manager deletes no commit that exists only in " + checkout;
         } else if (!ignored.isEmpty()) {
             remedy = "move them out of " + checkout + " (or delete them), or `"
                     + (HomeDescriptor.cliInvocation(home.root()) + " repo release "
                     + HomeDescriptor.shellQuote(repo) + " --force "
                     + HomeDescriptor.homeArg(home.root())).strip() + "`, which deletes them";
         }
-        return new Custody(repo, holds, checkout, target, branch, dirty, ahead, remedy, ignored, null);
+        return new Custody(repo, holds, checkout, target, branch, dirty, ahead, remedy, ignored, null, stranded);
     }
 
-    /** Commits {@code checkout}'s HEAD reaches that {@code target}'s HEAD does not. */
-    private static List<String> aheadOf(Path checkout, Path target) {
-        String head = GitOps.headHash(checkout);
-        if (head == null) return List.of();
-        if (sameDir(checkout, target)) return List.of();
+    /**
+     * MRC-22 (#507, MAN2-2): the local names of {@code checkout} other than
+     * HEAD itself whose commits removing it would destroy, each as
+     * {@code "<name> <commit>"}, at most {@link #LISTED}. HEAD is
+     * {@link #aheadOf}'s question, which is stricter: it must be in the
+     * parent, not merely on a remote.
+     *
+     * <ul>
+     *   <li>a private clone loses its whole object store: every branch, tag,
+     *       stash entry and HEAD reflog entry counts;</li>
+     *   <li>a git worktree loses only its HEAD and HEAD's reflog; its branches,
+     *       tags and stash live in the shared store and stay.</li>
+     * </ul>
+     *
+     * <p>A commit is held elsewhere when a remote-tracking ref reaches it, or
+     * {@code target} -- the parent's checkout -- reaches it from a branch, a
+     * tag, a remote-tracking ref or its HEAD. EMPTY when git cannot say.
+     */
+    static Optional<List<String>> stranded(Path checkout, Holding holds, Path target) {
+        boolean wholeStore = holds == Holding.CLONE || holds == Holding.PRIMARY;
+        Optional<List<GitOps.Tip>> tips = GitOps.localTips(checkout, wholeStore);
+        if (tips.isEmpty()) return Optional.empty();
+        String head = null;
+        List<GitOps.Tip> asked = new ArrayList<>();
+        for (GitOps.Tip tip : tips.get()) {
+            if (tip.ref().equals("HEAD")) head = tip.commit();
+            else asked.add(tip);
+        }
+        final String headCommit = head;
+        asked.removeIf(tip -> tip.commit().equals(headCommit));
+        if (asked.isEmpty()) return Optional.of(List.of());
+        List<String> safeHere = wholeStore ? List.of("--remotes")
+                : List.of("--branches", "--tags", "--remotes", "--glob=refs/stash*");
+        Optional<List<String>> lostHere = GitOps.reachableNotFrom(checkout,
+                asked.stream().map(GitOps.Tip::commit).toList(), safeHere);
+        if (lostHere.isEmpty()) return Optional.empty();
+        Set<String> lost = new LinkedHashSet<>(lostHere.get());
+        if (!lost.isEmpty() && target != null && !sameDir(checkout, target)) {
+            // A parent that cannot be asked holds nothing: the safe direction.
+            GitOps.notHeldBy(target, lost).ifPresent(notInParent -> lost.retainAll(notInParent));
+        }
+        List<String> out = new ArrayList<>();
+        Set<String> named = new LinkedHashSet<>();
+        for (GitOps.Tip tip : asked) {
+            if (out.size() >= LISTED) break;
+            if (lost.contains(tip.commit()) && named.add(tip.commit())) {
+                out.add(tip.ref() + " " + tip.shortCommit());
+            }
+        }
+        return Optional.of(out);
+    }
+
+    /**
+     * Commits {@code checkout}'s HEAD reaches that {@code target}'s HEAD does
+     * not. EMPTY when git cannot read the checkout's HEAD (MRC-22 review R1:
+     * a failed rev-parse used to read as "nothing ahead"). An unborn HEAD has
+     * nothing ahead. A target git cannot answer about reads as lacking.
+     */
+    private static Optional<List<String>> aheadOf(Path checkout, Path target) {
+        String head;
+        try {
+            head = GitOps.headHashKnown(checkout);
+        } catch (GitOps.Unreadable unreadable) {
+            return Optional.empty();
+        }
+        if (head == null) return Optional.of(List.of());
+        if (sameDir(checkout, target)) return Optional.of(List.of());
         // Asked of the TARGET: with a private clone the child's commits may
         // not be in the target's object store at all, which reads as "lacks".
-        if (GitOps.isAncestor(target, head, "HEAD")) return List.of();
+        if (GitOps.isAncestor(target, head, "HEAD")) return Optional.of(List.of());
         String targetHead = GitOps.headHash(target);
         List<String> listed = targetHead == null ? List.of() : GitOps.revList(checkout,
                 targetHead + ".." + head, LISTED);
-        return listed.isEmpty() ? List.of(head.substring(0, Math.min(10, head.length()))) : listed;
+        return Optional.of(listed.isEmpty() ? List.of(head.substring(0, Math.min(10, head.length()))) : listed);
     }
 
     // ------------------------------------------------------------ home sync
@@ -320,15 +433,29 @@ public final class MonoRepoCustody {
                     "no ancestor home holds a checkout to merge into");
         }
         String branch = GitOps.currentBranch(checkout);
-        String head = GitOps.headHash(checkout);
+        String head;
+        try {
+            head = GitOps.headHashKnown(checkout);
+        } catch (GitOps.Unreadable unreadable) {
+            // MRC-22 review R1: a HEAD git cannot read is not "up to date".
+            return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, List.of(),
+                    unreadable.getMessage() + ", so nothing shows which commits this home holds; "
+                            + "repair it there, then re-run. Nothing was changed");
+        }
         if (head == null || sameDir(checkout, target) || GitOps.isAncestor(target, head, "HEAD")) {
             return new RepoSync(repo, SyncStatus.UP_TO_DATE, checkout, target, branch, List.of(),
                     "the parent's checkout already holds this home's commits");
         }
-        List<String> commits = aheadOf(checkout, target);
-        int held = GitOps.changedPaths(checkout).size();
-        String heldNote = held == 0 ? "" : "; " + held + " uncommitted path(s) stay in " + checkout
-                + " (a merge carries commits)";
+        List<String> commits = aheadOf(checkout, target).orElse(List.of());
+        String heldNote;
+        try {
+            int held = GitOps.changedPaths(checkout).size();
+            heldNote = held == 0 ? "" : "; " + held + " uncommitted path(s) stay in " + checkout
+                    + " (a merge carries commits)";
+        } catch (GitOps.Unreadable unreadable) {
+            heldNote = "; git status failed in " + checkout + ", so it cannot say which uncommitted "
+                    + "paths stay there (a merge carries commits only)";
+        }
         if (dryRun) {
             return new RepoSync(repo, SyncStatus.PLANNED, checkout, target, branch, commits,
                     "would merge " + (branch == null ? head : branch) + " into " + target + heldNote);
@@ -338,7 +465,14 @@ public final class MonoRepoCustody {
             return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, commits,
                     target + " is mid-merge; finish or abort it there, then re-run. Nothing was changed");
         }
-        if (!GitOps.porcelainStatus(target).isBlank()) {
+        String targetStatus = GitOps.porcelainStatusNoLock(target);
+        if (targetStatus == null) {
+            // MRC-22: a failed `git status` is not a clean parent.
+            return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, commits,
+                    "git status failed in " + target + ", so nothing shows it holds no held-back "
+                            + "work; repair it there, then re-run. Nothing was changed");
+        }
+        if (!targetStatus.isBlank()) {
             return new RepoSync(repo, SyncStatus.REFUSED, checkout, target, branch, commits,
                     target + " has uncommitted edits; a merge is not made over held-back work. "
                             + "Commit or publish them there, then re-run. Nothing was changed");
@@ -425,16 +559,38 @@ public final class MonoRepoCustody {
         if (!GitOps.isGitRepo(checkout)) return Optional.empty();
         List<String> reasons = new ArrayList<>();
 
-        List<Path> worktrees = new ArrayList<>();
-        for (Path worktree : GitOps.worktrees(checkout)) {
-            if (sameDir(worktree, checkout) || !Files.isDirectory(worktree)) continue;
-            worktrees.add(worktree);
+        // MRC-22 (#507, MAN2-3): a registered worktree whose directory is not
+        // where git recorded it was skipped, and a home that had MOVED lost
+        // its object store. Every registered worktree counts, present or not.
+        Optional<List<GitOps.Worktree>> registered = GitOps.worktreeEntries(checkout);
+        if (registered.isEmpty()) {
+            reasons.add("git could not list the worktrees of it (`git worktree list` failed), so "
+                    + "nothing shows that no home still uses it as its object store");
+        }
+        List<String> worktrees = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        for (GitOps.Worktree tree : registered.orElse(List.of())) {
+            if (tree.main() || sameDir(tree.path(), checkout)) continue;
+            if (tree.present()) worktrees.add(tree.path().toString());
+            else missing.add(tree.path().toString());
         }
         if (!worktrees.isEmpty()) {
             reasons.add(worktrees.size() + " git worktree(s) of it exist and would lose their object "
-                    + "store: " + preview(worktrees.stream().map(Path::toString).toList())
+                    + "store: " + preview(worktrees)
                     + ". Remove each from its own home first (`skill-manager repo release " + repo
                     + " --home <that home>`)");
+        }
+        if (!missing.isEmpty()) {
+            reasons.add(missing.size() + " registered git worktree(s) of it are not where git recorded "
+                    + "them (" + preview(missing) + "): a home that moved still uses this clone as its "
+                    + "object store, and its uncommitted work cannot be seen from here. If it moved, run "
+                    + "`git -C " + checkout + " worktree repair <its new path>` and release it from its "
+                    + "home; only if it is gone for good, `git -C " + checkout + " worktree prune`");
+        }
+        List<String> borrowing = alternatesUsers(store, repo, checkout);
+        if (!borrowing.isEmpty()) {
+            reasons.add(borrowing.size() + " clone(s) borrow its objects through git alternates and "
+                    + "would break: " + preview(borrowing));
         }
         List<String> linking = new ArrayList<>();
         Set<Path> candidates = new LinkedHashSet<>(descendants(store));
@@ -449,11 +605,21 @@ public final class MonoRepoCustody {
             reasons.add(linking.size() + " home(s) link to it and read this checkout: "
                     + preview(linking));
         }
-        List<String> dirty = GitOps.changedPaths(checkout);
+        Optional<List<String>> dirtyRead = GitOps.changedPathsIfKnown(checkout);
+        if (dirtyRead.isEmpty()) {
+            reasons.add("git status failed in it, so nothing shows that it holds no uncommitted "
+                    + "work (`git -C " + checkout + " status` says what is wrong)");
+        }
+        List<String> dirty = dirtyRead.orElse(List.of());
         if (!dirty.isEmpty()) {
             reasons.add(dirty.size() + " uncommitted path(s) in it (" + preview(dirty) + ")");
         }
-        List<String> ignored = force ? List.of() : authoredIgnored(store, repo, checkout);
+        Optional<List<String>> ignoredRead = authoredIgnoredIfKnown(store, repo, checkout);
+        if (ignoredRead.isEmpty()) {
+            reasons.add("git could not list the files it ignores, so nothing shows which of them "
+                    + "exist only here");
+        }
+        List<String> ignored = force ? List.of() : ignoredRead.orElse(List.of());
         if (!ignored.isEmpty()) {
             reasons.add(ignored.size() + " path(s) in it that git ignores and that are not known "
                     + "generated output, so nothing else holds them (" + preview(ignored)
@@ -463,10 +629,18 @@ public final class MonoRepoCustody {
         // cannot be reached leaves them as they were, which reads as
         // "unpushed": the safe direction.
         GitOps.fetchAllRemotes(checkout);
-        List<String> unpushed = GitOps.unpushedCommits(checkout, LISTED);
+        Optional<List<String>> unpushedRead = GitOps.unpushedCommits(checkout, LISTED);
+        if (unpushedRead.isEmpty()) {
+            reasons.add("git could not say which of its commits no remote has");
+        }
+        List<String> unpushed = unpushedRead.orElse(List.of());
         if (!unpushed.isEmpty()) {
+            Optional<List<String>> names = stranded(checkout, Holding.PRIMARY, null);
             reasons.add("it holds " + unpushed.size() + (unpushed.size() >= LISTED ? "+" : "")
-                    + " commit(s) no remote has (" + preview(unpushed) + "); push them first");
+                    + " commit(s) no remote has (" + preview(unpushed) + ")"
+                    + names.filter(n -> !n.isEmpty()).map(n -> ", held by " + preview(n)).orElse("")
+                    + "; push them first (a stash entry counts: apply and commit it, or drop it "
+                    + "yourself if it is not wanted)");
         }
         if (reasons.isEmpty()) return Optional.empty();
         return Optional.of("the primary clone of mono-repo '" + repo + "' at " + checkout
@@ -536,6 +710,37 @@ public final class MonoRepoCustody {
         return out;
     }
 
+    /**
+     * The clones among the homes {@code store} knows of (registered below it,
+     * or noted as linking) whose {@code objects/info/alternates} names this
+     * clone's object store: deleting it breaks them. A clone made by hand
+     * with {@code --reference} somewhere else cannot be seen from here.
+     */
+    private static List<String> alternatesUsers(SkillStore store, String repo, Path checkout) {
+        Path objects = checkout.resolve(".git").resolve("objects").toAbsolutePath().normalize();
+        Set<Path> homes = new LinkedHashSet<>(descendants(store));
+        homes.addAll(recordedLinkers(checkout));
+        List<String> out = new ArrayList<>();
+        for (Path home : homes) {
+            Path theirs = MonoRepos.homeCheckout(new SkillStore(home), repo);
+            Path file = theirs.resolve(".git").resolve("objects").resolve("info").resolve("alternates");
+            if (!Files.isRegularFile(file)) continue;
+            try {
+                for (String line : Files.readAllLines(file)) {
+                    if (line.isBlank()) continue;
+                    Path named = theirs.resolve(".git").resolve("objects").resolve(line.strip()).normalize();
+                    if (sameDir(named, objects)) {
+                        out.add(theirs.toString());
+                        break;
+                    }
+                }
+            } catch (IOException | RuntimeException unreadable) {
+                out.add(theirs + " (its alternates file cannot be read)");
+            }
+        }
+        return out;
+    }
+
     /** Homes registered below {@code store}, at any depth. */
     private static List<Path> descendants(SkillStore store) {
         Set<Path> seen = new LinkedHashSet<>();
@@ -596,7 +801,7 @@ public final class MonoRepoCustody {
         boolean deletes = holds == Holding.WORKTREE || holds == Holding.CLONE || holds == Holding.PRIMARY;
         boolean present = Files.exists(own, java.nio.file.LinkOption.NOFOLLOW_LINKS);
         List<String> discarded = force && deletes && present && GitOps.isGitRepo(own)
-                ? authoredIgnored(home, repo, own) : List.of();
+                ? authoredIgnoredIfKnown(home, repo, own).orElse(List.of()) : List.of();
         String detail;
         switch (deletes && !present ? Holding.NONE : holds) {
             case WORKTREE -> {
@@ -615,8 +820,10 @@ public final class MonoRepoCustody {
                 // Asked again HERE, of the tree as it is now: --force deletes
                 // ignored files too, and those are custody (MRC-17) unless the
                 // caller said to delete them.
-                if (failed != null && Files.isDirectory(own) && GitOps.changedPaths(own).isEmpty()
-                        && (force || authoredIgnored(home, repo, own).isEmpty())) {
+                // MRC-22: each question answered by git, or no --force.
+                if (failed != null && Files.isDirectory(own)
+                        && GitOps.changedPathsIfKnown(own).map(List::isEmpty).orElse(false)
+                        && (force || authoredIgnoredIfKnown(home, repo, own).map(List::isEmpty).orElse(false))) {
                     failed = GitOps.worktreeRemove(primary, own, true);
                 }
                 if (failed != null) {

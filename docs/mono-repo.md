@@ -269,8 +269,28 @@ refused while the checkout holds
 
 - uncommitted edits (generated content does not count),
 - commits its parent's checkout lacks,
+- any other local name holding a commit that exists nowhere else (MRC-22):
+  in a private clone every branch, tag and stash entry; in a worktree or a
+  clone, every entry of HEAD's reflog (a commit made detached and switched
+  away from); in a worktree also its own refs (`refs/worktree/*`,
+  `refs/bisect/*`), which `git worktree remove` deletes with it. Such a
+  commit is held elsewhere when a remote-tracking ref
+  reaches it, or the parent's checkout reaches it from a branch, a tag, a
+  remote-tracking ref or its HEAD,
 - files git **ignores** that are not known generated output (MRC-17), or
-- a directory that is not a readable git repository.
+- a directory that is not a readable git repository, or one git cannot answer
+  about (a failed `git status`, for example over a corrupt index: "cannot
+  say" refuses, it never reads as "nothing there"). The same holds outside
+  custody: every caller that resets, retires or overwrites a checkout refuses
+  when `git status` or HEAD cannot be read (`sync <repo>`, a migration's
+  retirement, a pull, a project lib ref switch, a child-home
+  materialization), and a report says it cannot say.
+
+**It can refuse more than it must** in one case, on purpose: a git worktree
+whose home has no ancestor holding a checkout to merge into is judged against
+the remotes over the WHOLE shared store (`GitOps.unpushedCommits`), so a
+sibling home's unpushed branch or stash blocks its close-out too. Normally the
+primary's home is that ancestor and this does not arise.
 
 An ignored file is in no commit and on no remote, so "nothing uncommitted,
 nothing unpushed" says nothing about it, and removing the checkout destroys
@@ -279,13 +299,15 @@ are read with `git status --ignored`. Left out by rule is what a tool writes
 back: `__pycache__`, `*.pyc`, `.gradle`, `.pytest_cache`, `.mypy_cache`,
 `.ruff_cache`, `.tox`, `build`, `target`, `node_modules`, `.venv`, `venv`,
 `.DS_Store`, the build runner's `.moon/cache`, and every cache directory the
-repository's own manifest declares (`[[cache.dir]]`).
+repository's own manifest declares (`[[cache.dir]]`), at the path it declares:
+a declared `cache` does not excuse `services/cache/.env`.
 
 **A pushed branch does not clear the second**: pushed is not merged, and the
 parent's checkout is what the next home is cloned from. The remedy printed is
 the `home sync` above. In `--json` the verdict carries `repos: [{repo,
-holding, checkout, target, branch, blocked, dirty, ahead, ignored, unreadable,
-detail, remedy}]`.
+holding, checkout, target, branch, blocked, dirty, ahead, stranded, ignored,
+unreadable, detail, remedy}]`; `stranded` lists each other local name as
+`"<name> <commit>"`.
 
 ## Removing
 
@@ -306,8 +328,11 @@ dropped. What happens to the checkout depends on what the home holds:
 | the primary clone | the clone is deleted, unless refused (below) |
 
 A worktree or a private clone is not removed while it holds uncommitted edits,
-commits its parent lacks, ignored files that are not known generated output,
-or is not a readable git repository (the close-out rule).
+commits its parent lacks, a branch, tag, stash entry or HEAD reflog entry whose
+commit exists nowhere else, ignored files that are not known generated output,
+or is not a readable git repository git can answer about (the close-out
+rule). skill-manager deletes no such commit: push it, merge it, or delete the
+name yourself.
 
 **One decision, reached by every removal.** `uninstall`, `remove` and `repo
 release` all go through `MonoRepoCustody.releaseRefusal`, before any member is
@@ -342,10 +367,17 @@ run the release again: with no directory there, it drops the records.
 
 **The primary clone outlives its worktrees.** Removing it is refused while
 
-- any git worktree of it exists,
-- any home links to it, or
-- it holds uncommitted edits, or commits no remote has (remotes are fetched
-  once before deciding; an unreachable remote reads as "unpushed"),
+- any git worktree of it is registered, present OR NOT: a worktree that is
+  not where git recorded it belongs to a home that moved (or was deleted) and
+  still uses this clone as its object store (MRC-22). If it moved, `git -C
+  <primary> worktree repair <new path>` and release it from its home; only if
+  it is gone for good, `git -C <primary> worktree prune`,
+- any home links to it, or a clone of a home it knows of borrows its objects
+  through git alternates, or
+- it holds uncommitted edits, or commits no remote has: on any branch, tag,
+  the stash (every entry), HEAD or HEAD's reflog, or the HEAD of any
+  registered worktree (remotes are fetched once before deciding; an
+  unreachable remote reads as "unpushed"),
 - it holds ignored files that are not known generated output (`--force`
   deletes them and names them), or
 - it is not a readable git repository.
