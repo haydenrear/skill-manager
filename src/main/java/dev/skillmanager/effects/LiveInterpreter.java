@@ -1527,6 +1527,16 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // mono-repo installer refuses the other order; this refuses this one,
         // for every unit the install would place, not only the top-level one.
         for (var unit : graph.resolved()) {
+            // Review R2: a record that cannot be read cannot say it is not a
+            // mono-repo's; refuse rather than read it as absent.
+            try {
+                new dev.skillmanager.source.UnitStore(ctx.store()).readKnown(unit.name());
+            } catch (IOException unreadable) {
+                String msg = "'" + unit.name() + "': " + unreadable.getMessage();
+                Log.error("%s", msg);
+                return EffectReceipt.okAndHalt(e, msg,
+                        new ContextFact.HaltWithExitCode(1, "installed record cannot be read"));
+            }
             if (dev.skillmanager.store.MonoRepos.isInstalled(ctx.store(), unit.name())) {
                 String msg = "'" + unit.name() + "' is the name of an installed mono-repo; a unit and a "
                         + "mono-repo cannot share a name, since both are recorded in installed/"

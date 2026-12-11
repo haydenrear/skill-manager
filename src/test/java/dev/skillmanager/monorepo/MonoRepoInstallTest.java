@@ -353,6 +353,38 @@ public final class MonoRepoInstallTest {
                     }
                 })
 
+                .test("review R2: an installed/<name>.json that cannot be read is not taken for absent (MRC-24-DF-08 fails closed)", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path record = f.root.installedDir().resolve(REPO + ".json");
+                        // Cut short mid-write: the file is there, its JSON does not parse.
+                        String whole = Files.readString(record);
+                        Files.writeString(record, whole.substring(0, whole.length() / 2));
+                        String recordBefore = Files.readString(record);
+                        UnitFixtures.scaffoldSkill(f.tmp.resolve("standalone"), REPO, DepSpec.empty());
+                        Path unitDir = f.tmp.resolve("standalone").resolve(REPO);
+                        Captured out = capture(() -> new dev.skillmanager.effects.Executor(f.root, null)
+                                .runStaged(dev.skillmanager.app.InstallUseCase.buildProgram(
+                                        f.root, null, unitDir.toString(), null, true, false, false, true))
+                                .result().commandExitCode());
+                        assertTrue(out.rc != 0, "the install is refused: " + out.stdout + out.stderr);
+                        assertContains(out.stdout + out.stderr, "cannot be read", "and says why");
+                        assertEquals(recordBefore, Files.readString(record), "the record is as it was");
+                        assertFalse(Files.exists(f.root.skillsDir().resolve(REPO)), "no unit directory was placed");
+                        try {
+                            new dev.skillmanager.source.UnitStore(f.root).write(new dev.skillmanager.source.InstalledUnit(
+                                    REPO, "0.1.0", dev.skillmanager.source.InstalledUnit.Kind.UNKNOWN,
+                                    dev.skillmanager.source.InstalledUnit.InstallSource.UNKNOWN,
+                                    null, null, null, dev.skillmanager.source.UnitStore.nowIso(), null,
+                                    dev.skillmanager.model.UnitKind.SKILL));
+                            throw new AssertionError("a skill record was written over an unreadable one");
+                        } catch (java.io.IOException refused) {
+                            assertContains(refused.getMessage(), "cannot be read", "the writer says why");
+                        }
+                        assertEquals(recordBefore, Files.readString(record), "still as it was");
+                    }
+                })
+
                 .test("MRC-24-DF-08: a mono-repo is never installed under an installed unit's name", () -> {
                     try (Fixture f = Fixture.create()) {
                         UnitFixtures.scaffoldSkill(f.tmp.resolve("standalone"), REPO, DepSpec.empty());
