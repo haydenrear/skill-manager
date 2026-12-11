@@ -108,3 +108,33 @@ findings:
       reworded the doc to match the observation; review of #510 (R2) showed
       that untrue against the code, so the doc is restored and the
       observation needs a reproduction before either side changes.
+  - id: MRC-24-DF-08
+    found_at: "2026-12-10"
+    severity: major
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Bare-name ambiguity: with a home unit skills/X and an installed
+      mono-repo X, `uninstall X`, `remove X` and `sync X` act on the
+      mono-repo (MonoRepos.apartRefusal returns empty for an installed
+      mono-repo name before the collision check). `./X` is refused in that
+      case since 957a0117, so the standalone unit has no name that reaches
+      it. Found by the third review of PR #510 (attempt 7bor1dob). Carried
+      into the next fix ticket: a bare name that matches both must refuse
+      and offer two unambiguous names.
+  - id: MRC-24-DF-09
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      `sync ./X` with nothing installed under X exits 1 (ownRefusal) where
+      `sync X` exits 3 for the same condition. Third review of PR #510.
+  - id: MRC-24-DF-10
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      model_currency.py judge() refusal text calls a bounded run "an
+      unbounded pass"; the gate itself is correct. Third review of PR #510.
