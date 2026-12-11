@@ -88,8 +88,7 @@ public final class PluginMarketplace {
         // Anchor on the literal user home, NOT agentHomeRoot(): the latter
         // follows SKILL_MANAGER_HOME, under which every per-checkout home
         // would consider itself "the root" and take the shared name back.
-        Path operatorRoot = Path.of(System.getProperty("user.home"))
-                .resolve(AgentHomes.STORE_DIR_NAME);
+        Path operatorRoot = AgentHomes.operatorHome().resolve(AgentHomes.STORE_DIR_NAME);
         try {
             if (Files.exists(root) && Files.exists(operatorRoot)
                     && Files.isSameFile(root, operatorRoot)) {

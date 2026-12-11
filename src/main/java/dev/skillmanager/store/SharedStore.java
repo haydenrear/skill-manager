@@ -140,7 +140,7 @@ public final class SharedStore {
      * home on another volume still works and pays for a byte copy.
      */
     public static Path defaultRoot() {
-        Path home = Path.of(System.getProperty("user.home"));
+        Path home = dev.skillmanager.agent.AgentHomes.operatorHome();
         String os = System.getProperty("os.name", "").toLowerCase();
         Path caches;
         if (os.contains("mac") || os.contains("darwin")) {
