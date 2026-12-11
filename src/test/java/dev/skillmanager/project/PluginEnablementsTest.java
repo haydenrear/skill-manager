@@ -952,6 +952,29 @@ public final class PluginEnablementsTest {
             }
         });
 
+        suite.test("MRC-23-DF-11: an old record's entry left as it is stays in the record, so it is never stranded untracked", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"alpha@skill-manager\": false\n  }\n}");
+                Path record = new PluginMarketplace(f.h().store()).root().resolve(PluginEnablements.OVERRIDES_FILENAME);
+                Files.createDirectories(record.getParent());
+                Files.writeString(record, "{\n  \"claude\" : [ \"alpha@skill-manager\" ],\n  \"codex\" : [ ]\n}\n");
+
+                dev.skillmanager.shared.util.Fs.deleteRecursive(f.h().store().pluginsDir().resolve("alpha"));
+                PluginEnablements.reconcile(f.h().store(), List.of(), List.of());
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "still not deleted: its value before is unknown");
+                assertContains(Files.readString(record), "alpha@skill-manager",
+                        "the record still names it as this home's, so a later run can see it");
+                PluginEnablements.Reconciled again = PluginEnablements.reconcile(f.h().store(), List.of(), List.of());
+                assertTrue(again.notes().stream().anyMatch(n -> n.contains("alpha@skill-manager") && n.contains("left as it is")),
+                        "and the next run says so again instead of forgetting it: " + again.notes());
+                assertContains(Files.readString(record), "alpha@skill-manager", "still recorded");
+            } finally {
+                f.close();
+            }
+        });
+
         return suite.runAll();
     }
 

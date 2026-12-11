@@ -201,6 +201,64 @@ public final class MarketplaceRegistrationsTest {
                             "plugins", "skt@old", "skt@new"), "a quoted key is renamed quoted");
         });
 
+        suite.test("MRC-23-DF-10: releasing a codex disable takes `enabled` only; a line the operator added stays", () -> {
+            Path tmp = Files.createTempDirectory("mr-codex-release-");
+            Path config = tmp.resolve("config.toml");
+            String before = """
+                    model = "gpt-5"
+
+                    [plugins."alpha@skill-manager"]
+                    enabled = false
+                    # mine: keep this
+                    note = "operator"
+
+                    [plugins."beta@skill-manager"]
+                    enabled = false
+                    """;
+            Files.writeString(config, before);
+            assertTrue(MarketplaceRegistrations.removeCodexDisabled(config, "alpha@skill-manager"),
+                    "the release wrote the file");
+            assertEquals("""
+                    model = "gpt-5"
+
+                    [plugins."alpha@skill-manager"]
+                    # mine: keep this
+                    note = "operator"
+
+                    [plugins."beta@skill-manager"]
+                    enabled = false
+                    """, Files.readString(config), "only `enabled` left alpha's table; its other lines and beta stay");
+            assertEquals(Boolean.TRUE, MarketplaceRegistrations.codexPlugins(config).get("alpha@skill-manager"),
+                    "alpha is no longer disabled");
+        });
+
+        suite.test("MRC-23-DF-10 companion: a table left with nothing in it goes; a sub-table the operator added stays", () -> {
+            Path tmp = Files.createTempDirectory("mr-codex-release-");
+            Path config = tmp.resolve("config.toml");
+            Files.writeString(config, """
+                    model = "gpt-5"
+
+                    [plugins."alpha@skill-manager"]
+                    enabled = false
+
+                    [plugins."beta@skill-manager"]
+                    enabled = false
+
+                    [plugins."beta@skill-manager".mcp]
+                    x = 1
+                    """);
+            assertTrue(MarketplaceRegistrations.removeCodexDisabled(config, "alpha@skill-manager"), "alpha released");
+            assertTrue(MarketplaceRegistrations.removeCodexDisabled(config, "beta@skill-manager"), "beta released");
+            assertEquals("""
+                    model = "gpt-5"
+
+                    [plugins."beta@skill-manager".mcp]
+                    x = 1
+                    """, Files.readString(config), "empty tables cut; the operator's sub-table kept");
+            assertFalse(MarketplaceRegistrations.removeCodexDisabled(config, "beta@skill-manager"),
+                    "nothing left to release: no write");
+        });
+
         suite.test("paths compare as directories, macOS aliases included; a skill-manager marketplace by name or dir", () -> {
             Path tmp = Files.createTempDirectory("mr-path-").toRealPath();
             if (tmp.toString().startsWith("/private/var/")) {

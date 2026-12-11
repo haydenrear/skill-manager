@@ -610,14 +610,72 @@ public final class MarketplaceRegistrations {
         return true;
     }
 
-    /** Cut {@code [plugins."<key>"]} only while it says {@code enabled = false}. */
+    /**
+     * Take {@code enabled} out of {@code [plugins."<key>"]}, only while it says
+     * {@code enabled = false}; the table header goes too when nothing is left
+     * under it.
+     *
+     * <p>MRC-25 (#513, MRC-23-DF-10): this used to cut the whole table, its
+     * sub-tables with it. The home wrote one line there; any other line, comment
+     * or sub-table is the operator's and stays.
+     */
     public static boolean removeCodexDisabled(Path config, String key) throws IOException {
         if (!Boolean.FALSE.equals(codexPlugins(config).get(key))) return false;
         String text = Files.readString(config, StandardCharsets.UTF_8);
-        String edited = cutTable(text, "plugins", key);
+        String edited = removeTableKey(text, "plugins", key, "enabled");
         if (edited.equals(text)) return false;
         writeAtomically(config, edited);
         return true;
+    }
+
+    /**
+     * {@code text} without the {@code <name> = ...} line of {@code [<table>."<key>"]}
+     * (bare or quoted key). When the table then holds no line but blanks, its
+     * header goes too, with the blank lines before the next table; its
+     * sub-tables are never touched. Every other byte is kept.
+     */
+    static String removeTableKey(String text, String table, String key, String name) {
+        String[] lines = text.split("\n", -1);
+        int header = -1;
+        for (int i = 0; i < lines.length; i++) {
+            String t = lines[i].strip();
+            if (t.startsWith("[") && !t.startsWith("[[") && namesExactTable(t, table, key)) {
+                header = i;
+                break;
+            }
+        }
+        if (header < 0) return text;
+        int end = lines.length;
+        for (int i = header + 1; i < lines.length; i++) {
+            if (lines[i].strip().startsWith("[")) {
+                end = i;
+                break;
+            }
+        }
+        java.util.regex.Pattern assignment =
+                java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(name) + "\\s*=.*");
+        int at = -1;
+        boolean othersRemain = false;
+        for (int i = header + 1; i < end; i++) {
+            String t = lines[i].strip();
+            if (at < 0 && assignment.matcher(t).matches()) at = i;
+            else if (!t.isEmpty()) othersRemain = true;
+        }
+        if (at < 0) return text;
+        List<String> kept = new ArrayList<>(List.of(lines));
+        if (othersRemain) {
+            kept.remove(at);
+        } else {
+            // The header and everything through the line before the next
+            // table: the key and the blank separator that went with it.
+            for (int i = end - 1; i >= header; i--) kept.remove(i);
+        }
+        String result = String.join("\n", kept);
+        if (!othersRemain) {
+            result = result.replaceAll("\n{3,}", "\n\n");
+            if (text.endsWith("\n")) result = result.replaceAll("\n+$", "") + "\n";
+        }
+        return result;
     }
 
     /** {@code text} with {@code <name> = <value>} in {@code [<table>."<key>"]}, the table appended when absent. */

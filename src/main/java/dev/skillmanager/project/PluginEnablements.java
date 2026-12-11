@@ -483,6 +483,10 @@ public final class PluginEnablements {
                         notes.add(agent + ": " + key + " in " + file + " was written by this home before it "
                                 + "recorded what the entry held; left as it is (remove it by hand if nothing "
                                 + "should switch that plugin off)");
+                        // MRC-25 (MRC-23-DF-11): still this home's. Dropped from
+                        // the record, the `false` was stranded: a later disable
+                        // read it as the operator's and nothing reported it again.
+                        owned.add(key);
                     }
                 } catch (IOException io) {
                     failures.add(agent + ": could not release " + key + " — " + io.getMessage());
