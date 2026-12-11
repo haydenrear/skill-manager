@@ -346,6 +346,20 @@ public final class CacheApplyReportTest {
                     of(deferred, CacheClass.SKILL_SCRIPT).plan().steps().stream()
                             .map(CacheReshaper.Step::action).toList(), "lazy: tree, then a cold entry point");
             assertTrue(ColdArtifactShim.isCold(lazy.cliBinDir().resolve(TOOL)), "lazy: buildable on demand");
+            // MAN2-13: nothing builds a tree when its tool is run; the step must not say it does.
+            for (CacheReshaper.Step step : of(deferred, CacheClass.SKILL_SCRIPT).plan().steps()) {
+                assertFalse(step.line().contains("on demand"), "MAN2-13: the step says what happens: " + step.line());
+            }
+            for (Class<?> cmd : List.of(dev.skillmanager.commands.HomeCommand.class)) {
+                java.io.StringWriter help = new java.io.StringWriter();
+                picocli.CommandLine line = new picocli.CommandLine(new dev.skillmanager.commands.HomeCommand());
+                for (String sub : List.of("clone", "policy")) {
+                    if (line.getSubcommands().get(sub) == null) continue;
+                    String usage = line.getSubcommands().get(sub).getUsageMessage();
+                    assertFalse(usage.replaceAll("\\s+", " ").contains("on demand"),
+                            "MAN2-13: home " + sub + " --help does not say artifacts build on demand: " + usage);
+                }
+            }
 
             // First use builds it; a lazy class keeps what its first use built.
             installAndRecord(lazy, true);
@@ -727,6 +741,31 @@ public final class CacheApplyReportTest {
             assertTrue(JSON.readTree(report(child, "--json").out).get("store").isNull(),
                     "without --store the store is not walked");
             assertContains(report(child).out, "VIA STORE", "the human report has the columns");
+        });
+
+        suite.test("MAN2-10: after the shared store moves, the report finds each entry where the store section does", () -> {
+            Scene scene = Scene.create();
+            SkillStore home = scene.home("one", null, "");
+            installAndRecord(home);
+            set(home, "skill-script", "shared");
+            apply(home, false, CacheClass.SKILL_SCRIPT);
+            Path moved = scene.tmp().resolve("store-moved");
+            Files.move(scene.storeRoot(), moved);
+            System.setProperty(SharedStore.PROPERTY, moved.toString());
+            try {
+                Result out = report(home, "--json", "--store");
+                assertEquals(0, out.rc, "report reports");
+                JsonNode doc = JSON.readTree(out.out);
+                assertEquals(1, doc.get("store").get("entries").asInt(), "precondition: the store section lists it");
+                JsonNode entry = classRow(doc, "skill-script").get("shared_store").get("entries").get(0);
+                assertTrue(entry.get("entry_present").asBoolean(),
+                        "the class row finds the entry in the configured store: " + entry);
+                assertEquals(moved.toString(), entry.get("store").asText(), "and names the store it is in");
+                String text = report(home, "--store").out;
+                assertFalse(text.contains("the entry is gone"), "the human report agrees: " + text);
+            } finally {
+                System.setProperty(SharedStore.PROPERTY, scene.storeRoot().toString());
+            }
         });
 
         suite.test("a declared cache directory is reported, links unfollowed, and cache apply leaves it alone", () -> {

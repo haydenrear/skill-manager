@@ -21,7 +21,7 @@ import java.util.concurrent.Callable;
                 + "servers. Use `uninstall` for the full cleanup.")
 public final class RemoveCommand implements Callable<Integer> {
 
-    @Parameters(index = "0", description = "Unit name (skill or plugin)")
+    @Parameters(index = "0", description = "Unit name (skill or plugin); ./<unit> for the unit installed alone when a mono-repo member shares its name")
     String name;
 
     @Option(names = "--from", description = "Also unlink from the given agent(s)", split = ",")
@@ -42,6 +42,15 @@ public final class RemoveCommand implements Callable<Integer> {
             Log.error("%s", apart.get());
             return 1;
         }
+        // MAN2-6: `./<unit>` names the unit installed alone in this home
+        // when a member shares its bare name. From here on it is that unit.
+        dev.skillmanager.store.UnitLocator locator = new dev.skillmanager.store.UnitLocator(store);
+        var ownRefusal = locator.ownRefusal(name);
+        if (ownRefusal.isPresent()) {
+            Log.error("%s", ownRefusal.get());
+            return 1;
+        }
+        name = locator.ownNameOrNull(name);
         // MRC-12 (#475): a mono-repo leaves whole. Its members are
         // unprojected, its checkout goes by what this home holds (a git
         // worktree is removed and pruned, never the primary clone it belongs

@@ -217,6 +217,10 @@ public final class ArtifactsCommand implements Callable<Integer> {
             System.out.println("cache:");
             if (cache.isEmpty()) System.out.println("  (no output under a cache class)");
             for (java.util.Map<String, Object> row : cache) {
+                if (row.get("error") != null) {
+                    System.out.printf("  %-13s %s%n", row.get("class"), row.get("error"));
+                    continue;
+                }
                 System.out.printf("  %-13s %-8s decided by %s: %s%n", row.get("class"),
                         row.get("mode"), row.get("layer"), row.get("source"));
             }
@@ -532,12 +536,6 @@ public final class ArtifactsCommand implements Callable<Integer> {
      */
     static List<java.util.Map<String, Object>> cacheModes(SkillStore store, Artifact artifact) {
         List<java.util.Map<String, Object>> out = new ArrayList<>();
-        dev.skillmanager.policy.CacheResolver resolver;
-        try {
-            resolver = dev.skillmanager.policy.CacheResolver.forHome(store);
-        } catch (IOException unreadable) {
-            return out;
-        }
         java.util.Set<dev.skillmanager.policy.CacheDescription.CacheClass> seen =
                 new java.util.LinkedHashSet<>();
         // A CLI shim lands in bin/, which is no class; what it runs out of is
@@ -550,6 +548,23 @@ public final class ArtifactsCommand implements Callable<Integer> {
             dev.skillmanager.policy.CacheDescription.CacheClass cls =
                     CacheCommand.classOf(output.path());
             if (cls != null) seen.add(cls);
+        }
+        dev.skillmanager.policy.CacheResolver resolver;
+        try {
+            resolver = dev.skillmanager.policy.CacheResolver.forHome(store);
+        } catch (IOException unreadable) {
+            // Review of #484 (n 2): the classes are still known; their modes
+            // are not. Say so rather than print "no output under a cache class".
+            for (dev.skillmanager.policy.CacheDescription.CacheClass cls : seen) {
+                java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+                row.put("class", cls.wire());
+                row.put("mode", null);
+                row.put("layer", null);
+                row.put("source", null);
+                row.put("error", "the cache description could not be read: " + unreadable.getMessage());
+                out.add(row);
+            }
+            return out;
         }
         for (dev.skillmanager.policy.CacheDescription.CacheClass cls : seen) {
             String unit = artifact.owner() != null && resolver.units().containsKey(artifact.owner())

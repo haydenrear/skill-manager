@@ -415,7 +415,8 @@ case_codegen:
 # ---------------------------------------------------------------------------
 # Configurations of the catalog module.
 #
-# MC_program_promotion.cfg is declared `pass` and MEASURED as one since the
+# MC_program_promotion.cfg is declared `pass-bounded:PromotionBound` (MRC-24:
+# a bounded pass meets only a declaration naming its bound) and MEASURED as one since the
 # epic agent's model pass (MRC-0, DEF-EPIC-002): under CONSTRAINT
 # PromotionBound it finishes with 98,315 distinct states (3,292,643 generated)
 # in about two minutes on one worker, no violation, the same 54 invariants and
@@ -426,7 +427,7 @@ case_codegen:
 # ---------------------------------------------------------------------------
 catalog_model:
   - {module: SkillManager, cfg: MC.cfg,                   expectation: pass}
-  - {module: SkillManager, cfg: MC_program_promotion.cfg, expectation: pass}
+  - {module: SkillManager, cfg: MC_program_promotion.cfg, expectation: "pass-bounded:PromotionBound"}
 
 # ---------------------------------------------------------------------------
 # Configurations of the slice modules. Core, Internal and External are the

@@ -172,6 +172,12 @@ public final class CacheDescriptionTest {
                     assertContains(refusal("[[cache.dir]]\nmode = \"link\"\n"), "needs a path", "no path");
                     assertContains(refusal("[[cache.dir]]\npath = \"../out\"\n"),
                             "must stay inside", "a path that leaves the manifest's directory");
+                    // Review of #484 (n 6): the manifest's own directory is not a cache directory.
+                    for (String whole : new String[] {".", "./", "a/..", "./a/.."}) {
+                        assertContains(refusal("[[cache.dir]]\npath = \"" + whole + "\"\n"),
+                                "names the directory holding the manifest itself",
+                                "path \"" + whole + "\" is the manifest's own directory");
+                    }
                     assertContains(refusal("[[cache.dir]]\npath = \"a\"\n\n[[cache.dir]]\npath = \"a\"\n"),
                             "declared twice", "one name, two entries");
                     assertContains(refusal("[[cache.dir]]\npath = \"a\"\nkind = \"x\"\n"),

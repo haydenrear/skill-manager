@@ -45,7 +45,13 @@ import java.util.stream.Stream;
  *   &lt;plugin&gt;:&lt;skill&gt;        a contained skill
  *   &lt;repo&gt;/&lt;unit&gt;           a member; the IDENTITY, never refused
  *   &lt;repo&gt;/&lt;plugin&gt;:&lt;skill&gt; a skill inside a member plugin
+ *   ./&lt;unit&gt;                the unit installed alone in this home under that name
  * </pre>
+ *
+ * <p>{@code ./<unit>} exists for the one case no other spelling reaches: a
+ * unit installed alone whose bare name a member shares (MAN2-6). The refusal
+ * of the ambiguous bare name offers it, and {@code sync}, {@code uninstall}
+ * and {@code remove} accept it.
  *
  * <p>Names are unique within a mono-repo, not across a home. A bare name
  * resolves when exactly one installed unit has it and is REFUSED, with the
@@ -111,7 +117,7 @@ public final class UnitLocator {
 
         /** The refusal, naming every candidate by the name that addresses it. */
         public String message() {
-            List<String> names = candidates.stream().map(Found::name).toList();
+            List<String> names = candidates.stream().map(UnitLocator::addressingName).toList();
             return "'" + name + "' is ambiguous: " + names.size() + " installed units have that name ("
                     + String.join(", ", names) + "). Name one of them.";
         }
@@ -142,6 +148,59 @@ public final class UnitLocator {
         return new String[] {repo, rest};
     }
 
+    /** The prefix that names the unit installed alone in this home: {@code ./<unit>}. */
+    public static final String OWN_PREFIX = "./";
+
+    /**
+     * The name that addresses {@code found} alone, even where its bare name
+     * is shared: {@code ./<unit>} for a unit installed alone in this home,
+     * {@link Found#name} for every other place (MAN2-6).
+     */
+    public static String addressingName(Found found) {
+        return found.place() == Place.HOME ? OWN_PREFIX + found.name() : found.name();
+    }
+
+    /**
+     * The home's own name for {@code name}: {@code <unit>} for
+     * {@code ./<unit>}, any other name unchanged. What the verbs that act on
+     * a unit installed alone pass on once the locator has resolved it.
+     */
+    public static String ownName(String name) {
+        return name != null && name.startsWith(OWN_PREFIX) ? name.substring(OWN_PREFIX.length()) : name;
+    }
+
+    /**
+     * {@code name} as the verbs that act on a unit installed alone pass it
+     * on: {@code ./<unit>} becomes {@code <unit>} when this home holds such a
+     * unit, and null when it does not; any other name is returned unchanged.
+     */
+    public String ownNameOrNull(String name) {
+        if (name == null || !name.startsWith(OWN_PREFIX)) return name;
+        if (MonoRepos.isInstalled(store, name.substring(OWN_PREFIX.length()))) return null;
+        return locate(name) instanceof Resolved r && r.unit().place() == Place.HOME ? r.unit().name() : null;
+    }
+
+    /**
+     * Why {@code ./<unit>} cannot be acted on, or empty when it can (or the
+     * name is not that spelling). {@code ./<unit>} never reaches a mono-repo:
+     * a mono-repo of that name shares {@code installed/<unit>.json} with the
+     * unit, so every verb downstream would act on the repository instead
+     * (review of #510, R1). That is refused, never resolved.
+     */
+    public Optional<String> ownRefusal(String name) {
+        if (name == null || !name.startsWith(OWN_PREFIX)) return Optional.empty();
+        String bare = name.substring(OWN_PREFIX.length());
+        if (MonoRepos.isInstalled(store, bare)) {
+            return Optional.of("'" + name + "' names a unit installed alone, and a mono-repo named '" + bare
+                    + "' is installed: the two share the record installed/" + bare + ".json, so no verb "
+                    + "can act on the one without the other. Refused; nothing was changed.");
+        }
+        if (ownNameOrNull(name) == null) {
+            return Optional.of("no unit is installed alone in this home under '" + bare + "' (" + name + ")");
+        }
+        return Optional.empty();
+    }
+
     /** The mono-repo a member name belongs to, or null for any other name. */
     public static String repoOf(String name) {
         String[] parts = splitMember(name);
@@ -164,6 +223,9 @@ public final class UnitLocator {
     /** Find the unit {@code name} addresses. */
     public Result locate(String name) {
         if (name == null || name.isBlank()) return new NotFound(name);
+        if (name.startsWith(OWN_PREFIX)) {
+            return home(name.substring(OWN_PREFIX.length())).<Result>map(Resolved::new).orElse(new NotFound(name));
+        }
         String[] member = splitMember(name);
         if (member != null) {
             String rest = member[1];

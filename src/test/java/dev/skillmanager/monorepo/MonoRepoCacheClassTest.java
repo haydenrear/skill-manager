@@ -240,6 +240,38 @@ public final class MonoRepoCacheClassTest {
                     }
                 })
 
+                .test("MAN2-7: a link whose parent home is gone: describe and apply give one answer", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path parentDest = f.tmp.resolve("p8").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(f.root.root(), parentDest, HomeCloner.Options.defaults()));
+                        Path dest = f.tmp.resolve("c8").resolve(".skill-manager");
+                        quiet(() -> HomeCloner.cloneHome(parentDest, dest,
+                                HomeCloner.Options.defaults().creation(choice("cheap", Map.of()))));
+                        SkillStore child = new SkillStore(dest);
+                        assertEquals(Holding.LINK, MonoRepos.holding(child, REPO), "precondition: the child links");
+                        Files.move(f.tmp.resolve("p8"), f.tmp.resolve("p8-moved"));
+                        for (String mode : new String[] {null, "shared", "private"}) {
+                            if (mode != null) {
+                                assertEquals(0, run(new CacheCommand.SetCmd(), "--home", dest.toString(), "repos", mode),
+                                        "cache set repos " + mode);
+                            }
+                            JsonNode described = json(new CacheCommand.DescribeCmd(), child);
+                            boolean saysApply = described.get("apply_needed").toString().contains("repos");
+                            CacheReshaper.Result applied = quiet(() -> CacheReshaper.apply(child,
+                                    CacheReshaper.Options.defaults(), false));
+                            boolean applyMoves = !of(applied).plan().steps().isEmpty();
+                            assertEquals(applyMoves, saysApply, "repos " + mode + ": describe says apply is needed ("
+                                    + saysApply + ") exactly when apply has a move to make (" + applyMoves + "); "
+                                    + described.get("apply_needed"));
+                            if (!saysApply && !reposRow(described).get("in_sync").asBoolean()) {
+                                assertContains(reposRow(described).get("notes").toString(), "no parent home",
+                                        "repos " + mode + ": describe says why it is not moved");
+                            }
+                        }
+                    }
+                })
+
                 .test("MAN-6: a clone that fails verification is not left noted as a linker of the source's clone", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);

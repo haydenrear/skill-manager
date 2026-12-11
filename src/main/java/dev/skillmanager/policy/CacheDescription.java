@@ -423,6 +423,12 @@ public record CacheDescription(
             throw new IOException(origin + ": [[cache.dir]] path \"" + path
                     + "\" must stay inside the directory holding the manifest");
         }
+        // Review of #484 (n 6): "." would make the project (or home) root a
+        // cache directory that reports and builds then treat as disposable.
+        if (Path.of(path).normalize().toString().isEmpty()) {
+            throw new IOException(origin + ": [[cache.dir]] path \"" + path
+                    + "\" names the directory holding the manifest itself; name a directory inside it");
+        }
         return new Dir(name == null || name.isBlank() ? path : name, path, mode, env);
     }
 

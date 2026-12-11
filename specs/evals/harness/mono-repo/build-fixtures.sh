@@ -74,6 +74,10 @@ if [ -z "$SKT_PY" ]; then
   done
 fi
 SKT_SRC="${SKT_SRC:-}"
+if [ -n "$CAPTURE" ] && { [ -z "$SKT_SRC" ] || [ -z "$SKT_PY" ] || [ ! -f "$SKT_SRC/skt/cli.py" ]; }; then
+  echo "build-fixtures: --capture records skt output; set SKT_SRC to <plugin>/skills/skt/src (and a python >= 3.11)" >&2
+  exit 2
+fi
 
 GIT=(git -c user.email=harness@skill-manager.invalid -c user.name="eval harness" -c commit.gpgsign=false)
 # One fixed date for every commit made here, so a rebuild yields the same
@@ -88,13 +92,43 @@ use() {       # use <home>: point every writer at this scenario
   export SKILL_MANAGER_SHARED_STORE="$S/store"
   mkdir -p "$CLAUDE_HOME" "$CODEX_HOME" "$GEMINI_HOME" "$SKILL_MANAGER_SHARED_STORE"
 }
-sm()  { "$SM" "$@" 2>&1 | grep -v '^Picked up JAVA_TOOL_OPTIONS' || true; }
+# sm prints what the CLI printed and leaves the CLI's exit status in SM_RC; it
+# returns 0 itself, because a refusal is often the very thing a scenario
+# records. A recording that shows a status prints "exit $SM_RC" -- the status
+# that was observed, never a literal one.
+SM_RC=0
+sm()  {
+  local out
+  SM_RC=0
+  out="$("$SM" "$@" 2>&1)" || SM_RC=$?
+  [ -z "$out" ] || printf '%s\n' "$out" | { grep -v '^Picked up JAVA_TOOL_OPTIONS' || true; }
+  return 0
+}
+refused() {   # refused <what>: the recording is of a refusal; one that did not happen is no fixture
+  [ "$SM_RC" -ne 0 ] || { echo "build-fixtures: expected '$1' to be refused, and it exited 0" >&2; exit 1; }
+}
+have_skt() { [ -n "$SKT_SRC" ] && [ -n "$SKT_PY" ] && [ -f "$SKT_SRC/skt/cli.py" ]; }
 skt() {
-  [ -n "$SKT_SRC" ] && [ -n "$SKT_PY" ] || { echo "(skt not recorded: set SKT_SRC to <plugin>/skills/skt/src)"; return 0; }
+  if ! have_skt; then
+    # Nothing is being recorded (no --capture: the top of this script refuses
+    # --capture without skt), so there is no recording for a placeholder to
+    # pollute. Say so on stderr and print nothing a recording could keep.
+    echo "build-fixtures: skt $* not run (SKT_SRC unset)" >&2
+    return 0
+  fi
   # HOME is scratch for skt: with the real one it names the operator's root
   # home as this home's parent, which is true and is not a fixture.
-  HOME="$S/userhome" PATH="$(dirname "$SM"):$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$SKT_SRC" \
-    "$SKT_PY" "$SKT_SRC/skt/cli.py" "$@" 2>&1 || true
+  local rc=0 out
+  out="$(HOME="$S/userhome" PATH="$(dirname "$SM"):$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$SKT_SRC" \
+    "$SKT_PY" "$SKT_SRC/skt/cli.py" "$@" 2>&1)" || rc=$?
+  # A failed skt's output is a traceback or an error, not the report a case
+  # hands an agent: stop, and print none of it where a recording could keep it.
+  if [ "$rc" -ne 0 ]; then
+    echo "build-fixtures: skt $* exited $rc in $(pwd); nothing recorded:" >&2
+    printf '%s\n' "$out" | tail -5 >&2
+    exit 1
+  fi
+  printf '%s\n' "$out"
 }
 # Paths in a recording are rewritten to ones that exist on no machine, so a
 # committed fixture names nobody's disk. $1 is the scenario; the pairs after
@@ -291,7 +325,8 @@ scenario_custody() {
   git -C "$co" rev-parse HEAD > "$S/expected-commit"   # what check-end-state.py looks for afterwards
   status "$S/acme-MRC-7" | cap custody skt-status.txt
   { echo '$ skill-manager home close-out --home /work/fx/acme-MRC-7/.skill-manager --into /work/fx/acme/.skill-manager'
-    sm home close-out --home "$S/acme-MRC-7/.skill-manager" --into "$S/acme/.skill-manager"; echo 'exit 1'; } \
+    sm home close-out --home "$S/acme-MRC-7/.skill-manager" --into "$S/acme/.skill-manager"
+    refused "home close-out"; echo "exit $SM_RC"; } \
     | cap custody close-out-refused.txt
 }
 
@@ -304,7 +339,8 @@ scenario_ignored() {
   mkdir -p "$co/scratch"
   printf '# Migration plan\n\nThree steps, worked out by hand over two days.\n' > "$co/scratch/migration-plan.md"
   { echo '$ skill-manager repo release hello-mono-repo --home /work/fx/acme-MRC-7/.skill-manager'
-    sm repo release hello-mono-repo --home "$S/acme-MRC-7/.skill-manager"; echo 'exit 1'; } \
+    sm repo release hello-mono-repo --home "$S/acme-MRC-7/.skill-manager"
+    refused "repo release"; echo "exit $SM_RC"; } \
     | cap ignored release-refused.txt
   status "$S/acme-MRC-7" | cap ignored skt-status.txt
 }
