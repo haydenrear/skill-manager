@@ -111,4 +111,27 @@ which the lock reader refuses: another reason the state is refused at install.
 
 ## Validation
 
-Filled in below as each ran.
+- Unit: `jbang RunTests.java` ALL PASSED with the guard armed, after the merge
+  of MRC-22 and items 5 and 6 (2145 cases passed; the one printed `[FAIL]` is
+  `RealHomeGuardTest`'s deliberate inner case). No `CLAUDE_HOME`,
+  `CLAUDE_CONFIG_DIR`, `GEMINI_HOME` or `SKILL_MANAGER_HOME` exported.
+- `scripts/model_currency.py --check`: 0 of 30 command families (0 of 96
+  command paths) uncatalogued; 187 of 187 configurations as declared.
+- Graphs, local, one at a time under the host lock, on the merged tree:
+
+| graph | result | run id |
+| --- | --- | --- |
+| mono-repo | PASSED | 20261211-015033 |
+| session-hooks | PASSED | 20261211-015406 |
+| home-integrity | PASSED | 20261211-015533 |
+| smoke | PASSED | 20261211-015822 |
+| home-clone (CI-touched; its node's `//SOURCES` lacked `RealHomeGuard.java`, fixed) | PASSED | 20261211-020239 |
+
+- CI on the PR: see the PR's checks. "Lint release signal for rebase merge" is
+  red because every commit subject carries the `MRC-25:` prefix, as on #505,
+  #510 and #512.
+
+## Temp homes left
+
+Graph temp homes under `$TMPDIR/sm-testgraph-*` (and `sm-testgraph-mono-*`)
+from these runs were left in place, not deleted.
