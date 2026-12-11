@@ -323,6 +323,9 @@ public final class PluginEnablementsTest {
                         .resolve(PluginEnablements.OVERRIDES_FILENAME)), "what was written is recorded");
 
                 // alpha leaves the home: nothing lists it and nothing enables it.
+                // MRC-23 (#508, #481-1): leaving means its directory is gone; a
+                // plugin still installed but unlisted is unknown, not gone.
+                dev.skillmanager.shared.util.Fs.deleteRecursive(f.h().store().pluginsDir().resolve("alpha"));
                 PluginEnablements.Reconciled gone = PluginEnablements.reconcile(
                         f.h().store(), List.of(), List.of());
                 assertTrue(gone.released().contains("claude:alpha@skill-manager")
@@ -603,6 +606,350 @@ public final class PluginEnablementsTest {
             assertEquals("[plugins.\"p@m\"]\nenabled = false\n",
                     MarketplaceRegistrations.setTableBoolean("[plugins.\"p@m\"]\n", "plugins", "p@m", "enabled", false),
                     "a table with no enabled line gets one");
+        });
+
+        // ------------------------------------------------ MRC-23 (#508): review of #481
+
+        suite.test("#481-1: a plugin whose plugin.json cannot be read is unknown, not gone: nothing is pruned", () -> {
+            Fixture f = Fixture.create();
+            try {
+                f.h().scaffoldUnitDir("beta", UnitKind.PLUGIN);
+                f.h().seedUnit("beta", UnitKind.PLUGIN);
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%1$s": true,
+                            "beta@%1$s": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), "[plugins.\"beta@%s\"]\nenabled = true\n".formatted(f.identity()));
+                Files.writeString(f.h().store().pluginsDir().resolve("beta/.claude-plugin/plugin.json"), "{ not json");
+                PluginMarketplace.RegenerateResult regen = new PluginMarketplace(f.h().store()).regenerate();
+                assertTrue(!regen.pluginNames().contains("beta"), "beta is left out of the marketplace: " + regen.pluginNames());
+                RecordingDriver claude = new RecordingDriver("claude", true);
+
+                PluginEnablements.Reconciled r = PluginEnablements.reconcile(f.h().store(), regen.pluginNames(),
+                        List.of(claude));
+
+                assertEquals(List.of(), r.pruned(), "nothing pruned: " + r);
+                assertEquals(List.of(), claude.pruned, "the harness was not asked to uninstall beta");
+                assertTrue(MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .getOrDefault("beta@" + f.identity(), false), "beta is still enabled");
+                assertContains(Files.readString(f.codex()), "beta@" + f.identity(), "codex keeps it too");
+                assertContains(String.join("\n", r.notes()), "beta is installed in this home but its "
+                        + "marketplace does not list it", "and the note says why");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("#481-1 COMPANION: a plugin that is no longer installed is still pruned", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"gone@%s\": true\n  }\n}".formatted(f.identity()));
+                PluginEnablements.Reconciled r = f.reconcile();
+                assertEquals(List.of("claude:gone@" + f.identity()), r.pruned(), "pruned: " + r);
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("#481-2: an operator's own false entry is not recorded as this home's, and is never deleted", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true,
+                            "alpha@skill-manager": false
+                          }
+                        }""".formatted(f.identity()));
+                write(f.userSettings(), "{\n  \"enabledPlugins\": {\n    \"alpha@skill-manager\": true\n  }\n}");
+                PluginEnablements.Reconciled first = PluginEnablements.reconcile(f.h().store(), List.of("alpha"), List.of());
+                assertEquals(List.of(), first.disabled(), "nothing written: the entry was already false");
+                Path record = new PluginMarketplace(f.h().store()).root().resolve(PluginEnablements.OVERRIDES_FILENAME);
+                assertTrue(!Files.exists(record) || !Files.readString(record).contains("alpha@skill-manager"),
+                        "and the operator's entry is not recorded as this home's");
+
+                PluginEnablements.Reconciled second = PluginEnablements.reconcile(f.h().store(), List.of(), List.of());
+                assertEquals(List.of(), second.released(), "nothing released");
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "the operator's false survives");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("#481-3: a record that cannot be written takes the entries written in that run out again", () -> {
+            Fixture f = Fixture.create();
+            try {
+                String before = """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true
+                          }
+                        }""".formatted(f.identity());
+                write(f.settings(), before);
+                write(f.codex(), "[plugins.\"alpha@%s\"]\nenabled = true\n".formatted(f.identity()));
+                String codexBefore = Files.readString(f.codex());
+                // The record's path is a directory: the write fails.
+                Path record = new PluginMarketplace(f.h().store()).root().resolve(PluginEnablements.OVERRIDES_FILENAME);
+                Files.createDirectories(record.resolve("in-the-way"));
+
+                PluginEnablements.Reconciled r = f.reconcile();
+
+                assertTrue(r.failed(), "reported as a failure: " + r);
+                assertContains(String.join("\n", r.failures()), "could not record the disabling entries", "why");
+                assertEquals(List.of(), r.disabled(), "and nothing is reported as disabled: " + r);
+                assertTrue(!MarketplaceRegistrations.claudeEnabledPlugins(f.settings()).containsKey("alpha@skill-manager"),
+                        "no disabling entry left behind with no record: " + Files.readString(f.settings()));
+                assertEquals(codexBefore, Files.readString(f.codex()), "codex as it was");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("#481-3: refresh-plugins exits 1 when the reconciliation failed", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"alpha@%s\": true\n  }\n}".formatted(f.identity()));
+                Files.createDirectories(new PluginMarketplace(f.h().store()).root()
+                        .resolve(PluginEnablements.OVERRIDES_FILENAME).resolve("in-the-way"));
+                HarnessPluginCli.overrideDriversForTesting(List.of());
+                Captured out;
+                try {
+                    out = capture(() -> new HomeCommand.RefreshPluginsCmd(f.h().store()).call());
+                } finally {
+                    HarnessPluginCli.clearDriverOverrideForTesting();
+                }
+                assertEquals(1, out.rc(), "exit 1: " + out.text());
+                assertContains(out.text(), "could not record the disabling entries", "the failure is printed");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("#481-5: a harness that fails to uninstall keeps the enablement, and the failure is reported", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"gone@%s\": true\n  }\n}".formatted(f.identity()));
+                RecordingDriver failing = new RecordingDriver("claude", true) {
+                    @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
+                        pruned.add(plugin + "@" + name);
+                        return new HarnessPluginCli.Result(1, "", "permission denied writing the plugin cache");
+                    }
+                };
+                PluginEnablements.Reconciled r = f.reconcile(failing);
+                assertEquals(List.of(), r.pruned(), "not reported as pruned: " + r);
+                assertTrue(r.failed(), "a failure: " + r);
+                assertContains(String.join("\n", r.failures()), "permission denied", "with the CLI's words");
+                assertTrue(MarketplaceRegistrations.claudeEnabledPlugins(f.settings()).containsKey("gone@" + f.identity()),
+                        "the enablement stays, so the next refresh tries again");
+
+                RecordingDriver notInstalled = new RecordingDriver("claude", true) {
+                    @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
+                        return new HarnessPluginCli.Result(1, "", "✘ Failed to uninstall plugin \"" + plugin + "@" + name
+                                + "\": Plugin \"" + plugin + "@" + name + "\" not found in installed plugins");
+                    }
+                };
+                PluginEnablements.Reconciled again = f.reconcile(notInstalled);
+                assertEquals(List.of("claude:gone@" + f.identity()), again.pruned(),
+                        "a CLI that has no copy is no failure: " + again);
+                assertTrue(!again.failed(), "no failure: " + again);
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("#481-4: a settings.json that is a link is written through; the link stays", () -> {
+            Path dir = Files.createTempDirectory("pe-link-");
+            Path shared = dir.resolve("shared-settings.json");
+            Files.writeString(shared, "{\n  \"enabledPlugins\": {}\n}");
+            Path link = dir.resolve("proj/.claude/settings.json");
+            Files.createDirectories(link.getParent());
+            Files.createSymbolicLink(link, shared);
+
+            assertTrue(MarketplaceRegistrations.setClaudeEnabled(link, "x@y", false), "written");
+            assertTrue(Files.isSymbolicLink(link), "the link is still a link");
+            assertContains(Files.readString(shared), "\"x@y\": false", "the target holds the entry");
+            assertTrue(MarketplaceRegistrations.removeClaudeDisabled(link, "x@y"), "released");
+            assertTrue(Files.isSymbolicLink(link), "still a link");
+            assertTrue(!Files.readString(shared).contains("x@y"), "the target lost it again");
+            try (var entries = Files.list(dir.resolve("proj/.claude"))) {
+                assertEquals(List.of(link), entries.toList(), "no temp file or copy left beside the link");
+            }
+        });
+
+        suite.test("MAN2-18: sync projects nothing and writes no MCP entry at the user scope from a non-root home", () -> {
+            Fixture f = Fixture.create();
+            try {
+                f.h().scaffoldUnitDir("solo", UnitKind.SKILL);
+                f.h().seedUnit("solo", UnitKind.SKILL);
+                dev.skillmanager.model.AgentUnit unit = new dev.skillmanager.model.Skill("solo", "fixture", "0.0.1",
+                        List.of(), List.of(), List.of(), Map.of(), "body",
+                        f.h().store().skillsDir().resolve("solo")).asUnit();
+                dev.skillmanager.mcp.GatewayConfig gw = dev.skillmanager.mcp.GatewayConfig.of(
+                        java.net.URI.create("http://127.0.0.1:1"));
+                // An operator shell that exports the user-scope directories.
+                AgentHomes.setOverride(AgentHomes.CLAUDE_CONFIG_DIR, f.userHome().resolve(".claude"));
+                AgentHomes.setOverride(AgentHomes.CLAUDE_HOME, f.userHome());
+                AgentHomes.setOverride(AgentHomes.CODEX_HOME, f.userHome().resolve(".codex"));
+                AgentHomes.setOverride(AgentHomes.GEMINI_HOME, f.userHome().resolve(".gemini"));
+                assertEquals(List.of("claude", "codex", "gemini"),
+                        PluginEnablements.misdirectedAgentConfig(f.h().store()).stream()
+                                .map(PluginEnablements.Misdirected::agent).toList(), "all three are detected");
+
+                dev.skillmanager.effects.EffectReceipt r = f.h().run(
+                        new dev.skillmanager.effects.SkillEffect.SyncAgents(List.of(unit), gw));
+
+                assertEquals(dev.skillmanager.effects.EffectStatus.PARTIAL, r.status(),
+                        "the step fails, so sync exits non-zero: " + r);
+                try (var walk = Files.walk(f.userHome())) {
+                    assertEquals(List.of(f.userHome()), walk.toList(),
+                            "nothing was written under the user scope");
+                }
+                assertContains(r.facts().toString(), "CLAUDE_CONFIG_DIR", "the refusal names the variable");
+
+                // The same home with its own agent directories projects as before.
+                AgentHomes.setOverride(AgentHomes.CLAUDE_CONFIG_DIR, f.h().claudeHome().resolve(".claude"));
+                AgentHomes.setOverride(AgentHomes.CLAUDE_HOME, f.h().claudeHome());
+                AgentHomes.setOverride(AgentHomes.CODEX_HOME, f.h().codexHome());
+                AgentHomes.setOverride(AgentHomes.GEMINI_HOME, f.h().geminiHome());
+                assertEquals(List.of(), PluginEnablements.misdirectedAgentConfig(f.h().store()), "its own are fine");
+                f.h().run(new dev.skillmanager.effects.SkillEffect.SyncAgents(List.of(unit), gw));
+                assertTrue(Files.isSymbolicLink(f.h().claudeHome().resolve(".claude/skills/solo")),
+                        "projected into the home's own directory");
+            } finally {
+                f.close();
+            }
+        });
+
+        // ------------------------------------------------ MRC-23 review of #512
+
+        suite.test("R1: a failed record write puts back the value each entry had, an operator's true included", () -> {
+            Fixture f = Fixture.create();
+            try {
+                String before = """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true,
+                            "alpha@skill-manager": true
+                          }
+                        }""".formatted(f.identity());
+                write(f.settings(), before);
+                Files.createDirectories(new PluginMarketplace(f.h().store()).root()
+                        .resolve(PluginEnablements.OVERRIDES_FILENAME).resolve("in-the-way"));
+
+                PluginEnablements.Reconciled r = f.reconcile();
+
+                assertTrue(r.failed(), "a failure: " + r);
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "the operator's true is back: " + Files.readString(f.settings()));
+                assertEquals(before, Files.readString(f.settings()), "the file is as it was");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("R2: a 0600 settings file stays 0600, also behind a link", () -> {
+            Path dir = Files.createTempDirectory("pe-mode-");
+            Path settings = dir.resolve("settings.json");
+            Files.writeString(settings, "{\n  \"enabledPlugins\": {}\n}");
+            var owner = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+            Files.setPosixFilePermissions(settings, owner);
+            assertTrue(MarketplaceRegistrations.setClaudeEnabled(settings, "x@y", false), "written");
+            assertEquals(owner, Files.getPosixFilePermissions(settings), "mode kept");
+
+            Path link = dir.resolve("proj/.claude/settings.json");
+            Files.createDirectories(link.getParent());
+            Files.createSymbolicLink(link, settings);
+            assertTrue(MarketplaceRegistrations.removeClaudeDisabled(link, "x@y"), "written through");
+            assertTrue(Files.isSymbolicLink(link) && Files.isRegularFile(settings, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                    "link stays a link, the target a regular file");
+            assertEquals(owner, Files.getPosixFilePermissions(settings), "the target's mode kept");
+        });
+
+        suite.test("R3: only the CLI's own not-installed answer for this plugin counts as already gone", () -> {
+            Fixture f = Fixture.create();
+            try {
+                for (String said : List.of(
+                        "Error: cache directory /x/plugins/cache not found",
+                        "✘ Failed to uninstall plugin \"other@" + f.identity() + "\": Plugin \"other@"
+                                + f.identity() + "\" not found in installed plugins")) {
+                    write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"gone@%s\": true\n  }\n}".formatted(f.identity()));
+                    RecordingDriver failing = new RecordingDriver("claude", true) {
+                        @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
+                            return new HarnessPluginCli.Result(1, "", said);
+                        }
+                    };
+                    PluginEnablements.Reconciled r = f.reconcile(failing);
+                    assertEquals(List.of(), r.pruned(), "not pruned on: " + said + " -> " + r);
+                    assertTrue(r.failed(), "a failure on: " + said);
+                    assertTrue(MarketplaceRegistrations.claudeEnabledPlugins(f.settings()).containsKey("gone@" + f.identity()),
+                            "the enablement stays");
+                }
+                // Measured: claude-code's answer for a plugin it has no copy of.
+                RecordingDriver absent = new RecordingDriver("claude", true) {
+                    @Override public HarnessPluginCli.Result pruneStale(String plugin, String name) {
+                        return new HarnessPluginCli.Result(1, "", "✘ Failed to uninstall plugin \"" + plugin + "@" + name
+                                + "\": Plugin \"" + plugin + "@" + name + "\" not found in installed plugins");
+                    }
+                };
+                assertEquals(List.of("claude:gone@" + f.identity()), f.reconcile(absent).pruned(), "that one prunes");
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("R5: a release puts back the value the entry had before this home wrote it", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), """
+                        {
+                          "enabledPlugins": {
+                            "alpha@%s": true,
+                            "alpha@skill-manager": true
+                          }
+                        }""".formatted(f.identity()));
+                write(f.codex(), "[plugins.\"alpha@%s\"]\nenabled = true\n\n[plugins.\"alpha@skill-manager\"]\nenabled = true\n"
+                        .formatted(f.identity()));
+                f.reconcile();
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "disabled while this home holds alpha");
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.codexPlugins(f.codex()).get("alpha@skill-manager"),
+                        "codex too");
+
+                dev.skillmanager.shared.util.Fs.deleteRecursive(f.h().store().pluginsDir().resolve("alpha"));
+                PluginEnablements.Reconciled gone = PluginEnablements.reconcile(f.h().store(), List.of(), List.of());
+                assertTrue(gone.released().contains("claude:alpha@skill-manager")
+                        && gone.released().contains("codex:alpha@skill-manager"), "released: " + gone);
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "the operator's true is back: " + Files.readString(f.settings()));
+                assertEquals(Boolean.TRUE, MarketplaceRegistrations.codexPlugins(f.codex()).get("alpha@skill-manager"),
+                        "codex's true is back: " + Files.readString(f.codex()));
+            } finally {
+                f.close();
+            }
+        });
+
+        suite.test("R5: a record from before prior values were kept leaves its entries as they are, and says so", () -> {
+            Fixture f = Fixture.create();
+            try {
+                write(f.settings(), "{\n  \"enabledPlugins\": {\n    \"alpha@skill-manager\": false\n  }\n}");
+                Path record = new PluginMarketplace(f.h().store()).root().resolve(PluginEnablements.OVERRIDES_FILENAME);
+                Files.createDirectories(record.getParent());
+                Files.writeString(record, "{\n  \"claude\" : [ \"alpha@skill-manager\" ],\n  \"codex\" : [ ]\n}\n");
+
+                dev.skillmanager.shared.util.Fs.deleteRecursive(f.h().store().pluginsDir().resolve("alpha"));
+                PluginEnablements.Reconciled r = PluginEnablements.reconcile(f.h().store(), List.of(), List.of());
+                assertEquals(Boolean.FALSE, MarketplaceRegistrations.claudeEnabledPlugins(f.settings())
+                        .get("alpha@skill-manager"), "not deleted: its value before is unknown");
+                assertTrue(!r.released().contains("claude:alpha@skill-manager"), "not counted as released: " + r);
+                assertTrue(r.notes().stream().anyMatch(n -> n.contains("alpha@skill-manager") && n.contains("left as it is")),
+                        "said so: " + r.notes());
+            } finally {
+                f.close();
+            }
         });
 
         return suite.runAll();

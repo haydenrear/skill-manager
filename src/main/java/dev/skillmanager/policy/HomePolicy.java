@@ -318,7 +318,9 @@ public enum HomePolicy {
         if (tables != null && !tables.isBlank()) {
             sb.append('\n').append(tables.stripTrailing()).append('\n');
         }
-        Files.writeString(file(store), sb.toString());
+        // MRC-23 (#508, review #484-4): the policy line and the [cache] tables
+        // are one file; a crash mid-write must not leave half of it.
+        Fs.writeAtomically(file(store), sb.toString());
     }
 
     /**
