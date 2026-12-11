@@ -90,6 +90,15 @@ public final class SyncGitPin {
         // upstream's to give back. A HEAD past the baseline is authored work;
         // it moves only when the pin already contains it (a fast-forward).
         String baseline = src != null ? src.gitHash() : null;
+        // MRC-25 (MRC-22-DF-05): no recorded baseline is not "no authored
+        // commits" -- it is not knowing. Only a fast-forward (the pin already
+        // contains HEAD) is safe then.
+        if ((baseline == null || baseline.isBlank()) && !GitOps.isAncestor(storeDir, head, sha)) {
+            return refuse(e, name, "the record holds no baseline commit for HEAD " + shortSha(head)
+                    + ", so whether it carries authored commits cannot be told, and pin " + shortSha(sha)
+                    + " does not contain it; moving could discard them — push or drop any local "
+                    + "commits, or re-run with --merge");
+        }
         boolean authoredCommits = baseline != null && !baseline.equals(head);
         if (authoredCommits && !GitOps.isAncestor(storeDir, head, sha)) {
             return refuse(e, name, "HEAD " + shortSha(head) + " carries commits past the installed baseline "

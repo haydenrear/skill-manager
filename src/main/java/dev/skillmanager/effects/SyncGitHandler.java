@@ -631,20 +631,48 @@ public final class SyncGitHandler {
         return GitOps.isAncestor(storeDir, "HEAD", targetHash);
     }
 
-    private static void refreshSourceRecord(EffectContext ctx, String skillName, Path storeDir) {
+    /**
+     * Restate the unit's record at the store's HEAD after a merge or an
+     * up-to-date check.
+     *
+     * <p>MRC-25 (MRC-22-DF-05): HEAD is read with {@link GitOps#headHashKnown}.
+     * When git cannot answer, the record KEEPS the hash it had: writing the
+     * null {@code headHash} returned over it made the next sync read "no
+     * baseline", i.e. no authored commits, and a pin could then reset HEAD
+     * past them. The kept baseline makes those decisions refuse instead.
+     *
+     * @return null when the record was restated; otherwise why it was not
+     */
+    static String refreshSourceRecord(EffectContext ctx, String skillName, Path storeDir) {
+        String failure = null;
         try {
-            ctx.source(skillName).ifPresent(old -> {
-                try {
+            String head;
+            try {
+                head = GitOps.headHashKnown(storeDir);
+            } catch (GitOps.Unreadable unreadable) {
+                head = null;
+                failure = "HEAD of " + storeDir + " could not be read (" + unreadable.getMessage()
+                        + "); the record keeps its baseline";
+            }
+            if (head == null && failure == null) {
+                failure = storeDir + " has no commit yet; the record keeps its baseline";
+            }
+            if (failure != null) {
+                Log.warn("%s: %s", skillName, failure);
+            } else {
+                final String moved = head;
+                var old = ctx.source(skillName);
+                if (old.isPresent()) {
                     ctx.writeSource(dev.skillmanager.source.RecordVersionRefresh.orSame(ctx.store(),
-                            old.withGitMoved(GitOps.headHash(storeDir), UnitStore.nowIso())));
-                } catch (IOException ex) {
-                    Log.warn("could not refresh source record for %s: %s", skillName, ex.getMessage());
+                            old.get().withGitMoved(moved, UnitStore.nowIso())));
                 }
-            });
+            }
             ctx.clearError(skillName, InstalledUnit.ErrorKind.MERGE_CONFLICT);
         } catch (Exception ex) {
             Log.warn("could not refresh source record for %s: %s", skillName, ex.getMessage());
+            if (failure == null) failure = "could not refresh the record: " + ex.getMessage();
         }
+        return failure;
     }
 
     /** Restate the record's version from the checkout when its hash is HEAD. Never fatal. */

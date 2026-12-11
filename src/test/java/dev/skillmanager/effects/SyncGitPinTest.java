@@ -95,6 +95,28 @@ public final class SyncGitPinTest {
             assertEquals(local, GitOps.headHash(f.unit), "the local commit is still HEAD");
         });
 
+        suite.test("MRC-22-DF-05: when HEAD cannot be read the record keeps its baseline, and says so", () -> {
+            Fixture f = Fixture.create("unreadable-head", "B");
+            String recorded = f.record().gitHash();
+            Path notARepo = Files.createTempDirectory("syncgitpin-not-a-repo-");
+            String why = SyncGitHandler.refreshSourceRecord(new EffectContext(f.h.store(), null), UNIT, notARepo);
+            assertEquals(recorded, f.record().gitHash(), "the recorded baseline is kept, not nulled");
+            assertTrue(why != null && why.contains("could not be read"), "the failure is reported: " + why);
+        });
+
+        suite.test("MRC-22-DF-05: a record with no baseline does not let a pin discard a local commit", () -> {
+            Fixture f = Fixture.create("null-baseline", "B");
+            Files.writeString(f.unit.resolve("LOCAL.md"), "mine\n");
+            git(f.unit, "add", "-A");
+            commit(f.unit, "local");
+            String local = GitOps.headHash(f.unit);
+            new UnitStore(f.h.store()).write(f.record().withGitMoved(null, UnitStore.nowIso()));
+            EffectReceipt r = pinned(f, f.a);
+            assertEquals(EffectStatus.PARTIAL, r.status(), "refused: " + r);
+            assertEquals(local, GitOps.headHash(f.unit), "the local commit is still HEAD");
+            assertEquals("mine\n", Files.readString(f.unit.resolve("LOCAL.md")), "and its file");
+        });
+
         suite.test("an UNAVAILABLE sha fails closed and changes nothing", () -> {
             Fixture f = Fixture.create("missing", "A");
             EffectReceipt r = pinned(f, "0123456789abcdef0123456789abcdef01234567");
