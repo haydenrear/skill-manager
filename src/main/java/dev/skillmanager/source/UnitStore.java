@@ -43,6 +43,17 @@ public final class UnitStore {
     public void write(InstalledUnit unit) throws IOException {
         // A mono-repo member is recorded at installed/<repo>/<unit>.json
         // (MRC-10): its name is `<repo>/<unit>`, so the file is one level down.
+        // MRC-25 (MRC-24-DF-08): a mono-repo's record and a unit's of the same
+        // name are one file. Never let a unit's record replace the repository's:
+        // that leaves its checkout and members with nothing that says they exist.
+        if (unit.unitKind() != dev.skillmanager.model.UnitKind.REPO) {
+            Optional<InstalledUnit> existing = read(unit.name());
+            if (existing.isPresent() && existing.get().unitKind() == dev.skillmanager.model.UnitKind.REPO) {
+                throw new IOException("refusing to record " + unit.unitKind() + " '" + unit.name()
+                        + "': " + file(unit.name()) + " is the record of the installed mono-repo '"
+                        + unit.name() + "', and a unit and a mono-repo cannot share a name");
+            }
+        }
         Fs.ensureDir(file(unit.name()).getParent());
         JSON.writerWithDefaultPrettyPrinter().writeValue(file(unit.name()).toFile(), unit);
     }
