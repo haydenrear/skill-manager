@@ -63,6 +63,61 @@ public final class HomePolicyTest {
             assertEquals(HomePolicy.LIVE, HomePolicy.load(store), "thawed read back");
         });
 
+        suite.test("#484-4: home.policy.toml is replaced whole, never rewritten in place", () -> {
+            // MRC-23 (#508). A write in place truncates the file first: a crash
+            // or a full disk then leaves the policy line and the [cache] tables
+            // half written. A replace leaves a reader the old file or the new.
+            // Seen from outside: a hard link made before the write still holds
+            // the old bytes (an in-place write would change both names).
+            SkillStore store = newStore("policy-atomic-");
+            Files.writeString(HomePolicy.file(store), "policy = \"live\"\n\n[cache]\nnpm = \"private\"\n");
+            Path before = HomePolicy.file(store).resolveSibling("policy-before.toml");
+            Files.createLink(before, HomePolicy.file(store));
+            String old = Files.readString(before);
+
+            HomePolicy.write(store, HomePolicy.FROZEN);
+
+            assertEquals(old, Files.readString(before), "the old file was not truncated and rewritten");
+            assertContains(Files.readString(HomePolicy.file(store)), "policy = \"frozen\"", "the new one is in place");
+            assertContains(Files.readString(HomePolicy.file(store)), "npm = \"private\"", "the tables carried");
+            try (var entries = Files.list(store.root())) {
+                assertEquals(List.of(), entries.map(p -> p.getFileName().toString())
+                        .filter(n -> n.contains(".tmp")).toList(), "no temp file left behind");
+            }
+        });
+
+        suite.test("R2: a 0600 home.policy.toml stays 0600 when it is replaced", () -> {
+            SkillStore store = newStore("policy-mode-");
+            Files.writeString(HomePolicy.file(store), "policy = \"live\"\n");
+            var owner = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+            Files.setPosixFilePermissions(HomePolicy.file(store), owner);
+            HomePolicy.write(store, HomePolicy.FROZEN);
+            assertEquals(owner, Files.getPosixFilePermissions(HomePolicy.file(store)), "mode kept");
+        });
+
+        suite.test("R6: the replacement of a 0600 file is never readable by others, not even before its first byte", () -> {
+            Path dir = Files.createTempDirectory("fs-mode-");
+            Path target = dir.resolve("secret.toml");
+            Files.writeString(target, "x\n");
+            var owner = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+            Files.setPosixFilePermissions(target, owner);
+            // Watch every file appear in the directory: each must already carry
+            // the target's mode when it is first seen.
+            java.util.concurrent.atomic.AtomicReference<String> seen = new java.util.concurrent.atomic.AtomicReference<>();
+            Path tmp = dev.skillmanager.shared.util.Fs.newTempBeside(target, created -> {
+                try {
+                    seen.compareAndSet(null, java.nio.file.attribute.PosixFilePermissions.toString(
+                            Files.getPosixFilePermissions(created)));
+                } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+            });
+            try {
+                assertEquals("rw-------", seen.get(), "mode at creation");
+                assertEquals(owner, Files.getPosixFilePermissions(tmp), "mode after");
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
+        });
+
         suite.test("an unrecognized policy value fails loudly instead of defaulting to live", () -> {
             SkillStore store = newStore("policy-unknown-");
             Files.writeString(HomePolicy.file(store), "policy = \"read-only\"\n");

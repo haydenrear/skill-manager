@@ -974,6 +974,18 @@ public final class LiveInterpreter implements ProgramInterpreter {
                 dev.skillmanager.project.ProjectorRegistry.defaultRegistry();
         List<ContextFact> facts = new ArrayList<>();
         int failed = 0;
+        // MRC-23 (#508), MAN2-18: the MAN-11 refusal, for every writer of agent
+        // config this step has. A non-root home whose agent variable names the
+        // operator's user-scope directory projects nothing there and writes no
+        // MCP entry there: that agent is skipped, named, and the step fails.
+        java.util.Map<String, dev.skillmanager.project.PluginEnablements.Misdirected> misdirected =
+                new java.util.LinkedHashMap<>();
+        for (var m : dev.skillmanager.project.PluginEnablements.misdirectedAgentConfig(ctx.store())) {
+            misdirected.put(m.agent(), m);
+            Log.error("agents: %s", m.message(ctx.store().root()));
+            facts.add(new ContextFact.AgentMcpConfigFailed(m.agent(), m.message(ctx.store().root())));
+            failed++;
+        }
         // Per-projector x per-unit fan-out — replaces the ticket-08 split
         // path (SkillSync vs direct plugin symlink) with one strategy
         // call. Each projector's planProjection decides whether the unit
@@ -981,6 +993,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // for plugins). Per-(agent, unit) try/catch so one failure doesn't
         // sink the whole sweep.
         for (dev.skillmanager.project.Projector proj : projectors.projectors()) {
+            if (misdirected.containsKey(proj.agentId())) continue;
             // #311, the second face. A projector's target directories are
             // derived from agent-home environment variables, and CODEX_HOME /
             // GEMINI_HOME name the config directory ITSELF — so pointing
@@ -1048,6 +1061,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // adding a Projector-less agent (display-only) wouldn't drop its
         // MCP config write.
         for (Agent agent : writer == null ? List.<Agent>of() : Agent.all()) {
+            if (misdirected.containsKey(agent.id())) continue;
             try {
                 McpWriter.ConfigChange change = writer.writeAgentEntry(agent);
                 facts.add(new ContextFact.AgentMcpConfigChanged(
@@ -1275,6 +1289,13 @@ public final class LiveInterpreter implements ProgramInterpreter {
             Log.info("agents: released %s — this home no longer enables that plugin", key);
         }
         for (String note : reconciled.notes()) Log.warn("agents: %s", note);
+        // MRC-23 (#508, review #481-3, #481-5): a harness copy that could not be
+        // pruned, or an entry its record does not match, fails this step.
+        for (String failure : reconciled.failures()) {
+            Log.error("agents: %s", failure);
+            facts.add(new ContextFact.HarnessPluginCli("plugin-enablement", null, "reconcile", false, failure));
+            failed++;
+        }
 
         // #442: plugins this sync left alone. Nothing installs them, so nothing
         // may imply they are projected: one an available agent has not enabled

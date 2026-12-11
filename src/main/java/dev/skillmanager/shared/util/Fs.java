@@ -132,6 +132,70 @@ public final class Fs {
         }
     }
 
+    /**
+     * Replace the content of {@code file} with {@code content} so that a
+     * reader sees the old bytes or the new, never a part (MRC-23, #508): a
+     * sibling temp file, then a rename over the file. A crash or a full disk
+     * leaves the file as it was.
+     *
+     * <p>A symbolic link is written THROUGH, never replaced: the rename lands
+     * on the link's target, in the target's directory, so the link and
+     * whatever else shares the target stay as they were (review #481-4).
+     */
+    public static void writeAtomically(Path file, String content) throws IOException {
+        Path target = file;
+        if (Files.isSymbolicLink(file)) {
+            target = file.toRealPath();
+        }
+        Path tmp = newTempBeside(target);
+        try {
+            Files.writeString(tmp, content, java.nio.charset.StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException atomicUnsupported) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
+    /**
+     * An empty temp file in {@code target}'s directory, for a write that
+     * replaces {@code target} by rename.
+     */
+    public static Path newTempBeside(Path target) throws IOException {
+        return newTempBeside(target, created -> {});
+    }
+
+    /** As {@link #newTempBeside(Path)}; {@code onCreated} sees the file the moment it exists (a test seam). */
+    public static Path newTempBeside(Path target, java.util.function.Consumer<Path> onCreated) throws IOException {
+        Path dir = target.toAbsolutePath().getParent();
+        if (dir != null) ensureDir(dir);
+        Path tmp = (dir == null ? Path.of(".") : dir)
+                .resolve("." + target.getFileName() + ".tmp-" + ProcessHandle.current().pid() + "-" + System.nanoTime());
+        // MRC-23 review R6: created with the target's mode, so no byte of a
+        // 0600 file's replacement is ever readable by others. The umask can
+        // only narrow that mode; it is set exactly once the file exists.
+        Set<PosixFilePermission> mode = null;
+        if (Files.isRegularFile(target)) {
+            try {
+                mode = Files.getPosixFilePermissions(target);
+            } catch (UnsupportedOperationException notPosix) {
+                // No POSIX modes on this filesystem.
+            }
+        }
+        if (mode == null) {
+            Files.createFile(tmp);
+            onCreated.accept(tmp);
+        } else {
+            Files.createFile(tmp, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(mode));
+            onCreated.accept(tmp);
+            Files.setPosixFilePermissions(tmp, mode);
+        }
+        return tmp;
+    }
+
     public static void ensureDir(Path p) throws IOException {
         if (!Files.exists(p)) Files.createDirectories(p);
     }

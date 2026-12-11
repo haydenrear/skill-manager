@@ -408,8 +408,17 @@ provides is reported present and nothing is refused. `InstallerRegistry`
 rethrows the refusal as `CliRefusedException` with kind `cache-class-linked` or
 `cache-class-none`.
 
-`home sync` and `home close-out` reconcile units only and do not read or write
-class trees.
+`home sync` reconciles units only and does not read or write class trees.
+`home close-out` writes none either, but it reads them (MRC-23): every tree of
+`skill-script`, `uv-tools` and `npm` the home holds as its own, and every
+`bin/cli` entry point that runs out of one, is held to the proof `cache apply`
+asks before it removes a tree (below, "Proof before delete", without the half
+that asks whether the lock can rebuild it: a home being removed is not
+rebuilt). A tree or entry point that fails it refuses the removal: exit 1, the
+path and the first file that differs, in the text and in `--json` as `trees`.
+`skt ticket close` and `skt ticket sweep` run this gate, so neither deletes a
+hand edit `cache apply` would have kept. `pm` and `tools` record nothing at
+install and are not read (MRC-23-DF-01).
 
 ### Leaving classes alone in a bulk pass
 

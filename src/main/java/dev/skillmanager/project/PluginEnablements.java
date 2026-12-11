@@ -83,10 +83,42 @@ public final class PluginEnablements {
      * @param released {@code <agent>:<key>} of each disabling entry removed again
      */
     public record Reconciled(List<String> pruned, List<String> disabled, List<String> released,
-                             List<String> notes) {
+                             List<String> notes, List<String> failures) {
+        public Reconciled {
+            failures = failures == null ? List.of() : List.copyOf(failures);
+        }
+
+        /** Pre-MRC-23 shape. */
+        public Reconciled(List<String> pruned, List<String> disabled, List<String> released,
+                          List<String> notes) {
+            this(pruned, disabled, released, notes, List.of());
+        }
+
         public boolean changed() {
             return !pruned.isEmpty() || !disabled.isEmpty() || !released.isEmpty();
         }
+
+        /**
+         * MRC-23 (#508, review #481-3, #481-5): something this reconciliation
+         * set out to do did not happen, and what was recorded says so. The
+         * command that ran it exits non-zero.
+         */
+        public boolean failed() { return !failures.isEmpty(); }
+    }
+
+    /**
+     * Whether a harness CLI's answer to {@code pruneStale} for {@code key}
+     * means the plugin is not installed there, so nothing survives. Only the
+     * CLI's own answer for that key counts (MRC-23 review R3): measured on
+     * claude-code, {@code Plugin "<plugin>@<marketplace>" not found in
+     * installed plugins} with exit 1. {@code codex plugin remove} exits 0 for a
+     * plugin it has no copy of, so it needs no reading. Any other non-zero
+     * answer, whatever it says is missing, is a failure.
+     */
+    static boolean alreadyGone(HarnessPluginCli.Result result, String key) {
+        String said = (result.stdout() == null ? "" : result.stdout()) + "\n"
+                + (result.stderr() == null ? "" : result.stderr());
+        return said.contains("Plugin \"" + key + "\" not found in installed plugins");
     }
 
     /**
@@ -118,22 +150,53 @@ public final class PluginEnablements {
         List<String> disabled = new ArrayList<>();
         List<String> released = new ArrayList<>();
         List<String> notes = new ArrayList<>();
+        List<String> failures = new ArrayList<>();
 
         // ---- 1. prune: this identity, a plugin the marketplace does not list
+        //
+        // MRC-23 (#508, review #481-1): "not listed" is not "gone". A plugin
+        // whose plugin.json cannot be read is left out of the marketplace
+        // (regenerate reports it as a problem), and is still installed in this
+        // home. Its enablement and the harness's install are kept: only a
+        // plugin this home no longer holds at all is pruned.
+        Set<String> unknown = new LinkedHashSet<>();
         for (MarketplaceRegistrations.Entry e
                 : MarketplaceRegistrations.readWithDisabled(claudeDir, codexConfig.getParent())) {
             if (e.registration() || !e.marketplace().equals(identity)) continue;
             String plugin = e.key().substring(0, e.key().lastIndexOf('@'));
             if (listed.contains(plugin)) continue;
             String agent = e.agent().name().toLowerCase(java.util.Locale.ROOT);
+            if (stillInstalled(store, plugin)) {
+                if (unknown.add(plugin)) {
+                    notes.add(plugin + " is installed in this home but its marketplace does not list it "
+                            + "(its manifest could not be read): its enablement is kept, not pruned. Fix "
+                            + store.pluginsDir().resolve(plugin).resolve(".claude-plugin/plugin.json")
+                            + " and refresh again");
+                }
+                continue;
+            }
+            // MRC-23 (#508, review #481-5): the harness's answer is read. A CLI
+            // that failed to drop its copy leaves the enablement in place, so
+            // the record says what is true (the copy is still installed and
+            // enabled) and the next reconciliation tries again.
+            boolean harnessKept = false;
             for (HarnessPluginCli.Driver d : drivers) {
                 if (!d.agentId().equals(agent) || !d.available()) continue;
                 try {
-                    d.pruneStale(plugin, identity);
+                    HarnessPluginCli.Result result = d.pruneStale(plugin, identity);
+                    if (result != null && !result.ok() && !alreadyGone(result, e.key())) {
+                        harnessKept = true;
+                        failures.add(agent + ": could not uninstall " + e.key() + " (exit "
+                                + result.exitCode() + ": " + firstLine(result) + "); its enablement "
+                                + "is kept so the next refresh tries again");
+                    }
                 } catch (IOException | RuntimeException cliFailed) {
-                    notes.add(agent + ": could not uninstall " + e.key() + " — " + cliFailed.getMessage());
+                    harnessKept = true;
+                    failures.add(agent + ": could not uninstall " + e.key() + " — " + cliFailed.getMessage()
+                            + "; its enablement is kept so the next refresh tries again");
                 }
             }
+            if (harnessKept) continue;
             try {
                 // The CLI removes what it installed. An enablement of a plugin it
                 // never installed (measured: `claude plugin uninstall` answers "not
@@ -141,18 +204,19 @@ public final class PluginEnablements {
                 MarketplaceRegistrations.remove(e);
                 pruned.add(agent + ":" + e.key());
             } catch (IOException io) {
-                notes.add(agent + ": could not remove " + e.key() + " from " + e.file() + " — " + io.getMessage());
+                failures.add(agent + ": could not remove " + e.key() + " from " + e.file() + " — " + io.getMessage());
             }
         }
         for (String pluginKey : MarketplaceRegistrations.codexHookStatePlugins(codexConfig)) {
             int at = pluginKey.lastIndexOf('@');
             if (!pluginKey.substring(at + 1).equals(identity)) continue;
-            if (listed.contains(pluginKey.substring(0, at))) continue;
+            String plugin = pluginKey.substring(0, at);
+            if (listed.contains(plugin) || stillInstalled(store, plugin)) continue;
             try {
                 int cut = MarketplaceRegistrations.removeCodexHookState(codexConfig, pluginKey);
                 if (cut > 0) pruned.add("codex:hooks.state." + pluginKey + " (" + cut + ")");
             } catch (IOException io) {
-                notes.add("codex: could not remove hook state of " + pluginKey + " — " + io.getMessage());
+                failures.add("codex: could not remove hook state of " + pluginKey + " — " + io.getMessage());
             }
         }
 
@@ -160,82 +224,272 @@ public final class PluginEnablements {
         if (identity.equals(PluginMarketplace.NAME)) {
             // The root home is the least specific tier: nothing is below it to
             // switch off, and its config is the operator's user scope.
-            return new Reconciled(pruned, disabled, released, notes);
+            return new Reconciled(pruned, disabled, released, notes, failures);
         }
         Overrides before = Overrides.read(mp.root());
         Set<String> lessSpecific = lessSpecificMarketplaces(store, identity);
+        // A plugin whose manifest cannot be read keeps the disabling entries
+        // this home wrote for it, as it keeps its enablement above.
+        List<String> keepFor = new ArrayList<>(listed);
+        keepFor.addAll(unknown);
 
         Path claudeSettings = MarketplaceRegistrations.claudeSettings(claudeDir);
-        Set<String> claudeWanted = new LinkedHashSet<>();
-        if (sameFile(claudeSettings, userClaudeSettings)) {
-            notes.add("claude: this home's config is the user-scope " + userClaudeSettings
-                    + " — no disabling entry written there");
-            claudeWanted.addAll(before.claude());
-        } else {
-            claudeWanted.addAll(wanted(listed, identity, lessSpecific,
-                    MarketplaceRegistrations.claudeEnabledPlugins(claudeSettings),
-                    MarketplaceRegistrations.claudeEnabledPlugins(userClaudeSettings)));
-            for (String key : claudeWanted) {
-                try {
-                    if (MarketplaceRegistrations.setClaudeEnabled(claudeSettings, key, false)) {
-                        disabled.add("claude:" + key);
-                    }
-                } catch (IOException io) {
-                    notes.add("claude: could not disable " + key + " in " + claudeSettings + " — " + io.getMessage());
-                }
-            }
-            for (String key : before.claude()) {
-                if (claudeWanted.contains(key)) continue;
-                try {
-                    if (MarketplaceRegistrations.removeClaudeDisabled(claudeSettings, key)) {
-                        released.add("claude:" + key);
-                    }
-                } catch (IOException io) {
-                    notes.add("claude: could not release " + key + " — " + io.getMessage());
-                }
+        Side claude = sameFile(claudeSettings, userClaudeSettings)
+                ? Side.untouched("claude", userClaudeSettings, before.claude(), before.claudePrior(), notes)
+                : new Side("claude", claudeSettings, before.claude(), before.claudePrior(),
+                        wanted(keepFor, identity, lessSpecific,
+                                MarketplaceRegistrations.claudeEnabledPlugins(claudeSettings),
+                                MarketplaceRegistrations.claudeEnabledPlugins(userClaudeSettings)),
+                        new Writer() {
+                            public boolean disable(String key) throws IOException {
+                                return MarketplaceRegistrations.setClaudeEnabled(claudeSettings, key, false);
+                            }
+                            public boolean release(String key) throws IOException {
+                                return MarketplaceRegistrations.removeClaudeDisabled(claudeSettings, key);
+                            }
+                            public boolean enable(String key) throws IOException {
+                                return MarketplaceRegistrations.setClaudeEnabled(claudeSettings, key, true);
+                            }
+                            public Boolean value(String key) {
+                                return MarketplaceRegistrations.claudeEnabledPlugins(claudeSettings).get(key);
+                            }
+                        });
+        Path codexOwn = codexConfig;
+        Side codex = sameFile(codexConfig, userCodexConfig)
+                ? Side.untouched("codex", userCodexConfig, before.codex(), before.codexPrior(), notes)
+                : new Side("codex", codexConfig, before.codex(), before.codexPrior(),
+                        wanted(keepFor, identity, lessSpecific,
+                                MarketplaceRegistrations.codexPlugins(codexConfig),
+                                MarketplaceRegistrations.codexPlugins(userCodexConfig)),
+                        new Writer() {
+                            public boolean disable(String key) throws IOException {
+                                return MarketplaceRegistrations.setCodexEnabled(codexOwn, key, false);
+                            }
+                            public boolean release(String key) throws IOException {
+                                return MarketplaceRegistrations.removeCodexDisabled(codexOwn, key);
+                            }
+                            public boolean enable(String key) throws IOException {
+                                return MarketplaceRegistrations.setCodexEnabled(codexOwn, key, true);
+                            }
+                            public Boolean value(String key) {
+                                return MarketplaceRegistrations.codexPlugins(codexOwn).get(key);
+                            }
+                        });
+
+        // MRC-23 (#508, review #481-2, #481-3). The record names exactly the
+        // entries this home wrote, and is true after any failure:
+        //
+        //   a. write the disabling entries. A key that already reads false and
+        //      that this home did not record is the operator's: never recorded,
+        //      so never released;
+        //   b. record what is now this home's, plus what it is about to release
+        //      (a superset that names only this home's own entries). If the
+        //      record cannot be written, the entries step (a) wrote are taken
+        //      out again and nothing is released;
+        //   c. release; then record the final set. A failed final write leaves
+        //      the superset of (b): every key in it is one this home wrote, so
+        //      a later release of one already gone changes nothing.
+        claude.disable(disabled, failures);
+        codex.disable(disabled, failures);
+        Overrides intermediate = new Overrides(claude.ownedWithReleases(), codex.ownedWithReleases(),
+                claude.priors(claude.ownedWithReleases()), codex.priors(codex.ownedWithReleases()));
+        if (!intermediate.equals(before)) {
+            try {
+                intermediate.write(mp.root());
+            } catch (IOException io) {
+                failures.add("could not record the disabling entries in "
+                        + mp.root().resolve(OVERRIDES_FILENAME) + " — " + io.getMessage()
+                        + "; the entries written in this run were taken out again");
+                claude.rollBack(disabled, failures);
+                codex.rollBack(disabled, failures);
+                return new Reconciled(pruned, disabled, released, notes, failures);
             }
         }
-
-        Set<String> codexWanted = new LinkedHashSet<>();
-        if (sameFile(codexConfig, userCodexConfig)) {
-            notes.add("codex: this home's config is the user-scope " + userCodexConfig
-                    + " — no disabling entry written there");
-            codexWanted.addAll(before.codex());
-        } else {
-            codexWanted.addAll(wanted(listed, identity, lessSpecific,
-                    MarketplaceRegistrations.codexPlugins(codexConfig),
-                    MarketplaceRegistrations.codexPlugins(userCodexConfig)));
-            for (String key : codexWanted) {
-                try {
-                    if (MarketplaceRegistrations.setCodexEnabled(codexConfig, key, false)) {
-                        disabled.add("codex:" + key);
-                    }
-                } catch (IOException io) {
-                    notes.add("codex: could not disable " + key + " in " + codexConfig + " — " + io.getMessage());
-                }
-            }
-            for (String key : before.codex()) {
-                if (codexWanted.contains(key)) continue;
-                try {
-                    if (MarketplaceRegistrations.removeCodexDisabled(codexConfig, key)) {
-                        released.add("codex:" + key);
-                    }
-                } catch (IOException io) {
-                    notes.add("codex: could not release " + key + " — " + io.getMessage());
-                }
-            }
-        }
-
-        Overrides after = new Overrides(List.copyOf(claudeWanted), List.copyOf(codexWanted));
-        if (!after.equals(before)) {
+        claude.release(released, notes, failures);
+        codex.release(released, notes, failures);
+        Overrides after = new Overrides(claude.owned(), codex.owned(),
+                claude.priors(claude.owned()), codex.priors(codex.owned()));
+        if (!after.equals(intermediate)) {
             try {
                 after.write(mp.root());
             } catch (IOException io) {
-                // Evidence about what was written, never an input to writing it.
-                notes.add("could not record disabling entries in " + OVERRIDES_FILENAME + " — " + io.getMessage());
+                failures.add("could not record the released disabling entries in "
+                        + mp.root().resolve(OVERRIDES_FILENAME) + " — " + io.getMessage()
+                        + "; the record still names them, and nothing but this home's own entries");
             }
         }
-        return new Reconciled(pruned, disabled, released, notes);
+        return new Reconciled(pruned, disabled, released, notes, failures);
+    }
+
+    /** True when {@code plugin} is still a directory of this home's store, readable or not. */
+    private static boolean stillInstalled(SkillStore store, String plugin) {
+        return Files.isDirectory(store.pluginsDir().resolve(plugin), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private static String firstLine(HarnessPluginCli.Result result) {
+        String text = result.stderr() == null || result.stderr().isBlank() ? result.stdout() : result.stderr();
+        if (text == null) return "";
+        String line = text.strip();
+        int nl = line.indexOf('\n');
+        return nl < 0 ? line : line.substring(0, nl);
+    }
+
+    /** How one agent's disabling entry is written and taken out. */
+    private interface Writer {
+        boolean disable(String key) throws IOException;
+        boolean release(String key) throws IOException;
+        /** Put {@code key} back to {@code true} (it was enabled before this run wrote it false). */
+        boolean enable(String key) throws IOException;
+        /** The value {@code key} has now, or null when absent. */
+        Boolean value(String key);
+    }
+
+    /**
+     * One agent's half of step 2: which disabling entries this home owns
+     * before and after, and what it wrote in this run.
+     */
+    private static final class Side {
+        final String agent;
+        final Path file;
+        final List<String> before;
+        /** What each recorded key held before this home first wrote it: {@code true} or {@code absent}. */
+        final Map<String, String> beforePrior;
+        /** The same, for every key this home owns after this run. */
+        final Map<String, String> prior = new java.util.LinkedHashMap<>();
+        final Set<String> wanted;
+        final Writer writer;
+        final Set<String> owned = new LinkedHashSet<>();
+        final List<String> wroteNow = new ArrayList<>();
+        /** What each key in {@link #wroteNow} held just before this run wrote it: null for absent. */
+        final Map<String, Boolean> hadNow = new java.util.HashMap<>();
+        final List<String> toRelease = new ArrayList<>();
+        final boolean untouched;
+
+        Side(String agent, Path file, List<String> before, Map<String, String> beforePrior,
+             Set<String> wanted, Writer writer) {
+            this(agent, file, before, beforePrior, wanted, writer, false);
+        }
+
+        private Side(String agent, Path file, List<String> before, Map<String, String> beforePrior,
+                     Set<String> wanted, Writer writer, boolean untouched) {
+            this.agent = agent;
+            this.file = file;
+            this.before = before;
+            this.beforePrior = beforePrior;
+            for (String key : before) {
+                String p = beforePrior.get(key);
+                if (p != null) prior.put(key, p);
+            }
+            this.wanted = wanted;
+            this.writer = writer;
+            this.untouched = untouched;
+        }
+
+        /** A config that is the user scope: nothing written, the record carried as it was. */
+        static Side untouched(String agent, Path userScope, List<String> before,
+                              Map<String, String> beforePrior, List<String> notes) {
+            notes.add(agent + ": this home's config is the user-scope " + userScope
+                    + " — no disabling entry written there");
+            Side side = new Side(agent, userScope, before, beforePrior, new LinkedHashSet<>(before), null, true);
+            side.owned.addAll(before);
+            return side;
+        }
+
+        void disable(List<String> disabled, List<String> failures) {
+            if (untouched) return;
+            for (String key : wanted) {
+                boolean ours = before.contains(key);
+                try {
+                    Boolean had = writer.value(key);
+                    if (writer.disable(key)) {
+                        hadNow.put(key, had);
+                        // MRC-23 review R5: the value before this home's first
+                        // write is what a release puts back. A key this home
+                        // wrote earlier keeps the value recorded then.
+                        if (!ours) prior.put(key, had == null ? ABSENT : String.valueOf(had));
+                        wroteNow.add(key);
+                        owned.add(key);
+                        disabled.add(agent + ":" + key);
+                    } else if (ours) {
+                        // Already false, and this home's from an earlier run.
+                        owned.add(key);
+                    }
+                    // Already false and not recorded: the operator's own. Not
+                    // this home's, so never recorded and never released.
+                } catch (IOException io) {
+                    failures.add(agent + ": could not disable " + key + " in " + file + " — " + io.getMessage());
+                    // A recorded entry that could not be rewritten stays recorded:
+                    // it may still be in the file.
+                    if (ours) owned.add(key);
+                }
+            }
+            for (String key : before) {
+                if (!wanted.contains(key)) toRelease.add(key);
+            }
+        }
+
+        List<String> owned() {
+            return List.copyOf(owned);
+        }
+
+        /** The recorded prior value of each of {@code keys} that has one. */
+        Map<String, String> priors(List<String> keys) {
+            Map<String, String> out = new java.util.LinkedHashMap<>();
+            for (String key : keys) {
+                String p = prior.get(key);
+                if (p != null) out.put(key, p);
+            }
+            return out;
+        }
+
+        List<String> ownedWithReleases() {
+            Set<String> out = new LinkedHashSet<>(owned);
+            out.addAll(toRelease);
+            return List.copyOf(out);
+        }
+
+        void rollBack(List<String> disabled, List<String> failures) {
+            // MRC-23 review R1: a restore, not a removal. An entry that was
+            // absent goes; one that was true (the operator's) is true again.
+            for (String key : wroteNow) {
+                try {
+                    boolean undone = Boolean.TRUE.equals(hadNow.get(key))
+                            ? writer.enable(key) : writer.release(key);
+                    if (undone) disabled.remove(agent + ":" + key);
+                } catch (IOException io) {
+                    failures.add(agent + ": could not take out " + key + " from " + file + " after the "
+                            + "record failed — " + io.getMessage() + "; remove it by hand");
+                }
+            }
+        }
+
+        void release(List<String> released, List<String> notes, List<String> failures) {
+            if (untouched) return;
+            for (String key : toRelease) {
+                // MRC-23 review R5: a release restores, it does not delete. An
+                // entry that was absent goes; one that was the operator's true
+                // is true again; one whose earlier value this home never
+                // recorded (a record from before prior values were kept) is
+                // left as it is, and the operator is told.
+                String was = beforePrior.get(key);
+                try {
+                    if (TRUE.equals(was)) {
+                        if (Boolean.FALSE.equals(writer.value(key)) && writer.enable(key)) {
+                            released.add(agent + ":" + key);
+                        }
+                    } else if (ABSENT.equals(was)) {
+                        if (writer.release(key)) released.add(agent + ":" + key);
+                    } else {
+                        notes.add(agent + ": " + key + " in " + file + " was written by this home before it "
+                                + "recorded what the entry held; left as it is (remove it by hand if nothing "
+                                + "should switch that plugin off)");
+                    }
+                } catch (IOException io) {
+                    failures.add(agent + ": could not release " + key + " — " + io.getMessage());
+                    owned.add(key);
+                }
+            }
+        }
     }
 
     // ========================================================== misdirected
@@ -303,6 +557,27 @@ public final class PluginEnablements {
         return out;
     }
 
+    /**
+     * MRC-23 (#508), MAN2-18: {@link #misdirected} for every agent whose config
+     * {@code sync} writes: skill and plugin projections and the gateway's MCP
+     * entry go to Claude, Codex and Gemini. MAN-11 guarded the plugin
+     * registration only, so a worktree home's {@code sync} under an inherited
+     * {@code CLAUDE_CONFIG_DIR} still put its skills and its MCP entry in the
+     * operator's user scope.
+     */
+    public static List<Misdirected> misdirectedAgentConfig(SkillStore store) {
+        List<Misdirected> out = new ArrayList<>(misdirected(store));
+        if (new PluginMarketplace(store).name().equals(PluginMarketplace.NAME)) return out;
+        Path userGemini = AgentHomes.userHome().resolve(".gemini");
+        Path ownGemini = AgentHomes.homeRootFor(store.root()).resolve(".gemini");
+        Path geminiDir = AgentHomes.resolveOrDefault(AgentHomes.GEMINI_HOME,
+                AgentHomes.agentHomeRoot().resolve(".gemini"));
+        if (!sameFile(ownGemini, userGemini) && sameFile(geminiDir, userGemini)) {
+            out.add(new Misdirected("gemini", AgentHomes.GEMINI_HOME, geminiDir, ownGemini));
+        }
+        return out;
+    }
+
     /** {@link #misdirected} for one agent id, or null. */
     public static Misdirected misdirected(SkillStore store, String agentId) {
         for (Misdirected m : misdirected(store)) if (m.agent().equals(agentId)) return m;
@@ -356,15 +631,29 @@ public final class PluginEnablements {
         return MarketplaceRegistrations.samePath(a.toString(), b);
     }
 
-    /** The disabling entries this home wrote, so only those are ever released. */
-    record Overrides(List<String> claude, List<String> codex) {
+    private static final String ABSENT = "absent";
+    private static final String TRUE = "true";
+
+    /**
+     * The disabling entries this home wrote, so only those are ever released,
+     * and what each held before this home first wrote it ({@code true} or
+     * {@code absent}), so a release puts that back. A key with no prior value
+     * comes from a record written before they were kept.
+     */
+    record Overrides(List<String> claude, List<String> codex,
+                     Map<String, String> claudePrior, Map<String, String> codexPrior) {
+
+        Overrides(List<String> claude, List<String> codex) {
+            this(claude, codex, Map.of(), Map.of());
+        }
 
         static Overrides read(Path marketplaceRoot) {
             Path file = marketplaceRoot.resolve(OVERRIDES_FILENAME);
             if (!Files.isRegularFile(file)) return new Overrides(List.of(), List.of());
             try {
                 JsonNode root = JSON.readTree(Files.readString(file, StandardCharsets.UTF_8));
-                return new Overrides(strings(root.path("claude")), strings(root.path("codex")));
+                return new Overrides(strings(root.path("claude")), strings(root.path("codex")),
+                        priors(root.path("prior").path("claude")), priors(root.path("prior").path("codex")));
             } catch (IOException | RuntimeException unreadable) {
                 return new Overrides(List.of(), List.of());
             }
@@ -376,10 +665,26 @@ public final class PluginEnablements {
             claude.forEach(c::add);
             ArrayNode x = root.putArray("codex");
             codex.forEach(x::add);
+            ObjectNode prior = root.putObject("prior");
+            ObjectNode pc = prior.putObject("claude");
+            claudePrior.forEach(pc::put);
+            ObjectNode px = prior.putObject("codex");
+            codexPrior.forEach(px::put);
             Files.createDirectories(marketplaceRoot);
             Files.writeString(marketplaceRoot.resolve(OVERRIDES_FILENAME),
                     JSON.writerWithDefaultPrettyPrinter().writeValueAsString(root) + "\n",
                     StandardCharsets.UTF_8);
+        }
+
+        private static Map<String, String> priors(JsonNode object) {
+            Map<String, String> out = new java.util.LinkedHashMap<>();
+            if (object.isObject()) {
+                object.fields().forEachRemaining(e -> {
+                    String v = e.getValue().asText();
+                    if (TRUE.equals(v) || ABSENT.equals(v)) out.put(e.getKey(), v);
+                });
+            }
+            return java.util.Collections.unmodifiableMap(out);
         }
 
         private static List<String> strings(JsonNode array) {
