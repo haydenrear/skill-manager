@@ -37,3 +37,45 @@ findings:
       Reading a null baseline as dirty would also refuse every git unit whose
       record predates gitHash, a behaviour change with its own tests to
       write. A null baseline is no longer produced by a git failure.
+  - id: MRC-25-DF-03
+    found_at: "2026-12-11"
+    severity: major
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The SyncGitPin null-baseline refusal suggests an unpinned
+      `skill-manager sync <unit>`. With a null baseline, unpushed local
+      commits and a clean tree, that sync merges upstream and
+      refreshSourceRecord records the merged HEAD (local commits included)
+      as the baseline; the next pinned sync then sees no authored commits.
+      With worktree edits the suggested sync refuses instead. The remedy
+      text should name a path that preserves authored commits. Second
+      review of PR #514 (attempt dc1xl7iu). Reachable only from a record
+      that already lacks a gitHash.
+  - id: MRC-25-DF-04
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      UnitStore.write's unreadable-record refusal also applies to mono-repo
+      member records (<repo>/<unit>) written by restate, so `sync <repo>` no
+      longer self-heals a corrupt member record. Over-refusal. Second review
+      of PR #514.
+  - id: MRC-25-DF-05
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The unreadable-record guard is one-directional: installing a mono-repo
+      over a same-named unreadable unit record is not refused (isInstalled
+      uses read(); the REPO write skips the guard). Second review of PR #514.
+  - id: MRC-25-DF-06
+    found_at: "2026-12-11"
+    severity: cosmetic
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      RealHomeGuardTest leaks one temp directory per run, and one more on a
+      failed assertion (cleanup not in finally). Second review of PR #514.
