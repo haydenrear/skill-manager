@@ -63,9 +63,11 @@ public final class RealHomeGuardTest {
 
         suite.test("a trip the code under test catches still fails its case", () -> {
             var saved = AgentHomes.snapshotOverrides();
+            Path[] scratch = new Path[1];
             try {
                 Tests.Suite inner = Tests.suite("RealHomeGuardTest/inner");
                 inner.test("swallows a refusal on purpose (this inner FAIL is the expected result)", () -> {
+                    scratch[0] = AgentHomes.baseline(AgentHomes.HOME).getParent();
                     AgentHomes.clearOverrides();
                     AgentHomes.setBaseline(AgentHomes.HOME, null);
                     AgentHomes.setUnset(AgentHomes.HOME);
@@ -78,9 +80,53 @@ public final class RealHomeGuardTest {
                 });
                 assertEquals(1, inner.runAll(), "the inner case failed though its body returned");
             } finally {
+                if (scratch[0] != null) Tests.deleteScratch(scratch[0]);
                 AgentHomes.restoreOverrides(saved);
                 RealHomeGuard.drainTrips();
             }
+        });
+
+        suite.test("a passing case's scratch is deleted, read-only entries included; a link out of it is not followed", () -> {
+            Path outside = java.nio.file.Files.createTempDirectory("scratch-outside-");
+            Path sentinel = java.nio.file.Files.writeString(outside.resolve("keep.txt"), "keep\n");
+            Path[] seen = new Path[1];
+            Tests.Suite inner = Tests.suite("RealHomeGuardTest/scratch");
+            inner.test("writes into its scratch", () -> {
+                Path home = AgentHomes.baseline(AgentHomes.HOME);
+                seen[0] = home.getParent();
+                Path ro = java.nio.file.Files.createDirectories(home.resolve("ro/inner"));
+                java.nio.file.Files.writeString(ro.resolve("f"), "x");
+                java.nio.file.Files.setPosixFilePermissions(ro.resolve("f"),
+                        java.nio.file.attribute.PosixFilePermissions.fromString("r--r--r--"));
+                java.nio.file.Files.setPosixFilePermissions(ro,
+                        java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"));
+                Path store = Path.of(System.getProperty(SharedStore.PROPERTY));
+                java.nio.file.Files.createDirectories(store);
+                java.nio.file.Files.createSymbolicLink(store.resolve("out"), outside);
+            });
+            assertEquals(0, inner.runAll(), "the inner case passed");
+            assertTrue(seen[0] != null && !java.nio.file.Files.exists(seen[0]), "its scratch is gone: " + seen[0]);
+            assertEquals("keep\n", java.nio.file.Files.readString(sentinel), "the link's target is untouched");
+        });
+
+        suite.test("a failing case's scratch is kept, and its path printed", () -> {
+            Path[] seen = new Path[1];
+            Tests.Suite inner = Tests.suite("RealHomeGuardTest/scratch-kept");
+            inner.test("fails on purpose (this inner FAIL is the expected result)", () -> {
+                seen[0] = AgentHomes.baseline(AgentHomes.HOME).getParent();
+                throw new AssertionError("on purpose");
+            });
+            java.io.PrintStream real = System.out;
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            System.setOut(new java.io.PrintStream(out, true));
+            try {
+                assertEquals(1, inner.runAll(), "the inner case failed");
+            } finally {
+                System.setOut(real);
+            }
+            assertTrue(java.nio.file.Files.isDirectory(seen[0]), "kept: " + seen[0]);
+            assertContains(out.toString(), seen[0].toString(), "and printed");
+            Tests.deleteScratch(seen[0]);
         });
 
         suite.test("a path outside the real home, or any path with the guard off, passes", () -> {
