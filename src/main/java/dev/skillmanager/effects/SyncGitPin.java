@@ -96,8 +96,9 @@ public final class SyncGitPin {
         if ((baseline == null || baseline.isBlank()) && !GitOps.isAncestor(storeDir, head, sha)) {
             return refuse(e, name, "the record holds no baseline commit for HEAD " + shortSha(head)
                     + ", so whether it carries authored commits cannot be told, and pin " + shortSha(sha)
-                    + " does not contain it; moving could discard them — push or drop any local "
-                    + "commits, or re-run with --merge");
+                    + " does not contain it; moving could discard them. If HEAD holds commits of "
+                    + "yours, push or drop them first; then `skill-manager sync " + name + "` without a pin "
+                    + "records a baseline, and this pinned sync can run again");
         }
         boolean authoredCommits = baseline != null && !baseline.equals(head);
         if (authoredCommits && !GitOps.isAncestor(storeDir, head, sha)) {
