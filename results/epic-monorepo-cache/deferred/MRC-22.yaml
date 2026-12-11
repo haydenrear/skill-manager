@@ -66,3 +66,35 @@ findings:
     why_deferred: >
       Not custody: the clone verification of a different command. Which
       field names the source home was not established from the CI log alone.
+  - id: MRC-22-DF-04
+    found_at: "2026-12-11"
+    severity: critical
+    disposition: carried
+    owner: MRC-25
+    summary: >
+      SubpathSync refuses to mirror only on a SyncGitFailed receipt; a
+      SyncGitRefused (PARTIAL) receipt, e.g. "extra local changes - re-run
+      with --merge" for a subpath unit with edits, falls through and
+      UnitRepo.mirrorOut rewrites the unit directory from the checkout,
+      overwriting the edits. Third review of PR #511 (attempt yk40b1ot).
+      Carried into MRC-25 (#513).
+  - id: MRC-22-DF-05
+    found_at: "2026-12-11"
+    severity: major
+    disposition: carried
+    owner: MRC-25
+    summary: >
+      SyncGitHandler.refreshSourceRecord writes GitOps.headHash's null (git
+      cannot answer) over the unit's recorded gitHash; SyncGitPin then reads
+      a null baseline as "no authored commits". Third review of PR #511.
+      Carried into MRC-25 (#513).
+  - id: MRC-22-DF-06
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The subpath-retirement proof (UnitSupersession.firstDifference) does
+      not apply the GeneratedContent exclusion, so generated files such as
+      __pycache__ block retirement. Over-refusal, the safe direction. Third
+      review of PR #511.
