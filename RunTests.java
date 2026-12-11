@@ -8,6 +8,9 @@
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.levelInBrackets=true
 // DiskProbe (cache report) calls getattrlist(2) through java.lang.foreign.
 //JAVA_OPTIONS --enable-native-access=ALL-UNNAMED
+// MRC-25: the real-home guard (dev.skillmanager.agent.RealHomeGuard) is armed
+// for the whole run; Tests also arms it for every other runner.
+//JAVA_OPTIONS -Dskill-manager.test.home-guard=on
 
 // Mirror SkillManager.java's deps so the test sources compile against the
 // same classpath as production. Keep the two lists in sync.
@@ -149,6 +152,9 @@ public class RunTests {
         System.setProperty("skill-manager.harness-cli.disabled", "true");
 
         int failures = 0;
+
+        // MRC-25 (#513): the real-home guard trips, and the harness leaves it nothing to trip on.
+        failures += dev.skillmanager.agent.RealHomeGuardTest.run();
 
         failures += PluginParserTest.run();
         failures += PluginParserDriftWarnsTest.run();

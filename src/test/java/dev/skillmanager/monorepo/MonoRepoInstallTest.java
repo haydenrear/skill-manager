@@ -269,8 +269,9 @@ public final class MonoRepoInstallTest {
                 .test("review of #510 R1: ./<name> never acts on a mono-repo of that name (uninstall, remove, sync)", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);
-                        // A unit installed alone under the mono-repo's own name (no install gate refuses
-                        // this direction; the two would share installed/<name>.json).
+                        // A unit directory placed by hand under the mono-repo's own name. No install
+                        // reaches this state since MRC-25 (both directions are refused: they would
+                        // share installed/<name>.json), so it has no record of its own.
                         UnitFixtures.scaffoldSkill(f.root.skillsDir(), REPO, DepSpec.empty());
                         dev.skillmanager.agent.AgentHomes.setOverride(SkillStore.HOME_ENV, f.root.root());
                         Path checkout = MonoRepos.homeCheckout(f.root, REPO);
@@ -290,6 +291,116 @@ public final class MonoRepoInstallTest {
                             assertEquals(f.head, MonoRepoFixture.head(checkout), verb + ": unmoved");
                             assertTrue(Files.isDirectory(f.root.skillsDir().resolve(REPO)), verb + ": the home unit stands too");
                         }
+                    }
+                })
+
+                .test("MRC-24-DF-08: in a home holding a hand-placed skills/<repo>, uninstall by the bare name reaches the one recorded unit, the mono-repo, and leaves the directory as it was", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        UnitFixtures.scaffoldSkill(f.root.skillsDir(), REPO, DepSpec.empty());
+                        Path skillMd = f.root.skillsDir().resolve(REPO).resolve("SKILL.md");
+                        String skillBefore = Files.readString(skillMd);
+                        dev.skillmanager.agent.AgentHomes.setOverride(SkillStore.HOME_ENV, f.root.root());
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+
+                        // Not `sync`: in this state it lists skills/<repo>, reads the mono-repo's
+                        // record for it and writes a kind=repo row into units.lock.toml that the
+                        // lock reader then refuses. The shared record corrupts the lock too, which
+                        // is why both install orders are refused up front.
+                        dev.skillmanager.commands.UninstallCommand uninstall = new dev.skillmanager.commands.UninstallCommand();
+                        new picocli.CommandLine(uninstall).parseArgs(REPO);
+                        Captured removed = capture(uninstall);
+                        assertEquals(0, removed.rc, "uninstall " + REPO + ": " + removed.stdout + removed.stderr);
+                        assertFalse(MonoRepos.isInstalled(f.root, REPO), "uninstall: the mono-repo is gone");
+                        assertFalse(Files.exists(checkout), "with its checkout");
+                        assertEquals(skillBefore, Files.readString(skillMd), "uninstall: the hand-placed directory is as it was");
+                    }
+                })
+
+                .test("MRC-24-DF-08: a unit is never installed under an installed mono-repo's name (they would share installed/<name>.json)", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path record = f.root.installedDir().resolve(REPO + ".json");
+                        String recordBefore = Files.readString(record);
+                        Path checkout = MonoRepos.homeCheckout(f.root, REPO);
+                        UnitFixtures.scaffoldSkill(f.tmp.resolve("standalone"), REPO, DepSpec.empty());
+                        Path unitDir = f.tmp.resolve("standalone").resolve(REPO);
+                        Captured out = capture(() -> new dev.skillmanager.effects.Executor(f.root, null)
+                                .runStaged(dev.skillmanager.app.InstallUseCase.buildProgram(
+                                        f.root, null, unitDir.toString(), null, true, false, false, true))
+                                .result().commandExitCode());
+                        assertTrue(out.rc != 0, "the install is refused: " + out.stdout + out.stderr);
+                        assertContains(out.stdout + out.stderr, "mono-repo", "and says why");
+                        assertEquals(recordBefore, Files.readString(record), "the mono-repo's record is as it was");
+                        assertTrue(MonoRepos.isInstalled(f.root, REPO), "the mono-repo is still installed");
+                        assertFalse(Files.exists(f.root.skillsDir().resolve(REPO)), "no unit directory was placed");
+                        assertEquals(f.head, MonoRepoFixture.head(checkout), "its checkout unmoved");
+                        assertEquals("acme/alpha", new UnitLocator(f.root).require("acme/alpha").name(), "its members stand");
+
+                        // The floor under every installer: the record writer itself.
+                        dev.skillmanager.source.UnitStore records = new dev.skillmanager.source.UnitStore(f.root);
+                        try {
+                            records.write(new dev.skillmanager.source.InstalledUnit(
+                                    REPO, "0.1.0", dev.skillmanager.source.InstalledUnit.Kind.UNKNOWN,
+                                    dev.skillmanager.source.InstalledUnit.InstallSource.UNKNOWN,
+                                    null, null, null, dev.skillmanager.source.UnitStore.nowIso(), null,
+                                    dev.skillmanager.model.UnitKind.SKILL));
+                            throw new AssertionError("a skill record was written over the mono-repo's");
+                        } catch (java.io.IOException refused) {
+                            assertContains(refused.getMessage(), "mono-repo", "the writer says why");
+                        }
+                        assertEquals(recordBefore, Files.readString(record), "still as it was");
+                    }
+                })
+
+                .test("review R2: an installed/<name>.json that cannot be read is not taken for absent (MRC-24-DF-08 fails closed)", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        f.install(f.root, "git+file://" + f.bare);
+                        Path record = f.root.installedDir().resolve(REPO + ".json");
+                        // Cut short mid-write: the file is there, its JSON does not parse.
+                        String whole = Files.readString(record);
+                        Files.writeString(record, whole.substring(0, whole.length() / 2));
+                        String recordBefore = Files.readString(record);
+                        UnitFixtures.scaffoldSkill(f.tmp.resolve("standalone"), REPO, DepSpec.empty());
+                        Path unitDir = f.tmp.resolve("standalone").resolve(REPO);
+                        Captured out = capture(() -> new dev.skillmanager.effects.Executor(f.root, null)
+                                .runStaged(dev.skillmanager.app.InstallUseCase.buildProgram(
+                                        f.root, null, unitDir.toString(), null, true, false, false, true))
+                                .result().commandExitCode());
+                        assertTrue(out.rc != 0, "the install is refused: " + out.stdout + out.stderr);
+                        assertContains(out.stdout + out.stderr, "cannot be read", "and says why");
+                        assertEquals(recordBefore, Files.readString(record), "the record is as it was");
+                        assertFalse(Files.exists(f.root.skillsDir().resolve(REPO)), "no unit directory was placed");
+                        try {
+                            new dev.skillmanager.source.UnitStore(f.root).write(new dev.skillmanager.source.InstalledUnit(
+                                    REPO, "0.1.0", dev.skillmanager.source.InstalledUnit.Kind.UNKNOWN,
+                                    dev.skillmanager.source.InstalledUnit.InstallSource.UNKNOWN,
+                                    null, null, null, dev.skillmanager.source.UnitStore.nowIso(), null,
+                                    dev.skillmanager.model.UnitKind.SKILL));
+                            throw new AssertionError("a skill record was written over an unreadable one");
+                        } catch (java.io.IOException refused) {
+                            assertContains(refused.getMessage(), "cannot be read", "the writer says why");
+                        }
+                        assertEquals(recordBefore, Files.readString(record), "still as it was");
+                    }
+                })
+
+                .test("MRC-24-DF-08: a mono-repo is never installed under an installed unit's name", () -> {
+                    try (Fixture f = Fixture.create()) {
+                        UnitFixtures.scaffoldSkill(f.tmp.resolve("standalone"), REPO, DepSpec.empty());
+                        Captured installed = capture(() -> new dev.skillmanager.effects.Executor(f.root, null)
+                                .runStaged(dev.skillmanager.app.InstallUseCase.buildProgram(f.root, null,
+                                        f.tmp.resolve("standalone").resolve(REPO).toString(), null,
+                                        true, false, false, true)).result().commandExitCode());
+                        assertEquals(0, installed.rc, "the unit installs: " + installed.stdout + installed.stderr);
+                        Path record = f.root.installedDir().resolve(REPO + ".json");
+                        String recordBefore = Files.readString(record);
+                        MonoRepoInstaller.Outcome outcome = f.install(f.root, "git+file://" + f.bare);
+                        assertTrue(outcome.exitCode() != 0, "the mono-repo install is refused");
+                        assertEquals(recordBefore, Files.readString(record), "the unit's record is as it was");
+                        assertFalse(MonoRepos.isInstalled(f.root, REPO), "no mono-repo recorded");
+                        assertTrue(Files.isDirectory(f.root.skillsDir().resolve(REPO)), "the unit stands");
+                        assertFalse(Files.exists(MonoRepos.homeCheckout(f.root, REPO)), "no checkout placed");
                     }
                 })
 

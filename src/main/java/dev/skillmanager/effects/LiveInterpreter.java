@@ -1521,6 +1521,33 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // The resolver lists top-level coords first (matching the input
         // order); the first resolved unit is the one the user asked for.
         String name = graph.resolved().get(0).name();
+        // MRC-25 (MRC-24-DF-08): a unit and a mono-repo of one name would share
+        // installed/<name>.json, so the unit's record would replace the
+        // repository's (its checkout and members left with no record). The
+        // mono-repo installer refuses the other order; this refuses this one,
+        // for every unit the install would place, not only the top-level one.
+        for (var unit : graph.resolved()) {
+            // Review R2: a record that cannot be read cannot say it is not a
+            // mono-repo's; refuse rather than read it as absent.
+            try {
+                new dev.skillmanager.source.UnitStore(ctx.store()).readKnown(unit.name());
+            } catch (IOException unreadable) {
+                String msg = "'" + unit.name() + "': " + unreadable.getMessage();
+                Log.error("%s", msg);
+                return EffectReceipt.okAndHalt(e, msg,
+                        new ContextFact.HaltWithExitCode(1, "installed record cannot be read"));
+            }
+            if (dev.skillmanager.store.MonoRepos.isInstalled(ctx.store(), unit.name())) {
+                String msg = "'" + unit.name() + "' is the name of an installed mono-repo; a unit and a "
+                        + "mono-repo cannot share a name, since both are recorded in installed/"
+                        + unit.name() + ".json. Nothing was installed. Release the mono-repo first "
+                        + "(skill-manager uninstall " + unit.name() + "), or install the unit under "
+                        + "another name";
+                Log.error("%s", msg);
+                return EffectReceipt.okAndHalt(e, msg,
+                        new ContextFact.HaltWithExitCode(1, "unit name is an installed mono-repo"));
+            }
+        }
         return rejectIfInstalled(new SkillEffect.RejectIfAlreadyInstalled(name), ctx);
     }
 

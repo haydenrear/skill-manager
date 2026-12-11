@@ -118,6 +118,31 @@ public final class HomePolicyTest {
             }
         });
 
+        suite.test("MRC-23-DF-12: a temp file whose setup fails after it exists is removed, not left beside the target", () -> {
+            Path dir = Files.createTempDirectory("fs-temp-leak-");
+            for (String mode : List.of("rw-------", "none")) {
+                Path target = dir.resolve("settings-" + mode.length() + ".json");
+                if (!"none".equals(mode)) {
+                    Files.writeString(target, "{}\n");
+                    Files.setPosixFilePermissions(target,
+                            java.nio.file.attribute.PosixFilePermissions.fromString(mode));
+                }
+                try {
+                    Fs.newTempBeside(target, created -> {
+                        throw new java.io.UncheckedIOException(new java.io.IOException("chmod refused (staged)"));
+                    });
+                    throw new AssertionError("expected the staged failure to propagate");
+                } catch (java.io.UncheckedIOException expected) {
+                    assertContains(expected.getMessage(), "chmod refused", "the failure propagates");
+                }
+                try (var listing = Files.list(dir)) {
+                    List<String> left = listing.map(p -> p.getFileName().toString())
+                            .filter(n -> n.contains(".tmp-")).toList();
+                    assertEquals(List.of(), left, "no temp file left (" + mode + ")");
+                }
+            }
+        });
+
         suite.test("an unrecognized policy value fails loudly instead of defaulting to live", () -> {
             SkillStore store = newStore("policy-unknown-");
             Files.writeString(HomePolicy.file(store), "policy = \"read-only\"\n");

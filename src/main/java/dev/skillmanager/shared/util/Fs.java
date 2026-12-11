@@ -187,11 +187,22 @@ public final class Fs {
         }
         if (mode == null) {
             Files.createFile(tmp);
-            onCreated.accept(tmp);
         } else {
             Files.createFile(tmp, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(mode));
+        }
+        // MRC-25 (MRC-23-DF-12): from here the file exists and the caller has
+        // not got it yet, so a failure (the chmod, say) removes it here; it
+        // used to be left beside the target as a hidden .<name>.tmp-* file.
+        try {
             onCreated.accept(tmp);
-            Files.setPosixFilePermissions(tmp, mode);
+            if (mode != null) Files.setPosixFilePermissions(tmp, mode);
+        } catch (IOException | RuntimeException | Error failed) {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException cleanup) {
+                failed.addSuppressed(cleanup);
+            }
+            throw failed;
         }
         return tmp;
     }

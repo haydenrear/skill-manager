@@ -43,8 +43,39 @@ public final class UnitStore {
     public void write(InstalledUnit unit) throws IOException {
         // A mono-repo member is recorded at installed/<repo>/<unit>.json
         // (MRC-10): its name is `<repo>/<unit>`, so the file is one level down.
+        // MRC-25 (MRC-24-DF-08): a mono-repo's record and a unit's of the same
+        // name are one file. Never let a unit's record replace the repository's:
+        // that leaves its checkout and members with nothing that says they exist.
+        if (unit.unitKind() != dev.skillmanager.model.UnitKind.REPO) {
+            // Review R2: a record that exists but cannot be read cannot say it
+            // is not the mono-repo's; read() would call it absent.
+            Optional<InstalledUnit> existing = readKnown(unit.name());
+            if (existing.isPresent() && existing.get().unitKind() == dev.skillmanager.model.UnitKind.REPO) {
+                throw new IOException("refusing to record " + unit.unitKind() + " '" + unit.name()
+                        + "': " + file(unit.name()) + " is the record of the installed mono-repo '"
+                        + unit.name() + "', and a unit and a mono-repo cannot share a name");
+            }
+        }
         Fs.ensureDir(file(unit.name()).getParent());
         JSON.writerWithDefaultPrettyPrinter().writeValue(file(unit.name()).toFile(), unit);
+    }
+
+    /**
+     * As {@link #read}, except that a record file that exists and cannot be
+     * read is an {@link IOException} ("cannot be read"), not absence. For a
+     * caller that would overwrite or replace what the file holds (MRC-25,
+     * review R2).
+     */
+    public Optional<InstalledUnit> readKnown(String unitName) throws IOException {
+        Path f = file(unitName);
+        if (!Files.exists(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+        try {
+            return Optional.of(JSON.readValue(f.toFile(), InstalledUnit.class));
+        } catch (IOException e) {
+            throw new IOException(f + " exists and cannot be read (" + e.getMessage().lines().findFirst()
+                    .orElse("") + "), so whether it is an installed mono-repo's record cannot be told; "
+                    + "nothing was written. Repair or move the file, then retry", e);
+        }
     }
 
     public Optional<InstalledUnit> read(String unitName) {

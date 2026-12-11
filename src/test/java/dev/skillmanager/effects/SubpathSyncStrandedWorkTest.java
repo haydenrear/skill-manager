@@ -73,6 +73,41 @@ public final class SubpathSyncStrandedWorkTest {
             }
         });
 
+        suite.test("MRC-22-DF-04: a refused sync (extra local changes, no --merge) copies nothing over the unit directory", () -> {
+            Path bare = repository();
+            try (TestHarness h = TestHarness.create()) {
+                InstalledUnit rec = install(h, "git+" + bare + "#:" + SUBPATH);
+                Path unitDir = h.store().skillDir(UNIT);
+                Files.writeString(unitDir.resolve("work.md"), "an afternoon of edits\n");
+                Files.writeString(unitDir.resolve("SKILL.md"),
+                        Files.readString(unitDir.resolve("SKILL.md")) + "\nan edited line\n");
+                String skillMd = Files.readString(unitDir.resolve("SKILL.md"));
+                SkillEffect.SyncGit e = new SkillEffect.SyncGit(UNIT, UnitKind.SKILL,
+                        InstalledUnit.InstallSource.GIT, false, false);
+
+                EffectReceipt r = SubpathSync.run(e, new EffectContext(h.store(), null), rec, unitDir, repo -> {
+                    // The checkout does not hold the unit's edits when the git
+                    // half refuses (here: its tree as committed). A copy back
+                    // out would write that over the unit directory.
+                    try {
+                        git(repo, "checkout", "--", ".");
+                        git(repo, "clean", "-fdq");
+                    } catch (Exception ex) {
+                        throw new java.io.IOException(ex);
+                    }
+                    return EffectReceipt.partial(e, "extra local changes — re-run with --merge",
+                            new ContextFact.SyncGitRefused(UNIT, "origin", false, false, true));
+                });
+
+                assertEquals("an afternoon of edits\n", Files.readString(unitDir.resolve("work.md")),
+                        "the new file survives");
+                assertEquals(skillMd, Files.readString(unitDir.resolve("SKILL.md")), "the edited file survives");
+                assertEquals(EffectStatus.PARTIAL, r.status(), "still a refusal: " + r);
+                assertTrue(r.facts().stream().anyMatch(f -> f instanceof ContextFact.SyncGitRefused),
+                        "the refusal (and its --merge remedy) is what the receipt reports: " + r.facts());
+            }
+        });
+
         suite.test("#483-3 COMPANION: a sync that succeeds still brings upstream into the unit directory", () -> {
             Path bare = repository();
             try (TestHarness h = TestHarness.create()) {

@@ -105,6 +105,21 @@ final class SubpathSync {
             return EffectReceipt.partial(e, why, new ContextFact.SyncGitFailed(name, why));
         }
 
+        // MRC-25 (MRC-22-DF-04): copy the checkout over the unit directory
+        // ONLY when the git half says the checkout now holds the unit's
+        // content (OK: merged, fast-forwarded, up to date). Any other receipt
+        // (a refusal such as "extra local changes — re-run with --merge", a
+        // NEEDS_GIT_MIGRATION, anything not named above) leaves the unit
+        // directory as it is, and the checkout where it was; the receipt is
+        // returned as the git half wrote it, so its remedy is still printed.
+        if (receipt.status() != EffectStatus.OK) {
+            if (GitOps.isMidMerge(repo)) GitOps.mergeAbort(repo);
+            if (before != null) GitOps.resetHard(repo, before);
+            Log.warn("%s: sync did not complete (%s) — nothing was copied over %s",
+                    name, receipt.errorMessage() == null ? receipt.status() : receipt.errorMessage(), unitDir);
+            return receipt;
+        }
+
         if (!UnitRepo.mirrorOut(loc, unitDir)) {
             // Upstream moved or removed the unit's directory. The checkout has
             // moved; the unit directory keeps what it had.

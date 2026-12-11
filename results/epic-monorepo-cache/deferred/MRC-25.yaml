@@ -1,0 +1,39 @@
+# Deferred findings of MRC-25 (#513): what the harness-isolation, name and codex-release ticket left open.
+version: 1
+epic: monorepo-cache
+ticket: MRC-25
+findings:
+  - id: MRC-25-DF-01
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      RealHomeGuard judges paths inside the test JVM only. A test that spawns
+      a child process (git, a shell shim, a CLI launcher) hands it whatever
+      environment the test builds; a child that inherits the runner's real
+      HOME is not seen by the guard.
+    why_deferred: >
+      The child processes the suite starts are git (on scratch repositories)
+      and the launcher-shim tests, which build their own environment. Guarding
+      children needs an env-scrubbing ProcessBuilder seam in the test library
+      that every spawn goes through; that is a sweep of every ProcessBuilder in
+      src/test, not part of making the in-process resolvers safe.
+  - id: MRC-25-DF-02
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      MRC-22-DF-05, the part not taken: DereferencedStoreLinks.isAuthoredDirty
+      still reads a null recorded baseline as "no commits past it". MRC-25
+      stops the null being written (refreshSourceRecord keeps the old hash
+      when HEAD cannot be read) and makes the destructive consumer, the
+      pinned move in SyncGitPin, refuse a non-fast-forward when the baseline
+      is null.
+    why_deferred: >
+      The dirty gate's only consequence is whether `sync` merges without
+      --merge; a merge keeps local commits, it does not reset over them.
+      Reading a null baseline as dirty would also refuse every git unit whose
+      record predates gitHash, a behaviour change with its own tests to
+      write. A null baseline is no longer produced by a git failure.
