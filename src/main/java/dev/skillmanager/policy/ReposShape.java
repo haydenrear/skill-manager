@@ -186,18 +186,34 @@ public final class ReposShape {
         return held.stream().allMatch(Held::answers);
     }
 
-    /** True when {@code cache apply} has something to do for the class. */
-    public static boolean applyNeeded(List<Held> held) {
-        return held.stream().anyMatch(h -> !h.answers() && h.applicable());
+    /**
+     * True when {@code cache apply} has something to do for the class in
+     * {@code store}: a link that should be a checkout, in a home that has a
+     * parent home to provision that checkout from (MAN2-7: with the parent
+     * gone, apply skips the move, so describe must not ask for it).
+     */
+    public static boolean applyNeeded(SkillStore store, List<Held> held) {
+        return CacheResolver.parentHome(store) != null
+                && held.stream().anyMatch(h -> !h.answers() && h.applicable());
     }
 
     /** What to say about a holding {@code cache apply} does not move, or null. */
     public static String unmovedNote(SkillStore store, Held held) {
-        if (held.answers() || held.applicable()) return null;
+        if (held.answers()) return null;
+        if (held.applicable()) {
+            return CacheResolver.parentHome(store) != null ? null
+                    : noParentNote(held.repo());
+        }
         return held.repo() + " is held as " + held.holding().wire() + " and the description says "
                 + held.decision().mode().wire() + " (" + held.decision().layer().wire() + "). cache "
                 + "apply gives a linking home a checkout of its own and moves no other checkout: "
                 + "release it and install it again (" + releaseThenInstall(store, held.repo()) + ")";
+    }
+
+    /** Why {@code cache apply} leaves a link that should be a checkout: there is no parent home. */
+    public static String noParentNote(String repo) {
+        return repo + " is a link and this home has no parent home to provision a checkout from "
+                + "(the home it was cloned from is gone or was moved); cache apply cannot move it";
     }
 
     /** The two commands that replace what a home holds of {@code repo} with what its description says. */

@@ -88,8 +88,8 @@ public final class HomeCommand {
         boolean ownGateway;
 
         @Option(names = "--lazy-artifacts", arity = "1", paramLabel = "true|false",
-                description = "Whether the copy declares its artifacts and builds them on "
-                        + "demand. Default: true unless the destination IS the operator root "
+                description = "Whether the copy declares its artifacts and defers building them "
+                        + "until `skill-manager build` is run (nothing builds when a tool is run). Default: true unless the destination IS the operator root "
                         + "home. Written into the copy's home.policy.toml only when given: "
                         + "there it is a statement in the home's own layer of the cache "
                         + "description, and a default is not a statement.")
@@ -1147,7 +1147,9 @@ public final class HomeCommand {
          * {@code home policy live} silently declare eagerness.
          */
         @Option(names = "--lazy-artifacts", arity = "1", paramLabel = "true|false",
-                description = "Declare whether this home builds its artifacts on demand. "
+                description = "Declare whether this home defers building its artifacts: a deferred "
+                        + "artifact stays unbuilt (its entry point names the command) until "
+                        + "`skill-manager build` is run for it. "
                         + "Default: true for a project or worktree home, false for the operator "
                         + "root. May be given with or without a policy word.")
         Boolean lazyArtifacts;

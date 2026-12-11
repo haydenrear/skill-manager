@@ -38,12 +38,18 @@ public class AgenticCacheTornDown {
             boolean shared = !released.containsKey("owned");
             boolean the_runs_root_on_a_dedicated_volume_was_deleted =
                     shared || Boolean.TRUE.equals(released.get("deleted"));
-            return (the_runs_root_on_a_dedicated_volume_was_deleted
+            // A gateway left running holds the volume open at release and keeps
+            // appending to gateway.log: a failed `gateway down` is red (#482-4).
+            boolean the_gateway_was_stopped = gatewayDown.exitCode() == 0;
+            boolean pass = the_runs_root_on_a_dedicated_volume_was_deleted && the_gateway_was_stopped;
+            return (pass
                     ? NodeResult.pass(SPEC.id())
-                    : NodeResult.fail(SPEC.id(), "the run's root was not deleted: " + released))
+                    : NodeResult.fail(SPEC.id(), "gatewayDownExit=" + gatewayDown.exitCode()
+                            + " released=" + released))
                     .process(gatewayDown)
                     .assertion("the_runs_root_on_a_dedicated_volume_was_deleted",
                             the_runs_root_on_a_dedicated_volume_was_deleted)
+                    .assertion("the_gateway_was_stopped", the_gateway_was_stopped)
                     .metric("gatewayDownExit", gatewayDown.exitCode())
                     .log(String.valueOf(released));
         });

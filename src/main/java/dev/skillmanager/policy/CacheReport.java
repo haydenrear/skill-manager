@@ -93,7 +93,7 @@ public final class CacheReport {
             row.put("observed", CacheReshaper.observed(store, cls));
             boolean inSync = CacheReshaper.inSync(store, cls, decision.mode(), applied);
             row.put("in_sync", inSync);
-            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(heldRepos) : !inSync) pending.add(cls.wire());
+            if (cls == CacheClass.REPOS ? ReposShape.applyNeeded(store, heldRepos) : !inSync) pending.add(cls.wire());
             if (cls == CacheClass.REPOS) row.put("repos", ReposShape.rows(heldRepos));
 
             Reading own = Reading.empty();
@@ -150,9 +150,14 @@ public final class CacheReport {
                 entry.put("slot", slot.slot());
                 entry.put("outputs", slot.outputs());
                 entry.put("bytes", held);
-                Optional<SharedStore.Entry> inStore = slot.store() == null ? Optional.empty()
-                        : SharedStore.at(slot.store()).find(slot.key());
-                entry.put("store", slot.store() == null ? null : slot.store().toString());
+                // MAN2-10: the entry is looked for where the store section
+                // looks too, the configured store, when the recorded path no
+                // longer holds it (the store was moved).
+                Optional<SharedStore.Located> inStore = SharedStore.locate(slot,
+                        shared != null ? shared : SharedStore.open());
+                Path where = inStore.map(SharedStore.Located::store).orElse(slot.store());
+                entry.put("store", where == null ? null : where.toString());
+                entry.put("recorded_store", slot.store() == null ? null : slot.store().toString());
                 entry.put("entry_present", inStore.isPresent());
                 entries.add(entry);
             }

@@ -151,6 +151,20 @@ public final class CacheResolverTest {
                             "and the key still speaks for the classes the table does not name");
                 })
 
+                .test("review #484-5: a home's link that cannot reach a parent yields to lazy_artifacts in the same file", () -> {
+                    CacheResolver r = CacheResolver.builder().lazyArtifacts(true)
+                            .home(table("[cache]\nuse = \"cheap\"\n")).build();
+                    for (CacheClass cls : CacheResolver.LAZY_ARTIFACT_CLASSES) {
+                        Decision d = r.resolve(cls);
+                        if (CacheDescription.builtinProfile("cheap").get(cls) != Mode.LINK) continue;
+                        assertEquals(Mode.LAZY, d.mode(), cls.wire() + ": the unhonourable link is skipped for lazy");
+                        assertEquals(Layer.HOME, d.layer(), cls.wire() + ": still the home's layer");
+                        assertContains(d.source(), "lazy_artifacts = true", cls.wire() + ": named by its key");
+                        assertContains(String.join("\n", d.notes()), "no parent home to link to",
+                                cls.wire() + ": the skipped link is reported");
+                    }
+                })
+
                 .test("the unit layer decides for the home only when the units that name a class agree", () -> {
                     CacheResolver agree = CacheResolver.builder()
                             .unit("a", table("[cache]\nskill-script = \"shared\"\n"))

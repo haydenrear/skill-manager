@@ -92,8 +92,13 @@ first).
 
 - `<repo>/<unit>` is a member's identity: `hello-mono-repo/hello-mono-skill`.
 - `<repo>/<plugin>:<skill>` is a skill a member plugin contains.
+- `./<unit>` is the unit installed alone in this home (under `skills/`,
+  `plugins/`, `docs/` or `harnesses/`). It is the only spelling that reaches
+  such a unit when a member shares its name; `sync`, `uninstall` and `remove`
+  accept it.
 - A **bare** name resolves when exactly one installed unit has it. When
-  several do, the command is refused and lists them.
+  several do, the command is refused and lists them, each by a name that
+  addresses it alone.
 
 Two mono-repos may hold members of one name; installing the second is not
 refused. Where names are flat (an agent's skills directory, the plugin

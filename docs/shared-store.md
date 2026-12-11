@@ -42,6 +42,12 @@ The default is never inside a home. Nothing is created until an entry is
 published. A clone needs the store and the home on one volume; a home on
 another volume works and pays for a byte copy.
 
+A home records the store path each entry was materialized from. When the store
+is moved and the new path configured, `cache report` and `cache apply` look the
+entry up at the recorded path first and then in the configured store
+(`SharedStore.locate`); the report names the store it found the entry in
+(`store`) beside the recorded one (`recorded_store`).
+
 ## On-disk layout
 
 ```
