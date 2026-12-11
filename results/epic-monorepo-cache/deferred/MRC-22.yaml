@@ -52,7 +52,7 @@ findings:
     owner: epic agent
     summary: >
       Found by this ticket's new graph node on CI (ubuntu, PR #511 run
-      48668485177): `home clone --from <root> --to <dst> --cache
+      48668485177) and again locally on macOS (run 20261210-233934): `home clone --from <root> --to <dst> --cache
       repos=private` exits 1, "clone verification FAILED -- 1 path(s) reach
       outside this copy: FILE_CONTENT cache/mono-repos/hello-mono-repo.json
       (state)". The copy, its records and its private clone are left in

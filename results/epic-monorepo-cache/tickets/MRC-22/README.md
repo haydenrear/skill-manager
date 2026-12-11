@@ -28,4 +28,33 @@ Epic #463, branch `feature/mrc-22-custody` into `epic/monorepo-cache`.
 
 - Unit: `jbang RunTests.java` ALL PASSED (2090 cases), the new suite included.
 - Model: `scripts/model_currency.py --check`: (c) 0 of 30 families, 0 of 96 paths uncatalogued. No model change.
-- Graphs (via the host lock wrapper): see the PR and below.
+- Graphs, local, via the host lock wrapper (verdicts from each sweep ledger):
+
+  | graph | run | verdict |
+  | --- | --- | --- |
+  | mono-repo (with the new node) | 20261210-233934 | PASSED |
+  | mono-repo, fix OFF (GitOps, MonoRepoCustody, HomeCommand at 35f1acb2) | 20261210-235838 | FAILED: only `mono.repo.private.clone.keeps.git.work`, 5 of 6 assertions red (release deleted the clone with the stash) |
+  | home-clone | 20261210-234307 | PASSED |
+  | home-integrity | 20261210-234522 | PASSED |
+  | agentic-cache (6 GB volume) | 20261211-000123 | PASSED |
+
+- CI on PR #511, run 48669838492: unit job, test-graph mono-repo and doc-smoke
+  green. The first run (48668485177) failed the unit job on a Maven Central
+  read (`Could not read artifact descriptor for org.slf4j:slf4j-api`) and the
+  new node on MRC-22-DF-03. "Lint release signal for rebase merge" is red by
+  the `MRC-22:` commit-subject rule, as on earlier MRC ticket PRs.
+
+## Found here
+
+- MRC-22-DF-03: `home clone --cache repos=private` fails its own
+  verification (derived data `cache/mono-repos/<repo>.json` names the source
+  home), on ubuntu CI and on macOS. Deferred; the new node reads the clone and
+  its records instead of that exit code.
+
+## Graph temp homes left (not deleted)
+
+`$TMPDIR/sm-testgraph-4100656465513853703`, `sm-testgraph-mono-10586621640002952747`,
+`sm-testgraph-2260061649246335774`, `sm-testgraph-8015465372284740286`,
+`sm-testgraph-11463257362198829219`, `sm-testgraph-mono-2274758624785365851`,
+`sm-testgraph-13943720998764294075` (its project and worktree homes were on the
+released agentic-cache volume).
