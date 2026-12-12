@@ -246,7 +246,13 @@ def scrub(text: str, scratch: str) -> str:
     for p in sorted({scratch, scratch.replace("/private/var/", "/var/")}, key=len, reverse=True):
         text = text.replace(p, "<scratch>")
     text = re.sub(r"(/private)?/var/folders/\S*?/wta-pbt-[A-Za-z0-9_]*", "<scratch>", text)
-    return text.replace(str(REPO), "<worktree>")
+    # A refusal sample cut at its length limit can end mid-path: no machine path survives.
+    text = re.sub(r"(/private)?/var/folders/[^\s\"'|]*", "<tmp>", text)
+    text = text.replace(str(REPO), "<worktree>")
+    # ... nor the operator's home, even cut short.
+    import pwd
+    home = pwd.getpwuid(os.getuid()).pw_dir
+    return re.sub(re.escape(home) + r"[^\s\"'|]*", "<home>", text)
 
 
 def write_report(report: dict, out: Path) -> None:

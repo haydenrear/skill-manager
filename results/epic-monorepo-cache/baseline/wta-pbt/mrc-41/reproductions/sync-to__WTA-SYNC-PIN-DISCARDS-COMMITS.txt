@@ -1,0 +1,9 @@
+# sync-to loses work as WTA-SYNC-PIN-DISCARDS-COMMITS (MAN3-4)
+# seed 15; shrunk; topology solo
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology solo: homes root (root); focus root
+expire reflog (all) in proj/.skill-manager/skills/pbt-skill [exit 0]
+detach HEAD and commit detached-1 in proj/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT sync pbt-skill in root -> exit 0
+PRODUCT sync pbt-skill --to B in root -> exit 0 LOST commit 5ce0951de6e6 (reflog-only) as WTA-SYNC-PIN-DISCARDS-COMMITS = MAN3-4

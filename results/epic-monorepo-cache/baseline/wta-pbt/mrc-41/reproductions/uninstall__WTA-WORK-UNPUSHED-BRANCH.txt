@@ -1,0 +1,9 @@
+# uninstall loses work as WTA-WORK-UNPUSHED-BRANCH
+# seed 3; shrunk; topology worktrees
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root, w1
+drop operator file bin/cli/mytool in home w1
+PRODUCT repo release hello-mono-repo in w1 -> exit 0
+side branch side-2 with one commit in homes/w1/.skill-manager/skills/pbt-skill, switched back
+PRODUCT uninstall pbt-skill in w1 -> exit 0 LOST commit 61eea21f4570 (gone) as WTA-WORK-UNPUSHED-BRANCH

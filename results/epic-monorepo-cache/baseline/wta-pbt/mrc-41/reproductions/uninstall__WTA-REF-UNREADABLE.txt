@@ -1,0 +1,8 @@
+# uninstall loses work as WTA-REF-UNREADABLE
+# seed 2; shrunk; topology mixed
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus t1
+side branch side-1 with one commit in proj-T-1/.skill-manager/skills/pbt-skill, switched back
+corrupt ref side-1 (garbage) in proj-T-1/.skill-manager/skills/pbt-skill
+PRODUCT uninstall pbt-skill in t1 -> exit 0 LOST commit 252711129913 (gone) as WTA-REF-UNREADABLE
