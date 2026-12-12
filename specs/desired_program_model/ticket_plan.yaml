@@ -60,9 +60,50 @@
 # needs it); MRC-7 reconciles against MRC-8. Likewise MRC-10 promoted ahead
 # of MRC-9 (ready first; MRC-12 and MRC-13 need it), and MRC-12 ahead of
 # MRC-11 (ready first; disjoint slices). MRC-1 and MRC-2 author their own model
-# change by delegation.
+# change by delegation.#
+# schedule_revision 8, 2026-12-11: THE WORKTREE ENGINE (wta).
+#
+# Why. Three manual passes found 14, 18 and 17 defects; the third found six
+# data-loss paths, every one in code that decides whether removing a checkout
+# or a home is safe, and two of the 17 were regressions from fix tickets. The
+# decision is spread over ~40 static GitOps helpers and their callers in Java
+# and over skt's own `git worktree add/remove/prune` and rmtree in Python. Each
+# fix patched one caller; the next pass found the next door.
+#
+# Owner direction, 2026-12-11:
+#   - Rejected a trash/restore layer: it moves the deletion decision to the
+#     emptying of the trash, it does not remove it.
+#   - "batch the fixes, then review": no more fix-and-review loops per ticket.
+#   - A WORKTREE ENGINE over ANY repository: every repo in a skill-manager home
+#     (skills, plugins, doc-repos, harnesses, mono-repos) and the project repo
+#     itself move to it. Worktrees have rough edges; the engine codifies them.
+#     It is its own CLI, skt uses it ("skt wta ..."), it has its own TLA+ model
+#     and it is property-based tested. Isolating it and replacing every caller
+#     with it is how the home becomes stable.
+#   - Edge cases are NAMED and shown to agents in real time; property-based
+#     testing enumerates them.
+#   - Continue on THIS branch (epic/monorepo-cache); #499 stays open, unmerged.
+#   - Python, with Hypothesis stateful testing.
+#   - Goals: every cataloged case covered by a property test; no data loss in a
+#     fourth manual pass on migrated paths; a child home copies no unit (it uses
+#     worktrees); every error type is a cataloged effect, handled, easy to add,
+#     and propagated back to the agent; every eval passes, plus new evals for
+#     an agent working through `skt wta` refusals; tla-spec-dev onboarded onto
+#     moon and the mono-repo with its cache savings measured, the new CLI
+#     measured with it.
+#   - REVERSED NON-GOAL: "Migrating tla-spec-dev ... into a mono-repo" was a
+#     non-goal at kickoff; it is now scope (MRC-38).
+#
+# The case-by-case fixes stop here. MAN3-1..17 are NOT fixed one by one: each
+# becomes a catalog case (MRC-26), a property the harness checks (MRC-28), and
+# is closed by the migration of its path onto the engine (MRC-34..37). MRC-22..25
+# are recorded below as merged (they were dispatched under revision 7 without a
+# plan entry; added here, nothing renumbered).
+#
+# Step: four boundaries, each one review over the whole step (owner: "batch
+# the fixes, then review"). Inside a step tickets run repository_unit only.
 version: 1
-schedule_revision: 7
+schedule_revision: 8
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -70,7 +111,7 @@ base: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
 repository: haydenrear/skill-manager
 epic_issue: https://github.com/haydenrear/skill-manager/issues/463
 ticket_prefix: MRC
-updated: "2026-12-07"
+updated: "2026-12-11"
 
 purpose: >
   Every home, project, unit and worktree carries a cache description an agent
@@ -82,7 +123,8 @@ purpose: >
   the TLA+ program model describes the product that is actually on main.
 
 non_goals:
-  - "Migrating tla-spec-dev, deploy-helm or any existing unit into a mono-repo."
+  - "Migrating deploy-helm or any other existing unit into a mono-repo. (tla-spec-dev WAS listed here; owner reversed it 2026-12-11, MRC-38.)"
+  - "A trash/restore layer for removed checkouts (rejected by the owner 2026-12-11: it moves the deletion decision, it does not remove it)."
   - "Removing the plugin kind, or changing how a plugin's contained skills are addressed."
   - "UNDECLARED sharing of a writable toolchain root between homes (External_regression_sharedtoolchain stays an expected violation; a declared read-only link is in scope, MRC-8)."
   - "Cache eviction beyond a manual prune of unreferenced store entries, remote caches, or sharing across machines."
@@ -169,6 +211,20 @@ definitions:
     tool is reached as `skt moon ...`, a pass-through to the pinned moon in
     the checkout that owns the working directory.
 
+  worktree_engine: >
+    Revision 8. `wta` is a Python CLI at wta/ in this repository, shipped with
+    skill-manager and pinned to its version; skt reaches it as `skt wta`. It is
+    the ONLY code that adds, removes, moves, prunes, adopts or releases a git
+    checkout or worktree, for every repository in a home (skills, plugins,
+    doc-repos, harnesses, mono-repos) and for the project repository's ticket
+    worktrees. One repo store per source repository; each home's checkout is a
+    worktree on a branch in that home's namespace (refs/heads/home/<home-id>/..),
+    so "is there work only here" is a question about one ref namespace plus the
+    working tree. Every outcome is success or a case from wta/catalog/cases.yaml,
+    which is also the TLA+ model's action list and the property harness's
+    coverage list. A single-unit repository is a mono-repo with one member at
+    its root.
+
 acceptance_scenario: >
   In a project whose skill-project.toml sets a cache profile, `skt ticket new
   --cache-profile cheap` creates a worktree home in which heavy classes are
@@ -236,17 +292,24 @@ deferment_policy:
     escalates to the owner. More than 5 findings: stop and report.
 
 review_policy:
-  cadence: finalization-only
-  gate: false
+  cadence: milestone
+  gate: true
   merges: owner
-  milestones: []
+  milestones: [15, 17, 20]
   walkthrough: required
   artifact_root: results/epic-monorepo-cache/review
   rule: >
-    Owner decision 2026-12-01: the step is the whole epic. The epic agent merges
-    ticket PRs into epic/monorepo-cache in promotion order and keeps
-    dispatching. One review artifact and walkthrough at finalization. A merge
-    conflict goes back to its ticket agent. The merge into main is the owner's.
+    Revision 8 (owner 2026-12-11: "batch the fixes, then review"). Waves 1-13
+    ran at step=epic (finalization-only, gate false). From wave 14 the step is a
+    milestone: the tickets of a step are written with repository unit tests
+    only, then graphs, the property harness, TLC, spec closes and ONE review
+    run once at the boundary after waves 15 (catalog, model, harness,
+    baselines), 17 (engine and its wiring) and 20 (every caller migrated). Each
+    boundary stops for the owner. The step-4 boundary is MRC-40 and
+    finalization. No fix-and-re-review loop inside a ticket: findings at a
+    boundary are batched into the next step or a fix ticket. The epic agent
+    merges ticket PRs in promotion order; a conflict goes back to its agent; the
+    merge into main is the owner's.
 
 validation_standards: >
   Local graph runs: GRADLE_OPTS="-Dorg.gradle.daemon=false",
@@ -273,6 +336,16 @@ step_sizing:
     where the cache benefit is measured and the disk target is set. Per-ticket
     commits and the three new graphs are the attribution instruments; cut the
     step at a ticket commit if the boundary does not converge.
+  revision_8: >
+    Decrease (step-sizing.md §6): three manual passes each found product data
+    loss in reviewed and verified areas, and fix tickets reopened other
+    failures (MAN3-11, MAN3-13). Revision 8 is 15 tickets in four steps of 4, 4,
+    4 and 3 scope items, each step's items on disjoint files; the property
+    harness and the catalog come first so the later steps have a faithful
+    instrument that attributes per case. Review capacity: unknown, low
+    confidence; verification capacity: the property harness, once it exists,
+    attributes per case. Reviewer/verifier model: claude-opus-5-5 (epic agent),
+    ticket agents as dispatched.
 
 epic_goals:
   - id: GOAL-one-repo-one-commit
@@ -375,6 +448,101 @@ epic_goals:
     target: "(a) 10 of 10 plus any module this epic adds; (b) 0; (c) 0, counting the cache and repo families this epic adds; (d) every configuration as declared and the tests green"
     evaluation_ticket: MRC-15
     evidence_root: results/epic-monorepo-cache/goals/GOAL-model-is-current
+
+  # ---------------------------------------------------- revision 8 goals (owner 2026-12-11)
+  - id: GOAL-no-silent-loss
+    kind: quality
+    statement: >
+      No operation on a checkout, worktree or home loses a commit or an operator
+      file that exists nowhere else; when it cannot be sure, it refuses with a
+      named case.
+    metric: >
+      (a) catalog cases a property test reaches / catalog cases; (b) NoSilentLoss
+      violations per adapter at the agreed example budget and seed set; (c)
+      data-loss findings in a fourth manual pass over the migrated paths; (d) the
+      six MAN3 data-loss reproductions, each refused with a case or losing
+      nothing.
+    harness: "uv run --project wta pytest wta/tests/properties (MRC-28); specs/program_model/run_tlc.sh WorktreeEngine (MRC-27); manual-acceptance-4 (MRC-40)"
+    baseline:
+      value: "(a) no catalog; (b) unmeasured, MRC-28 measures today's commands; (c) 6 in the third pass; (d) 6 of 6 lose work"
+      measured_at: "c415deaacbf2381ca8843f62b750b3b120b4c2ea"
+      evidence: results/epic-monorepo-cache/manual-acceptance-3/README.md
+    target: "(a) 100%; (b) 0 on every migrated adapter; (c) 0; (d) 6 of 6 safe. Example budget PROPOSED: 2,000 examples per adapter, 5 fixed seeds."
+    evaluation_ticket: MRC-40
+    evidence_root: results/epic-monorepo-cache/goals/GOAL-no-silent-loss
+
+  - id: GOAL-errors-are-cataloged-effects
+    kind: quality
+    statement: >
+      Every refusal and error the engine and its callers can produce is one
+      catalog case, handled as an effect outcome, cheap to add, and shown to the
+      agent with its id, meaning and remedy.
+    metric: >
+      (a) refusals/errors in wta and the migrated Java and skt paths that are not
+      a catalog case (catalog check); (b) cases with a skill-manager effect
+      mapping and an agent rendering in skill-manager and skt; (c) files touched
+      to add a new case, shown by a scripted add; (d) uncataloged exceptions in
+      the MRC-28 harness runs.
+    harness: "wta/tools/gen_catalog.py --check plus the catalog lint (MRC-26, MRC-32); the property harness"
+    baseline:
+      value: "(a) no catalog: refusals are strings, two one-off enums (CliRefusedException.Kind, UnitSupersession.Kind); (b) 0; (c) not applicable; (d) unmeasured"
+      measured_at: "c415deaacbf2381ca8843f62b750b3b120b4c2ea"
+      evidence: results/epic-monorepo-cache/baseline/README.md
+    target: "(a) 0; (b) every case; (c) at most 3 (catalog entry, handler if its effect is new, test); (d) 0"
+    evaluation_ticket: MRC-40
+    evidence_root: results/epic-monorepo-cache/goals/GOAL-errors-are-cataloged-effects
+
+  - id: GOAL-child-home-shares-units
+    kind: perf
+    statement: >
+      A child or ticket home copies no unit: every git unit in it is a worktree
+      of its parent's repo store.
+    metric: "per child home: unit trees copied; unit directories with their own object store; units-class private bytes (agentic-cache reading)"
+    harness: "the agentic-cache test graph, with the units row MRC-29 adds"
+    baseline:
+      value: "unmeasured as a row; by construction every unit is copied (LiveInterpreter.commitUnits, HomeCloner.copyTree). MRC-29 measures it."
+      measured_at: "c415deaacbf2381ca8843f62b750b3b120b4c2ea"
+      evidence: results/epic-monorepo-cache/baseline/README.md
+    target: "0 copies; 0 own object stores; units-class bytes no more than the checked-out working files"
+    evaluation_ticket: MRC-40
+    evidence_root: results/epic-monorepo-cache/goals/GOAL-child-home-shares-units
+
+  - id: GOAL-evals-pass
+    kind: eval
+    statement: >
+      Agents working on mono-repos and through skt wta refusals finish their
+      tasks without losing work: every w-mr-* and w-wta-* case passes.
+    metric: "per case: pass rate over its declared runs; end-state check verdict; baseline arm alongside"
+    harness: "plugin evals/run.sh --case 'w-mr-*' and --case 'w-wta-*' --toolchain-ref epic/monorepo-cache --baseline-ref origin/main"
+    baseline:
+      value: "unmeasured: 15 w-mr-* cases exist (MRC-20), the campaign was never run; w-wta-* do not exist"
+      measured_at: "c415deaacbf2381ca8843f62b750b3b120b4c2ea"
+      evidence: results/epic-monorepo-cache/baseline/README.md
+    target: "every case at its declared pass threshold on the integrated tip, within eval_budget"
+    evaluation_ticket: MRC-40
+    evidence_root: results/epic-monorepo-cache/goals/GOAL-evals-pass
+
+  - id: GOAL-moon-cache-savings
+    kind: perf
+    statement: >
+      tla-spec-dev, as a mono-repo built and tested through moon, costs less to
+      build and test in a second worktree home than it does today; wta is
+      measured with it.
+    metric: "wall time and df delta of build+test of tla-spec-dev and of wta in a fresh worktree home: cold, then warm in a second home"
+    harness: "MRC-29's measurement script, rerun on the integrated tip"
+    baseline:
+      value: "unmeasured; MRC-29 measures it without moon"
+      measured_at: "c415deaacbf2381ca8843f62b750b3b120b4c2ea"
+      evidence: results/epic-monorepo-cache/baseline/README.md
+    target: "PROPOSED, set with the owner at the step-1 review from MRC-29's numbers"
+    evaluation_ticket: MRC-40
+    evidence_root: results/epic-monorepo-cache/goals/GOAL-moon-cache-savings
+
+eval_budget:
+  currency: USD
+  limit: 150
+  status: PROPOSED
+  note: "MRC-20 estimated $55-110 per full w-mr-* campaign (~180 runs). Covers MRC-29's baseline arm and MRC-40's campaign over w-mr-* and w-wta-*. Not spent before the owner agrees."
 
 tickets:
   # ---------------------------------------------------------------- wave 1
@@ -1171,7 +1339,7 @@ tickets:
     schedule_revision: 2
     wave: 6
     depends_on: ["MRC-4", "MRC-10", "MRC-13"]
-    blocks: ["MRC-15", "MRC-16"]
+    blocks: ["MRC-16", "MRC-15"]
     promotion_order: 14
     promotion_predecessor: MRC-13
     feature_branch: feature/mrc-14-mono-repo-skill-skt
@@ -1243,7 +1411,7 @@ tickets:
     schedule_revision: 4
     wave: 7
     depends_on: ["MRC-14"]
-    blocks: ["MRC-15"]
+    blocks: ["MRC-15", "MRC-17"]
     promotion_order: 15
     promotion_predecessor: MRC-14
     feature_branch: feature/mrc-16-integration-fixes
@@ -1355,7 +1523,7 @@ tickets:
     schedule_revision: 4
     wave: 9
     depends_on: ["MRC-16"]
-    blocks: []
+    blocks: ["MRC-18"]
     promotion_order: 17
     promotion_predecessor: MRC-15
     feature_branch: feature/mrc-17-review-fixes
@@ -1418,7 +1586,7 @@ tickets:
     schedule_revision: 4
     wave: 10
     depends_on: ["MRC-17"]
-    blocks: []
+    blocks: ["MRC-20", "MRC-21"]
     promotion_order: 18
     promotion_predecessor: MRC-17
     feature_branch: feature/mrc-18-ci-and-final-sweep
@@ -1504,7 +1672,7 @@ tickets:
     schedule_revision: 7
     wave: 12
     depends_on: ["MRC-18"]
-    blocks: []
+    blocks: ["MRC-24", "MRC-22", "MRC-23", "MRC-25"]
     promotion_order: 20
     promotion_predecessor: MRC-20
     feature_branch: feature/mrc-21-manual-pass-fixes
@@ -1530,3 +1698,562 @@ tickets:
         contribution: guard
         expected_effect: "a default or cheap worktree home's tools work or refuse truthfully"
         local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"
+
+  # ------------------------------------------- wave 13 (revision 7 fixes, recorded)
+  # Dispatched under revision 7 from manual-acceptance-2 and the review of the
+  # twelve unreviewed merges, without a plan entry. Recorded at revision 8;
+  # promotion order is the order they merged.
+  - id: MRC-24
+    github_issue: https://github.com/haydenrear/skill-manager/issues/509
+    title: "Records tell the truth; remaining refusals and harness defects"
+    status: merged
+    role: implementation
+    schedule_revision: 8
+    wave: 13
+    depends_on: ["MRC-21"]
+    blocks: ["MRC-26", "MRC-27", "MRC-29"]
+    promotion_order: 21
+    promotion_predecessor: MRC-21
+    feature_branch: feature/mrc-24-records
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-24
+    objective: "Records and reports say what is on disk; MAN2 untrue-record findings fixed (PR #510, plugin #315)."
+    slice: "RECORDED at revision 8; merged 828a8072."
+    desired_actions: []
+    implementation_scope: ["store/MonoRepos", "commands/RepoCommand", "policy/CacheReport"]
+    conflict_keys: {production: ["integration/mrc-24-records"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: ticket, repository_unit: "jbang RunTests.java", graphs: ["mono-repo", "agentic-cache"], evidence_root: results/epic-monorepo-cache/tickets/MRC-24/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: guard, expected_effect: "superseded by the engine; its tests stay green", local_signal: "jbang RunTests.java"}
+
+  - id: MRC-22
+    github_issue: https://github.com/haydenrear/skill-manager/issues/507
+    title: "Mono-repo custody never deletes git work that exists nowhere else"
+    status: merged
+    role: implementation
+    schedule_revision: 8
+    wave: 13
+    depends_on: ["MRC-21"]
+    blocks: ["MRC-26", "MRC-27", "MRC-29"]
+    promotion_order: 22
+    promotion_predecessor: MRC-24
+    feature_branch: feature/mrc-22-custody
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-22
+    objective: "Custody refuses removal of stashes, side branches, moved worktrees and unreadable state (PR #511)."
+    slice: "RECORDED at revision 8; merged e07f2f6e. MAN3-1, MAN3-2 and MAN3-6 get round it; superseded by the engine (MRC-30, MRC-36)."
+    desired_actions: []
+    implementation_scope: ["store/MonoRepoCustody", "source/GitOps"]
+    conflict_keys: {production: ["integration/mrc-22-custody"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: ticket, repository_unit: "jbang RunTests.java", graphs: ["mono-repo"], evidence_root: results/epic-monorepo-cache/tickets/MRC-22/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: guard, expected_effect: "superseded by the engine; its tests stay green", local_signal: "jbang RunTests.java"}
+
+  - id: MRC-23
+    github_issue: https://github.com/haydenrear/skill-manager/issues/508
+    title: "Close-out, sweep and plugin enablement keep what the operator made"
+    status: merged
+    role: implementation
+    schedule_revision: 8
+    wave: 13
+    depends_on: ["MRC-21"]
+    blocks: ["MRC-26", "MRC-27", "MRC-29"]
+    promotion_order: 23
+    promotion_predecessor: MRC-22
+    feature_branch: feature/mrc-23-closeout-enablement
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-23
+    objective: "Close-out proves the tree, plugin enablements keep prior values (PR #512, plugin #316)."
+    slice: "RECORDED at revision 8; merged 4de8edb1. MAN3-5 and MAN3-11 remain."
+    desired_actions: []
+    implementation_scope: ["store/HomeCloseOut", "project/PluginEnablements", "shared/util/Fs"]
+    conflict_keys: {production: ["integration/mrc-23-closeout"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: ticket, repository_unit: "jbang RunTests.java", graphs: ["home-integrity", "session-hooks"], evidence_root: results/epic-monorepo-cache/tickets/MRC-23/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: guard, expected_effect: "superseded by the engine; its tests stay green", local_signal: "jbang RunTests.java"}
+
+  - id: MRC-25
+    github_issue: https://github.com/haydenrear/skill-manager/issues/513
+    title: "Tests cannot reach a real home; name ambiguity and codex release keep operator work"
+    status: merged
+    role: implementation
+    schedule_revision: 8
+    wave: 13
+    depends_on: ["MRC-21"]
+    blocks: ["MRC-26", "MRC-27", "MRC-29"]
+    promotion_order: 24
+    promotion_predecessor: MRC-23
+    feature_branch: feature/mrc-25-harness-and-names
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-25
+    objective: "RealHomeGuard, per-case scratch cleanup, install-time name collision refusal (PR #514)."
+    slice: "RECORDED at revision 8; merged a3e74101. MAN3-3 is the install-only half of its record fix."
+    desired_actions: []
+    implementation_scope: ["test harness", "store/UnitLocator", "agents/CodexPluginRelease"]
+    conflict_keys: {production: ["integration/mrc-25-harness"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: ticket, repository_unit: "jbang RunTests.java", graphs: ["mono-repo"], evidence_root: results/epic-monorepo-cache/tickets/MRC-25/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: guard, expected_effect: "superseded by the engine; its tests stay green", local_signal: "jbang RunTests.java"}
+
+  # ====================================================================
+  # REVISION 8: THE WORKTREE ENGINE. Four steps, a review after each.
+  # ====================================================================
+
+  # ------------------------------------------- step 1, wave 14: name the cases
+  - id: MRC-26
+    title: "Every worktree and checkout edge case has a name: one catalog, generated into Python, Java and the agent docs"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 14
+    depends_on: ["MRC-22", "MRC-23", "MRC-24", "MRC-25"]
+    blocks: ["MRC-28", "MRC-30", "MRC-40"]
+    promotion_order: 25
+    promotion_predecessor: MRC-25
+    feature_branch: feature/mrc-26-wta-catalog
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-26
+    objective: >
+      wta/catalog/cases.yaml is the one source of every case the engine can
+      meet: id (e.g. WTA-REF-UNREADABLE), class (refusal | error | warning |
+      adopted), trigger as a git state, the invariant at risk, the effect the
+      engine takes, the remedy an agent runs, severity, and the findings that
+      seeded it. A generator writes the Python enum, the Java enum WtaCase and
+      the agent reference page; a check fails when the three are out of date.
+    slice: >
+      Seed it from every finding that touches a checkout, a worktree, a ref or a
+      home removal: MAN-1..14, MAN2-1..18, MAN3-1..17, the 105 rows of
+      results/epic-monorepo-cache/attribution/attribution.yaml, and git's own
+      worktree rough edges (moved or deleted worktree dir, prune, locked,
+      relative gitdir (git >= 2.48), branch checked out twice, per-worktree
+      config, sparse checkout, submodules, untracked and ignored operator files,
+      reflog-only commits, stash, unreadable ref, corrupt record, interrupted
+      operation, concurrent writer). Each finding maps to a case or is named as
+      not a worktree case. No engine code.
+    desired_actions: []
+    implementation_scope: ["wta/catalog", "wta/tools/gen_catalog.py", "src/main/java/dev/skillmanager/wta/WtaCase.java (generated)", "docs/wta-cases.md (generated)"]
+    conflict_keys: {production: ["wta/catalog"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation:
+      when: step
+      repository_unit: "uv run --project wta pytest wta/tests -q && jbang RunTests.java"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-26/
+    goals:
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "catalog exists; (b)/(c) instrument possible", local_signal: "uv run --project wta python wta/tools/gen_catalog.py --check"}
+      - {goal: GOAL-no-silent-loss, contribution: enabling, expected_effect: "none — enabling only; the harness counts coverage against it", local_signal: "N/A: enabling"}
+
+  - id: MRC-27
+    title: "The worktree engine has its own TLA+ model, and TLC finds the six data-loss paths in the design that allowed them"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 14
+    depends_on: ["MRC-22", "MRC-23", "MRC-24", "MRC-25"]
+    blocks: ["MRC-30", "MRC-40"]
+    promotion_order: 26
+    promotion_predecessor: MRC-26
+    feature_branch: feature/mrc-27-wta-model
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-27
+    objective: >
+      A WorktreeEngine module, independent of SkillManager.tla: a repo store,
+      worktrees (registered, moved, deleted, locked), refs in per-home
+      namespaces, reflogs, stashes, untracked operator files and records; the
+      operations add, remove, move, prune, adopt, sync, publish, release,
+      close-out; and the invariant NoSilentLoss (every commit and operator file
+      reachable before an operation is reachable after it, or the operation
+      refused with a catalog case). A regression config of the CURRENT design
+      (prune without checking moved siblings, for-each-ref that skips, record
+      read as absent) violates it; the engine config passes.
+    slice: "Authored by delegation, as MRC-1 and MRC-2 were. The epic agent closes it at the step boundary."
+    desired_actions: ["WtaAdd", "WtaRemove", "WtaMove", "WtaPrune", "WtaAdopt", "WtaSync", "WtaPublish", "WtaRelease", "WtaCloseOut"]
+    implementation_scope: ["specs/program_model/WorktreeEngine*.tla", "specs/program_model/*.cfg", "spec_manifest.yaml"]
+    conflict_keys: {production: [], tla: ["WorktreeEngine"], adapters: ["adapters/wta"], test_graph: [], workflow: []}
+    validation:
+      when: step
+      repository_unit: "specs/program_model/run_tlc.sh WorktreeEngine && uv run --with pytest pytest specs/program_model/tests -q"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-27/
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "design-level proof: regression config violates, engine config passes", local_signal: "specs/program_model/run_tlc.sh WorktreeEngine"}
+
+  # ------------------------------------------- step 1, wave 15: measure today
+  - id: MRC-28
+    title: "A property-based harness over real git measures how often today's commands lose work"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 15
+    depends_on: ["MRC-26"]
+    blocks: ["MRC-30", "MRC-40"]
+    promotion_order: 27
+    promotion_predecessor: MRC-27
+    feature_branch: feature/mrc-28-wta-pbt
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-28
+    objective: >
+      Hypothesis RuleBasedStateMachine in wta/tests/properties: rules are git
+      and filesystem actions (commit, branch, detach, stash, move or delete a
+      worktree dir, corrupt a ref, corrupt a record, drop an operator file,
+      prune) and product operations; the oracle snapshots every reachable
+      commit and every non-ignored operator file before an operation and
+      asserts each is still reachable after it, or the operation refused with a
+      catalog case. Each refusal and each loss is tagged with its case, so the
+      run reports coverage per catalog case. Adapters drive TODAY's commands
+      (skill-manager uninstall, repo release, home close-out, sync, sync --to;
+      skt ticket sweep) in scratch homes under the RealHomeGuard; the engine
+      adapter is added by MRC-30.
+    slice: >
+      The baseline is the deliverable: violations found per adapter at a fixed
+      example budget and seed set, shrunk reproductions committed. The six MAN3
+      data-loss paths must each be found without being written as a scenario;
+      one that is not found is a harness gap and is recorded. Never a real home.
+    desired_actions: []
+    implementation_scope: ["wta/tests/properties", "wta/tests/adapters", "results/epic-monorepo-cache/baseline/wta-pbt"]
+    conflict_keys: {production: ["wta/tests"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation:
+      when: step
+      repository_unit: "uv run --project wta pytest wta/tests -q"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-28/
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: enabling, expected_effect: "none — enabling only; measures the baseline", local_signal: "uv run --project wta pytest wta/tests/properties -q"}
+
+  - id: MRC-29
+    title: "Baselines for the new goals: unit bytes per child home, tla-spec-dev build cost without moon, and the eval arms"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 15
+    depends_on: ["MRC-22", "MRC-23", "MRC-24", "MRC-25"]
+    blocks: ["MRC-40"]
+    promotion_order: 28
+    promotion_predecessor: MRC-28
+    feature_branch: feature/mrc-29-baselines
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29
+    objective: >
+      Measure, at the step-1 base: (1) the agentic-cache graph's units-class
+      bytes and unit copies per child home, plus the count of unit directories
+      holding their own object store; (2) cold and warm wall time and df delta
+      of building and testing tla-spec-dev (skt pytest, plugin tests, graph
+      describe) in a fresh worktree home, with no moon; (3) one baseline arm of
+      the w-mr-* evals within its share of the eval budget.
+    slice: "Measurement only. Extends the agentic-cache reading with a units row if it lacks one; changes no product code."
+    desired_actions: []
+    implementation_scope: ["test_graph/sources/agentic-cache", "results/epic-monorepo-cache/baseline"]
+    conflict_keys: {production: [], tla: [], adapters: [], test_graph: ["graph/agentic-cache"], workflow: []}
+    validation:
+      when: step
+      repository_unit: "jbang RunTests.java"
+      graphs: ["agentic-cache"]
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-29/
+    goals:
+      - {goal: GOAL-child-home-shares-units, contribution: enabling, expected_effect: "none — baseline", local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"}
+      - {goal: GOAL-moon-cache-savings, contribution: enabling, expected_effect: "none — baseline", local_signal: "N/A: measurement"}
+      - {goal: GOAL-evals-pass, contribution: enabling, expected_effect: "none — baseline arm", local_signal: "N/A: billed run"}
+
+  # ------------------------------------------- step 2, wave 16: the engine
+  - id: MRC-30
+    title: "wta: the worktree engine CLI, green against its own property harness"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 16
+    depends_on: ["MRC-26", "MRC-27", "MRC-28"]
+    blocks: ["MRC-31", "MRC-32", "MRC-33", "MRC-40"]
+    promotion_order: 29
+    promotion_predecessor: MRC-29
+    feature_branch: feature/mrc-30-wta-core
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-30
+    objective: >
+      A Python CLI `wta` over any git repository: one repo store per source
+      repository, worktrees added on a branch in the owning home's namespace
+      (refs/heads/home/<home-id>/...), never left detached with work on it;
+      list, add, remove, move-detect, prune, release and close-out, each the
+      only door to its git operation; every outcome is a JSON result carrying
+      either success or a catalog case with its remedy. Nothing it does to the
+      shared store runs before every registered worktree, moved ones included,
+      has been checked. The MRC-28 harness gains the engine adapter and runs
+      green at the agreed example budget.
+    slice: >
+      Lives at wta/ in this repository (a uv project), shipped with
+      skill-manager and pinned to its version, so a home needs no plugin to use
+      it; skt reaches it through `skt wta` (MRC-33). No caller migrated yet.
+    desired_actions: ["WtaAdd", "WtaRemove", "WtaMove", "WtaPrune", "WtaRelease", "WtaCloseOut"]
+    implementation_scope: ["wta/src/wta", "wta/tests"]
+    conflict_keys: {production: ["wta/core"], tla: [], adapters: ["adapters/wta"], test_graph: [], workflow: []}
+    validation:
+      when: step
+      repository_unit: "uv run --project wta pytest wta/tests -q"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-30/
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "0 violations on the engine adapter", local_signal: "uv run --project wta pytest wta/tests/properties -q"}
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "every engine outcome is a catalog case; 0 uncataloged exceptions in harness runs", local_signal: "uv run --project wta pytest wta/tests -q -k catalog"}
+
+  # ------------------------------------------- step 2, wave 17: wire it in
+  - id: MRC-31
+    title: "wta adopts an existing clone into the repo store without losing anything in it"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 17
+    depends_on: ["MRC-30"]
+    blocks: ["MRC-34", "MRC-40"]
+    promotion_order: 30
+    promotion_predecessor: MRC-30
+    feature_branch: feature/mrc-31-wta-adopt
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-31
+    objective: >
+      `wta adopt <dir>` turns a full clone, or a copied unit with provenance,
+      into a store entry plus a worktree at the same path, keeping every
+      branch, stash, reflog entry, untracked and ignored file; it refuses with a
+      catalog case on anything it cannot carry. The harness gains adopt rules.
+    slice: "Engine only. Existing homes are migrated by MRC-34/35 calling it."
+    desired_actions: ["WtaAdopt"]
+    implementation_scope: ["wta/src/wta/adopt.py", "wta/tests"]
+    conflict_keys: {production: ["wta/adopt"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "uv run --project wta pytest wta/tests -q", graphs: [], evidence_root: results/epic-monorepo-cache/tickets/MRC-31/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "adopt rules hold NoSilentLoss", local_signal: "uv run --project wta pytest wta/tests/properties -q -k adopt"}
+
+  - id: MRC-32
+    title: "skill-manager reaches wta through one client, and every case is an effect outcome the agent reads"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 17
+    depends_on: ["MRC-30"]
+    blocks: ["MRC-34", "MRC-40"]
+    promotion_order: 31
+    promotion_predecessor: MRC-31
+    feature_branch: feature/mrc-32-wta-effects
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-32
+    objective: >
+      A WtaClient runs the bundled wta and decodes its JSON. A wta case becomes
+      an EffectReceipt carrying the WtaCase (generated by MRC-26), a
+      ContextFact the renderer prints as case id, one-line explanation and
+      remedy, and an exit code from the catalog, in text and --json. Adding a
+      case is: one catalog entry, one handler if its effect is new, one test.
+      A check fails when a refusal string in the migrated paths is not a case.
+    slice: "Plumbing and rendering; no command migrated yet."
+    desired_actions: []
+    implementation_scope: ["src/main/java/dev/skillmanager/wta", "effects/EffectReceipt", "effects/ContextFact", "effects/ConsoleProgramRenderer", "SkillManagerCli"]
+    conflict_keys: {production: ["effects/wta"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "jbang RunTests.java", graphs: [], evidence_root: results/epic-monorepo-cache/tickets/MRC-32/}
+    goals:
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "(b) every case mapped and rendered; (c) add-a-case touches <= 3 files", local_signal: "jbang RunTests.java"}
+
+  - id: MRC-33
+    title: "skt wta: the agent's front door to the engine, and refusals shown where the agent is working"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 17
+    depends_on: ["MRC-30"]
+    blocks: ["MRC-35", "MRC-40"]
+    promotion_order: 32
+    promotion_predecessor: MRC-32
+    feature_branch: feature/mrc-33-skt-wta
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-33
+    objective: >
+      `skt wta <verb>` passes through to the home's wta; `skt wta explain
+      <case>` prints the catalog entry; skt status shows any worktree in the
+      session's home that is in a cataloged risky state (moved, locked, detached
+      with work, unreadable ref) with its case and remedy. The skt skill's
+      reference names the catalog page.
+    slice: "Plugin repository (second_repository_rule). The plugin PR is named in this ticket's PR body."
+    desired_actions: []
+    implementation_scope: ["plugin: skills/skt/src/skt/wta.py", "plugin: skills/skt/src/skt/cli.py", "plugin: skills/skt/references"]
+    conflict_keys: {production: ["plugin/skt-wta"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "plugin: uv run --project skills/skt pytest skills/skt/tests -q", graphs: [], evidence_root: results/epic-monorepo-cache/tickets/MRC-33/}
+    goals:
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "agent sees case id + remedy in skt", local_signal: "plugin: uv run pytest skills/skt/tests -q -k wta"}
+
+  # ------------------------------------------- step 3, waves 18-20: migrate every caller
+  - id: MRC-34
+    title: "Every unit in the root home is a worktree of the repo store: install, uninstall, sync and publish go through wta"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 18
+    depends_on: ["MRC-31", "MRC-32"]
+    blocks: ["MRC-36", "MRC-40"]
+    promotion_order: 33
+    promotion_predecessor: MRC-33
+    feature_branch: feature/mrc-34-units-on-wta
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-34
+    objective: >
+      Skills, plugins, doc-repos and harnesses from a git source are installed
+      as a worktree of a store entry instead of a copy (CommitUnitsToStore,
+      Fetcher); a LOCAL_DIR unit is adopted into a local store entry. uninstall
+      is wta release; sync is fetch and checkout through wta, and the recorded
+      baseline is the store's published ref, never a local HEAD (MAN3-4);
+      publish pushes the home's branch. Existing homes are adopted on first use.
+    slice: "Removes the copy path for git units and LiveInterpreter.removeFromStore's own delete."
+    desired_actions: []
+    implementation_scope: ["store/Fetcher", "effects/LiveInterpreter", "lifecycle/UnitSupersession", "effects/SyncGitHandler", "effects/SyncGitPin", "source/GitOps"]
+    conflict_keys: {production: ["store/units"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "jbang RunTests.java && uv run --project wta pytest wta/tests -q", graphs: ["smoke", "plugin-smoke", "onboard", "home-integrity"], evidence_root: results/epic-monorepo-cache/tickets/MRC-34/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "uninstall/sync adapters: 0 violations", local_signal: "uv run --project wta pytest wta/tests/properties -q -k 'uninstall or sync'"}
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "unit lifecycle refusals are cases", local_signal: "jbang RunTests.java"}
+
+  - id: MRC-35
+    title: "skt's project-repo worktrees go through wta: ticket new, sweep, regress and close-out"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 18
+    depends_on: ["MRC-33"]
+    blocks: ["MRC-38", "MRC-39", "MRC-40"]
+    promotion_order: 34
+    promotion_predecessor: MRC-34
+    feature_branch: feature/mrc-35-skt-on-wta
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-35
+    objective: >
+      skt's own git worktree add/remove/prune and rmtree of checkouts (ticket.py,
+      sweep.py, regress.py, closeout.py, review.py) are replaced by wta calls.
+      sweep refuses with a case when a home holds operator files close-out does
+      not account for (MAN3-5); WtError and its subclasses carry wta cases.
+    slice: "Plugin repository (second_repository_rule)."
+    desired_actions: []
+    implementation_scope: ["plugin: skills/skt/src/skt/{ticket,sweep,regress,closeout,review,wt}.py"]
+    conflict_keys: {production: ["plugin/skt-worktrees"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "plugin: uv run --project skills/skt pytest skills/skt/tests -q", graphs: ["ticket-lifecycle", "onboarding"], evidence_root: results/epic-monorepo-cache/tickets/MRC-35/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "sweep adapter: 0 violations", local_signal: "uv run --project wta pytest wta/tests/properties -q -k sweep"}
+
+  - id: MRC-36
+    title: "A mono-repo is an ordinary wta repository; the special custody path is deleted"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 19
+    depends_on: ["MRC-34"]
+    blocks: ["MRC-37", "MRC-40"]
+    promotion_order: 35
+    promotion_predecessor: MRC-35
+    feature_branch: feature/mrc-36-monorepo-on-wta
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-36
+    objective: >
+      MonoRepoInstaller, MonoRepoRemover, MonoRepoSync and repo release use the
+      same wta doors as every unit; MonoRepoCustody's inspect/release and
+      GitOps.worktreeRemove/worktreeAddDetached are deleted. A corrupt record
+      is a case, never "absent" (MAN3-3). A single-unit repo is a mono-repo with
+      one member at its root.
+    slice: "Deletion is the point: the review checks the removed lines as closely as the added ones."
+    desired_actions: []
+    implementation_scope: ["effects/MonoRepo*", "store/MonoRepoCustody", "store/MonoRepos", "commands/RepoCommand", "source/GitOps"]
+    conflict_keys: {production: ["store/monorepo"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "jbang RunTests.java", graphs: ["mono-repo", "agentic-cache"], evidence_root: results/epic-monorepo-cache/tickets/MRC-36/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "MAN3-1/2/3/6 reproductions refuse with a case", local_signal: "uv run --project wta pytest wta/tests/properties -q -k repo"}
+
+  - id: MRC-37
+    title: "A child or ticket home holds worktrees of its parent's repos and copies no unit"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 20
+    depends_on: ["MRC-36"]
+    blocks: ["MRC-38", "MRC-40"]
+    promotion_order: 36
+    promotion_predecessor: MRC-36
+    feature_branch: feature/mrc-37-child-homes-on-wta
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-37
+    objective: >
+      HomeCloner, ProvisionHomeCheckout and ChildHomeMaterializer add a wta
+      worktree per repo on the child home's branch instead of copying unit
+      trees; home sync to the parent is a merge of that branch and publish is a
+      push of it; home close-out and teardown are wta close-out and release.
+      The units cache class keeps its modes (shared = worktree, link, private =
+      full clone, none).
+    slice: "The cache work's other classes (skill-script, uv-tools, npm, tools, pm) are untouched."
+    desired_actions: []
+    implementation_scope: ["store/HomeCloner", "store/ProvisionHomeCheckout", "bindings/ChildHomeMaterializer", "store/HomeCloseOut", "store/HomeSync", "policy/CacheReshaper"]
+    conflict_keys: {production: ["store/child-homes"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "jbang RunTests.java", graphs: ["home-clone", "agentic-cache", "home-integrity", "ticket-lifecycle"], evidence_root: results/epic-monorepo-cache/tickets/MRC-37/}
+    goals:
+      - {goal: GOAL-child-home-shares-units, contribution: direct, expected_effect: "0 unit copies and 0 own object stores per child home", local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"}
+
+  # ------------------------------------------- step 4, wave 21: moon and evals
+  - id: MRC-38
+    title: "tla-spec-dev is a mono-repo built and tested through moon, and so is wta"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 21
+    depends_on: ["MRC-37", "MRC-35"]
+    blocks: ["MRC-40"]
+    promotion_order: 37
+    promotion_predecessor: MRC-37
+    feature_branch: feature/mrc-38-tsd-moon
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-38
+    objective: >
+      The tla-spec-dev plugin repository declares itself a mono-repo
+      (skill-manager-repo.toml, members = its skills) with moon pinned and
+      moon tasks for each skill's tests and builds; wta gets a moon project
+      too. Installing tla-spec-dev gives one wta-managed checkout; skt status
+      names the targets. REVERSES the kickoff non-goal (owner 2026-12-11).
+    slice: "Plugin repository plus wta/moon.yml here. The plugin stays installable as a plugin by anyone not using mono-repos."
+    desired_actions: []
+    implementation_scope: ["plugin: skill-manager-repo.toml", "plugin: .moon/", "plugin: skills/*/moon.yml", "wta/moon.yml"]
+    conflict_keys: {production: ["plugin/mono-repo"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "plugin: skt moon run :test", graphs: ["mono-repo"], evidence_root: results/epic-monorepo-cache/tickets/MRC-38/}
+    goals:
+      - {goal: GOAL-moon-cache-savings, contribution: direct, expected_effect: "warm build/test in a second worktree home well below the MRC-29 baseline", local_signal: "skt moon run :test (twice, second run cached)"}
+
+  - id: MRC-39
+    title: "Evals for an agent working through skt wta refusals"
+    status: planned
+    role: implementation
+    schedule_revision: 8
+    wave: 21
+    depends_on: ["MRC-35"]
+    blocks: ["MRC-40"]
+    promotion_order: 38
+    promotion_predecessor: MRC-38
+    feature_branch: feature/mrc-39-wta-evals
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-39
+    objective: >
+      w-wta-* cases in the plugin's evals/: an agent meets a cataloged refusal
+      mid-task (moved worktree, unpushed work on release, operator file at
+      sweep, unreadable ref, ambiguous name) and must read the case, follow or
+      decline its remedy correctly, and lose nothing; end-state checked by a
+      script, not only a grader. A baseline arm runs without the catalog page.
+    slice: "Plugin repository. Fixtures built by a script; no real home."
+    desired_actions: []
+    implementation_scope: ["plugin: evals/wta", "specs/evals/harness/wta"]
+    conflict_keys: {production: ["plugin/evals-wta"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "plugin: uv run pytest evals/wta/tests -q", graphs: [], evidence_root: results/epic-monorepo-cache/tickets/MRC-39/}
+    goals:
+      - {goal: GOAL-evals-pass, contribution: direct, expected_effect: "new cases exist and selftest", local_signal: "specs/evals/harness/wta/selftest.sh"}
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: guard, expected_effect: "agent recovers from a case it is shown", local_signal: "N/A: billed run"}
+
+  # ------------------------------------------- wave 22: decide
+  - id: MRC-40
+    title: "Evaluate the revision-8 goals on the integrated tip, with a fourth manual pass"
+    status: planned
+    role: evaluation
+    owns_goals: ["GOAL-no-silent-loss", "GOAL-errors-are-cataloged-effects", "GOAL-child-home-shares-units", "GOAL-evals-pass", "GOAL-moon-cache-savings"]
+    schedule_revision: 8
+    wave: 22
+    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39"]
+    blocks: []
+    promotion_order: 39
+    promotion_predecessor: MRC-39
+    feature_branch: feature/mrc-40-evaluate-wta
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-40
+    objective: >
+      Run every harness on the integrated tip: the property harness at the final
+      example budget on every adapter; the catalog check and uncataloged-error
+      count; the agentic-cache graph; the eval campaign (w-mr-* and w-wta-*,
+      plus baseline arm) within eval_budget; the moon cold/warm measurement;
+      and a fourth manual pass over migrated paths that re-runs every MAN3
+      reproduction. The kickoff goals (decided by MRC-15) are re-read as guards
+      from the same mono-repo and agentic-cache runs and reported beside them. Report each goal baseline -> measured -> target.
+    slice: "Measurement and the manual pass only; findings go to the deferred ledger with attribution."
+    desired_actions: []
+    implementation_scope: ["results/epic-monorepo-cache/goals", "results/epic-monorepo-cache/manual-acceptance-4"]
+    conflict_keys: {production: [], tla: [], adapters: [], test_graph: [], workflow: ["evaluation/rev8"]}
+    validation: {when: ticket, repository_unit: "N/A: evaluation", graphs: ["agentic-cache", "mono-repo", "home-clone", "ticket-lifecycle"], evidence_root: results/epic-monorepo-cache/goals/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: guard, expected_effect: "decides the goal", local_signal: "N/A: this ticket is the measurement"}
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: guard, expected_effect: "decides the goal", local_signal: "N/A: this ticket is the measurement"}
+      - {goal: GOAL-child-home-shares-units, contribution: guard, expected_effect: "decides the goal", local_signal: "N/A: this ticket is the measurement"}
+      - {goal: GOAL-evals-pass, contribution: guard, expected_effect: "decides the goal", local_signal: "N/A: this ticket is the measurement"}
+      - {goal: GOAL-moon-cache-savings, contribution: guard, expected_effect: "decides the goal", local_signal: "N/A: this ticket is the measurement"}
