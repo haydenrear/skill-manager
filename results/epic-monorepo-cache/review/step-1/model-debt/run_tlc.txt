@@ -1,0 +1,15 @@
+AS DECLARED      WorktreeEngine.cfg declared=pass got=pass distinct_states=663522 seconds=270
+AS DECLARED      WorktreeEngine_budget4.cfg declared=pass got=pass distinct_states=12088943 seconds=5574
+AS DECLARED      WorktreeEngine_probe_reach.cfg declared=probe-14-violations:ProbeNeverResumes got=violation (ProbeNeverInterrupted,ProbeNeverRefusesCorrupt,ProbeNeverRefusesFile,ProbeNeverRefusesMissing,ProbeNeverRefusesMoved,ProbeNeverRefusesOwnBranch,ProbeNeverRefusesReflogOnly,ProbeNeverRefusesStash,ProbeNeverRefusesSyncAhead,ProbeNeverRefusesUncommitted,ProbeNeverRefusesUnique,ProbeNeverRefusesUnreadable,ProbeNeverResumes,ProbeTheStoreIsNeverRemoved) distinct_states=2913 seconds=2
+AS DECLARED      WorktreeEngine_probe_twohome.cfg declared=probe-2-violations:ProbePruneNeverSucceeds got=violation (ProbePruneNeverSucceeds,ProbeRemoveNeverSucceeds) distinct_states=4771 seconds=3
+AS DECLARED      WorktreeEngine_regression_absentrecord.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=1229 seconds=1
+AS DECLARED      WorktreeEngine_regression_headbaseline.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=821 seconds=1
+AS DECLARED      WorktreeEngine_regression_headreflog.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=1268 seconds=1
+AS DECLARED      WorktreeEngine_regression_ownbranch.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=1396 seconds=1
+AS DECLARED      WorktreeEngine_regression_siblingprune.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=4551 seconds=2
+AS DECLARED      WorktreeEngine_regression_skipref.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=7775 seconds=1
+AS DECLARED      WorktreeEngine_regression_unitsscope.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=28 seconds=1
+AS DECLARED      WorktreeEngine_regression.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=28 seconds=1
+configurations run: 12; TLC logs: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-model/results/epic-monorepo-cache/review/step-1/model-debt
+RUN_TLC_SLOW=1 RUN_TLC_LOG_DIR="$PWD/$D" bash specs/program_model/run_tlc.sh   7219.76s user 38.64s system 123% cpu 1:37:40.49 total
+exit 0

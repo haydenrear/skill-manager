@@ -455,10 +455,20 @@ validation:
 # back to what shipped and reproduces one of the six MAN3 data-loss paths
 # (results/epic-monorepo-cache/manual-acceptance-3/); _regression flips all
 # six. Measurements: results/epic-monorepo-cache/tickets/MRC-27/.
+# Model debt (step-1 review A2-A7; results/epic-monorepo-cache/review/step-1/
+# model-debt/) added: a branch outside the namespace and the seventh switch,
+# BranchScope (_regression_ownbranch, MRC-28's uninstall loss); no moved-vs-
+# gone oracle (WTA-WT-MISSING); a two-step release that can be interrupted
+# and is resumed (WTA-OP-INTERRUPTED, OperationsAreAtomic,
+# ResumeComesFirst); uncommitted edits (WTA-WORK-UNCOMMITTED); one
+# store-wide stash; _probe_twohome (remove and prune succeed); _budget4,
+# whose `slow:` key makes run_tlc.sh skip it unless RUN_TLC_SLOW=1.
 # ---------------------------------------------------------------------------
 slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine.cfg,                           expectation: pass}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_reach.cfg,               expectation: "probe-8-violations:ProbeTheStoreIsNeverRemoved"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_budget4.cfg,                   expectation: "pass", slow: "UserBudget 4; RUN_TLC_SLOW=1; 12,088,943 states, 5574 s (1 worker, 2026-12-12)"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_reach.cfg,               expectation: "probe-14-violations:ProbeNeverResumes"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_twohome.cfg,             expectation: "probe-2-violations:ProbePruneNeverSucceeds"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression.cfg,                expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_skipref.cfg,        expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_siblingprune.cfg,   expectation: "regression-fails:NoSilentLoss"}
@@ -466,6 +476,7 @@ slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headbaseline.cfg,   expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unitsscope.cfg,     expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headreflog.cfg,     expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_ownbranch.cfg,      expectation: "regression-fails:NoSilentLoss"}
 
 notes:
   direction: >-

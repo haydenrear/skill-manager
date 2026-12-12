@@ -1,0 +1,9 @@
+# Regression counterexamples: the actions of each trace (from the .out files)
+WorktreeEngine_regression_absentrecord: Initial WtaAdd UserEdit UserCorruptRecord WtaCloseOut
+WorktreeEngine_regression_headbaseline: Initial WtaAdd UserCommit WtaSyncPlain WtaSyncPin
+WorktreeEngine_regression_headreflog: Initial WtaAdd UserCommitSide UserResetSide WtaRelease
+WorktreeEngine_regression_ownbranch: Initial WtaAdd UserCommitOwnBranch WtaRemove WtaRelease
+WorktreeEngine_regression_siblingprune: Initial WtaAdd WtaAdd UserCommitDetached WtaMove WtaRemove
+WorktreeEngine_regression_skipref: Initial WtaAdd UserCommit UserExpireReflogs UserCorruptRef WtaRelease
+WorktreeEngine_regression_unitsscope: Initial UserDropFile WtaCloseOut
+WorktreeEngine_regression: Initial UserDropFile WtaCloseOut

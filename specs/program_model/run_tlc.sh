@@ -12,6 +12,9 @@ set -euo pipefail
 #                                configuration; exits non-zero if any did not
 #                                behave as declared. Full TLC output goes to
 #                                $RUN_TLC_LOG_DIR (default: a new temp directory).
+#                                A row that also carries `slow: <note>` is
+#                                skipped (SKIPPED SLOW, not a failure) unless
+#                                RUN_TLC_SLOW=1.
 #
 # The second form is the declared local signal of a slice module, e.g.
 # `specs/program_model/run_tlc.sh WorktreeEngine` (MRC-27, #516).
@@ -56,6 +59,11 @@ if [ "$#" -eq 1 ]; then
     if [ -z "$expectation" ]; then
       echo "UNDECLARED       $cfg (no row in spec_manifest.yaml)"
       failed=1
+      continue
+    fi
+    if grep -E "cfg: *$cfg *," "$manifest" | head -1 | grep -q "slow:" \
+       && [ "${RUN_TLC_SLOW:-0}" != 1 ]; then
+      echo "SKIPPED SLOW     $cfg declared=$expectation (set RUN_TLC_SLOW=1 to run it)"
       continue
     fi
     flags=()
