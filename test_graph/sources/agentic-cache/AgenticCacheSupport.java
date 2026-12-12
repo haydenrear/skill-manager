@@ -1046,6 +1046,98 @@ final class AgenticCacheSupport {
         return steps.get(steps.size() - 1);
     }
 
+    // ------------------------------------------------------------- units row
+
+    /** Where a home keeps unit trees: the four unit kinds, then mono-repo checkouts. */
+    static final List<String> UNIT_ROOTS = List.of("skills", "plugins", "docs", "harnesses", "repos");
+
+    /**
+     * The units row of one child home (MRC-29, #518; GOAL-child-home-shares-units):
+     * how many unit trees the home holds a COPY of, how many hold their own git
+     * object store, and what the units class weighs.
+     *
+     * <p>Per directory {@code <root>/<name>} under {@link #UNIT_ROOTS}:
+     * <ul>
+     *   <li>a symbolic link is {@code linked}: the tree is somebody else's;</li>
+     *   <li>a {@code .git} FILE ({@code gitdir: ...}) is a {@code worktree} of a
+     *       repo store elsewhere: its files are a checkout, not a copy;</li>
+     *   <li>a {@code .git} DIRECTORY is an {@code own_object_store}, and the tree
+     *       is a copy (a clone of a clone is still a copy);</li>
+     *   <li>no {@code .git} at all is a plain copied tree.</li>
+     * </ul>
+     * {@code unit_trees_copied} counts the last two together. Bytes are apparent
+     * sizes of regular files (never {@code du}); the units class's PRIVATE
+     * bytes come from the extent probe's census and are read beside this row.
+     */
+    static Map<String, Object> unitsRow(Path store) throws IOException {
+        long dirs = 0, copied = 0, ownStores = 0, worktrees = 0, linked = 0;
+        long apparent = 0, objectStoreApparent = 0;
+        Map<String, Object> perRoot = new LinkedHashMap<>();
+        List<Map<String, Object>> units = new ArrayList<>();
+        for (String rootName : UNIT_ROOTS) {
+            Path dir = store.resolve(rootName);
+            long here = 0;
+            for (String name : ArtifactDagSupport.names(dir)) {
+                Path unit = dir.resolve(name);
+                if (!Files.isDirectory(unit)) continue;
+                here++;
+                dirs++;
+                Path git = unit.resolve(".git");
+                String shape;
+                long bytes = 0, storeBytes = 0;
+                if (Files.isSymbolicLink(unit)) {
+                    shape = "linked";
+                    linked++;
+                } else {
+                    bytes = apparentBytes(unit);
+                    if (Files.isDirectory(git, LinkOption.NOFOLLOW_LINKS)) {
+                        shape = "own_object_store";
+                        ownStores++;
+                        copied++;
+                        storeBytes = apparentBytes(git);
+                    } else if (Files.isRegularFile(git, LinkOption.NOFOLLOW_LINKS)) {
+                        shape = "worktree";
+                        worktrees++;
+                    } else {
+                        shape = "copied";
+                        copied++;
+                    }
+                }
+                apparent += bytes;
+                objectStoreApparent += storeBytes;
+                Map<String, Object> each = new LinkedHashMap<>();
+                each.put("path", rootName + "/" + name);
+                each.put("shape", shape);
+                each.put("apparent_bytes", bytes);
+                each.put("object_store_apparent_bytes", storeBytes);
+                units.add(each);
+            }
+            perRoot.put(rootName, here);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("home", store.toString());
+        out.put("unit_dirs", dirs);
+        out.put("unit_trees_copied", copied);
+        out.put("own_object_stores", ownStores);
+        out.put("worktrees", worktrees);
+        out.put("linked", linked);
+        out.put("apparent_bytes", apparent);
+        out.put("object_store_apparent_bytes", objectStoreApparent);
+        out.put("dirs_per_root", perRoot);
+        out.put("units", units);
+        return out;
+    }
+
+    private static long apparentBytes(Path dir) throws IOException {
+        long total = 0;
+        try (var walk = Files.walk(dir)) {
+            for (Path p : (Iterable<Path>) walk::iterator) {
+                if (Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) total += Files.size(p);
+            }
+        }
+        return total;
+    }
+
     // ------------------------------------------------------------- git
 
     /** The commit this run measured, and whether the tree was clean. */
