@@ -24,7 +24,7 @@ public enum WtaCase {
             "A loose ref or HEAD exists but git cannot read it: `chmod 000 .git/refs/heads/<b>`, or the file holds `not-a-sha`. `git for-each-ref` prints 'warning: ignoring broken ref' and exits 0; `git rev-parse HEAD` fails.",
             "Refuse. The ref's commits are counted as possibly held nowhere else; nothing is removed, pruned or released. `show` prints 'cannot say' for the ref, never '(detached)' or 'no branches'.",
             "Make the ref readable again (`chmod u+r <checkout>/.git/refs/heads/<b>`), or inspect it (`git -C <checkout> fsck`) and, only if you decide its commits are not wanted, delete it with `git -C <checkout> update-ref -d <ref>`. Then re-run.",
-            List.of("remove", "prune", "release", "close-out", "sync", "show")),
+            List.of("add", "remove", "prune", "sync", "release", "close-out", "show")),
     WORK_UNPUSHED_BRANCH(
             "WTA-WORK-UNPUSHED-BRANCH",
             CaseClass.REFUSAL,
@@ -32,9 +32,9 @@ public enum WtaCase {
             "NoSilentLoss",
             "a local branch or tag holds commits no remote and no merge target has",
             "`git rev-list <branch-or-tag> --not --remotes <merge-target>` is non-empty for some local branch or tag -- including a branch in this home's refs/heads/home/<home-id>/ namespace, or any branch of a private clone with its own object store.",
-            "Refuse. Nothing is removed; the branches and their first unique commit are named.",
+            "Refuse. Nothing is removed; the branches and their first unique commit are named. This is a removal case: a sync never deletes a branch, and commits a sync would strand on HEAD are WTA-SYNC-PIN-DISCARDS-COMMITS.",
             "Push each named branch (`git -C <checkout> push <remote> <branch>`), or merge it into the merge target, or -- if it is not wanted -- delete it yourself (`git -C <checkout> branch -D <branch>`, `git tag -d <tag>`). Then re-run.",
-            List.of("remove", "release", "close-out", "sync")),
+            List.of("remove", "prune", "release", "close-out")),
     WORK_STASH(
             "WTA-WORK-STASH",
             CaseClass.REFUSAL,
@@ -54,7 +54,7 @@ public enum WtaCase {
             "A commit appears in `git reflog show HEAD` or `git reflog show <branch>` and is reachable from no ref: e.g. `git reset --hard HEAD~1` after committing, or `git update-ref refs/heads/<b> <older>`.",
             "Refuse. Every reflog (HEAD's and each branch's) is read; the commit and the reflog entry holding it are named.",
             "Keep it on a branch (`git -C <checkout> branch rescue/<sha> <sha>`, then push), or -- if it is not wanted -- expire it: `git -C <checkout> reflog delete <ref>@{n}` (or `git reflog expire --expire-unreachable=now <ref>`). `git branch -D` does not clear a reflog entry.",
-            List.of("remove", "release", "close-out")),
+            List.of("remove", "prune", "release", "close-out")),
     WORK_DETACHED_COMMITS(
             "WTA-WORK-DETACHED-COMMITS",
             CaseClass.REFUSAL,
@@ -62,7 +62,7 @@ public enum WtaCase {
             "NoSilentLoss",
             "a worktree's detached HEAD holds commits on no branch",
             "A worktree (this one, or another worktree of the same store) has a detached HEAD whose commits are reachable from no branch, tag or remote: `git -C <worktree> commit` after `git checkout --detach`.",
-            "Refuse. The HEAD of EVERY registered worktree of the store is read, not only the current one; the worktree and its commit are named.",
+            "Refuse. The HEAD of EVERY registered worktree of the store is read, not only the current one; the worktree and its commit are named. This is a removal case: a sync that would move a detached HEAD off its commits names WTA-SYNC-PIN-DISCARDS-COMMITS.",
             "Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.",
             List.of("remove", "release", "close-out", "prune")),
     WORK_UNCOMMITTED(
@@ -134,17 +134,17 @@ public enum WtaCase {
             "`git -C <checkout> rev-parse --git-dir` fails: the `.git` file or directory is missing, unreadable, or points nowhere, yet the directory holds files.",
             "Refuse. A directory git cannot answer about is never read as clean; nothing in it is deleted.",
             "Find out what the directory is (`ls -la <checkout>`, `cat <checkout>/.git`). Repair it (see WTA-WT-ORPHANED), or move its files out yourself, then re-run.",
-            List.of("remove", "release", "close-out", "sync", "show", "adopt")),
+            List.of("remove", "move", "prune", "adopt", "sync", "release", "close-out", "show")),
     GIT_QUERY_FAILED(
             "WTA-GIT-QUERY-FAILED",
             CaseClass.REFUSAL,
             Severity.DATA_LOSS,
             "CannotSayRefuses",
             "a git query the engine relies on failed or warned",
-            "A git command used to answer a custody question exits non-zero, or exits 0 with a warning on stderr: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), a broken ref warning.",
+            "A git command used to answer a custody question exits non-zero, or exits 0 with a warning on stderr, for any reason other than an unreadable ref: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), an unreadable reflog. A ref or HEAD git cannot read is WTA-REF-UNREADABLE, never this case: the engine reads ref files itself, so it names the ref rather than the command that skipped it.",
             "Refuse. The command, its exit code and its stderr are named; its stdout is not used as an answer.",
             "Run the named git command yourself in <checkout>, fix what it reports (`git fsck`, `git config --unset <key>`, `rm <checkout>/.git/index && git reset` for a corrupt index after checking for staged work), then re-run.",
-            List.of("remove", "prune", "release", "close-out", "sync", "publish", "show", "adopt")),
+            List.of("add", "remove", "prune", "adopt", "sync", "publish", "release", "close-out", "show")),
     GIT_TOO_OLD(
             "WTA-GIT-TOO-OLD",
             CaseClass.ERROR,
@@ -171,18 +171,18 @@ public enum WtaCase {
             Severity.DATA_LOSS,
             "NoSilentLoss",
             "a registered worktree's directory is gone and the engine cannot tell moved from deleted",
-            "`git worktree list --porcelain` shows a worktree marked `prunable` (its directory is missing) and no directory pointing back at it is known to the engine.",
-            "Refuse to remove the store and refuse to prune that registration: its HEAD may be the only name of a commit. The worktree and its HEAD commit are named.",
-            "Decide. If it moved, repair it (`git -C <new-path> worktree repair`). If it is gone for good, keep its HEAD first (`git -C <store> branch rescue/<name> <sha>`), then forget only that one: `git -C <store> worktree remove --force <recorded-path>` or delete `<store>/.git/worktrees/<name>`. Then re-run.",
-            List.of("remove", "prune", "release", "close-out")),
+            "The registration an operation targets (the worktree it removes or releases, a registration it would prune, or any registration of a store it would delete) has no directory at its recorded path, and no directory pointing back at it is known to the engine. git cannot tell a moved checkout from a deleted one, and neither can the engine; it does not guess.",
+            "Refuse to remove the store, and refuse to remove, release or prune that registration unless the operator names it gone (`--gone <recorded-path>`); even then its HEAD and HEAD reflog are judged like any other ref first. The worktree and its HEAD commit are named. A missing registration the operation does NOT target is never this case: it is left in place and named by WTA-PRUNE-SIBLING-KEPT.",
+            "Decide. If it moved, find and repair it (`wta move-detect --store <store> --search <dir> --repair`). If it is gone for good, re-run naming it gone (`wta prune --store <store> --gone <checkout>`); the engine still refuses if its HEAD holds the only name of a commit.",
+            List.of("add", "remove", "prune", "release", "close-out")),
     PRUNE_SIBLING_KEPT(
             "WTA-PRUNE-SIBLING-KEPT",
             CaseClass.WARNING,
             Severity.DATA_LOSS,
             "OwnNamespaceOnly",
             "other worktrees' stale registrations were left alone",
-            "While removing this home's worktree, the store holds other registrations whose directories are missing (they would be forgotten by `git worktree prune`).",
-            "Remove only this home's worktree (`git worktree remove <path>`); never run a store-wide `git worktree prune`. The other registrations are listed as left in place.",
+            "An operation that succeeds (remove, release, or a prune naming only some registrations gone) leaves other registrations of the store whose directories are missing; a store-wide `git worktree prune` would have forgotten them.",
+            "Act only on the registration the operation targets; never run a store-wide `git worktree prune`. The other registrations are listed as left in place. This is the warning about registrations NOT targeted; a targeted missing registration refuses with WTA-WT-MISSING.",
             "Nothing for this operation. For each listed registration, see WTA-WT-MOVED / WTA-WT-MISSING.",
             List.of("remove", "release", "prune")),
     WT_ORPHANED(
@@ -194,7 +194,7 @@ public enum WtaCase {
             "`<checkout>/.git` is a file `gitdir: <store>/.git/worktrees/<name>` and that directory is gone (pruned by someone else, or the store moved); git says 'not a git repository'.",
             "Refuse. The working tree's files are kept; the engine does not re-create the registration on a guess.",
             "If the store moved, `git -C <store> worktree repair <checkout>`. If the registration was pruned, its HEAD commit may still be in the store: look with `git -C <store> fsck --lost-found`, keep it on a branch, then re-add the worktree with `git -C <store> worktree add`.",
-            List.of("remove", "release", "close-out", "sync", "show", "adopt")),
+            List.of("remove", "move", "prune", "adopt", "sync", "release", "close-out", "show")),
     WT_LOCKED(
             "WTA-WT-LOCKED",
             CaseClass.REFUSAL,
@@ -214,7 +214,7 @@ public enum WtaCase {
             "`<checkout>/.git` and/or `<store>/.git/worktrees/<name>/gitdir` hold relative paths (`worktree.useRelativePaths`, git >= 2.48; the store sets `extensions.relativeWorktrees`).",
             "Resolve each link against the file that holds it and treat the worktree exactly as an absolute one. The engine writes the form the store already uses.",
             "Nothing. With a git older than 2.48 see WTA-GIT-TOO-OLD.",
-            List.of("add", "remove", "move", "prune", "adopt", "show")),
+            List.of("add", "remove", "move", "prune", "adopt", "release", "show")),
     WT_BRANCH_CHECKED_OUT(
             "WTA-WT-BRANCH-CHECKED-OUT",
             CaseClass.REFUSAL,
@@ -234,7 +234,7 @@ public enum WtaCase {
             "The store sets `extensions.worktreeConfig=true` and `<store>/.git/worktrees/<name>/config.worktree` exists (sparse-checkout and per-worktree settings live there).",
             "Carry config.worktree across move and adopt; on remove, name the settings it held, since they go with the registration.",
             "Nothing, unless you want a named setting elsewhere: copy it with `git -C <other> config --worktree <key> <value>`.",
-            List.of("move", "adopt", "remove")),
+            List.of("remove", "move", "adopt", "release")),
     WT_SPARSE(
             "WTA-WT-SPARSE",
             CaseClass.ADOPTED,
@@ -274,7 +274,7 @@ public enum WtaCase {
             "An installed record (e.g. `installed/<unit>.json`) or the engine's own store record exists but is truncated, not valid JSON, or unreadable (`head -c 40 rec.json > rec.json`).",
             "Refuse. An unreadable record is never taken for an absent one: listing shows it as unreadable, removal and close-out refuse.",
             "Restore the record from its backup or the parent home, or re-create it (`skill-manager home repair --home <home> --fix`), then re-run.",
-            List.of("remove", "release", "close-out", "sync", "show", "adopt")),
+            List.of("add", "remove", "prune", "adopt", "sync", "release", "close-out", "show")),
     REC_BASELINE_UNPUBLISHED(
             "WTA-REC-BASELINE-UNPUBLISHED",
             CaseClass.REFUSAL,
@@ -324,7 +324,7 @@ public enum WtaCase {
             "A step after the first fails (a member cannot be unprojected, a manifest is refused, a fetch fails) after the engine has already created a worktree, moved a ref or written a record.",
             "Roll back the completed steps in reverse (remove a worktree it created only if it holds nothing, restore refs and records); records change only inside the operation and only once its effect is in place. Name the step that failed.",
             "Fix what the failed step names, then re-run the same command.",
-            List.of("add", "remove", "sync", "publish", "release", "adopt")),
+            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "show")),
     SYNC_NEEDS_MERGE(
             "WTA-SYNC-NEEDS-MERGE",
             CaseClass.REFUSAL,
@@ -342,7 +342,7 @@ public enum WtaCase {
             "NoSilentLoss",
             "moving to the pin would leave authored commits on no branch",
             "`sync --to <pin>`: HEAD carries commits that `<pin>` does not contain (`git rev-list <pin>..HEAD` non-empty), measured against what a remote has, not against a recorded baseline.",
-            "Refuse; the commits are named. A pin never resets over unpublished commits.",
+            "Refuse; the commits are named. A pin never resets over unpublished commits. This is the one case a sync names for commits HEAD carries, whether HEAD is on this home's branch or detached; WTA-WORK-UNPUSHED-BRANCH and WTA-WORK-DETACHED-COMMITS belong to the removal operations.",
             "Push the commits (or put them on a branch: `git -C <checkout> branch keep/<name> HEAD`) and re-run; or pin to a commit that contains them.",
             List.of("sync")),
     SYNC_MANIFEST_REFUSED(
@@ -514,7 +514,27 @@ public enum WtaCase {
             "The provenance names a commit that no configured remote has (force-pushed away, or a local commit that was never pushed).",
             "Refuse; the directory stays as it is.",
             "Name a commit the remote has that the copy derives from, or push the missing commit from wherever it exists, then re-run.",
-            List.of("adopt"));
+            List.of("adopt")),
+    NOT_INSTALLED(
+            "WTA-NOT-INSTALLED",
+            CaseClass.REFUSAL,
+            Severity.CONFUSING,
+            "CannotSayRefuses",
+            "the named home, checkout or store is not one the engine knows",
+            "The command names a home id, checkout path or store for which every read succeeded and found nothing: no registration, no engine record, no ref in the home's namespace, and no git checkout at the path. An unreadable record is WTA-REC-UNREADABLE, an unreadable checkout WTA-REPO-UNREADABLE or WTA-WT-ORPHANED; absence is said only when it is proven.",
+            "Refuse; nothing changes. The names the engine does know for that store are listed.",
+            "Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists.",
+            List.of("add", "remove", "move", "prune", "sync", "publish", "release", "close-out", "show")),
+    USAGE_INVALID(
+            "WTA-USAGE-INVALID",
+            CaseClass.REFUSAL,
+            Severity.REFUSES_VALID_USE,
+            "RemediesRun",
+            "the command line is not one the engine accepts",
+            "An unknown verb or option, a missing required option, two options that exclude each other, or a home id that is not a valid ref component (`git check-ref-format`).",
+            "Refuse before reading or changing anything; the argument at fault is named.",
+            "Run `wta <verb> --help` and correct the argument named. Then re-run.",
+            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "show"));
 
     /** How an outcome ends. The class fixes the process exit code. */
     public enum CaseClass {
