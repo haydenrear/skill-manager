@@ -2014,7 +2014,7 @@ tickets:
       - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "every engine outcome is a catalog case; 0 uncataloged exceptions in harness runs", local_signal: "uv run --project wta pytest wta/tests -q -k catalog"}
 
   - id: MRC-41
-    github_issue: TBD
+    github_issue: https://github.com/haydenrear/skill-manager/issues/534
     title: "The property harness attributes each loss to its cause and cannot reach a real home"
     status: planned
     role: implementation
