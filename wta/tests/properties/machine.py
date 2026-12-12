@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hypothesis import strategies as st
+from hypothesis import target as htarget
 from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition, rule
 
 from ..adapters.base import Adapter
@@ -188,6 +189,8 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             th = _target_home(adapter.name, target)
             before = snapshot(w)
             trig = triggers(w, before, adapter.name)
+            # Steer generation toward operations that meet many trigger states at once.
+            htarget(float(len(trig)), label="trigger states at a product operation")
             out = adapter.run(w, target)
             after = snapshot(w)
             # A product op that removed ANOTHER home's worktree registration (MAN3-2's prune).

@@ -33,9 +33,9 @@ Knobs (defaults are the committed baseline's):
 
 | variable | default | meaning |
 | --- | --- | --- |
-| `WTA_PBT_EXAMPLES` | 40 | examples per seed (explore phase) |
+| `WTA_PBT_EXAMPLES` | 150 | examples per seed (explore phase) |
 | `WTA_PBT_SEEDS` | `1,2,3,4,5` | Hypothesis seeds |
-| `WTA_PBT_STEPS` | 12 | rules per example at most |
+| `WTA_PBT_STEPS` | 15 | rules per example at most |
 | `WTA_PBT_SHRINK` | 1 | 0 skips shrinking |
 | `WTA_PBT_OUT` | `results/epic-monorepo-cache/baseline/wta-pbt` | report directory |
 | `WTA_PBT_KEEP` | unset | keep the scratch root |

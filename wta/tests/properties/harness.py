@@ -85,7 +85,7 @@ class Session:
 
 def _settings(examples: int, steps: int, shrink: bool) -> settings:
     return settings(max_examples=examples, stateful_step_count=steps, deadline=None, database=None,
-                    phases=[Phase.generate, Phase.shrink] if shrink else [Phase.generate],
+                    phases=[Phase.generate, Phase.target, Phase.shrink] if shrink else [Phase.generate, Phase.target],
                     suppress_health_check=list(HealthCheck), print_blob=False,
                     report_multiple_bugs=False, verbosity=Verbosity.quiet)
 

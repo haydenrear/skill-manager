@@ -73,14 +73,15 @@ def test_unmatched_refusal_is_unmapped() -> None:
 
 
 def _repo(world: World) -> Path:
-    c = world.live / "proj"
+    # Where a mono-repo primary lives, so MAN3 attribution (mono-repo custody) applies.
+    c = world.live / "proj" / ".skill-manager" / "repos" / "hello-mono-repo"
     c.mkdir(parents=True)
     world.git(c, "init", "-q", "-b", "main")
     (c / "README.md").write_text("# p\n")
     world.git(c, "add", "-A")
     world.git(c, "commit", "-q", "-m", "init")
     (world.live / "remotes").mkdir()
-    world.git(world.live, "clone", "-q", "--bare", str(c), str(world.live / "remotes" / "proj.git"))
+    world.git(world.live, "clone", "-q", "--bare", str(c), str(world.live / "remotes" / "mono.git"))
     return c
 
 

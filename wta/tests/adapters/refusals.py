@@ -32,7 +32,7 @@ class Row:
 TABLE: tuple[Row, ...] = (
     # --- custody: work that exists only here --------------------------------------
     Row("R01", "*", r"carries commits past the installed baseline", "WTA-SYNC-PIN-DISCARDS-COMMITS"),
-    Row("R02", "*", r"local name\(s\) hold commits that no remote|exist only here|commit\(s\) on \S+ that .* lacks|unpushed|unpublished|not pushed", "WTA-WORK-UNPUSHED-BRANCH"),
+    Row("R02", "*", r"local name\(s\) hold commits that no remote|exist only here|no remote holds|commit\(s\) on \S+ that .* lacks|unpushed|unpublished|not pushed", "WTA-WORK-UNPUSHED-BRANCH"),
     Row("R03", "*", r"stash", "WTA-WORK-STASH"),
     Row("R04", "*", r"reflog", "WTA-WORK-REFLOG-ONLY"),
     Row("R05", "*", r"detached", "WTA-WORK-DETACHED-COMMITS"),
@@ -56,6 +56,7 @@ TABLE: tuple[Row, ...] = (
     Row("P01", "*", r"unit not found|not installed|no such unit|is not installed|nothing to release|no mono-repo", None, "precondition: not installed here"),
     Row("P02", "*", r"not a home|is not a Skill Manager home|does not exist", None, "precondition: no home there"),
     Row("P03", "close-out", r"removed-upstream|not in the source home", None, "close-out: unit absent from the destination (not a worktree case)"),
+    Row("P06", "close-out", r"would-update|a sync fast-forwards it", None, "close-out: the destination is behind the source copy (not a worktree case)"),
     Row("P05", "skt-sweep", r"nothing to sweep", None, "precondition: no ticket worktree to sweep"),
     Row("P04", "*", r"would be lost if it were removed now", None, "close-out: summary line (the per-item lines carry the case)"),
 )

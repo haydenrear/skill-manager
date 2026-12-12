@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .oracle import Loss, Snapshot
-from .world import SKILL, World
+from .world import MONO, SKILL, World
 
 
 @dataclass
@@ -91,6 +91,13 @@ def classify_loss(world: World, before: Snapshot, loss: Loss, adapter: str, targ
 
 
 def MAN3_OF(case: str, loss: Loss, adapter: str, owner: str | None, target_home: str | None) -> str | None:
+    # MAN3-1, -2, -3 and -6 are holes in MONO-REPO custody (the checks MRC-22 added); a
+    # standalone unit's checkout has no custody check at all, so a loss there is its own
+    # finding and is not credited to a MAN3 path.
+    mono = any(f"/repos/{MONO}" in r.repo for r in loss.holders)
+    if case in ("WTA-REF-UNREADABLE", "WTA-REC-UNREADABLE", "WTA-WORK-REFLOG-ONLY",
+                "WTA-WT-MOVED", "WTA-WT-MISSING", "WTA-WT-ORPHANED") and not mono:
+        return None
     if case == "WTA-REF-UNREADABLE":
         return "MAN3-1"
     if case in ("WTA-WT-MOVED", "WTA-WT-MISSING", "WTA-WT-ORPHANED") and owner and owner != target_home:
