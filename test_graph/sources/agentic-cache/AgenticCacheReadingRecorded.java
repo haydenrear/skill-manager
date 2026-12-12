@@ -48,6 +48,22 @@ public class AgenticCacheReadingRecorded {
             .timeout("120s")
             .output("reading", "string");
 
+    /**
+     * The homes the units row is read for (MRC-29). {@code project} is the
+     * parent every worktree home is cloned from, read for reference; {@code a}
+     * and {@code b} are the two child homes {@code skt ticket new} would make;
+     * {@code mono_root}, {@code mono_wt_shared} and {@code mono_wt_private} are
+     * the mono-repo build's root home and its two clones (null when that node
+     * was skipped).
+     */
+    static final List<String> UNIT_ROW_HOMES =
+            List.of("project", "a", "b", "mono_root", "mono_wt_shared", "mono_wt_private");
+    static final List<String> UNIT_ROW_FIELDS = List.of("unit_dirs", "unit_trees_copied",
+            "own_object_stores", "worktrees", "linked", "apparent_bytes",
+            "object_store_apparent_bytes", "private_bytes");
+    static final List<String> UNIT_SUMMARY_FIELDS = List.of("unit_trees_copied",
+            "own_object_stores", "apparent_bytes", "private_bytes");
+
     /** Dotted paths into {@code reading.json} that later tickets may assert on. */
     static final List<String> STABLE_FIELDS = stableFields();
 
@@ -261,6 +277,18 @@ public class AgenticCacheReadingRecorded {
         for (String name : AgenticCacheSupport.CLASSES) {
             out.add("worktrees.b.build.census.classes." + name + ".shared_with_sibling_bytes");
         }
+        // GOAL-child-home-shares-units, the units row (MRC-29, #518): per child
+        // home, unit trees copied, unit directories with their own object store,
+        // and the units class's bytes.
+        out.add("units.method");
+        for (String home : UNIT_ROW_HOMES) {
+            for (String field : UNIT_ROW_FIELDS) out.add("units.homes." + home + "." + field);
+        }
+        for (String key : List.of("a", "b")) {
+            for (String field : UNIT_SUMMARY_FIELDS) {
+                out.add("summary.worktree_" + key + "_units." + field);
+            }
+        }
         return List.copyOf(out);
     }
 
@@ -367,7 +395,18 @@ public class AgenticCacheReadingRecorded {
             summary.put("cheap_create_df_delta_kib",
                     at(full, "clone_profiles.cheap.create.df_delta_kib"));
 
+            Map<String, Object> units = unitsSection(ctx, worktrees);
+            for (String key : List.of("a", "b")) {
+                Map<String, Object> row = (Map<String, Object>) at(units, "homes." + key);
+                Map<String, Object> brief = new LinkedHashMap<>();
+                for (String field : UNIT_SUMMARY_FIELDS) {
+                    brief.put(field, row == null ? null : row.get(field));
+                }
+                summary.put("worktree_" + key + "_units", brief);
+            }
+
             Map<String, Object> method = new LinkedHashMap<>();
+            method.put("units", units.get("method"));
             method.put("cli", "the checkout's raw build (./skill-manager), never skt and never "
                     + "a home's pinned shim; wall times include its jbang/JVM start per command");
             method.put("free_space", "sync, then df -kP on the volume holding the run's root, "
@@ -441,6 +480,7 @@ public class AgenticCacheReadingRecorded {
             reading.put("clone_profiles", cloneProfiles);
             reading.put("apply_report", applyReport);
             reading.put("mono_repo_build", monoRepoBuild);
+            reading.put("units", units);
 
             List<String> missingFields = new ArrayList<>();
             for (String path : STABLE_FIELDS) {
@@ -478,6 +518,58 @@ public class AgenticCacheReadingRecorded {
                     .publish("reading", json.toString())
                     .log("reading: " + json);
         });
+    }
+
+    // ---------------------------------------------------------------- units
+
+    /**
+     * The units row for every home of the run that still stands (the
+     * tear-down node runs after this one). Private bytes of the units class
+     * are the extent probe's, from the build census, for the two worktree
+     * homes; the probe was not run over the other homes, so theirs are null.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> unitsSection(com.hayden.testgraphsdk.sdk.NodeContext ctx,
+                                                    Map<String, Object> worktrees)
+            throws java.io.IOException {
+        Path root = AgenticCacheSupport.root(ctx);
+        Map<String, Path> stores = new LinkedHashMap<>();
+        stores.put("project", AgenticCacheSupport.storeOf(AgenticCacheSupport.projectWorkspace(ctx)));
+        stores.put("a", AgenticCacheSupport.storeOf(AgenticCacheSupport.worktreeWorkspace(ctx, "a")));
+        stores.put("b", AgenticCacheSupport.storeOf(AgenticCacheSupport.worktreeWorkspace(ctx, "b")));
+        Path mono = root.resolve("mono");
+        stores.put("mono_root", AgenticCacheSupport.storeOf(mono.resolve("root")));
+        stores.put("mono_wt_shared", AgenticCacheSupport.storeOf(mono.resolve("wt-shared")));
+        stores.put("mono_wt_private", AgenticCacheSupport.storeOf(mono.resolve("wt-private")));
+        Map<String, Object> homes = new LinkedHashMap<>();
+        for (Map.Entry<String, Path> entry : stores.entrySet()) {
+            Map<String, Object> row;
+            if (Files.isDirectory(entry.getValue())) {
+                row = AgenticCacheSupport.unitsRow(entry.getValue());
+            } else {
+                row = new LinkedHashMap<>();
+                for (String field : UNIT_ROW_FIELDS) row.put(field, null);
+                row.put("home", entry.getValue().toString());
+                row.put("absent", true);
+            }
+            Object privateBytes = worktrees.containsKey(entry.getKey())
+                    ? at((Map<String, Object>) worktrees.get(entry.getKey()),
+                            "build.census.classes." + AgenticCacheSupport.CLASS_UNITS + ".private_bytes")
+                    : null;
+            row.put("private_bytes", privateBytes);
+            homes.put(entry.getKey(), row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("method", "per home, each directory under skills/, plugins/, docs/, harnesses/ "
+                + "and repos/: a symlink is linked; a .git FILE is a worktree of a repo store "
+                + "elsewhere; a .git DIRECTORY is its own object store and a copied tree; no "
+                + ".git is a copied tree. unit_trees_copied = own_object_stores + plain copies. "
+                + "apparent_bytes sums regular-file sizes (never du); private_bytes is the "
+                + "extent probe's units class from the build census (files >= 4096 bytes "
+                + "only), null where the probe was not run. Read after every measuring node, "
+                + "before tear-down; the homes are as the graph left them");
+        out.put("homes", homes);
+        return out;
     }
 
     // ---------------------------------------------------------------- paths
@@ -790,6 +882,17 @@ public class AgenticCacheReadingRecorded {
                     .append(" KiB (shared), ")
                     .append(at(reading, "mono_repo_build.second_private.provision.df_delta_kib"))
                     .append(" KiB (private).\n");
+        }
+
+        md.append("\n## Units per home (MRC-29)\n\n");
+        md.append("| Home | Unit dirs | Trees copied | Own object stores | Worktrees | Linked "
+                + "| Apparent bytes | Object-store bytes | Private bytes (probe) |\n");
+        md.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        for (String home : UNIT_ROW_HOMES) {
+            String base = "units.homes." + home + ".";
+            md.append("| ").append(home);
+            for (String field : UNIT_ROW_FIELDS) md.append(" | ").append(at(reading, base + field));
+            md.append(" |\n");
         }
 
         md.append("\n## Method\n\n");

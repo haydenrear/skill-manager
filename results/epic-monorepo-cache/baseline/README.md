@@ -62,3 +62,12 @@ What `skt ticket new` does (GOAL-worktree-home-costs-less clause (c); unmeasured
 copies everything except `cache`, `tmp`, `logs`, `venvs`, `tools`, `npm`
 (clonefile on APFS) and the sync re-provisions those from `cli-lock.toml`.
 There is no profile mechanism; `--lazy-artifacts` is the only existing knob.
+
+## Revision 8 baselines (MRC-29, #518, 2026-12-12)
+
+- GOAL-child-home-shares-units: `wta/README.md`. Per child home of the
+  `agentic-cache` fixture: 4 unit trees copied, 0 own object stores, 3,141
+  apparent bytes, 0 probe-private bytes, identical in three runs.
+- GOAL-moon-cache-savings: `moon/README.md`. tla-spec-dev build+test in a
+  fresh home, no moon: cold ~30 to 32 min and ~805 MiB; warm (second home,
+  tool caches filled) ~29 to 31 min and ~104 MiB.

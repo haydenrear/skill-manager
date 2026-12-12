@@ -1,0 +1,19 @@
+findings:
+  - id: DEF-MRC29-001
+    severity: low
+    kind: red-tests-outside-keys
+    owner: epic agent
+    disposition: recorded
+    summary: 10 tla-spec-dev tests fail deterministically in a fresh home cloned from the mrc-29 worktree home (plugin 9d523995).
+    detail: >
+      Seen identically in all four homes of the tla-spec-dev build-cost baseline (cold and warm, two repeats).
+      skt (1): tests/test_check_build_stamp.py::test_one_home_two_builds_two_verdicts. Plugin tests/ (8):
+      test_agent_integration_harness.py (2), test_architecture_tags.py::test_the_same_tag_control_holds,
+      test_example_drivers_write_inside_spec_tree.py (1), test_infer_action_params.py::test_every_action_label_is_audited,
+      test_reference_adapters_carry_the_bootstrap.py::test_the_checkout_outranks_an_installed_skill,
+      test_source_citations.py (spec_manifest.yaml), test_spec_manifest_records.py (program_model).
+      test-graph scripts (1): test_errored_vs_failed.py::GradleFixtureTest::test_red_node_and_dead_runner_are_told_apart.
+      Not attributed: they may depend on running inside a cloned home rather than the plugin's own repository.
+      The measurement records exit codes and does not need them green. Outside MRC-29's conflict keys; left.
+    reproduction: python3 results/epic-monorepo-cache/baseline/moon/measure_tla_spec_dev.py --out <dir>; read <dir>/logs/cold/*.log
+    action: Triage in tla-spec-dev; logs are in results/epic-monorepo-cache/baseline/moon/run-1/logs/.
