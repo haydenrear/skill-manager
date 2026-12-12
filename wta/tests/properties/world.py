@@ -1,0 +1,469 @@
+"""The world one example runs in: real git repositories and real skill-manager homes.
+
+A *topology* fixes which homes exist when an example starts. Its fixture is built once per
+session with the real CLI (install, home clone, git worktree add) at ``<scratch>/w`` and
+kept as a copy-on-write template; every example restores the template to the SAME path, so
+the absolute paths inside records and worktree registrations stay true.
+
+    <scratch>/w/remotes/{mono,skill,proj}.git     local bare "upstreams"
+    <scratch>/w/upstream/{mono,skill}             working clones that push to them
+    <scratch>/w/proj                              the operator's project checkout
+    <scratch>/w/proj/.skill-manager               the root home: hello-mono-repo + pbt-skill
+    <scratch>/w/homes/<w1|w2>/.skill-manager      worktree homes (home clone, repos shared)
+    <scratch>/w/homes/p1/.skill-manager           a private-clone home (repos=private)
+    <scratch>/w/proj-T-1                          a ticket worktree (feature/T-1) ...
+    <scratch>/w/proj-T-1/.skill-manager           ... and its home
+
+The operator actions here are git and filesystem only. They are the rules' vocabulary;
+none of them is a scenario.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .sandbox import REPO, Proc, Sandbox
+
+MONO = "hello-mono-repo"
+SKILL = "pbt-skill"
+UNITS = (MONO, SKILL)
+
+TOPOLOGIES: dict[str, tuple[str, ...]] = {
+    "solo": (),
+    "private": ("p1",),
+    "worktrees": ("w1", "w2"),
+    "ticket": ("t1",),
+    "mixed": ("w1", "p1", "t1"),
+}
+
+CHILD_KIND = {"w1": "worktree", "w2": "worktree", "p1": "private", "t1": "ticket"}
+
+FIXED_DATE = "2026-01-01T00:00:00+0000"
+
+
+@dataclass
+class Home:
+    name: str
+    kind: str  # root | worktree | private | ticket
+    path: Path  # the .skill-manager directory
+    state: str = "present"  # present | moved | deleted
+
+    @property
+    def container(self) -> Path:
+        """The directory a move or delete acts on: the home's parent."""
+        return self.path.parent
+
+
+def _git_env(n: int) -> dict[str, str]:
+    # Fixed dates make every SHA a function of the sequence, so a seed replays exactly.
+    return {"GIT_AUTHOR_DATE": FIXED_DATE, "GIT_COMMITTER_DATE": FIXED_DATE}
+
+
+class Fixtures:
+    """Builds each topology once and restores it per example."""
+
+    def __init__(self, sb: Sandbox) -> None:
+        self.sb = sb
+        self.live = sb.root / "w"
+        self.templates = sb.root / "tpl"
+        self.templates.mkdir(exist_ok=True)
+        self.build_log: list[str] = []
+
+    def _git(self, cwd: Path, *args: str) -> Proc:
+        p = self.sb.run(["git", *args], cwd=cwd, extra=_git_env(0))
+        if p.exit_code != 0:
+            raise RuntimeError(f"fixture git {args} in {cwd} failed: {p.output}")
+        return p
+
+    def _sm(self, home: Path, *args: str) -> Proc:
+        p = self.sb.sm(home, *args, cwd=self.live)
+        self.build_log.append(f"$ skill-manager {' '.join(args)}  [exit {p.exit_code}]")
+        return p
+
+    def _wipe_live(self) -> None:
+        if self.live.exists():
+            subprocess.run(["chmod", "-R", "u+rwX", str(self.live)], capture_output=True)
+            shutil.rmtree(self.live)
+
+    def restore(self, topo: str) -> "World":
+        tpl = self.templates / topo
+        if not tpl.exists():
+            self.build(topo)
+        self._wipe_live()
+        subprocess.run(["cp", "-cR", str(tpl), str(self.live)], check=True)
+        return World(self.sb, topo)
+
+    def build(self, topo: str) -> None:
+        self._wipe_live()
+        w = self.live
+        w.mkdir(parents=True)
+        remotes = w / "remotes"
+        remotes.mkdir()
+        up = w / "upstream"
+        up.mkdir()
+        # hello-mono-repo, published once.
+        mono = up / MONO
+        shutil.copytree(REPO / "examples" / MONO, mono)
+        self._git(mono, "init", "-q", "-b", "main")
+        self._git(mono, "add", "-A")
+        self._git(mono, "commit", "-q", "-m", "hello-mono-repo")
+        self._git(w, "clone", "-q", "--bare", str(mono), str(remotes / "mono.git"))
+        self._git(mono, "remote", "add", "origin", str(remotes / "mono.git"))
+        self._git(mono, "fetch", "-q", "origin")
+        self._git(mono, "branch", "-q", "--set-upstream-to=origin/main", "main")
+        # pbt-skill, two published commits A (old) and B (head).
+        skill = up / SKILL
+        skill.mkdir()
+        (skill / "SKILL.md").write_text(f"---\nname: {SKILL}\ndescription: A property-harness skill.\n---\n\n# {SKILL}\n")
+        (skill / "skill-manager.toml").write_text(
+            f'skill_references = []\n\n[skill]\nname = "{SKILL}"\nversion = "0.1.0"\n')
+        self._git(skill, "init", "-q", "-b", "main")
+        self._git(skill, "add", "-A")
+        self._git(skill, "commit", "-q", "-m", "A")
+        with (skill / "SKILL.md").open("a") as f:
+            f.write("\nrevision B\n")
+        self._git(skill, "commit", "-q", "-am", "B")
+        self._git(w, "clone", "-q", "--bare", str(skill), str(remotes / "skill.git"))
+        self._git(skill, "remote", "add", "origin", str(remotes / "skill.git"))
+        self._git(skill, "fetch", "-q", "origin")
+        self._git(skill, "branch", "-q", "--set-upstream-to=origin/main", "main")
+        # The operator's project, its home ignored.
+        projw = up / "proj"
+        projw.mkdir()
+        (projw / "README.md").write_text("# project\n")
+        (projw / ".gitignore").write_text(".skill-manager/\n.claude/\n.codex/\n.gemini/\n")
+        self._git(projw, "init", "-q", "-b", "main")
+        self._git(projw, "add", "-A")
+        self._git(projw, "commit", "-q", "-m", "project")
+        self._git(w, "clone", "-q", "--bare", str(projw), str(remotes / "proj.git"))
+        shutil.rmtree(projw)
+        self._git(w, "clone", "-q", str(remotes / "proj.git"), str(w / "proj"))
+        root = w / "proj" / ".skill-manager"
+        root.mkdir()
+        for coord in (f"git+file://{remotes / 'mono.git'}", f"git+file://{remotes / 'skill.git'}"):
+            p = self._sm(root, "install", coord, "--yes")
+            if p.exit_code != 0:
+                raise RuntimeError(f"fixture install {coord} failed:\n{p.output}")
+        for child in TOPOLOGIES[topo]:
+            kind = CHILD_KIND[child]
+            if kind == "ticket":
+                self._git(w / "proj", "worktree", "add", "-q", "-b", "feature/T-1", str(w / "proj-T-1"), "main")
+                dest = w / "proj-T-1" / ".skill-manager"
+                args = ("home", "clone", "--from", str(root), "--to", str(dest))
+            else:
+                dest = w / "homes" / child / ".skill-manager"
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                args = ("home", "clone", "--from", str(root), "--to", str(dest))
+                if kind == "private":
+                    args += ("--cache", "repos=private")
+            p = self._sm(root, *args)
+            # A private clone's copy verification may exit 1 with the copy in place
+            # (MRC-22-DF-03); the precondition is the home, not the exit code.
+            if not (dest / "installed").is_dir():
+                raise RuntimeError(f"fixture home clone {child} failed:\n{p.output}")
+        subprocess.run(["cp", "-cR", str(w), str(self.templates / topo)], check=True)
+
+
+@dataclass
+class World:
+    sb: Sandbox
+    topo: str
+    homes: dict[str, Home] = field(default_factory=dict)
+    counter: int = 0
+    #: operator-written files: path -> content (untracked files and home files)
+    files: dict[str, str] = field(default_factory=dict)
+    #: uncommitted edits of tracked files: path -> full content after the edit
+    edits: dict[str, str] = field(default_factory=dict)
+    #: refs the operator damaged: (git common dir, refname) -> the sha it held
+    damaged: dict[tuple[str, str], str] = field(default_factory=dict)
+    #: records the operator damaged: (home name, unit)
+    corrupt_records: set[tuple[str, str]] = field(default_factory=set)
+    #: what kind each operator file is: untracked | home | edit
+    file_kind: dict[str, str] = field(default_factory=dict)
+    #: provenance: operator commit sha -> the home whose checkout it was made in
+    made_in: dict[str, str] = field(default_factory=dict)
+    #: homes whose worktree registration a product op aimed at ANOTHER home removed
+    pruned_by_product: set[str] = field(default_factory=set)
+    #: side branches the operator made: checkout path -> branch names
+    sides: dict[str, list[str]] = field(default_factory=dict)
+    #: original container of each moved home -> home name
+    moved_from: dict[str, str] = field(default_factory=dict)
+    log: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        w = self.live
+        self.homes["root"] = Home("root", "root", w / "proj" / ".skill-manager")
+        for child in TOPOLOGIES[self.topo]:
+            kind = CHILD_KIND[child]
+            path = (w / "proj-T-1" / ".skill-manager") if kind == "ticket" else (w / "homes" / child / ".skill-manager")
+            self.homes[child] = Home(child, kind, path)
+
+    @property
+    def live(self) -> Path:
+        return self.sb.root / "w"
+
+    @property
+    def root(self) -> Home:
+        return self.homes["root"]
+
+    @property
+    def proj(self) -> Path:
+        return self.live / "proj"
+
+    def present_homes(self) -> list[Home]:
+        return [h for h in self.homes.values() if h.state != "deleted" and h.path.is_dir()]
+
+    def child_homes(self) -> list[Home]:
+        return [h for h in self.present_homes() if h.kind != "root"]
+
+    # ------------------------------------------------------------------ checkouts
+
+    def checkouts(self) -> list[Path]:
+        """Every working tree an operator could act in, in a stable order."""
+        out: list[Path] = []
+        for h in self.present_homes():
+            for rel in (f"repos/{MONO}", f"skills/{SKILL}"):
+                c = h.path / rel
+                if (c / ".git").exists() and self._is_repo(c):
+                    out.append(c)
+        out.append(self.proj)
+        t1 = self.homes.get("t1")
+        if t1 is not None and t1.state != "deleted" and t1.container.is_dir() and self._is_repo(t1.container):
+            out.append(t1.container)
+        return out
+
+    def primaries(self) -> list[Path]:
+        """Checkouts that own a common git dir with linked worktrees (for prune)."""
+        out = []
+        p = self.root.path / "repos" / MONO
+        if (p / ".git").is_dir():
+            out.append(p)
+        out.append(self.proj)
+        return out
+
+    def _is_repo(self, c: Path) -> bool:
+        return self.git(c, "rev-parse", "--git-dir", quiet=True).exit_code == 0
+
+    def git(self, cwd: Path, *args: str, quiet: bool = False) -> Proc:
+        return self.sb.run(["git", *args], cwd=cwd, extra=_git_env(self.counter))
+
+    def home_of(self, p: Path) -> str | None:
+        """The home whose directory holds ``p`` (the ticket worktree counts as t1's)."""
+        for h in self.homes.values():
+            if Path(p).is_relative_to(h.container) and h.kind != "root":
+                return h.name
+        return "root" if Path(p).is_relative_to(self.root.path) else None
+
+    def _made(self, c: Path, rev: str = "HEAD") -> None:
+        sha = self.git(c, "rev-parse", rev).stdout.strip()
+        owner = self.home_of(c)
+        if len(sha) == 40 and owner:
+            self.made_in[sha] = owner
+
+    def next(self) -> int:
+        self.counter += 1
+        return self.counter
+
+    def note(self, line: str) -> None:
+        self.log.append(line)
+
+    def rel(self, p: Path | str) -> str:
+        try:
+            return str(Path(p).relative_to(self.live))
+        except ValueError:
+            return str(p)
+
+    def common_dir(self, c: Path) -> Path | None:
+        p = self.git(c, "rev-parse", "--path-format=absolute", "--git-common-dir", quiet=True)
+        return Path(p.stdout.strip()) if p.exit_code == 0 else None
+
+    def branches(self, c: Path, prefix: str = "side-") -> list[str]:
+        p = self.git(c, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{prefix}*")
+        return sorted(b for b in p.stdout.split() if b)
+
+    def tracked_file(self, c: Path) -> str | None:
+        for name in ("README.md", "SKILL.md"):
+            if (c / name).is_file():
+                return name
+        return None
+
+    # ------------------------------------------------------------------ operator actions
+
+    def commit(self, c: Path) -> str:
+        n = self.next()
+        f = c / f"op-{n}.txt"
+        f.write_text(f"operator commit {n}\n")
+        self.git(c, "add", f.name)
+        p = self.git(c, "commit", "-q", "-m", f"op-{n}", "--", f.name)
+        self._made(c)
+        return f"commit op-{n} in {self.rel(c)} [exit {p.exit_code}]"
+
+    def side_branch(self, c: Path) -> str:
+        n = self.next()
+        b = f"side-{n}"
+        if self.git(c, "switch", "-q", "-c", b).exit_code != 0:
+            return f"side branch {b} in {self.rel(c)}: switch refused"
+        f = c / f"side-{n}.txt"
+        f.write_text(f"side {n}\n")
+        self.git(c, "add", f.name)
+        self.git(c, "commit", "-q", "-m", b, "--", f.name)
+        self._made(c)
+        self.git(c, "switch", "-q", "-")
+        self.sides.setdefault(str(c), []).append(b)
+        return f"side branch {b} with one commit in {self.rel(c)}, switched back"
+
+    def detach_commit(self, c: Path) -> str:
+        n = self.next()
+        self.git(c, "switch", "-q", "--detach")
+        f = c / f"detached-{n}.txt"
+        f.write_text(f"detached {n}\n")
+        self.git(c, "add", f.name)
+        p = self.git(c, "commit", "-q", "-m", f"detached-{n}", "--", f.name)
+        self._made(c)
+        return f"detach HEAD and commit detached-{n} in {self.rel(c)} [exit {p.exit_code}]"
+
+    def stash(self, c: Path) -> str:
+        name = self.tracked_file(c)
+        if name is None:
+            return f"stash in {self.rel(c)}: no tracked file"
+        n = self.next()
+        with (c / name).open("a") as fh:
+            fh.write(f"\nstashed {n}\n")
+        p = self.git(c, "stash", "push", "-q", "-m", f"stash-{n}", "--", name)
+        self._made(c, "refs/stash")
+        return f"stash an edit of {name} in {self.rel(c)} [exit {p.exit_code}]"
+
+    def edit(self, c: Path) -> str:
+        name = self.tracked_file(c)
+        if name is None:
+            return f"edit in {self.rel(c)}: no tracked file"
+        n = self.next()
+        with (c / name).open("a") as fh:
+            fh.write(f"\nedited {n}\n")
+        self.edits[str(c / name)] = (c / name).read_text()
+        self.file_kind[str(c / name)] = "edit"
+        return f"edit {name} (uncommitted) in {self.rel(c)}"
+
+    def untracked(self, c: Path) -> str:
+        n = self.next()
+        f = c / f"notes-{n}.md"
+        f.write_text(f"operator notes {n}\n")
+        self.files[str(f)] = f.read_text()
+        self.file_kind[str(f)] = "untracked"
+        return f"drop untracked {f.name} in {self.rel(c)}"
+
+    def reset_side(self, c: Path, branch: str) -> str:
+        p = self.git(c, "update-ref", "-m", "reset: moving to parent", f"refs/heads/{branch}", f"{branch}~1")
+        return f"reset {branch} to its parent in {self.rel(c)} [exit {p.exit_code}]"
+
+    def expire_reflog(self, c: Path, scope: str) -> str:
+        if scope == "all":
+            p = self.git(c, "reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all")
+        else:
+            p = self.git(c, "reflog", "expire", "--expire=now", "--expire-unreachable=now", "HEAD")
+        return f"expire reflog ({scope}) in {self.rel(c)} [exit {p.exit_code}]"
+
+    def side_targets(self) -> list[tuple[Path, str]]:
+        return [(Path(c), b) for c, bs in sorted(self.sides.items()) for b in bs if Path(c).is_dir()]
+
+    def corrupt_ref(self, c: Path, branch: str, mode: str) -> str:
+        common = self.common_dir(c)
+        if common is None:
+            return f"corrupt ref in {self.rel(c)}: not a repository"
+        sha = self.git(c, "rev-parse", f"refs/heads/{branch}").stdout.strip()
+        # A packed ref has no loose file; write one so there is a file to damage.
+        loose = common / "refs" / "heads" / branch
+        if not loose.exists():
+            loose.parent.mkdir(parents=True, exist_ok=True)
+            loose.write_text(sha + "\n")
+        if len(sha) == 40:
+            self.damaged[(str(common), f"refs/heads/{branch}")] = sha
+        if mode == "chmod":
+            loose.chmod(0)
+        else:
+            loose.write_text("not-a-sha\n")
+        return f"corrupt ref {branch} ({mode}) in {self.rel(c)}"
+
+    def corrupt_record(self, h: Home, unit: str) -> str:
+        rec = h.path / "installed" / f"{unit}.json"
+        if not rec.is_file():
+            return f"corrupt record {unit} in {h.name}: no record"
+        data = rec.read_bytes()[:40]
+        rec.write_bytes(data)
+        self.corrupt_records.add((h.name, unit))
+        return f"truncate installed/{unit}.json to 40 bytes in home {h.name}"
+
+    def drop_home_file(self, h: Home, where: str) -> str:
+        n = self.next()
+        f = h.path / where
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"#!/bin/sh\necho operator {n}\n" if where.startswith("bin/") else f"operator notes {n}\n")
+        if where.startswith("bin/"):
+            f.chmod(0o755)
+        self.files[str(f)] = f.read_text()
+        self.file_kind[str(f)] = "home"
+        return f"drop operator file {where} in home {h.name}"
+
+    def _repath(self, old: Path, new: Path) -> None:
+        o, n = str(old), str(new)
+
+        def moved(p: str) -> str:
+            return n + p[len(o):] if p == o or p.startswith(o + "/") else p
+
+        self.files = {moved(k): v for k, v in self.files.items()}
+        self.sides = {moved(k): v for k, v in self.sides.items()}
+        self.file_kind = {moved(k): v for k, v in self.file_kind.items()}
+        self.edits = {moved(k): v for k, v in self.edits.items()}
+        self.damaged = {(moved(g), r): s for (g, r), s in self.damaged.items()}
+
+    def _forget_under(self, d: Path) -> None:
+        pre = str(d) + "/"
+        self.files = {k: v for k, v in self.files.items() if not k.startswith(pre)}
+        self.sides = {k: v for k, v in self.sides.items() if not (k + "/").startswith(pre)}
+        self.file_kind = {k: v for k, v in self.file_kind.items() if not k.startswith(pre)}
+        self.edits = {k: v for k, v in self.edits.items() if not k.startswith(pre)}
+        self.damaged = {(g, r): s for (g, r), s in self.damaged.items() if not (g + "/").startswith(pre)}
+
+    def move_home(self, h: Home) -> str:
+        old = h.container
+        new = old.with_name(old.name + "-moved")
+        if new.exists():
+            return f"move home {h.name}: {self.rel(new)} exists"
+        os.rename(old, new)
+        self._repath(old, new)
+        self.moved_from[str(old)] = h.name
+        h.path = new / ".skill-manager"
+        h.state = "moved"
+        return f"move home {h.name}: {self.rel(old)} -> {self.rel(new)}"
+
+    def delete_home(self, h: Home) -> str:
+        d = h.container
+        subprocess.run(["chmod", "-R", "u+rwX", str(d)], capture_output=True)
+        shutil.rmtree(d, ignore_errors=True)
+        self._forget_under(d)
+        h.state = "deleted"
+        return f"delete home {h.name}: rm -rf {self.rel(d)}"
+
+    def prune(self, c: Path) -> str:
+        p = self.git(c, "worktree", "prune")
+        return f"git worktree prune in {self.rel(c)} [exit {p.exit_code}]"
+
+    def upstream_commit(self, which: str) -> str:
+        n = self.next()
+        u = self.live / "upstream" / which
+        f = u / f"upstream-{n}.txt"
+        f.write_text(f"upstream {n}\n")
+        self.git(u, "add", f.name)
+        self.git(u, "commit", "-q", "-m", f"upstream-{n}")
+        p = self.git(u, "push", "-q", "origin", "main")
+        return f"publish upstream commit upstream-{n} to {which} [exit {p.exit_code}]"
+
+    def skill_shas(self) -> dict[str, str]:
+        """The published commits of pbt-skill: A (first) and B (second)."""
+        p = self.git(self.live / "remotes" / "skill.git", "rev-list", "--reverse", "main")
+        shas = p.stdout.split()
+        return {"A": shas[0], "B": shas[1]} if len(shas) >= 2 else {}

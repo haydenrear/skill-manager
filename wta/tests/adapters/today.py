@@ -1,0 +1,168 @@
+"""Adapters for TODAY's commands -- the baseline MRC-28 measures.
+
+    uninstall      skill-manager uninstall <unit> --yes                 (any home)
+    repo-release   skill-manager repo release hello-mono-repo --home H  (a child home)
+    close-out      skill-manager home close-out --home H --into ROOT,
+                   then, when it says the home "holds nothing that removing it would
+                   destroy", the consumer's removal of that home (what skt ticket close /
+                   sweep do on a green verdict)                          (a child home)
+    sync           skill-manager sync <unit> --yes                      (any home)
+    sync-to        skill-manager sync pbt-skill --to <A|B> --yes        (any home)
+    skt-sweep      skt ticket sweep --target main --yes --json           (the project)
+
+Each runs the build of this worktree through the sandbox; skt is this worktree home's
+plugin copy. None of them is ever pointed at a real home: the sandbox's guard checks every
+environment before the process starts.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from typing import Any
+
+from .base import Adapter, Outcome, Target
+
+MONO = "hello-mono-repo"
+SKILL = "pbt-skill"
+
+
+def _lines(text: str) -> list[str]:
+    return [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+
+def _refusal_lines(text: str) -> list[str]:
+    return [ln for ln in _lines(text) if ln.startswith(("✗", "!", "error", "Error"))] or _lines(text)[-5:]
+
+
+class Uninstall(Adapter):
+    name = "uninstall"
+    operation = "remove"
+
+    def targets(self, world: Any) -> list[Target]:
+        out = []
+        for h in world.present_homes():
+            for unit in (MONO, SKILL):
+                out.append(Target(f"uninstall {unit} in {h.name}", (h.name, unit)))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        hname, unit = target.args
+        h = world.homes[hname]
+        p = world.sb.sm(h.path, "uninstall", unit, "--yes")
+        return Outcome(self.name, target.label, p.argv, p.exit_code, p.output,
+                       refused=p.exit_code != 0, reasons=_refusal_lines(p.output) if p.exit_code else [])
+
+
+class RepoRelease(Adapter):
+    name = "repo-release"
+    operation = "release"
+
+    def targets(self, world: Any) -> list[Target]:
+        return [Target(f"repo release {MONO} in {h.name}", (h.name,)) for h in world.child_homes()]
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        h = world.homes[target.args[0]]
+        p = world.sb.sm(h.path, "repo", "release", MONO, "--home", str(h.path))
+        return Outcome(self.name, target.label, p.argv, p.exit_code, p.output,
+                       refused=p.exit_code != 0, reasons=_refusal_lines(p.output) if p.exit_code else [])
+
+
+class CloseOut(Adapter):
+    name = "close-out"
+    operation = "close-out"
+
+    def targets(self, world: Any) -> list[Target]:
+        if world.root.state == "deleted":
+            return []
+        return [Target(f"close-out {h.name} into root, remove it if safe", (h.name,)) for h in world.child_homes()]
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        h = world.homes[target.args[0]]
+        p = world.sb.sm(h.path, "home", "close-out", "--home", str(h.path), "--into", str(world.root.path))
+        followed = ""
+        if p.exit_code == 0:
+            # The verdict says removing the home destroys nothing: act on it, as
+            # `skt ticket close` and `skt ticket sweep` do.
+            subprocess.run(["chmod", "-R", "u+rwX", str(h.path)], capture_output=True)
+            shutil.rmtree(h.path, ignore_errors=True)
+            world._forget_under(h.path)
+            h.state = "deleted"
+            followed = f"removed {world.rel(h.path)} on the green verdict"
+        return Outcome(self.name, target.label, p.argv, p.exit_code, p.output,
+                       refused=p.exit_code != 0, reasons=_refusal_lines(p.output) if p.exit_code else [],
+                       followed_by=followed)
+
+
+class Sync(Adapter):
+    name = "sync"
+    operation = "sync"
+
+    def targets(self, world: Any) -> list[Target]:
+        return [Target(f"sync {unit} in {h.name}", (h.name, unit))
+                for h in world.present_homes() for unit in (SKILL, MONO)]
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        hname, unit = target.args
+        h = world.homes[hname]
+        p = world.sb.sm(h.path, "sync", unit, "--yes")
+        return Outcome(self.name, target.label, p.argv, p.exit_code, p.output,
+                       refused=p.exit_code != 0, reasons=_refusal_lines(p.output) if p.exit_code else [])
+
+
+class SyncTo(Adapter):
+    name = "sync-to"
+    operation = "sync"
+
+    def targets(self, world: Any) -> list[Target]:
+        return [Target(f"sync {SKILL} --to {pin} in {h.name}", (h.name, pin))
+                for h in world.present_homes() for pin in ("A", "B")]
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        hname, pin = target.args
+        h = world.homes[hname]
+        sha = world.skill_shas().get(pin, pin)
+        p = world.sb.sm(h.path, "sync", SKILL, "--to", sha, "--yes")
+        return Outcome(self.name, target.label, p.argv, p.exit_code, p.output,
+                       refused=p.exit_code != 0, reasons=_refusal_lines(p.output) if p.exit_code else [])
+
+
+class SktSweep(Adapter):
+    name = "skt-sweep"
+    operation = "remove"
+
+    def targets(self, world: Any) -> list[Target]:
+        t1 = world.homes.get("t1")
+        if t1 is None or world.root.state == "deleted" or not world.proj.is_dir():
+            return []
+        return [Target("skt ticket sweep --target main --yes", ())]
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        p = world.sb.skt("ticket", "sweep", "--target", "main", "--yes", "--json",
+                         cwd=world.proj, home=world.root.path)
+        reasons: list[str] = []
+        removed = 0
+        try:
+            doc = json.loads(p.stdout)
+            removed = int(doc.get("summary", {}).get("removed", 0))
+            if doc.get("error"):
+                reasons.append(str(doc["error"]))
+            for step in doc.get("steps", []):
+                if step.get("action") in ("skipped", "failed"):
+                    reasons.extend(str(r) for r in step.get("reasons", []))
+                if step.get("action") == "removed":
+                    t1 = world.homes.get("t1")
+                    if t1 is not None:
+                        world._forget_under(t1.container)
+                        t1.state = "deleted"
+        except (json.JSONDecodeError, ValueError, AttributeError):
+            reasons = _refusal_lines(p.output)
+        refused = removed == 0
+        if refused and not reasons:
+            reasons = ["nothing to sweep: no ticket worktree was a candidate"]
+        return Outcome(self.name, target.label, p.argv, p.exit_code, p.output,
+                       refused=refused, reasons=reasons if refused else [])
+
+
+TODAY: list[Adapter] = [Uninstall(), RepoRelease(), CloseOut(), Sync(), SyncTo(), SktSweep()]

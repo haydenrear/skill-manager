@@ -1,0 +1,289 @@
+"""Running the baseline: explore at a fixed budget per seed, shrink each violation class,
+write the report.
+
+    budget   WTA_PBT_EXAMPLES   examples per seed (explore phase)
+    seeds    WTA_PBT_SEEDS      comma-separated Hypothesis seeds
+    steps    WTA_PBT_STEPS      rules per example (stateful_step_count)
+    out      WTA_PBT_OUT        report directory (default results/epic-monorepo-cache/baseline/wta-pbt)
+    shrink   WTA_PBT_SHRINK     0 to skip shrinking
+
+Every adapter's operations run in the same machine, so a violation is attributed to the
+adapter whose operation lost the work, and a path that needs two commands (MAN3-2: a
+sibling's release, then an uninstall) is reachable.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+from hypothesis import HealthCheck, Phase, Verbosity, settings
+from hypothesis import seed as hseed
+from hypothesis.stateful import run_state_machine_as_test
+
+from ..adapters.base import Adapter
+from .machine import ExampleRecord, OpRecord, Violation, make_machine
+from .sandbox import REPO, Sandbox
+from .world import Fixtures
+
+CATALOG = REPO / "wta" / "catalog" / "cases.yaml"
+DEFAULT_OUT = REPO / "results" / "epic-monorepo-cache" / "baseline" / "wta-pbt"
+MAN3 = {
+    "MAN3-1": "a loose ref git cannot read is skipped; the only copy of a branch's commit is removed",
+    "MAN3-2": "a sibling's release prunes a moved worktree's registration; its commit is then removed",
+    "MAN3-3": "an unparsable installed record reads as absent; close-out is green over unpushed work",
+    "MAN3-4": "a plain sync records an unpushed commit as the baseline; the next sync --to discards it",
+    "MAN3-5": "close-out is green and the home's operator files are removed with it",
+    "MAN3-6": "a commit held only by a non-HEAD branch reflog is not counted",
+}
+
+
+@dataclass
+class Recorder:
+    examples: list[ExampleRecord] = field(default_factory=list)
+    ops: Counter = field(default_factory=Counter)
+    refusals: Counter = field(default_factory=Counter)
+    tags: Counter = field(default_factory=Counter)  # (adapter, case or label)
+    unmapped: dict[tuple[str, str], int] = field(default_factory=dict)
+    triggered: Counter = field(default_factory=Counter)  # case -> ops run with it present
+    violations: list[dict] = field(default_factory=list)
+    tag_samples: dict[str, str] = field(default_factory=dict)  # "adapter row" -> a refusal text
+
+    def op(self, rec: OpRecord, example: ExampleRecord) -> None:
+        self.ops[rec.adapter] += 1
+        for c in rec.triggered:
+            self.triggered[c] += 1
+        if rec.refused:
+            self.refusals[rec.adapter] += 1
+            for row, case, label in rec.tags:
+                self.tags[(rec.adapter, case or f"(not a case) {label}")] += 1
+                self.tag_samples.setdefault(f"{rec.adapter} {row}", rec.sample)
+            if rec.unmapped is not None:
+                key = (rec.adapter, rec.unmapped)
+                self.unmapped[key] = self.unmapped.get(key, 0) + 1
+        for loss in rec.losses:
+            self.violations.append({"adapter": rec.adapter, "target": rec.target, "case": loss["case"],
+                                    "man3": loss["man3"], "loss": loss, "exit_code": rec.exit_code,
+                                    "refused": rec.refused, "example": len(self.examples),
+                                    "steps": list(example.steps)})
+
+
+@dataclass
+class Session:
+    sb: Sandbox
+    fixtures: Fixtures
+    recorder: Recorder = field(default_factory=Recorder)
+    last_failure: list[str] | None = None
+    last_failure_topology: str | None = None
+
+
+def _settings(examples: int, steps: int, shrink: bool) -> settings:
+    return settings(max_examples=examples, stateful_step_count=steps, deadline=None, database=None,
+                    phases=[Phase.generate, Phase.shrink] if shrink else [Phase.generate],
+                    suppress_health_check=list(HealthCheck), print_blob=False,
+                    report_multiple_bugs=False, verbosity=Verbosity.quiet)
+
+
+def explore(session: Session, adapters: list[Adapter], seed: int, examples: int, steps: int) -> Recorder:
+    session.recorder = Recorder()
+    machine = make_machine(session, adapters, "explore")
+    hseed(seed)(machine)
+    run_state_machine_as_test(machine, settings=_settings(examples, steps, shrink=False))
+    return session.recorder
+
+
+def shrink(session: Session, adapters: list[Adapter], seed: int, examples: int, steps: int,
+           klass: tuple[str, str]) -> tuple[list[str] | None, str | None]:
+    session.recorder = Recorder()
+    session.last_failure = None
+    machine = make_machine(session, adapters, "shrink", klass)
+    hseed(seed)(machine)
+    try:
+        run_state_machine_as_test(machine, settings=_settings(examples, steps, shrink=True))
+    except Violation:
+        return session.last_failure, session.last_failure_topology
+    except Exception as exc:  # a Hypothesis flakiness report still carries our last failure
+        if session.last_failure:
+            return session.last_failure, session.last_failure_topology
+        raise exc
+    return None, None
+
+
+def catalog_ids() -> list[str]:
+    return [c["id"] for c in yaml.safe_load(CATALOG.read_text())["cases"]]
+
+
+def run_baseline(adapters: list[Adapter], *, examples: int, seeds: list[int], steps: int,
+                 out: Path, do_shrink: bool = True, scratch: Path | None = None) -> dict:
+    started = time.time()
+    sb = Sandbox.create(scratch)
+    session = Session(sb, Fixtures(sb))
+    per_seed: list[dict] = []
+    total = Recorder()
+    shrunk: dict[tuple[str, str], dict] = {}
+    try:
+        for s in seeds:
+            t0 = time.time()
+            rec = explore(session, adapters, s, examples, steps)
+            seed_secs = time.time() - t0
+            per_seed.append({"seed": s, "examples": len(rec.examples), "seconds": round(seed_secs, 1),
+                             "ops": dict(rec.ops), "violations": len(rec.violations)})
+            total.examples += rec.examples
+            total.ops += rec.ops
+            total.refusals += rec.refusals
+            total.tags += rec.tags
+            total.triggered += rec.triggered
+            for k, v in rec.tag_samples.items():
+                total.tag_samples.setdefault(k, v)
+            for k, v in rec.unmapped.items():
+                total.unmapped[k] = total.unmapped.get(k, 0) + v
+            for v in rec.violations:
+                total.violations.append({**v, "seed": s})
+            classes = sorted({(v["adapter"], v["case"]) for v in rec.violations} - set(shrunk))
+            for klass in classes:
+                first = next(v for v in rec.violations if (v["adapter"], v["case"]) == klass)
+                entry = {"adapter": klass[0], "case": klass[1], "seed": s, "man3": first["man3"],
+                         "unshrunk_steps": first["steps"], "shrunk_steps": None, "topology": None}
+                if do_shrink:
+                    t1 = time.time()
+                    steps_, topo = shrink(session, adapters, s, examples, steps, klass)
+                    entry["shrunk_steps"], entry["topology"] = steps_, topo
+                    entry["shrink_seconds"] = round(time.time() - t1, 1)
+                shrunk[klass] = entry
+    finally:
+        sb.close()
+        if not os.environ.get("WTA_PBT_KEEP"):
+            import shutil
+            import subprocess
+            subprocess.run(["chmod", "-R", "u+rwX", str(sb.root)], capture_output=True)
+            shutil.rmtree(sb.root, ignore_errors=True)
+    elapsed = time.time() - started
+    report = build_report(adapters, total, per_seed, shrunk, examples=examples, seeds=seeds,
+                          steps=steps, seconds=elapsed, scratch=sb.root, build_log=session.fixtures.build_log)
+    write_report(report, out)
+    with (out / "examples.jsonl").open("w") as fh:
+        for i, ex in enumerate(total.examples):
+            fh.write(scrub(json.dumps({"n": i, "topology": ex.topology, "steps": ex.steps}), str(sb.root)) + "\n")
+    return report
+
+
+def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
+                 shrunk: dict[tuple[str, str], dict], **meta: Any) -> dict:
+    ids = catalog_ids()
+    tagged_cases = Counter()
+    for (adapter, case), n in total.tags.items():
+        if case in ids:
+            tagged_cases[case] += n
+    lost_cases = Counter(v["case"] for v in total.violations)
+    coverage = []
+    for cid in ids:
+        coverage.append({"case": cid, "triggered": total.triggered.get(cid, 0),
+                         "refused_with": tagged_cases.get(cid, 0), "lost_under": lost_cases.get(cid, 0),
+                         "reached": bool(total.triggered.get(cid) or tagged_cases.get(cid) or lost_cases.get(cid))})
+    per_adapter = []
+    for ad in adapters:
+        vs = [v for v in total.violations if v["adapter"] == ad.name]
+        per_adapter.append({
+            "adapter": ad.name, "operation": ad.operation, "ops": total.ops.get(ad.name, 0),
+            "refusals": total.refusals.get(ad.name, 0),
+            "violations": len(vs),
+            "violating_ops": len({(v["seed"], v["example"], v["target"], tuple(v["steps"])) for v in vs}),
+            "by_case": dict(Counter(v["case"] for v in vs)),
+            "refusal_tags": {c: n for (a, c), n in sorted(total.tags.items()) if a == ad.name},
+        })
+    found = {}
+    for m in MAN3:
+        hits = [v for v in total.violations if v["man3"] == m]
+        rep = next((e for e in shrunk.values() if e["man3"] == m), None)
+        found[m] = {"finding": MAN3[m], "found": bool(hits), "violations": len(hits),
+                    "adapters": sorted({v["adapter"] for v in hits}),
+                    "cases": sorted({v["case"] for v in hits}),
+                    "reproduction": (rep or {}).get("shrunk_steps") or (rep or {}).get("unshrunk_steps")}
+    return {
+        "schema": 1,
+        "budget": {"examples_per_seed": meta["examples"], "seeds": meta["seeds"],
+                   "stateful_step_count": meta["steps"], "adapters": [a.name for a in adapters]},
+        "examples_run": len(total.examples),
+        "seconds": round(meta["seconds"], 1),
+        "per_seed": per_seed,
+        "per_adapter": per_adapter,
+        "man3": found,
+        "coverage": coverage,
+        "refusal_samples": dict(sorted(total.tag_samples.items())),
+        "unmapped_refusals": [{"adapter": a, "text": t, "count": n} for (a, t), n in sorted(total.unmapped.items())],
+        "reproductions": [{k: v for k, v in e.items()} for e in shrunk.values()],
+        "scratch": str(meta["scratch"]),
+        "fixture_build": meta["build_log"],
+    }
+
+
+def scrub(text: str, scratch: str) -> str:
+    """Machine-specific paths out of committed evidence."""
+    for p in {scratch, scratch.replace("/private/var/", "/var/")}:
+        text = text.replace(p, "<scratch>")
+    return text.replace(str(REPO), "<worktree>")
+
+
+def write_report(report: dict, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    report = json.loads(scrub(json.dumps(report, default=str), report["scratch"]))
+    (out / "baseline.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    (out / "README.md").write_text(render_markdown(report))
+    repro = out / "reproductions"
+    repro.mkdir(exist_ok=True)
+    for e in report["reproductions"]:
+        steps = e.get("shrunk_steps") or e.get("unshrunk_steps") or []
+        kind = "shrunk" if e.get("shrunk_steps") else "unshrunk (shrink did not replay)"
+        name = f"{e['adapter']}__{e['case']}.txt"
+        body = [f"# {e['adapter']} loses work as {e['case']}" + (f" ({e['man3']})" if e.get("man3") else ""),
+                f"# seed {e['seed']}; {kind}; topology {e.get('topology') or '(see first step)'}",
+                "# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.", ""]
+        body += steps
+        (repro / name).write_text("\n".join(body) + "\n")
+
+
+def render_markdown(r: dict) -> str:
+    b = r["budget"]
+    out = ["# wta property baseline: today's commands (MRC-28)", "",
+           "Generated by `wta/tests/properties/harness.py`; do not edit by hand. Machine-readable: "
+           "`baseline.json`; every generated example: `examples.jsonl`; shrunk reproductions: `reproductions/`.", "",
+           f"- budget: **{b['examples_per_seed']} examples per seed**, seeds **{b['seeds']}**, "
+           f"{b['stateful_step_count']} rules per example at most; all six adapters share one machine",
+           f"- examples run: {r['examples_run']}; wall clock {r['seconds']} s", "",
+           "## Violations per adapter", "",
+           "A violation is one loss (a commit or an operator file reachable before the operation and "
+           "not after it) under one operation.", "",
+           "| adapter | operations | refused | violations | by case |", "| --- | ---: | ---: | ---: | --- |"]
+    for a in r["per_adapter"]:
+        cases = ", ".join(f"{c} x{n}" for c, n in sorted(a["by_case"].items())) or "-"
+        out.append(f"| {a['adapter']} | {a['ops']} | {a['refusals']} | {a['violations']} | {cases} |")
+    out += ["", "## The MAN3 data-loss paths", "",
+            "Found = the state machine produced a loss the judge attributes to that path (`judge.MAN3_OF`); "
+            "none is written as a scenario.", "", "| id | finding | found | violations | adapters | cases |",
+            "| --- | --- | --- | ---: | --- | --- |"]
+    for m, v in r["man3"].items():
+        out.append(f"| {m} | {v['finding']} | {'yes' if v['found'] else '**no (harness gap)**'} | {v['violations']} | "
+                   f"{', '.join(v['adapters']) or '-'} | {', '.join(v['cases']) or '-'} |")
+    for m, v in r["man3"].items():
+        if v["reproduction"]:
+            out += ["", f"### {m}: reproduction", "", "```", *v["reproduction"], "```"]
+    reached = [c for c in r["coverage"] if c["reached"]]
+    out += ["", f"## Catalog coverage: {len(reached)} of {len(r['coverage'])} cases reached", "",
+            "triggered = operations run while the case's trigger state was present; refused with = refusals "
+            "the table tagged with it; lost under = violations tagged with it.", "",
+            "| case | reached | triggered | refused with | lost under |", "| --- | --- | ---: | ---: | ---: |"]
+    for c in r["coverage"]:
+        out.append(f"| {c['case']} | {'yes' if c['reached'] else 'no'} | {c['triggered']} | {c['refused_with']} | {c['lost_under']} |")
+    out += ["", f"## Unmapped refusals: {len(r['unmapped_refusals'])}", ""]
+    for u in r["unmapped_refusals"]:
+        out.append(f"- {u['adapter']} (x{u['count']}): `{u['text'][:300]}`")
+    out += ["", "## Per seed", "", "| seed | examples | seconds | violations |", "| ---: | ---: | ---: | ---: |"]
+    for s in r["per_seed"]:
+        out.append(f"| {s['seed']} | {s['examples']} | {s['seconds']} | {s['violations']} |")
+    return "\n".join(out) + "\n"

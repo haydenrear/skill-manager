@@ -1,0 +1,238 @@
+"""The Hypothesis state machine: operator actions on real git, and product operations.
+
+Rules are the operator's git and filesystem actions (``world.py``) and one rule per
+product adapter (``wta/tests/adapters``). Around every product operation the oracle takes a
+snapshot, runs the operation, takes another, and judges: every loss is a violation tagged
+with a catalog case, every refusal is tagged through the refusal table, and the trigger
+states present are counted for coverage.
+
+Two modes:
+
+  explore  violations are recorded, never raised, so one run counts every violation at the
+           example budget;
+  shrink   a violation of one (adapter, case) class raises, so Hypothesis shrinks it; the
+           last raising execution is the minimal example, and its step log is the
+           committed reproduction.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from hypothesis import strategies as st
+from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition, rule
+
+from ..adapters.base import Adapter
+from ..adapters.refusals import classify
+from .judge import classify_loss, triggers
+from .oracle import lost, snapshot
+from .world import MONO, SKILL, TOPOLOGIES, UNITS, World
+
+
+class Violation(AssertionError):
+    pass
+
+
+@dataclass
+class OpRecord:
+    adapter: str
+    target: str
+    exit_code: int
+    refused: bool
+    tags: list[tuple[str, str | None, str]]
+    unmapped: str | None
+    losses: list[dict]
+    triggered: list[str]
+    followed_by: str = ""
+    sample: str = ""
+
+
+@dataclass
+class ExampleRecord:
+    topology: str
+    steps: list[str] = field(default_factory=list)
+    ops: list[OpRecord] = field(default_factory=list)
+
+
+def _target_home(adapter: str, target: Any) -> str | None:
+    if adapter == "skt-sweep":
+        return "t1"
+    return target.args[0] if target.args else None
+
+
+def _recorded_checkout(world: World, name: str) -> str | None:
+    """Where git recorded home ``name``'s worktree when it was made (before any move)."""
+    h = world.homes[name]
+    original = next((o for o, n in world.moved_from.items() if n == name), str(h.container))
+    if h.kind == "worktree":
+        return f"{original}/.skill-manager/repos/{MONO}"
+    if h.kind == "ticket":
+        return original
+    return None
+
+
+def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
+                 target_class: tuple[str, str] | None = None) -> type[RuleBasedStateMachine]:
+    """A state machine class bound to ``session`` (fixtures, recorder) and ``adapters``."""
+
+    class WtaMachine(RuleBasedStateMachine):
+        def __init__(self) -> None:
+            super().__init__()
+            self.world: World | None = None
+            self.example: ExampleRecord | None = None
+
+        # ------------------------------------------------------------ setup
+
+        @initialize(topo=st.sampled_from(sorted(TOPOLOGIES)))
+        def setup(self, topo: str) -> None:
+            self.world = session.fixtures.restore(topo)
+            self.example = ExampleRecord(topo)
+            session.recorder.examples.append(self.example)
+            homes = ", ".join(f"{h.name} ({h.kind})" for h in self.world.homes.values())
+            self._step(f"start from topology {topo}: homes {homes}")
+
+        def _step(self, line: str) -> None:
+            self.world.note(line)
+            self.example.steps.append(line)
+
+        def _checkout(self, data: Any) -> Any:
+            cs = self.world.checkouts()
+            return data.draw(st.sampled_from(cs), label="checkout")
+
+        def _child(self, data: Any, *, present_only: bool = True) -> Any:
+            hs = [h for h in self.world.child_homes() if not present_only or h.state == "present"]
+            return data.draw(st.sampled_from(hs), label="home") if hs else None
+
+        # ------------------------------------------------------------ operator
+        # Hypothesis orders rules by (argument count, name) and leans on the first ones
+        # when it generates simply; product rules are named do_* so they sort first.
+
+        @rule(data=st.data())
+        def git_commit(self, data: Any) -> None:
+            c = self._checkout(data)
+            how = data.draw(st.sampled_from(["on HEAD", "on a side branch", "on a detached HEAD"]), label="how")
+            if how == "on HEAD":
+                self._step(self.world.commit(c))
+            elif how == "on a side branch":
+                self._step(self.world.side_branch(c))
+            else:
+                self._step(self.world.detach_commit(c))
+
+        @rule(data=st.data())
+        def git_stash(self, data: Any) -> None:
+            self._step(self.world.stash(self._checkout(data)))
+
+        @rule(data=st.data())
+        def fs_operator_file(self, data: Any) -> None:
+            kind = data.draw(st.sampled_from(["untracked file in a checkout", "uncommitted edit",
+                                              "file in a home"]), label="kind")
+            if kind == "file in a home":
+                h = data.draw(st.sampled_from(self.world.present_homes()), label="home")
+                where = data.draw(st.sampled_from(["NOTES.md", "bin/cli/mytool"]), label="where")
+                self._step(self.world.drop_home_file(h, where))
+            elif kind == "uncommitted edit":
+                self._step(self.world.edit(self._checkout(data)))
+            else:
+                self._step(self.world.untracked(self._checkout(data)))
+
+        @precondition(lambda self: self.world is not None and bool(self.world.side_targets()))
+        @rule(data=st.data())
+        def git_reset_side_branch(self, data: Any) -> None:
+            c, b = data.draw(st.sampled_from(self.world.side_targets()), label="side")
+            self._step(self.world.reset_side(c, b))
+
+        @precondition(lambda self: self.world is not None)
+        @rule(data=st.data())
+        def git_worktree_prune(self, data: Any) -> None:
+            c = data.draw(st.sampled_from(self.world.primaries()), label="primary")
+            self._step(self.world.prune(c))
+
+        @rule(which=st.sampled_from([SKILL, MONO]))
+        def upstream_publishes(self, which: str) -> None:
+            self._step(self.world.upstream_commit(which))
+
+        @rule(data=st.data(), scope=st.sampled_from(["HEAD", "all"]))
+        def git_expire_reflog(self, data: Any, scope: str) -> None:
+            self._step(self.world.expire_reflog(self._checkout(data), scope))
+
+        @precondition(lambda self: self.world is not None and bool(self.world.side_targets()))
+        @rule(data=st.data(), mode=st.sampled_from(["chmod", "garbage"]))
+        def git_corrupt_ref(self, data: Any, mode: str) -> None:
+            c, b = data.draw(st.sampled_from(self.world.side_targets()), label="side")
+            self._step(self.world.corrupt_ref(c, b, mode))
+            self.world.sides[str(c)].remove(b)
+
+        @rule(data=st.data(), unit=st.sampled_from(list(UNITS)))
+        def fs_corrupt_record(self, data: Any, unit: str) -> None:
+            h = data.draw(st.sampled_from(self.world.present_homes()), label="home")
+            self._step(self.world.corrupt_record(h, unit))
+
+        @precondition(lambda self: self.world is not None and bool(self.world.child_homes()))
+        @rule(data=st.data(), how=st.sampled_from(["move", "delete"]))
+        def fs_move_or_delete_home(self, data: Any, how: str) -> None:
+            if how == "move":
+                h = self._child(data)
+                if h is None:
+                    self._step("move home: every child home has already moved")
+                    return
+                self._step(self.world.move_home(h))
+            else:
+                self._step(self.world.delete_home(self._child(data, present_only=False)))
+
+        # ------------------------------------------------------------ product
+
+        def _product(self, adapter: Adapter, data: Any) -> None:
+            w = self.world
+            target = data.draw(st.sampled_from(adapter.targets(w)), label=adapter.name)
+            th = _target_home(adapter.name, target)
+            before = snapshot(w)
+            trig = triggers(w, before, adapter.name)
+            out = adapter.run(w, target)
+            after = snapshot(w)
+            # A product op that removed ANOTHER home's worktree registration (MAN3-2's prune).
+            before_regs = {d for v in before.repos.values() for d, _ in v.registrations.values()}
+            after_regs = {d for v in after.repos.values() for d, _ in v.registrations.values()}
+            for name in list(w.homes):
+                rec = _recorded_checkout(w, name)
+                if rec and name != th and rec in before_regs and rec not in after_regs:
+                    w.pruned_by_product.add(name)
+            judged = [classify_loss(w, before, loss, adapter.name, th) for loss in lost(before, after)]
+            tags = classify(adapter.name, out.reasons, out.output) if out.refused else []
+            unmapped = None
+            if out.refused and not tags:
+                unmapped = " | ".join(out.reasons)[:400] or out.output[-400:]
+            line = f"PRODUCT {target.label} -> exit {out.exit_code}"
+            if out.refused:
+                line += " REFUSED [" + (", ".join(sorted({t.case or t.label for t in tags})) or "UNMAPPED") + "]"
+            if out.followed_by:
+                line += f"; {out.followed_by}"
+            if judged:
+                line += " LOST " + "; ".join(f"{j.kind} {j.item} ({j.became}) as {j.case}"
+                                             + (f" = {j.man3}" if j.man3 else "") for j in judged)
+            self._step(line)
+            rec = OpRecord(adapter.name, target.label, out.exit_code, out.refused,
+                           [(t.row, t.case, t.label) for t in tags], unmapped,
+                           [j.__dict__ for j in judged], sorted(trig), out.followed_by,
+                           " | ".join(out.reasons)[:300])
+            self.example.ops.append(rec)
+            session.recorder.op(rec, self.example)
+            if mode == "shrink" and target_class is not None:
+                for j in judged:
+                    if (adapter.name, j.case) == target_class:
+                        session.last_failure = list(self.example.steps)
+                        session.last_failure_topology = self.example.topology
+                        raise Violation(f"{adapter.name} lost {j.kind} {j.item} as {j.case}")
+
+        for _ad in adapters:
+            def _make(ad: Adapter):
+                @precondition(lambda self, ad=ad: self.world is not None and bool(ad.targets(self.world)))
+                @rule(data=st.data())
+                def op(self, data: Any) -> None:
+                    self._product(ad, data)
+                op.__name__ = "do_" + ad.name.replace("-", "_")
+                return op
+            locals()["do_" + _ad.name.replace("-", "_")] = _make(_ad)
+        del _ad
+
+    return WtaMachine
