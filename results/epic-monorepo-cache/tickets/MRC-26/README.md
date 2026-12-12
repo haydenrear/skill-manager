@@ -35,7 +35,7 @@ directions.
 | --- | --- |
 | `uv run --project wta python wta/tools/gen_catalog.py --check` (local signal) | exit 0, `50 cases; 3 generated files current` ([local-signal-gen-catalog-check.txt](local-signal-gen-catalog-check.txt)) |
 | `uv run --project wta pytest wta/tests -q` | 7 passed |
-| `jbang RunTests.java` | see [repository-unit.txt](repository-unit.txt) |
+| `jbang RunTests.java` | ALL PASSED, exit 0 (2154 PASS lines; WtaCaseTest 4/4) — [repository-unit.txt](repository-unit.txt) |
 
 ## Goal contribution
 
