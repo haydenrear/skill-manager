@@ -50,11 +50,14 @@ def _registered_dirs(snap: Snapshot) -> dict[str, bool]:
     return out
 
 
-def classify_loss(world: World, before: Snapshot, loss: Loss, adapter: str, target_home: str | None) -> JudgedLoss:
+def classify_loss(world: World, before: Snapshot, loss: Loss, adapter: str, target_home: str | None,
+                  file_kind: dict[str, str] | None = None) -> JudgedLoss:
+    """``file_kind`` is the world's file kinds as they were BEFORE the operation (an adapter
+    that removes a home forgets its files from the world)."""
     holders = [f"{r.kind}:{r.name}{' (damaged)' if r.damaged else ''}{' (detached)' if r.detached else ''}"
                for r in loss.holders]
     if loss.kind == "file":
-        kind = world.file_kind.get(loss.item, "untracked")
+        kind = (file_kind if file_kind is not None else world.file_kind).get(loss.item, "untracked")
         case = {"home": "WTA-HOME-OPERATOR-FILE", "edit": "WTA-WORK-UNCOMMITTED"}.get(kind, "WTA-WORK-UNTRACKED-FILE")
         man3 = "MAN3-5" if case == "WTA-HOME-OPERATOR-FILE" and adapter in ("close-out", "skt-sweep") else None
         return JudgedLoss("file", world.rel(loss.item), loss.became, case, man3, [kind])

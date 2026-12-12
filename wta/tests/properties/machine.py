@@ -220,6 +220,7 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             before = snapshot(w)
             trig = triggers(w, before, adapter.name)
             self.richest = max(self.richest, len(trig))
+            kinds = dict(w.file_kind)
             out = adapter.run(w, target)
             after = snapshot(w)
             # A product op that removed ANOTHER home's worktree registration (MAN3-2's prune).
@@ -229,7 +230,7 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                 rec = _recorded_checkout(w, name)
                 if rec and name != th and rec in before_regs and rec not in after_regs:
                     w.pruned_by_product.add(name)
-            judged = [classify_loss(w, before, loss, adapter.name, th) for loss in lost(before, after)]
+            judged = [classify_loss(w, before, loss, adapter.name, th, kinds) for loss in lost(before, after)]
             tags = classify(adapter.name, out.reasons, out.output) if out.refused else []
             unmapped = None
             if out.refused and not tags:

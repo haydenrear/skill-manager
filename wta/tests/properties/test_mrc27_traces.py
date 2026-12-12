@@ -96,7 +96,8 @@ def test_trace_reaches_the_loss(fixtures: Fixtures, man3: str) -> None:
         ad = ADAPTERS[name]
         target = next(t for t in ad.targets(w) if fragment in t.label)
         before = snapshot(w)
+        kinds = dict(w.file_kind)
         ad.run(w, target)
         th = "t1" if name == "skt-sweep" else target.args[0]
-        judged = [classify_loss(w, before, x, name, th) for x in lost(before, snapshot(w))]
+        judged = [classify_loss(w, before, x, name, th, kinds) for x in lost(before, snapshot(w))]
     assert any(j.man3 == man3 for j in judged), (man3, [(j.case, j.man3) for j in judged])
