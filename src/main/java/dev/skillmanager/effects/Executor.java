@@ -546,6 +546,8 @@ public final class Executor {
             // is idempotent; capturing pre-state ledger snapshots for
             // every unit it might touch is not worth the cost.
             case SkillEffect.SyncHarness e -> List.of();
+            // MRC-32: wta keeps its own journal; nothing to snapshot from Java.
+            case SkillEffect.RunWta e -> List.of();
             // ---- ARTI-06 build ----
             // A gate reads and prompts. A rebuild re-derives an artifact this
             // home already declares, so there is no prior state to restore —
@@ -842,6 +844,9 @@ public final class Executor {
             case SkillEffect.UnmaterializeProjection e -> List.of();
             case SkillEffect.SyncDocRepo e -> List.of();
             case SkillEffect.SyncHarness e -> List.of();
+            // MRC-32: wta changes nothing on a refusal and rolls itself back on an
+            // error, so a Java compensation would undo work wta already put back.
+            case SkillEffect.RunWta e -> List.of();
             // ARTI-06: deliberately uncompensated. A rebuild has no prior state
             // to restore, and the UninstallCliIfOrphan that RunCliInstall pairs
             // with would delete the shim and tree this run just repaired —

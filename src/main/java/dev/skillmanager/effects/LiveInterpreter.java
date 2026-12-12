@@ -237,6 +237,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
             case SkillEffect.UnmaterializeProjection e -> unmaterializeProjection(e);
             case SkillEffect.SyncDocRepo e -> syncDocRepo(e, ctx);
             case SkillEffect.SyncHarness e -> syncHarness(e, ctx);
+            case SkillEffect.RunWta e -> dev.skillmanager.wta.WtaEffects.run(e, ctx);
             case SkillEffect.CheckBuildPolicyGate e -> checkBuildPolicyGate(e, ctx);
             case SkillEffect.RebuildCliArtifact e -> rebuildCliArtifact(e);
         };

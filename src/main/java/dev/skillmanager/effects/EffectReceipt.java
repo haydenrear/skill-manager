@@ -44,6 +44,18 @@ public record EffectReceipt(
         this(effect, status, Continuation.CONTINUE, facts, errorMessage, at);
     }
 
+    /**
+     * MRC-32: the worktree-engine catalog cases this receipt carries, in order -- one per
+     * {@link ContextFact.WtaCaseMet}. Empty for every effect that did not run wta.
+     */
+    public List<dev.skillmanager.wta.WtaCase> wtaCases() {
+        List<dev.skillmanager.wta.WtaCase> out = new java.util.ArrayList<>();
+        for (ContextFact f : facts) {
+            if (f instanceof ContextFact.WtaCaseMet m) out.add(m.wtaCase());
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------- factories
 
     public static EffectReceipt ok(SkillEffect effect, List<ContextFact> facts) {

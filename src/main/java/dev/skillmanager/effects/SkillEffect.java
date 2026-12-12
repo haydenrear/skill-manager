@@ -87,6 +87,7 @@ public sealed interface SkillEffect permits
         SkillEffect.UnmaterializeProjection,
         SkillEffect.SyncDocRepo,
         SkillEffect.SyncHarness,
+        SkillEffect.RunWta,
         SkillEffect.CheckBuildPolicyGate,
         SkillEffect.RebuildCliArtifact {
 
@@ -1091,4 +1092,27 @@ public sealed interface SkillEffect permits
      * no-op modulo overwriting same-bytes files.
      */
     record SyncHarness(String harnessName, String instanceId) implements SkillEffect {}
+
+    /**
+     * MRC-32: run the bundled worktree engine ({@code wta}) with {@code argv} for this
+     * home, through {@link dev.skillmanager.wta.WtaClient}. The outcome is the receipt
+     * ({@link dev.skillmanager.wta.WtaEffects}): every catalog case wta reports becomes a
+     * {@link ContextFact.WtaCaseMet}; a refusal or error is FAILED + HALT with the catalog's
+     * exit code in a {@link ContextFact.HaltWithExitCode}.
+     *
+     * <p>No Java compensation: wta changes nothing when it refuses and runs its own recorded
+     * rollback on an error. No command uses this yet (MRC-34..37 migrate them).
+     *
+     * @param argv the wta verb and its options, e.g. {@code ["remove", "--checkout", p]}
+     */
+    record RunWta(List<String> argv) implements SkillEffect {
+        public RunWta {
+            if (argv == null || argv.isEmpty()) throw new IllegalArgumentException("RunWta needs a verb");
+            argv = List.copyOf(argv);
+        }
+
+        public String verb() { return argv.get(0); }
+
+        @Override public Continuation continuationOnFail() { return Continuation.HALT; }
+    }
 }
