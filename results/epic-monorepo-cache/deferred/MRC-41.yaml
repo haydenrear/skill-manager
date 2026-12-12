@@ -1,0 +1,48 @@
+findings:
+  - id: DEF-MRC41-001
+    severity: low
+    kind: test-isolation
+    owner: MRC-41
+    disposition: fixed-inline
+    summary: test_mrc27_traces.py's module fixture never removed its scratch root, leaving a wta-pbt-* tree in the system temp directory per run.
+    detail: >
+      Inside conflict key wta/harness. The fixture called Sandbox.close() (which stops the stub gateway) and
+      nothing else. Fixed: the fixture now removes the scratch root after the module.
+    reproduction: WTA_PBT=baseline uv run --project wta pytest wta/tests/properties/test_mrc27_traces.py -q; ls "$TMPDIR" | grep wta-pbt-
+    action: none (fixed in this ticket).
+  - id: DEF-MRC41-002
+    severity: low
+    kind: measurement
+    owner: epic agent (wta/tests/adapters/refusals.py, MRC-28's table)
+    disposition: recorded
+    summary: Refusal-table row R03 (`stash`) tags any refusal whose REMEDY text mentions a stash, so refusals over unpushed commits are counted as "refused with WTA-WORK-STASH".
+    detail: >
+      Today's uninstall refusal for a mono-repo primary ends "push them first (a stash entry ...", so R03 matches
+      even when no stash exists (sample in baseline/wta-pbt/mrc-41/baseline.json refusal_samples "uninstall R03").
+      This inflates the "refused with" column for WTA-WORK-STASH; it does not affect violations or losses.
+      refusals.py is outside this ticket's implementation scope.
+    reproduction: jq '.refusal_samples["uninstall R03"]' results/epic-monorepo-cache/baseline/wta-pbt/mrc-41/baseline.json
+    action: Anchor R03 to the refusal's claim (e.g. "holds .* stash entr") rather than any mention, then re-tag.
+  - id: DEF-MRC41-003
+    severity: low
+    kind: tooling
+    owner: epic agent (src/main/java/dev/skillmanager/agent/RealHomeGuard.java, MRC-25)
+    disposition: recorded
+    summary: The product's RealHomeGuard cannot trip in a child JVM whose user.home and HOME are both redirected to scratch, because it takes "the real home" from those two values.
+    detail: >
+      MRC-41 arms it (-Dskill-manager.test.home-guard=<scratch>) as asked, and also sets -Duser.home=<scratch>/fakehome;
+      the guard then compares every path against the scratch home and passes everything. The harness's own checks
+      (RealHomeGuard.check_argv and the -XshowSettings:properties probe in Sandbox.verify_jvm) are what enforce
+      isolation. A guard that read the passwd home (as the Python guard does) would make the armed product guard
+      meaningful for out-of-process children.
+    reproduction: grep -n "REAL_USER_HOME\|REAL_HOME_ENV" src/main/java/dev/skillmanager/agent/RealHomeGuard.java
+    action: Optionally accept the operator home as a second property (e.g. skill-manager.test.real-home) the harness sets from pwd.
+  - id: DEF-MRC41-004
+    severity: low
+    kind: documentation
+    owner: epic agent (CLAUDE.md)
+    disposition: recorded
+    summary: CLAUDE.md "What CI runs" says unit-tests and the gateway pytest job run on both events; it does not name the new wta-tests job.
+    detail: CLAUDE.md is outside this ticket's conflict keys.
+    reproduction: grep -n "run on both events" CLAUDE.md
+    action: Add "and wta-tests (gen_catalog --check + wta pytest)" to that sentence.

@@ -407,6 +407,41 @@ jobs:
         run: uv run --all-extras pytest -v
 
   # ---------------------------------------------------------------------------
+  # wta: the worktree engine's catalog and its property harness (MRC-41, #534).
+  #
+  # The step-1 review (H7) found that CI ran neither: `gen_catalog.py --check`
+  # catches a catalog edit whose generated files (the Java case ids, the docs)
+  # were not regenerated, and the default `wta/tests` suite checks the refusal
+  # table against the catalog, the harness's guard against a real home, and the
+  # oracle and judge on real git. Both ran only when someone remembered to.
+  #
+  # The slow property BASELINE is not run here: it is marked `baseline`, skips
+  # unless WTA_PBT is set and takes hours. This job runs the fast suite only
+  # (seconds), on push and pull_request alike.
+  # ---------------------------------------------------------------------------
+  wta-tests:
+    name: wta catalog check + pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Catalog generated files are current
+        run: uv run --project wta python wta/tools/gen_catalog.py --check
+
+      - name: Run the wta test suite
+        run: uv run --project wta pytest wta/tests -q
+
+  # ---------------------------------------------------------------------------
   # The graph matrix. Re-enabled by ARTI-12 (#113).
   #
   # It was switched off behind `vars.ENABLE_TEST_GRAPH` because "the graph

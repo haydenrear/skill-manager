@@ -3,8 +3,8 @@
     uninstall      skill-manager uninstall <unit> --yes                 (any home)
     repo-release   skill-manager repo release hello-mono-repo --home H  (a child home)
     close-out      skill-manager home close-out --home H --into ROOT,
-                   then, when it says the home "holds nothing that removing it would
-                   destroy", the consumer's removal of that home (what skt ticket close /
+                   then, when it exits 0 AND says the home "holds nothing that removing
+                   it would destroy", the consumer's removal of that home (what skt ticket close /
                    sweep do on a green verdict)                          (a child home)
     sync           skill-manager sync <unit> --yes                      (any home)
     sync-to        skill-manager sync pbt-skill --to <A|B> --yes        (any home)
@@ -18,6 +18,7 @@ environment before the process starts.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from typing import Any
@@ -32,6 +33,24 @@ def _lines(text: str) -> list[str]:
     return [ln.strip() for ln in text.splitlines() if ln.strip()]
 
 
+#: The close-out verdict a teardown acts on (HomeCommand's Log.ok line). Green is this line
+#: AND exit 0 -- never the exit code alone (MRC-41, review H4): an exit 0 that does not say
+#: it is not a verdict anyone may remove a home on.
+GREEN_VERDICT = re.compile(r"^\s*✓ .+ holds nothing that removing it would destroy\s*$", re.M)
+
+
+def is_green_verdict(exit_code: int, output: str) -> bool:
+    return exit_code == 0 and GREEN_VERDICT.search(output) is not None
+
+
+def _has(h: Any, unit: str) -> bool:
+    """The home still has ``unit``: its record (readable or not) or its checkout. MRC-41: an
+    operation on a unit the home no longer has only ever answers "not installed here"; MRC-28
+    spent a large share of its repo-release and uninstall budget on that answer."""
+    rel = f"repos/{MONO}" if unit == MONO else f"skills/{unit}"
+    return (h.path / "installed" / f"{unit}.json").exists() or (h.path / rel).exists()
+
+
 def _refusal_lines(text: str) -> list[str]:
     return [ln for ln in _lines(text) if ln.startswith(("✗", "!", "error", "Error"))] or _lines(text)[-5:]
 
@@ -44,7 +63,8 @@ class Uninstall(Adapter):
         out = []
         for h in world.present_homes():
             for unit in (MONO, SKILL):
-                out.append(Target(f"uninstall {unit} in {h.name}", (h.name, unit)))
+                if _has(h, unit):
+                    out.append(Target(f"uninstall {unit} in {h.name}", (h.name, unit)))
         return out
 
     def run(self, world: Any, target: Target) -> Outcome:
@@ -60,7 +80,7 @@ class RepoRelease(Adapter):
     operation = "release"
 
     def targets(self, world: Any) -> list[Target]:
-        return [Target(f"repo release {MONO} in {h.name}", (h.name,)) for h in world.child_homes()]
+        return [Target(f"repo release {MONO} in {h.name}", (h.name,)) for h in world.child_homes() if _has(h, MONO)]
 
     def run(self, world: Any, target: Target) -> Outcome:
         h = world.homes[target.args[0]]
@@ -82,7 +102,8 @@ class CloseOut(Adapter):
         h = world.homes[target.args[0]]
         p = world.sb.sm(h.path, "home", "close-out", "--home", str(h.path), "--into", str(world.root.path))
         followed = ""
-        if p.exit_code == 0:
+        green = is_green_verdict(p.exit_code, p.output)
+        if green:
             # The verdict says removing the home destroys nothing: act on it, as
             # `skt ticket close` and `skt ticket sweep` do.
             subprocess.run(["chmod", "-R", "u+rwX", str(h.path)], capture_output=True)
@@ -90,9 +111,10 @@ class CloseOut(Adapter):
             world._forget_under(h.path)
             h.state = "deleted"
             followed = f"removed {world.rel(h.path)} on the green verdict"
+        reasons = [] if green else (_refusal_lines(p.output) if p.exit_code
+                                    else ["exit 0 without the green verdict line: " + " | ".join(_lines(p.output)[-3:])])
         return Outcome(self.name, target.label, p.argv, p.exit_code, p.output,
-                       refused=p.exit_code != 0, reasons=_refusal_lines(p.output) if p.exit_code else [],
-                       followed_by=followed)
+                       refused=not green, reasons=reasons, followed_by=followed)
 
 
 class Sync(Adapter):
@@ -101,7 +123,7 @@ class Sync(Adapter):
 
     def targets(self, world: Any) -> list[Target]:
         return [Target(f"sync {unit} in {h.name}", (h.name, unit))
-                for h in world.present_homes() for unit in (SKILL, MONO)]
+                for h in world.present_homes() for unit in (SKILL, MONO) if _has(h, unit)]
 
     def run(self, world: Any, target: Target) -> Outcome:
         hname, unit = target.args
@@ -117,7 +139,7 @@ class SyncTo(Adapter):
 
     def targets(self, world: Any) -> list[Target]:
         return [Target(f"sync {SKILL} --to {pin} in {h.name}", (h.name, pin))
-                for h in world.present_homes() for pin in ("A", "B")]
+                for h in world.present_homes() for pin in ("A", "B") if _has(h, SKILL)]
 
     def run(self, world: Any, target: Target) -> Outcome:
         hname, pin = target.args

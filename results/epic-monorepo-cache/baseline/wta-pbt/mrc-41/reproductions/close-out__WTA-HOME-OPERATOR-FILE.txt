@@ -1,0 +1,14 @@
+# close-out loses work as WTA-HOME-OPERATOR-FILE (MAN3-5)
+# seed 3; shrunk; topology worktrees
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus w1, w2
+truncate installed/pbt-skill.json to 40 bytes in home w1
+PRODUCT sync pbt-skill --to A in w1 -> exit 1 REFUSED [WTA-GIT-QUERY-FAILED]
+PRODUCT sync pbt-skill --to A in w1 -> exit 1 REFUSED [WTA-GIT-QUERY-FAILED]
+PRODUCT close-out w1 into root, remove it if safe -> exit 0; removed homes/w1/.skill-manager on the green verdict
+truncate installed/hello-mono-repo.json to 40 bytes in home w2
+PRODUCT uninstall hello-mono-repo in w2 -> exit 1 REFUSED [precondition: not installed here]
+PRODUCT repo release hello-mono-repo in w2 -> exit 2 REFUSED [precondition: not installed here]
+drop operator file NOTES.md in home w2
+PRODUCT close-out w2 into root, remove it if safe -> exit 0; removed homes/w2/.skill-manager on the green verdict LOST file homes/w2/.skill-manager/NOTES.md (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5

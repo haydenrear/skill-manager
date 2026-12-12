@@ -1,10 +1,29 @@
 """The Hypothesis state machine: operator actions on real git, and product operations.
 
-Rules are the operator's git and filesystem actions (``world.py``) and one rule per
-product adapter (``wta/tests/adapters``). Around every product operation the oracle takes a
-snapshot, runs the operation, takes another, and judges: every loss is a violation tagged
-with a catalog case, every refusal is tagged through the refusal table, and the trigger
-states present are counted for coverage.
+The actions are the operator's git and filesystem actions (``world.py``) and one product
+operation per adapter (``wta/tests/adapters``). Around every product operation the oracle
+takes a snapshot, runs the operation, takes another, and judges: every loss is a violation
+tagged with a catalog case by its cause, every refusal is tagged through the refusal table,
+and the trigger states present IN WHAT THE OPERATION ACTS ON are counted for coverage.
+
+Weighting (MRC-41, review H6/H7). MRC-28 gave each action its own Hypothesis rule. Hypothesis
+leans on the first rule in its order, so half of the 934 examples ran no product operation
+(``fs_corrupt_record`` sorts first; examples were runs of record truncations) and the
+four-step paths MAN3-1, -2 and -6 were never generated. Now there is ONE rule, ``act``; each
+step draws its action from an explicit weight table (``WEIGHTS``) with its own uniform
+``Random`` (one per step, so Hypothesis can still delete steps when it shrinks). The weights
+favour the operator's ingredients of the deep paths -- a side branch, a detached commit, a
+reflog expiry, a damaged ref, a moved home; the operator keeps working in the checkout it
+last touched with probability ``STICKY`` and prefers mono-repo checkouts; and a product
+operation's target is drawn weighted by the trigger states in what it acts on
+(``HAZARD_GAIN``, ``SILENT``), since an operation over a scope with no operator work cannot
+lose any and one whose scope shows visible work mostly refuses.
+No sequence is written down: which actions, in which order, on which home is still drawn.
+The weights were set with an abstract Monte-Carlo of this policy before the run; the run
+itself is the measurement.
+
+An example that ran no product operation measures nothing: it is rejected (``reject()``),
+so it is not counted against the example budget, and the recorder does not keep it.
 
 Two modes:
 
@@ -20,19 +39,63 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from hypothesis import reject
+from hypothesis.control import current_build_context
 from hypothesis import strategies as st
 from hypothesis import target as htarget
-from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition, rule
+from hypothesis.stateful import RuleBasedStateMachine, initialize, rule
 
 from ..adapters.base import Adapter
 from ..adapters.refusals import classify
-from .judge import classify_loss, triggers
+from .judge import classify_loss, target_unit, triggers
 from .oracle import lost, snapshot
 from .world import MONO, SKILL, TOPOLOGIES, UNITS, World
 
 
 class Violation(AssertionError):
     pass
+
+
+#: Operator actions: name -> weight. A product operation weighs PRODUCT_WEIGHT per adapter
+#: that has a target in the focus. Unavailable actions (no side branch to reset, no child
+#: home to move) drop out of the draw.
+WEIGHTS: dict[str, float] = {
+    "git_commit_head": 1,
+    "git_commit_side_branch": 6,
+    "git_commit_detached": 3,
+    "git_stash": 1,
+    "fs_operator_file": 1.5,
+    "git_reset_side_branch": 5,
+    "git_worktree_prune": 0.5,
+    "git_upstream_publishes": 0.5,
+    "git_expire_reflog": 5,
+    "git_corrupt_ref": 5,
+    "fs_corrupt_record": 1,
+    "fs_move_or_delete_home": 4,
+}
+PRODUCT_WEIGHT = 3.0
+#: probability the operator acts again in the checkout it last touched
+STICKY = 0.75
+#: a mono-repo checkout weighs this much against any other when the operator picks one (the
+#: custody checks the MAN3 paths defeat are the mono-repo's)
+MONO_CHECKOUT_WEIGHT = 3.0
+#: A product target weighs EMPTY_WEIGHT + HAZARD_GAIN x silent + (1 if any visible), counting
+#: the trigger states in what it acts on. "Silent" states are the ones the catalog says a reader can
+#: miss (a ref git skips, a reflog-only commit, a stale or orphaned registration, an
+#: unparsable record, a file in a home, an unpublished baseline); "visible" ones (a branch,
+#: a stash, a detached HEAD, an edit) make today's commands refuse. An operation over a scope
+#: with no operator work cannot lose any, and one whose scope shows visible work mostly
+#: refuses (measured: MRC-41's first tuning run, 3 seeds, piled visible work onto every
+#: deep path and found none of MAN3-1, -2, -6), so the budget leans to where work could be
+#: lost unseen. (A second tuning run divided by the visible count and so favoured EMPTY
+#: scopes: 416 of 562 operations were syncs over nothing.)
+HAZARD_GAIN = 6.0
+EMPTY_WEIGHT = 0.2
+SILENT = frozenset({"WTA-REF-UNREADABLE", "WTA-WORK-REFLOG-ONLY", "WTA-WT-MOVED", "WTA-WT-MISSING",
+                    "WTA-WT-ORPHANED", "WTA-REC-UNREADABLE", "WTA-HOME-OPERATOR-FILE",
+                    "WTA-REC-BASELINE-UNPUBLISHED"})
+#: topology -> weight (the ones with sibling worktree homes carry the shared-store paths)
+TOPOLOGY_WEIGHTS = {"solo": 1, "private": 2, "worktrees": 3, "ticket": 1, "mixed": 2}
 
 
 @dataclass
@@ -84,32 +147,43 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             self.example: ExampleRecord | None = None
             self.richest = 0
             self.focus: set[str] = {"root"}
+            self.last_checkout: Any = None
 
         def teardown(self) -> None:
             # Steer generation toward examples whose product operations meet many trigger
             # states at once (one observation per example, as target() requires).
-            htarget(float(self.richest), label="most trigger states at one product operation")
+            # target(): the most SILENT trigger states one product operation met (a state the
+            # catalog says a reader can miss); Phase.target hill-climbs it within the budget.
+            htarget(float(self.richest), label="most silent trigger states at one product operation")
+            if self.example is None:
+                return
+            if not self.example.ops:
+                session.recorder.discarded += 1
+                # Not while Hypothesis is already stopping this example (an overrun during a
+                # targeted mutation freezes it; a second conclusion would raise Frozen).
+                if not current_build_context().data.frozen:
+                    reject()  # measured nothing: not counted against the budget
+                return
+            session.recorder.examples.append(self.example)
 
         # ------------------------------------------------------------ setup
 
         @initialize(rnd=st.randoms(use_true_random=True))
         def setup(self, rnd: Any) -> None:
-            # Every argument below -- topology, focus, checkout, home, branch, mode -- is drawn
-            # from ONE uniform Random per example. Hypothesis chooses the rules (with its
-            # swarm-style rule subsets) and the seed; drawing the arguments through
-            # sampled_from instead leaned every example toward the first item of each list
-            # (measured: 63 of 80 examples focused the root home), and the deep paths need
-            # the other homes.
+            # Topology and focus come from ONE uniform Random per example (sampled_from
+            # leaned every example toward the first item of each list: measured, 63 of 80
+            # examples focused the root home).
             self.rnd = rnd
-            topo = rnd.choice(sorted(TOPOLOGIES))
+            names_ = sorted(TOPOLOGIES)
+            topo = rnd.choices(names_, weights=[TOPOLOGY_WEIGHTS.get(t, 1) for t in names_])[0]
             self.world = session.fixtures.restore(topo)
             # Focus: each example works on one or two homes of its topology -- every
             # operator action and every product operation targets them -- so short chains in
-            # one place are likely. It restricts WHERE rules act, never which rules run.
+            # one place are likely. It restricts WHERE actions act, never which ones run.
             names = list(self.world.homes)
-            self.focus = set(rnd.sample(names, k=min(len(names), rnd.choice([1, 2]))))
+            k = 1 if rnd.random() < 0.4 else 2
+            self.focus = set(rnd.sample(names, k=min(len(names), k)))
             self.example = ExampleRecord(topo)
-            session.recorder.examples.append(self.example)
             homes = ", ".join(f"{h.name} ({h.kind})" for h in self.world.homes.values())
             self._step(f"start from topology {topo}: homes {homes}; focus {', '.join(sorted(self.focus))}")
 
@@ -131,7 +205,17 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             return self.rnd.choice(items)
 
         def _checkout(self) -> Any:
-            return self._pick(self._scope(self.world.checkouts(), lambda c: self.world.home_of(c) or "root"))
+            options = self._scope(self.world.checkouts(), lambda c: self.world.home_of(c) or "root")
+            if self.last_checkout in options and self.rnd.random() < STICKY:
+                return self.last_checkout
+            weights = [MONO_CHECKOUT_WEIGHT if f"/repos/{MONO}" in str(c) else 1.0 for c in options]
+            self.last_checkout = self.rnd.choices(options, weights=weights)[0]
+            return self.last_checkout
+
+        def _side_target(self) -> Any:
+            targets = self.world.side_targets()
+            near = [t for t in targets if t[0] == self.last_checkout]
+            return self._pick(near if near and self.rnd.random() < STICKY else targets)
 
         def _home(self) -> Any:
             return self._pick(self._scope(self.world.present_homes(), lambda h: h.name))
@@ -140,27 +224,52 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             hs = [h for h in self.world.child_homes() if not present_only or h.state == "present"]
             return self._pick(self._scope(hs, lambda h: h.name)) if hs else None
 
+        # ------------------------------------------------------------ the one rule
+
+        @rule(rnd=st.randoms(use_true_random=True))
+        def act(self, rnd: Any) -> None:
+            self.rnd = rnd
+            w = self.world
+            table: list[tuple[str, float, Any]] = []
+            for name, weight in WEIGHTS.items():
+                if name in ("git_reset_side_branch", "git_corrupt_ref") and not w.side_targets():
+                    continue
+                if name == "fs_move_or_delete_home" and not w.child_homes():
+                    continue
+                table.append((name, weight, getattr(self, name)))
+            # Each product operation on each target is its own entry, weighted by the work in
+            # what it acts on: in a world with no operator work yet, operations are rare and
+            # the operator builds state; once there is work, they follow it.
+            offered = [(ad, self._targets(ad)) for ad in adapters]
+            offered = [(ad, ts) for ad, ts in offered if ts]
+            snap = snapshot(w) if offered else None
+            for ad, ts in offered:
+                for t in ts:
+                    tr = triggers(w, snap, ad.name, _target_home(ad.name, t), target_unit(ad.name, t.args))
+                    weight = PRODUCT_WEIGHT * (EMPTY_WEIGHT + HAZARD_GAIN * len(tr & SILENT)
+                                               + (1.0 if tr - SILENT else 0.0)) / len(ts)
+                    table.append(("product", weight, (ad, t)))
+            name, _, chosen = rnd.choices(table, weights=[t[1] for t in table])[0]
+            if name != "product":
+                chosen()
+                return
+            ad, t = chosen
+            self._product(ad, t, snap)
+
         # ------------------------------------------------------------ operator
-        # Hypothesis orders rules by (argument count, name) and leans on the first ones;
-        # the operator's rules (fs_*, git_*) sort before the product's (product_*), so a
-        # simple example builds state before it runs commands on it.
 
-        @rule()
-        def git_commit(self) -> None:
-            c = self._checkout()
-            how = self._pick(["on HEAD", "on a side branch", "on a detached HEAD"])
-            if how == "on HEAD":
-                self._step(self.world.commit(c))
-            elif how == "on a side branch":
-                self._step(self.world.side_branch(c))
-            else:
-                self._step(self.world.detach_commit(c))
+        def git_commit_head(self) -> None:
+            self._step(self.world.commit(self._checkout()))
 
-        @rule()
+        def git_commit_side_branch(self) -> None:
+            self._step(self.world.side_branch(self._checkout()))
+
+        def git_commit_detached(self) -> None:
+            self._step(self.world.detach_commit(self._checkout()))
+
         def git_stash(self) -> None:
             self._step(self.world.stash(self._checkout()))
 
-        @rule()
         def fs_operator_file(self) -> None:
             kind = self._pick(["untracked file in a checkout", "uncommitted edit", "file in a home"])
             if kind == "file in a home":
@@ -170,37 +279,27 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             else:
                 self._step(self.world.untracked(self._checkout()))
 
-        @precondition(lambda self: self.world is not None and bool(self.world.side_targets()))
-        @rule()
         def git_reset_side_branch(self) -> None:
-            c, b = self._pick(self.world.side_targets())
+            c, b = self._side_target()
             self._step(self.world.reset_side(c, b))
 
-        @rule()
         def git_worktree_prune(self) -> None:
             self._step(self.world.prune(self._pick(self.world.primaries())))
 
-        @rule()
         def git_upstream_publishes(self) -> None:
             self._step(self.world.upstream_commit(self._pick([SKILL, MONO])))
 
-        @rule()
         def git_expire_reflog(self) -> None:
             self._step(self.world.expire_reflog(self._checkout(), self._pick(["HEAD", "all"])))
 
-        @precondition(lambda self: self.world is not None and bool(self.world.side_targets()))
-        @rule()
         def git_corrupt_ref(self) -> None:
-            c, b = self._pick(self.world.side_targets())
+            c, b = self._side_target()
             self._step(self.world.corrupt_ref(c, b, self._pick(["chmod", "garbage"])))
             self.world.sides[str(c)].remove(b)
 
-        @rule()
         def fs_corrupt_record(self) -> None:
             self._step(self.world.corrupt_record(self._home(), self._pick(list(UNITS))))
 
-        @precondition(lambda self: self.world is not None and bool(self.world.child_homes()))
-        @rule()
         def fs_move_or_delete_home(self) -> None:
             if self._pick(["move", "delete"]) == "move":
                 h = self._child()
@@ -213,13 +312,12 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
 
         # ------------------------------------------------------------ product
 
-        def _product(self, adapter: Adapter) -> None:
+        def _product(self, adapter: Adapter, target: Any, before: Any) -> None:
             w = self.world
-            target = self._pick(self._targets(adapter))
             th = _target_home(adapter.name, target)
-            before = snapshot(w)
-            trig = triggers(w, before, adapter.name)
-            self.richest = max(self.richest, len(trig))
+            unit = target_unit(adapter.name, target.args)
+            trig = triggers(w, before, adapter.name, th, unit)
+            self.richest = max(self.richest, len(trig & SILENT) + 0.1 * len(trig))
             kinds = dict(w.file_kind)
             out = adapter.run(w, target)
             after = snapshot(w)
@@ -230,7 +328,11 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                 rec = _recorded_checkout(w, name)
                 if rec and name != th and rec in before_regs and rec not in after_regs:
                     w.pruned_by_product.add(name)
-            judged = [classify_loss(w, before, loss, adapter.name, th, kinds) for loss in lost(before, after)]
+            # close-out: the verdict line was green and the harness removed the home on it;
+            # skt-sweep: the sweep removed the ticket worktree (its own close-out was green).
+            green = not out.refused
+            judged = [classify_loss(w, before, loss, adapter.name, th, kinds, unit=unit, removed_on_green=green)
+                      for loss in lost(before, after)]
             tags = classify(adapter.name, out.reasons, out.output) if out.refused else []
             unmapped = None
             if out.refused and not tags:
@@ -256,16 +358,5 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                         session.last_failure = list(self.example.steps)
                         session.last_failure_topology = self.example.topology
                         raise Violation(f"{adapter.name} lost {j.kind} {j.item} as {j.case}")
-
-        for _ad in adapters:
-            def _make(ad: Adapter):
-                @precondition(lambda self, ad=ad: bool(self._targets(ad)))
-                @rule()
-                def op(self) -> None:
-                    self._product(ad)
-                op.__name__ = "product_" + ad.name.replace("-", "_")
-                return op
-            locals()["product_" + _ad.name.replace("-", "_")] = _make(_ad)
-        del _ad
 
     return WtaMachine
