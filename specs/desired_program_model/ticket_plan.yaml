@@ -509,6 +509,7 @@ epic_goals:
 
   - id: GOAL-evals-pass
     kind: eval
+    status: DEFERRED  # owner 2026-12-11: evals skipped until the owner says
     statement: >
       Agents working on mono-repos and through skt wta refusals finish their
       tasks without losing work: every w-mr-* and w-wta-* case passes.
@@ -541,7 +542,8 @@ epic_goals:
 eval_budget:
   currency: USD
   limit: 150
-  status: PROPOSED
+  status: DEFERRED
+  deferred: "Owner 2026-12-11: skip the evals until the owner says; the decision is deferred. No billed eval run in this epic until then."
   note: "MRC-20 estimated $55-110 per full w-mr-* campaign (~180 runs). Covers MRC-29's baseline arm and MRC-40's campaign over w-mr-* and w-wta-*. Not spent before the owner agrees."
 
 tickets:
@@ -1797,6 +1799,7 @@ tickets:
 
   # ------------------------------------------- step 1, wave 14: name the cases
   - id: MRC-26
+    github_issue: https://github.com/haydenrear/skill-manager/issues/515
     title: "Every worktree and checkout edge case has a name: one catalog, generated into Python, Java and the agent docs"
     status: planned
     role: implementation
@@ -1838,6 +1841,7 @@ tickets:
       - {goal: GOAL-no-silent-loss, contribution: enabling, expected_effect: "none — enabling only; the harness counts coverage against it", local_signal: "N/A: enabling"}
 
   - id: MRC-27
+    github_issue: https://github.com/haydenrear/skill-manager/issues/516
     title: "The worktree engine has its own TLA+ model, and TLC finds the six data-loss paths in the design that allowed them"
     status: planned
     role: implementation
@@ -1873,6 +1877,7 @@ tickets:
 
   # ------------------------------------------- step 1, wave 15: measure today
   - id: MRC-28
+    github_issue: https://github.com/haydenrear/skill-manager/issues/517
     title: "A property-based harness over real git measures how often today's commands lose work"
     status: planned
     role: implementation
@@ -1913,6 +1918,7 @@ tickets:
       - {goal: GOAL-no-silent-loss, contribution: enabling, expected_effect: "none — enabling only; measures the baseline", local_signal: "uv run --project wta pytest wta/tests/properties -q"}
 
   - id: MRC-29
+    github_issue: https://github.com/haydenrear/skill-manager/issues/518
     title: "Baselines for the new goals: unit bytes per child home, tla-spec-dev build cost without moon, and the eval arms"
     status: planned
     role: implementation
@@ -1929,8 +1935,8 @@ tickets:
       bytes and unit copies per child home, plus the count of unit directories
       holding their own object store; (2) cold and warm wall time and df delta
       of building and testing tla-spec-dev (skt pytest, plugin tests, graph
-      describe) in a fresh worktree home, with no moon; (3) one baseline arm of
-      the w-mr-* evals within its share of the eval budget.
+      describe) in a fresh worktree home, with no moon. (3) The w-mr-* baseline
+      arm is DEFERRED with every eval run (owner 2026-12-11).
     slice: "Measurement only. Extends the agentic-cache reading with a units row if it lacks one; changes no product code."
     desired_actions: []
     implementation_scope: ["test_graph/sources/agentic-cache", "results/epic-monorepo-cache/baseline"]
@@ -1943,10 +1949,10 @@ tickets:
     goals:
       - {goal: GOAL-child-home-shares-units, contribution: enabling, expected_effect: "none — baseline", local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"}
       - {goal: GOAL-moon-cache-savings, contribution: enabling, expected_effect: "none — baseline", local_signal: "N/A: measurement"}
-      - {goal: GOAL-evals-pass, contribution: enabling, expected_effect: "none — baseline arm", local_signal: "N/A: billed run"}
 
   # ------------------------------------------- step 2, wave 16: the engine
   - id: MRC-30
+    github_issue: https://github.com/haydenrear/skill-manager/issues/519
     title: "wta: the worktree engine CLI, green against its own property harness"
     status: planned
     role: implementation
@@ -1986,6 +1992,7 @@ tickets:
 
   # ------------------------------------------- step 2, wave 17: wire it in
   - id: MRC-31
+    github_issue: https://github.com/haydenrear/skill-manager/issues/520
     title: "wta adopts an existing clone into the repo store without losing anything in it"
     status: planned
     role: implementation
@@ -2011,6 +2018,7 @@ tickets:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "adopt rules hold NoSilentLoss", local_signal: "uv run --project wta pytest wta/tests/properties -q -k adopt"}
 
   - id: MRC-32
+    github_issue: https://github.com/haydenrear/skill-manager/issues/521
     title: "skill-manager reaches wta through one client, and every case is an effect outcome the agent reads"
     status: planned
     role: implementation
@@ -2038,6 +2046,7 @@ tickets:
       - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "(b) every case mapped and rendered; (c) add-a-case touches <= 3 files", local_signal: "jbang RunTests.java"}
 
   - id: MRC-33
+    github_issue: https://github.com/haydenrear/skill-manager/issues/522
     title: "skt wta: the agent's front door to the engine, and refusals shown where the agent is working"
     status: planned
     role: implementation
@@ -2065,6 +2074,7 @@ tickets:
 
   # ------------------------------------------- step 3, waves 18-20: migrate every caller
   - id: MRC-34
+    github_issue: https://github.com/haydenrear/skill-manager/issues/523
     title: "Every unit in the root home is a worktree of the repo store: install, uninstall, sync and publish go through wta"
     status: planned
     role: implementation
@@ -2093,6 +2103,7 @@ tickets:
       - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "unit lifecycle refusals are cases", local_signal: "jbang RunTests.java"}
 
   - id: MRC-35
+    github_issue: https://github.com/haydenrear/skill-manager/issues/524
     title: "skt's project-repo worktrees go through wta: ticket new, sweep, regress and close-out"
     status: planned
     role: implementation
@@ -2118,6 +2129,7 @@ tickets:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "sweep adapter: 0 violations", local_signal: "uv run --project wta pytest wta/tests/properties -q -k sweep"}
 
   - id: MRC-36
+    github_issue: https://github.com/haydenrear/skill-manager/issues/525
     title: "A mono-repo is an ordinary wta repository; the special custody path is deleted"
     status: planned
     role: implementation
@@ -2144,6 +2156,7 @@ tickets:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "MAN3-1/2/3/6 reproductions refuse with a case", local_signal: "uv run --project wta pytest wta/tests/properties -q -k repo"}
 
   - id: MRC-37
+    github_issue: https://github.com/haydenrear/skill-manager/issues/526
     title: "A child or ticket home holds worktrees of its parent's repos and copies no unit"
     status: planned
     role: implementation
@@ -2172,6 +2185,7 @@ tickets:
 
   # ------------------------------------------- step 4, wave 21: moon and evals
   - id: MRC-38
+    github_issue: https://github.com/haydenrear/skill-manager/issues/527
     title: "tla-spec-dev is a mono-repo built and tested through moon, and so is wta"
     status: planned
     role: implementation
@@ -2198,8 +2212,10 @@ tickets:
       - {goal: GOAL-moon-cache-savings, contribution: direct, expected_effect: "warm build/test in a second worktree home well below the MRC-29 baseline", local_signal: "skt moon run :test (twice, second run cached)"}
 
   - id: MRC-39
+    github_issue: https://github.com/haydenrear/skill-manager/issues/528
     title: "Evals for an agent working through skt wta refusals"
-    status: planned
+    status: held
+    held: "Owner 2026-12-11: evals skipped until the owner says. Not dispatched; GOAL-evals-pass is undecided until then."
     role: implementation
     schedule_revision: 8
     wave: 21
@@ -2226,6 +2242,7 @@ tickets:
 
   # ------------------------------------------- wave 22: decide
   - id: MRC-40
+    github_issue: https://github.com/haydenrear/skill-manager/issues/529
     title: "Evaluate the revision-8 goals on the integrated tip, with a fourth manual pass"
     status: planned
     role: evaluation
@@ -2241,8 +2258,9 @@ tickets:
     objective: >
       Run every harness on the integrated tip: the property harness at the final
       example budget on every adapter; the catalog check and uncataloged-error
-      count; the agentic-cache graph; the eval campaign (w-mr-* and w-wta-*,
-      plus baseline arm) within eval_budget; the moon cold/warm measurement;
+      count; the agentic-cache graph; the eval campaign ONLY if the owner has
+      lifted the eval deferral (otherwise GOAL-evals-pass is reported
+      undecided, deferred by the owner); the moon cold/warm measurement;
       and a fourth manual pass over migrated paths that re-runs every MAN3
       reproduction. The kickoff goals (decided by MRC-15) are re-read as guards
       from the same mono-repo and agentic-cache runs and reported beside them. Report each goal baseline -> measured -> target.
