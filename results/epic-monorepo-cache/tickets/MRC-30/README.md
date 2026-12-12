@@ -19,7 +19,7 @@ traces, and this ticket's two engine runs below).
 
 | goal | local signal | expected effect | reading |
 | --- | --- | --- | --- |
-| GOAL-no-silent-loss | `uv run --project wta pytest wta/tests/properties -q` (engine run: `WTA_PBT=engine ... test_engine_properties.py`) | 0 violations on the engine adapter | **0 violations** across 6 engine adapters, 250 examples (5 seeds x 40, 10 rules), 504 engine operations, 125 refusals |
+| GOAL-no-silent-loss | `uv run --project wta pytest wta/tests/properties -q` (engine run: `WTA_PBT=engine ... test_engine_properties.py`) | 0 violations on the engine adapter | **0 violations** across 6 engine adapters, 250 examples (5 seeds x 40, 10 rules), 454 engine operations, 125 refusals |
 | GOAL-errors-are-cataloged-effects | `uv run --project wta pytest wta/tests -q -k catalog` | every engine outcome a catalog case; 0 uncataloged exceptions | `8 passed`; engine run: **0 unmapped refusals**, 0 internal faults (an engine fault is surfaced as UNMAPPED by the adapter, so it would count here) |
 
 This is a modest budget, not the goal's proposed 2,000 examples per adapter. MRC-40 decides the goal.
