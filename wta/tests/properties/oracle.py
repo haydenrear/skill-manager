@@ -8,11 +8,15 @@ Reachability follows the MRC-27 model (specs/program_model/WorktreeEngine.tla):
 * a commit is REFLOG-ONLY when only a reflog entry (HEAD's, a branch's, a worktree's)
   reaches it.
 
-Taken over EVERY repository in the world (remotes, primaries, clones, the project), by
-SHA. After an operation a named commit must still be named somewhere, and a reflog-only
-commit must still be in some reflog; a named commit left only in a reflog is LOST. An
-operator file (an untracked file, a home file, an uncommitted edit the harness wrote) must
-still be at its path with its content.
+Judged PER REPOSITORY (MRC-41, review H4). A commit named in repository R before an
+operation must, after it, still be named in R, or be named in a published remote (a bare
+repository under ``w/remotes``), or have GAINED a name in some other repository during the
+operation (the operation relocated it). A copy that some other clone already held does not
+count: it is not where the operator's work was, and pooling by SHA hid exactly that loss.
+A reflog-only commit of R must likewise still be reachable in R (or published, or
+relocated). A named commit left only in R's reflog is LOST, "reflog-only". An operator file
+(an untracked file, a home file, an uncommitted edit the harness wrote) must still be at its
+path with its content.
 
 Refs are read from the files, not with ``git for-each-ref``: for-each-ref skips a ref it
 cannot read with a warning and exit 0, which is MAN3-1 itself.
@@ -55,13 +59,26 @@ class RepoView:
 @dataclass
 class Snapshot:
     repos: dict[str, RepoView]
+    #: union over every repository (kept for the coarse questions; the loss rule is per repo)
     named: set[str]
     reachable: set[str]
     files: dict[str, str]
+    #: per repository (git common dir): named / reachable commits
+    named_in: dict[str, set[str]] = field(default_factory=dict)
+    reachable_in: dict[str, set[str]] = field(default_factory=dict)
+    #: commits a published remote (a bare repository under w/remotes) names
+    published: set[str] = field(default_factory=set)
+    #: (home name, unit) -> the installed record's gitHash, "" when it has none, or None
+    #: when the record exists and cannot be parsed
+    records: dict[tuple[str, str], str | None] = field(default_factory=dict)
+    #: the published remotes' git dirs
+    remotes: set[str] = field(default_factory=set)
 
-    def holders(self, sha: str) -> list[Root]:
+    def holders(self, sha: str, repo: str | None = None) -> list[Root]:
         out = []
-        for view in self.repos.values():
+        for g, view in self.repos.items():
+            if repo is not None and g != repo:
+                continue
             for r in view.roots:
                 if sha in closure(view.parents, [r.sha]):
                     out.append(r)
@@ -163,7 +180,10 @@ def view_repo(world: World, gitdir: Path) -> RepoView:
             continue
         sha = _resolve_symref(gitdir, refs, value)
         if sha:
-            view.roots.append(Root(g, "head", wid, sha, detached=not value.startswith("ref:"), worktree=wt_dir))
+            # A HEAD on a branch git cannot read is as unreadable as the branch.
+            on = value[4:].strip() if value.startswith("ref:") else ""
+            view.roots.append(Root(g, "head", wid, sha, damaged=bool(on) and on in damaged_known,
+                                   detached=not value.startswith("ref:"), worktree=wt_dir))
     # Reflogs: every entry's old and new value. A stash's entries are stash, not reflog.
     logdirs = [gitdir / "logs"] + ([d / "logs" for d in sorted(wtroot.iterdir())] if wtroot.is_dir() else [])
     for ld in logdirs:
@@ -210,32 +230,82 @@ def operator_files(world: World) -> dict[str, str]:
     return out
 
 
+def is_published_repo(world: World, gitdir: str) -> bool:
+    return Path(gitdir).parent == world.live / "remotes"
+
+
+def records(world: World) -> dict[tuple[str, str], str | None]:
+    """Every present home's installed records: (home, unit) -> gitHash ("" if none), or
+    None when the record is there and unparsable."""
+    import json
+
+    from .world import UNITS
+    out: dict[tuple[str, str], str | None] = {}
+    for h in world.present_homes():
+        for unit in UNITS:
+            rec = h.path / "installed" / f"{unit}.json"
+            if not rec.is_file():
+                continue
+            try:
+                out[(h.name, unit)] = str(json.loads(rec.read_text()).get("gitHash") or "")
+            except (OSError, ValueError, AttributeError):
+                out[(h.name, unit)] = None
+    return out
+
+
 def snapshot(world: World) -> Snapshot:
     repos = {str(g): view_repo(world, g) for g in _git_dirs(world)}
     named: set[str] = set()
     reachable: set[str] = set()
-    for v in repos.values():
+    named_in: dict[str, set[str]] = {}
+    reachable_in: dict[str, set[str]] = {}
+    published: set[str] = set()
+    remotes: set[str] = set()
+    for g, v in repos.items():
         n = closure(v.parents, [r.sha for r in v.roots if r.kind != "reflog"])
+        r = n | closure(v.parents, [r.sha for r in v.roots])
+        named_in[g], reachable_in[g] = n, r
         named |= n
-        reachable |= n | closure(v.parents, [r.sha for r in v.roots])
-    return Snapshot(repos, named, reachable, operator_files(world))
+        reachable |= r
+        if is_published_repo(world, g):
+            published |= n
+            remotes.add(g)
+    return Snapshot(repos, named, reachable, operator_files(world), named_in, reachable_in,
+                    published, records(world), remotes)
 
 
 @dataclass
 class Loss:
     kind: str  # commit | file
     item: str
-    holders: list[Root] = field(default_factory=list)
+    holders: list[Root] = field(default_factory=list)  # in ``repo``, before the operation
     became: str = ""  # gone | reflog-only | changed | missing
+    repo: str = ""  # the git common dir the commit was lost from ("" for a file)
+
+
+def _relocated(before: Snapshot, after: Snapshot, repo: str) -> set[str]:
+    """Commits the operation put a NEW name on in some repository other than ``repo``."""
+    out: set[str] = set()
+    for g, n in after.named_in.items():
+        if g != repo:
+            out |= n - before.named_in.get(g, set())
+    return out
 
 
 def lost(before: Snapshot, after: Snapshot) -> list[Loss]:
     out: list[Loss] = []
-    for sha in sorted(before.named - after.named):
-        out.append(Loss("commit", sha, before.holders(sha),
-                        "reflog-only" if sha in after.reachable else "gone"))
-    for sha in sorted((before.reachable - before.named) - after.reachable):
-        out.append(Loss("commit", sha, before.holders(sha), "gone"))
+    for g in sorted(before.repos):
+        if g in before.remotes:
+            continue  # a published remote is the reference, not the operator's work
+        nb, rb = before.named_in.get(g, set()), before.reachable_in.get(g, set())
+        na, ra = after.named_in.get(g, set()), after.reachable_in.get(g, set())
+        candidates = (nb - na - after.published) | ((rb - nb) - ra - after.published)
+        if not candidates:
+            continue
+        candidates -= _relocated(before, after, g)
+        for sha in sorted(candidates):
+            became = ("reflog-only" if sha in ra else "gone") if sha in nb else "gone"
+            out.append(Loss("commit", sha, before.holders(sha, g), became, g))
     for path, content in before.files.items():
         if path not in after.files:
             out.append(Loss("file", path, [], "changed" if Path(path).exists() else "missing"))

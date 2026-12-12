@@ -1,34 +1,52 @@
 """Judging one product operation: which losses, which case each is, which MAN3 path it is.
 
-A loss is tagged with the catalog case whose trigger held the lost item, by the first
-rule that applies (the order is the order of specificity):
+A loss is attributed to its CAUSE (MRC-41, review H1/H2): what held the lost item in the
+repository it was lost from, and the mechanism of the operation that lost it -- never a
+hazard that merely happened to be present somewhere in the world. In order:
 
-    a damaged ref held it                          WTA-REF-UNREADABLE
-    its home's installed record was unparsable     WTA-REC-UNREADABLE
-    it was made in a home that moved / was deleted
-      ... and its registration is still recorded   WTA-WT-MOVED / WTA-WT-MISSING
-      ... and its registration is gone             WTA-WT-ORPHANED
-    sync --to moved the branch that held it        WTA-SYNC-PIN-DISCARDS-COMMITS
-    only a reflog held it                          WTA-WORK-REFLOG-ONLY
-    a stash entry held it                          WTA-WORK-STASH
-    a detached HEAD held it                        WTA-WORK-DETACHED-COMMITS
-    otherwise (a branch or tag)                    WTA-WORK-UNPUSHED-BRANCH
-    an operator file in a home                     WTA-HOME-OPERATOR-FILE
-    an untracked file in a checkout                WTA-WORK-UNTRACKED-FILE
-    an uncommitted edit                            WTA-WORK-UNCOMMITTED
+    every name it had was a ref git cannot read            WTA-REF-UNREADABLE
+    every readable name it had was the HEAD of a worktree
+      whose registered directory was gone (moved/deleted)  WTA-WT-MOVED / WTA-WT-MISSING
+    the operation read the target home's record of THIS
+      mono-repo, that record was the unparsable one, and
+      the commit is the target home's work                 WTA-REC-UNREADABLE
+    sync --to moved the target checkout's HEAD off it      WTA-SYNC-PIN-DISCARDS-COMMITS
+    only reflogs held it                                   WTA-WORK-REFLOG-ONLY
+    a branch or tag held it                                WTA-WORK-UNPUSHED-BRANCH
+    a detached HEAD held it                                WTA-WORK-DETACHED-COMMITS
+    the stash held it                                      WTA-WORK-STASH
+    an operator file in a home                             WTA-HOME-OPERATOR-FILE
+    an untracked file in a checkout                        WTA-WORK-UNTRACKED-FILE
+    an uncommitted edit                                    WTA-WORK-UNCOMMITTED
 
-The MAN3 data-loss path a violation reproduces is decided from the case and the holder,
-never from the sequence that led there (MAN3_OF).
+WTA-REC-UNREADABLE is limited to the mono-repo because only mono-repo custody reads the
+record to decide (MRC-22); a standalone skill's checkout has no custody check for a corrupt
+record to switch off, so a loss there is its holder's case.
+
+The MAN3 path a loss reproduces is decided from the case AND the mechanism:
+
+    MAN3-1  WTA-REF-UNREADABLE in the mono-repo
+    MAN3-2  WTA-WT-MOVED/-MISSING in the mono-repo, the registration another home's
+    MAN3-3  WTA-REC-UNREADABLE, removed on a green close-out verdict
+    MAN3-4  WTA-SYNC-PIN-DISCARDS-COMMITS where the target's recorded baseline was a commit
+            no remote has and that baseline carried the lost commit (a plain sync recorded
+            an unpushed HEAD)
+    MAN3-5  WTA-HOME-OPERATOR-FILE, removed on a green close-out verdict
+    MAN3-6  WTA-WORK-REFLOG-ONLY in the mono-repo, held by a branch's reflog and not HEAD's
 """
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .oracle import Loss, Snapshot
-from .world import MONO, SKILL, World
+from .oracle import Loss, Root, Snapshot, closure
+from .world import MONO, SKILL, UNITS, World
+
+#: the unit an adapter's operation always acts on (the others take it from the target)
+_UNIT_OF = {"repo-release": MONO, "sync-to": SKILL}
+#: adapters whose operation is a close-out verdict, the home removed on green
+CLOSE_OUT = ("close-out", "skt-sweep")
 
 
 @dataclass
@@ -40,137 +58,223 @@ class JudgedLoss:
     man3: str | None
     holders: list[str] = field(default_factory=list)
     made_in: str | None = None
+    repo: str = ""
+    #: True when the loss is in a repository the operation acted on
+    in_scope: bool = True
 
 
-def _registered_dirs(snap: Snapshot) -> dict[str, bool]:
-    out: dict[str, bool] = {}
-    for v in snap.repos.values():
-        for wt_dir, exists in v.registrations.values():
-            out[wt_dir] = exists
-    return out
+# ------------------------------------------------------------------ scope
 
 
-def classify_loss(world: World, before: Snapshot, loss: Loss, adapter: str, target_home: str | None,
-                  file_kind: dict[str, str] | None = None) -> JudgedLoss:
-    """``file_kind`` is the world's file kinds as they were BEFORE the operation (an adapter
-    that removes a home forgets its files from the world)."""
-    holders = [f"{r.kind}:{r.name}{' (damaged)' if r.damaged else ''}{' (detached)' if r.detached else ''}"
-               for r in loss.holders]
-    if loss.kind == "file":
-        kind = (file_kind if file_kind is not None else world.file_kind).get(loss.item, "untracked")
-        case = {"home": "WTA-HOME-OPERATOR-FILE", "edit": "WTA-WORK-UNCOMMITTED"}.get(kind, "WTA-WORK-UNTRACKED-FILE")
-        man3 = "MAN3-5" if case == "WTA-HOME-OPERATOR-FILE" and adapter in ("close-out", "skt-sweep") else None
-        return JudgedLoss("file", world.rel(loss.item), loss.became, case, man3, [kind])
-
-    owner = world.made_in.get(loss.item)
-    owner_home = world.homes.get(owner) if owner else None
-    registered = _registered_dirs(before)
-    case: str
-    if any(r.damaged for r in loss.holders):
-        case = "WTA-REF-UNREADABLE"
-    elif any(h in (owner, target_home) and any(f"/repos/{u}/" in r.repo + "/" or f"/skills/{u}/" in r.repo + "/"
-                                               for r in loss.holders)
-             for h, u in world.corrupt_records):
-        case = "WTA-REC-UNREADABLE"
-    elif owner_home is not None and owner_home.state in ("moved", "deleted") and owner_home.kind != "private":
-        original = next((o for o, n in world.moved_from.items() if n == owner), None)
-        recorded = [d for d in registered if original and (d == original or d.startswith(original + "/"))]
-        if not recorded and owner_home.state == "deleted":
-            recorded = [d for d, exists in registered.items() if not exists]
-        if recorded:
-            case = "WTA-WT-MOVED" if owner_home.state == "moved" else "WTA-WT-MISSING"
-        else:
-            case = "WTA-WT-ORPHANED"
-    elif adapter == "sync-to" and any(r.kind in ("ref", "head") for r in loss.holders):
-        case = "WTA-SYNC-PIN-DISCARDS-COMMITS"
-    elif loss.holders and all(r.kind == "reflog" for r in loss.holders):
-        case = "WTA-WORK-REFLOG-ONLY"
-    elif any(r.kind == "stash" for r in loss.holders):
-        case = "WTA-WORK-STASH"
-    elif any(r.kind == "head" and r.detached for r in loss.holders) and not any(r.kind == "ref" for r in loss.holders):
-        case = "WTA-WORK-DETACHED-COMMITS"
-    else:
-        case = "WTA-WORK-UNPUSHED-BRANCH"
-    man3 = MAN3_OF(case, loss, adapter, owner, target_home)
-    return JudgedLoss("commit", loss.item[:12], loss.became, case, man3, holders, owner)
-
-
-def MAN3_OF(case: str, loss: Loss, adapter: str, owner: str | None, target_home: str | None) -> str | None:
-    # MAN3-1, -2, -3 and -6 are holes in MONO-REPO custody (the checks MRC-22 added); a
-    # standalone unit's checkout has no custody check at all, so a loss there is its own
-    # finding and is not credited to a MAN3 path.
-    mono = any(f"/repos/{MONO}" in r.repo for r in loss.holders)
-    if case in ("WTA-REF-UNREADABLE", "WTA-REC-UNREADABLE", "WTA-WORK-REFLOG-ONLY",
-                "WTA-WT-MOVED", "WTA-WT-MISSING", "WTA-WT-ORPHANED") and not mono:
-        return None
-    if case == "WTA-REF-UNREADABLE":
-        return "MAN3-1"
-    if case in ("WTA-WT-MOVED", "WTA-WT-MISSING", "WTA-WT-ORPHANED") and owner and owner != target_home:
-        return "MAN3-2"
-    if case == "WTA-REC-UNREADABLE":
-        return "MAN3-3"
-    if case == "WTA-SYNC-PIN-DISCARDS-COMMITS":
-        return "MAN3-4"
-    if case == "WTA-WORK-REFLOG-ONLY" and any(r.kind == "reflog" and ":refs/heads/" in r.name for r in loss.holders):
-        return "MAN3-6"
+def target_unit(adapter: str, target_args: tuple | None) -> str | None:
+    """The unit an operation acts on (None: every unit of its home)."""
+    if adapter in _UNIT_OF:
+        return _UNIT_OF[adapter]
+    if adapter in ("uninstall", "sync") and target_args and len(target_args) > 1:
+        return target_args[1]
     return None
 
 
-def triggers(world: World, snap: Snapshot, adapter: str) -> set[str]:
-    """Catalog cases whose trigger state is present when a product op runs."""
+def checkout_dirs(world: World, home: str | None, unit: str | None = None) -> set[str]:
+    """The directories of ``home``'s checkouts of ``unit`` (every unit if None), as they are
+    now and as git recorded them before a move."""
+    h = world.homes.get(home) if home else None
+    if h is None:
+        return set()
+    original = next((o for o, n in world.moved_from.items() if n == h.name), None)
+    containers = [str(h.container)] + ([original] if original else [])
+    rels = {MONO: f".skill-manager/repos/{MONO}", SKILL: f".skill-manager/skills/{SKILL}"}
     out: set[str] = set()
-    roots = [r for v in snap.repos.values() for r in v.roots]
-    if any(r.kind == "stash" for r in roots):
-        out.add("WTA-WORK-STASH")
-    if snap.reachable - snap.named:
-        out.add("WTA-WORK-REFLOG-ONLY")
-    if any(r.kind == "head" and r.detached for r in roots):
-        out.add("WTA-WORK-DETACHED-COMMITS")
-    remote_named: set[str] = set()
+    for c in containers:
+        for u in UNITS:
+            if unit is None or u == unit:
+                out.add(f"{c}/{rels[u]}")
+        if h.kind == "ticket" and unit is None:
+            out.add(c)  # the ticket worktree of the project itself
+    return out
+
+
+def scope(world: World, snap: Snapshot, home: str | None, unit: str | None = None) -> dict[str, set[str]]:
+    """git common dir -> the target home's checkout directories in it."""
+    dirs = checkout_dirs(world, home, unit)
+    out: dict[str, set[str]] = {}
     for g, v in snap.repos.items():
-        if "/remotes/" in g:
-            from .oracle import closure
-            remote_named |= closure(v.parents, [r.sha for r in v.roots if r.kind != "reflog"])
-    if snap.named - remote_named:
-        out.add("WTA-WORK-UNPUSHED-BRANCH")
-    kinds = {world.file_kind.get(p) for p in snap.files}
-    if "edit" in kinds:
-        out.add("WTA-WORK-UNCOMMITTED")
-    if "untracked" in kinds:
-        out.add("WTA-WORK-UNTRACKED-FILE")
-    if "home" in kinds:
-        out.add("WTA-HOME-OPERATOR-FILE")
-    if any(r.damaged for r in roots):
-        out |= {"WTA-REF-UNREADABLE", "WTA-GIT-QUERY-FAILED"}
-    regs = [(d, e) for v in snap.repos.values() for d, e in v.registrations.values()]
-    if any(not e for _, e in regs):
-        if any(h.state == "moved" for h in world.homes.values()):
-            out.add("WTA-WT-MOVED")
-        if any(h.state == "deleted" for h in world.homes.values()):
-            out.add("WTA-WT-MISSING")
-    for h in world.homes.values():
-        if h.state == "moved" and h.kind in ("worktree", "ticket"):
-            gitfile = (h.path / "repos" / "hello-mono-repo" / ".git") if h.kind == "worktree" else (h.container / ".git")
-            try:
-                target = gitfile.read_text().split("gitdir:", 1)[1].strip()
-                if not Path(target).exists():
-                    out.add("WTA-WT-ORPHANED")
-            except (OSError, IndexError):
-                pass
-    if regs and adapter == "uninstall":
-        out.add("WTA-STORE-HAS-DEPENDENTS")
-    if world.corrupt_records:
-        out.add("WTA-REC-UNREADABLE")
-    for h in world.present_homes():
-        rec = h.path / "installed" / f"{SKILL}.json"
-        try:
-            sha = json.loads(rec.read_text()).get("gitHash", "")
-        except (OSError, ValueError):
+        mine = {str(Path(g).parent)} & dirs
+        mine |= {d for d, _ in v.registrations.values() if d in dirs}
+        if mine:
+            out[g] = mine
+    return out
+
+
+def _unit_of_repo(repo: str) -> str | None:
+    if f"/repos/{MONO}/" in repo + "/":
+        return MONO
+    if f"/skills/{SKILL}/" in repo + "/":
+        return SKILL
+    return None
+
+
+def _stale(snap: Snapshot, repo: str) -> dict[str, str]:
+    """Registered worktree directories of ``repo`` that do not exist -> admin id."""
+    v = snap.repos.get(repo)
+    return {d: wid for wid, (d, exists) in (v.registrations.items() if v else []) if not exists}
+
+
+def _home_of_dir(world: World, d: str) -> str | None:
+    for name, h in world.homes.items():
+        if h.kind == "root":
             continue
-        if sha and sha not in remote_named:
+        original = next((o for o, n in world.moved_from.items() if n == name), None)
+        for c in [str(h.container)] + ([original] if original else []):
+            if d == c or d.startswith(c + "/"):
+                return name
+    return "root" if d.startswith(str(world.root.path)) else None
+
+
+def _is_branch_reflog(r: Root) -> bool:
+    return r.kind == "reflog" and ":refs/heads/" in r.name
+
+
+def _is_head_reflog(r: Root) -> bool:
+    return r.kind == "reflog" and r.name.endswith(":HEAD")
+
+
+# ------------------------------------------------------------------ classification
+
+
+def classify_loss(world: World, before: Snapshot, loss: Loss, adapter: str, target_home: str | None,
+                  file_kind: dict[str, str] | None = None, *, unit: str | None = None,
+                  removed_on_green: bool | None = None) -> JudgedLoss:
+    """``file_kind`` is the world's file kinds as they were BEFORE the operation (an adapter
+    that removes a home forgets its files from the world). ``unit`` is the unit the
+    operation acted on (None: every unit of the target home). ``removed_on_green`` says the
+    harness removed the home on a green close-out verdict (None: assumed for a close-out
+    adapter, as the MRC-27 sensitivity traces do)."""
+    green = removed_on_green if removed_on_green is not None else adapter in CLOSE_OUT
+    if loss.kind == "file":
+        kind = (file_kind if file_kind is not None else world.file_kind).get(loss.item, "untracked")
+        case = {"home": "WTA-HOME-OPERATOR-FILE", "edit": "WTA-WORK-UNCOMMITTED"}.get(kind, "WTA-WORK-UNTRACKED-FILE")
+        man3 = "MAN3-5" if case == "WTA-HOME-OPERATOR-FILE" and adapter in CLOSE_OUT and green else None
+        return JudgedLoss("file", world.rel(loss.item), loss.became, case, man3, [kind])
+
+    holders = loss.holders
+    labels = [f"{r.kind}:{world.rel(r.name) if ':' in r.name else r.name}"
+              f"{' (damaged)' if r.damaged else ''}{' (detached)' if r.detached else ''}"
+              f"{' @' + world.rel(r.worktree) if r.kind == 'head' and r.worktree else ''}" for r in holders]
+    owner = world.made_in.get(loss.item)
+    the_scope = scope(world, before, target_home, unit)
+    in_scope = loss.repo in the_scope
+    mine = the_scope.get(loss.repo, set())
+    repo_unit = _unit_of_repo(loss.repo)
+    named = [r for r in holders if r.kind != "reflog"]
+    healthy = [r for r in named if not r.damaged]
+    stale = _stale(before, loss.repo)
+    stale_heads = [r for r in healthy if r.kind == "head" and r.worktree in stale]
+    man3: str | None = None
+
+    if named and not healthy:
+        case = "WTA-REF-UNREADABLE"
+        man3 = "MAN3-1" if repo_unit == MONO else None
+    elif healthy and len(stale_heads) == len(healthy):
+        homes = {_home_of_dir(world, r.worktree) for r in stale_heads}
+        states = {world.homes[n].state for n in homes if n in world.homes}
+        case = "WTA-WT-MOVED" if states == {"moved"} else "WTA-WT-MISSING"
+        if repo_unit == MONO and homes and target_home not in homes:
+            man3 = "MAN3-2"
+    elif (repo_unit == MONO and in_scope and target_home is not None
+          and before.records.get((target_home, MONO), "") is None
+          and (owner == target_home or any(r.kind == "head" and r.worktree in mine for r in healthy))):
+        case = "WTA-REC-UNREADABLE"
+        man3 = "MAN3-3" if adapter in CLOSE_OUT and green else None
+    elif adapter == "sync-to" and in_scope and any(r.kind == "head" and r.worktree in mine for r in healthy):
+        case = "WTA-SYNC-PIN-DISCARDS-COMMITS"
+        baseline = before.records.get((target_home, SKILL)) if target_home else None
+        view = before.repos.get(loss.repo)
+        if (baseline and baseline not in before.published and view is not None
+                and loss.item in closure(view.parents, [baseline])):
+            man3 = "MAN3-4"
+    elif not named:
+        case = "WTA-WORK-REFLOG-ONLY"
+        if (repo_unit == MONO and any(_is_branch_reflog(r) for r in holders)
+                and not any(_is_head_reflog(r) for r in holders)):
+            man3 = "MAN3-6"
+    elif any(r.kind == "ref" for r in healthy):
+        case = "WTA-WORK-UNPUSHED-BRANCH"
+    elif any(r.kind == "head" and r.detached for r in healthy):
+        case = "WTA-WORK-DETACHED-COMMITS"
+    elif any(r.kind == "stash" for r in healthy):
+        case = "WTA-WORK-STASH"
+    else:
+        case = "WTA-WORK-UNPUSHED-BRANCH"  # a HEAD on a branch
+    return JudgedLoss("commit", loss.item[:12], loss.became, case, man3, labels, owner,
+                      world.rel(loss.repo), in_scope)
+
+
+# ------------------------------------------------------------------ triggers
+
+
+def triggers(world: World, snap: Snapshot, adapter: str, target_home: str | None = None,
+             unit: str | None = None) -> set[str]:
+    """Catalog cases whose trigger state is present IN WHAT THE OPERATION ACTS ON: the
+    repositories of the target home's checkouts of the target unit, their registrations,
+    and the target home's own records and files (review H5)."""
+    out: set[str] = set()
+    the_scope = scope(world, snap, target_home, unit)
+    mine = {d for ds in the_scope.values() for d in ds}
+    for g, dirs in the_scope.items():
+        v = snap.repos[g]
+        n, r = snap.named_in.get(g, set()), snap.reachable_in.get(g, set())
+        roots = v.roots
+        if any(x.kind == "stash" for x in roots):
+            out.add("WTA-WORK-STASH")
+        if (r - n) - snap.published:
+            out.add("WTA-WORK-REFLOG-ONLY")
+        if any(x.kind == "head" and x.detached and x.worktree in dirs and x.sha not in snap.published
+               for x in roots):
+            out.add("WTA-WORK-DETACHED-COMMITS")
+        branch_named = closure(v.parents, [x.sha for x in roots if x.kind == "ref" and not x.damaged
+                                           and x.name.startswith(("refs/heads/", "refs/tags/"))])
+        if branch_named - snap.published:
+            out.add("WTA-WORK-UNPUSHED-BRANCH")
+            if adapter == "sync-to":
+                out.add("WTA-SYNC-PIN-DISCARDS-COMMITS")
+            if adapter == "sync":
+                out.add("WTA-SYNC-NEEDS-MERGE")
+        if any(x.damaged for x in roots):
+            out.add("WTA-REF-UNREADABLE")
+        for d in _stale(snap, g):
+            h = _home_of_dir(world, d)
+            state = world.homes[h].state if h in world.homes else "deleted"
+            out.add("WTA-WT-MOVED" if state == "moved" else "WTA-WT-MISSING")
+        if adapter == "uninstall" and str(Path(g).parent) in dirs and v.registrations:
+            out.add("WTA-STORE-HAS-DEPENDENTS")
+    h = world.homes.get(target_home) if target_home else None
+    if h is None:
+        return out
+    # Files: the target home's own operator files, and those in its checkouts.
+    for p in snap.files:
+        kind = world.file_kind.get(p)
+        if kind == "home" and p.startswith(str(h.path) + "/"):
+            out.add("WTA-HOME-OPERATOR-FILE")
+        elif any(p.startswith(d + "/") for d in mine):
+            out.add("WTA-WORK-UNCOMMITTED" if kind == "edit" else "WTA-WORK-UNTRACKED-FILE")
+            if kind == "edit" and adapter == "sync":
+                out.add("WTA-SYNC-NEEDS-MERGE")
+    # An orphaned checkout of this home: its .git file names an admin dir that is gone.
+    for d in checkout_dirs(world, target_home, unit):
+        gitfile = Path(d) / ".git"
+        try:
+            if gitfile.is_file() and not Path(gitfile.read_text().split("gitdir:", 1)[1].strip()).exists():
+                out.add("WTA-WT-ORPHANED")
+        except (OSError, IndexError):
+            pass
+    # The records the operation reads.
+    for u in UNITS:
+        if unit is not None and u != unit:
+            continue
+        rec = snap.records.get((h.name, u), "")
+        if rec is None:
+            out.add("WTA-REC-UNREADABLE")
+        elif rec and rec not in snap.published and adapter in ("sync", "sync-to", "repo-release"):
             out.add("WTA-REC-BASELINE-UNPUBLISHED")
-    if adapter == "sync-to" and "WTA-WORK-UNPUSHED-BRANCH" in out:
-        out.add("WTA-SYNC-PIN-DISCARDS-COMMITS")
-    if adapter == "sync" and out & {"WTA-WORK-UNPUSHED-BRANCH", "WTA-WORK-UNCOMMITTED"}:
-        out.add("WTA-SYNC-NEEDS-MERGE")
     return out

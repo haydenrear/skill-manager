@@ -4,7 +4,8 @@ write the report.
     budget   WTA_PBT_EXAMPLES   examples per seed (explore phase)
     seeds    WTA_PBT_SEEDS      comma-separated Hypothesis seeds
     steps    WTA_PBT_STEPS      rules per example (stateful_step_count)
-    out      WTA_PBT_OUT        report directory (default results/epic-monorepo-cache/baseline/wta-pbt)
+    out      WTA_PBT_OUT        report directory (default results/epic-monorepo-cache/baseline/wta-pbt/mrc-41;
+                                MRC-28's baseline stays at .../wta-pbt beside it)
     shrink   WTA_PBT_SHRINK     0 to skip shrinking
 
 Every adapter's operations run in the same machine, so a violation is attributed to the
@@ -33,7 +34,7 @@ from .sandbox import REPO, Sandbox
 from .world import Fixtures
 
 CATALOG = REPO / "wta" / "catalog" / "cases.yaml"
-DEFAULT_OUT = REPO / "results" / "epic-monorepo-cache" / "baseline" / "wta-pbt"
+DEFAULT_OUT = REPO / "results" / "epic-monorepo-cache" / "baseline" / "wta-pbt" / "mrc-41"
 MAN3 = {
     "MAN3-1": "a loose ref git cannot read is skipped; the only copy of a branch's commit is removed",
     "MAN3-2": "a sibling's release prunes a moved worktree's registration; its commit is then removed",
@@ -54,6 +55,8 @@ class Recorder:
     triggered: Counter = field(default_factory=Counter)  # case -> ops run with it present
     violations: list[dict] = field(default_factory=list)
     tag_samples: dict[str, str] = field(default_factory=dict)  # "adapter row" -> a refusal text
+    #: examples that ran no product operation (rejected: not counted against the budget)
+    discarded: int = 0
 
     def op(self, rec: OpRecord, example: ExampleRecord) -> None:
         self.ops[rec.adapter] += 1
@@ -85,7 +88,7 @@ class Session:
 
 def _settings(examples: int, steps: int, shrink: bool) -> settings:
     return settings(max_examples=examples, stateful_step_count=steps, deadline=None, database=None,
-                    phases=[Phase.generate, Phase.shrink] if shrink else [Phase.generate],
+                    phases=[Phase.generate, Phase.shrink] if shrink else [Phase.generate, Phase.target],
                     suppress_health_check=list(HealthCheck), print_blob=False,
                     report_multiple_bugs=False, verbosity=Verbosity.quiet)
 
@@ -132,13 +135,15 @@ def run_baseline(adapters: list[Adapter], *, examples: int, seeds: list[int], st
             t0 = time.time()
             rec = explore(session, adapters, s, examples, steps)
             seed_secs = time.time() - t0
-            per_seed.append({"seed": s, "examples": len(rec.examples), "seconds": round(seed_secs, 1),
+            per_seed.append({"seed": s, "examples": len(rec.examples), "discarded": rec.discarded,
+                             "seconds": round(seed_secs, 1),
                              "ops": dict(rec.ops), "violations": len(rec.violations)})
             total.examples += rec.examples
             total.ops += rec.ops
             total.refusals += rec.refusals
             total.tags += rec.tags
             total.triggered += rec.triggered
+            total.discarded += rec.discarded
             for k, v in rec.tag_samples.items():
                 total.tag_samples.setdefault(k, v)
             for k, v in rec.unmapped.items():
@@ -169,7 +174,14 @@ def run_baseline(adapters: list[Adapter], *, examples: int, seeds: list[int], st
     write_report(report, out)
     with (out / "examples.jsonl").open("w") as fh:
         for i, ex in enumerate(total.examples):
-            fh.write(scrub(json.dumps({"n": i, "topology": ex.topology, "steps": ex.steps}), str(sb.root)) + "\n")
+            # Every product operation with its judged losses and their holders (review H6):
+            # an attribution can be audited from this file alone.
+            ops = [{"adapter": o.adapter, "target": o.target, "exit": o.exit_code, "refused": o.refused,
+                    "tags": [c or label for _, c, label in o.tags], "unmapped": o.unmapped,
+                    "triggered": o.triggered, "followed_by": o.followed_by,
+                    "losses": [{k: v for k, v in loss.items()} for loss in o.losses]} for o in ex.ops]
+            fh.write(scrub(json.dumps({"n": i, "topology": ex.topology, "steps": ex.steps, "ops": ops},
+                                      default=str), str(sb.root)) + "\n")
     return report
 
 
@@ -183,9 +195,12 @@ def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
     lost_cases = Counter(v["case"] for v in total.violations)
     coverage = []
     for cid in ids:
+        # reached = an operation refused with the case or lost work under it. A trigger alone
+        # (the state was present where the operation acted) is reported, not counted (H5).
         coverage.append({"case": cid, "triggered": total.triggered.get(cid, 0),
                          "refused_with": tagged_cases.get(cid, 0), "lost_under": lost_cases.get(cid, 0),
-                         "reached": bool(total.triggered.get(cid) or tagged_cases.get(cid) or lost_cases.get(cid))})
+                         "reached": bool(tagged_cases.get(cid) or lost_cases.get(cid)),
+                         "trigger_only": bool(total.triggered.get(cid)) and not (tagged_cases.get(cid) or lost_cases.get(cid))})
     per_adapter = []
     for ad in adapters:
         vs = [v for v in total.violations if v["adapter"] == ad.name]
@@ -193,6 +208,7 @@ def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
             "adapter": ad.name, "operation": ad.operation, "ops": total.ops.get(ad.name, 0),
             "refusals": total.refusals.get(ad.name, 0),
             "violations": len(vs),
+            "violations_in_scope": sum(1 for v in vs if v["loss"].get("in_scope", True)),
             "violating_ops": len({(v["seed"], v["example"], v["target"], tuple(v["steps"])) for v in vs}),
             "by_case": dict(Counter(v["case"] for v in vs)),
             "refusal_tags": {c: n for (a, c), n in sorted(total.tags.items()) if a == ad.name},
@@ -206,10 +222,11 @@ def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
                     "cases": sorted({v["case"] for v in hits}),
                     "reproduction": (rep or {}).get("shrunk_steps") or (rep or {}).get("unshrunk_steps")}
     return {
-        "schema": 1,
+        "schema": 2,
         "budget": {"examples_per_seed": meta["examples"], "seeds": meta["seeds"],
                    "stateful_step_count": meta["steps"], "adapters": [a.name for a in adapters]},
         "examples_run": len(total.examples),
+        "examples_discarded": total.discarded,
         "seconds": round(meta["seconds"], 1),
         "per_seed": per_seed,
         "per_adapter": per_adapter,
@@ -226,10 +243,16 @@ def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
 def scrub(text: str, scratch: str) -> str:
     """Machine-specific paths out of committed evidence."""
     import re
-    for p in {scratch, scratch.replace("/private/var/", "/var/")}:
+    for p in sorted({scratch, scratch.replace("/private/var/", "/var/")}, key=len, reverse=True):
         text = text.replace(p, "<scratch>")
     text = re.sub(r"(/private)?/var/folders/\S*?/wta-pbt-[A-Za-z0-9_]*", "<scratch>", text)
-    return text.replace(str(REPO), "<worktree>")
+    # A refusal sample cut at its length limit can end mid-path: no machine path survives.
+    text = re.sub(r"(/private)?/var/folders/[^\s\"'|]*", "<tmp>", text)
+    text = text.replace(str(REPO), "<worktree>")
+    # ... nor the operator's home, even cut short.
+    import pwd
+    home = pwd.getpwuid(os.getuid()).pw_dir
+    return re.sub(re.escape(home) + r"[^\s\"'|]*", "<home>", text)
 
 
 def write_report(report: dict, out: Path) -> None:
@@ -255,21 +278,28 @@ def write_report(report: dict, out: Path) -> None:
 
 def render_markdown(r: dict) -> str:
     b = r["budget"]
-    out = ["# wta property baseline: today's commands (MRC-28)", "",
+    out = ["# wta property baseline: today's commands (MRC-41 harness)", "",
            "Generated by `wta/tests/properties/harness.py`; do not edit by hand. Machine-readable: "
            "`baseline.json`; every generated example: `examples.jsonl`; shrunk reproductions: `reproductions/`.", "",
            f"- budget: **{b['examples_per_seed']} examples per seed**, seeds **{b['seeds']}**, "
            f"{b['stateful_step_count']} rules per example at most; all six adapters share one machine",
-           f"- examples run: {r['examples_run']}; wall clock {r['seconds']} s", "",
+           f"- examples run: {r['examples_run']} (each ran at least one product operation); "
+           f"{r.get('examples_discarded', 0)} examples ran none and were rejected, not counted; "
+           f"wall clock {r['seconds']} s", "",
+           "Attribution is by cause (`judge.py`): the holder of the lost commit in the repository "
+           "it was lost from, and the operation's mechanism. Losses are judged per repository "
+           "(`oracle.py`).", "",
            "## Violations per adapter", "",
            "A violation is one loss (a commit or an operator file reachable before the operation and "
            "not after it) under one operation.", "",
-           "| adapter | operations | refused | violations | by case |", "| --- | ---: | ---: | ---: | --- |"]
+           "| adapter | operations | refused | violations | in the repo it acted on | by case |",
+           "| --- | ---: | ---: | ---: | ---: | --- |"]
     for a in r["per_adapter"]:
         cases = ", ".join(f"{c} x{n}" for c, n in sorted(a["by_case"].items())) or "-"
-        out.append(f"| {a['adapter']} | {a['ops']} | {a['refusals']} | {a['violations']} | {cases} |")
+        out.append(f"| {a['adapter']} | {a['ops']} | {a['refusals']} | {a['violations']} | "
+                   f"{a.get('violations_in_scope', a['violations'])} | {cases} |")
     out += ["", "## The MAN3 data-loss paths", "",
-            "Found = the state machine produced a loss the judge attributes to that path (`judge.MAN3_OF`); "
+            "Found = the state machine produced a loss the judge attributes to that path by case and mechanism (`judge.classify_loss`); "
             "none is written as a scenario.", "", "| id | finding | found | violations | adapters | cases |",
             "| --- | --- | --- | ---: | --- | --- |"]
     for m, v in r["man3"].items():
@@ -279,16 +309,21 @@ def render_markdown(r: dict) -> str:
         if v["reproduction"]:
             out += ["", f"### {m}: reproduction", "", "```", *v["reproduction"], "```"]
     reached = [c for c in r["coverage"] if c["reached"]]
+    trig_only = [c for c in r["coverage"] if c.get("trigger_only")]
     out += ["", f"## Catalog coverage: {len(reached)} of {len(r['coverage'])} cases reached", "",
-            "triggered = operations run while the case's trigger state was present; refused with = refusals "
-            "the table tagged with it; lost under = violations tagged with it.", "",
+            "reached = some operation refused with the case or lost work under it. triggered = operations "
+            "run while the case's trigger state was present in what the operation acted on (the target "
+            f"home's repositories, registrations, records and files); {len(trig_only)} more cases were "
+            "only triggered and are NOT counted as reached.", "",
             "| case | reached | triggered | refused with | lost under |", "| --- | --- | ---: | ---: | ---: |"]
     for c in r["coverage"]:
-        out.append(f"| {c['case']} | {'yes' if c['reached'] else 'no'} | {c['triggered']} | {c['refused_with']} | {c['lost_under']} |")
+        mark = "yes" if c["reached"] else ("trigger only" if c.get("trigger_only") else "no")
+        out.append(f"| {c['case']} | {mark} | {c['triggered']} | {c['refused_with']} | {c['lost_under']} |")
     out += ["", f"## Unmapped refusals: {len(r['unmapped_refusals'])}", ""]
     for u in r["unmapped_refusals"]:
         out.append(f"- {u['adapter']} (x{u['count']}): `{u['text'][:300]}`")
-    out += ["", "## Per seed", "", "| seed | examples | seconds | violations |", "| ---: | ---: | ---: | ---: |"]
+    out += ["", "## Per seed", "", "| seed | examples | rejected (no product op) | seconds | violations |",
+            "| ---: | ---: | ---: | ---: | ---: |"]
     for s in r["per_seed"]:
-        out.append(f"| {s['seed']} | {s['examples']} | {s['seconds']} | {s['violations']} |")
+        out.append(f"| {s['seed']} | {s['examples']} | {s.get('discarded', 0)} | {s['seconds']} | {s['violations']} |")
     return "\n".join(out) + "\n"

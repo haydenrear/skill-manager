@@ -16,13 +16,15 @@ so it runs with the baseline:
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
 from ..adapters.today import TODAY
-from .judge import classify_loss
+from .judge import classify_loss, target_unit
 from .oracle import lost, snapshot
 from .sandbox import Sandbox
 from .world import MONO, SKILL, Fixtures, World
@@ -81,6 +83,8 @@ def fixtures():
     sb = Sandbox.create()
     yield Fixtures(sb)
     sb.close()
+    subprocess.run(["chmod", "-R", "u+rwX", str(sb.root)], capture_output=True)
+    shutil.rmtree(sb.root, ignore_errors=True)
 
 
 @pytest.mark.parametrize("man3", sorted(TRACES))
@@ -97,7 +101,9 @@ def test_trace_reaches_the_loss(fixtures: Fixtures, man3: str) -> None:
         target = next(t for t in ad.targets(w) if fragment in t.label)
         before = snapshot(w)
         kinds = dict(w.file_kind)
-        ad.run(w, target)
+        out = ad.run(w, target)
         th = "t1" if name == "skt-sweep" else target.args[0]
-        judged = [classify_loss(w, before, x, name, th, kinds) for x in lost(before, snapshot(w))]
+        judged = [classify_loss(w, before, x, name, th, kinds, unit=target_unit(name, target.args),
+                                removed_on_green=not out.refused)
+                  for x in lost(before, snapshot(w))]
     assert any(j.man3 == man3 for j in judged), (man3, [(j.case, j.man3) for j in judged])

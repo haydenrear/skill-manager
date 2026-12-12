@@ -1,0 +1,8 @@
+# close-out loses work as WTA-WORK-REFLOG-ONLY
+# seed 2; shrunk; topology mixed
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus t1
+side branch side-1 with one commit in proj-T-1/.skill-manager/skills/pbt-skill, switched back
+reset side-1 to its parent in proj-T-1/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT close-out t1 into root, remove it if safe -> exit 0; removed proj-T-1/.skill-manager on the green verdict LOST commit 252711129913 (gone) as WTA-WORK-REFLOG-ONLY
