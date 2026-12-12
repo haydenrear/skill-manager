@@ -1,0 +1,294 @@
+"""Custody: what an operation would lose, decided before it changes anything.
+
+Commits (the MRC-27 model's NoSilentLoss, specs/program_model/WorktreeEngine.tla):
+
+  named  reachable from a ref, a stash entry, a worktree HEAD, or a remote-tracking ref
+         (taken as published: the remote holds it whether or not this store survives);
+  held   named, or reachable from a reflog entry (git keeps it until the reflog expires).
+
+An operation is the set of root *owners* it drops (store.Root.owner). It loses a commit when
+the commit is named before and not named after, or held before and not held after -- so
+moving a named commit to reflog-only is a loss too (MAN3-4's shape). Each dropped root that
+carries lost commits names its case: a stash entry WTA-WORK-STASH, a detached HEAD
+WTA-WORK-DETACHED-COMMITS, a branch or tag WTA-WORK-UNPUSHED-BRANCH, a reflog entry
+WTA-WORK-REFLOG-ONLY (CaseFor in the model).
+
+A ref the operation would drop and cannot read refuses WTA-REF-UNREADABLE; a reflog it cannot
+read, or a git query that fails, WTA-GIT-QUERY-FAILED. Absence is never inferred from a
+failed read.
+
+Files: a checkout the operation deletes is read with git status (untracked, ignored,
+modified, staged), ls-files -v (skip-worktree / assume-unchanged entries compared byte for
+byte), its submodules and nested repositories, and its in-progress git operation. A file
+the engine may treat as regenerable is one a manifest (``wta manifest``) lists with the same
+digest; anything else that would go is an operator file.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from wta import git
+from wta.cases import WtaCase
+from wta.outcome import Finding, Stop, refuse
+from wta.store import OP_IN_PROGRESS, Registration, Root, Store, norm
+
+ROOT_CASE = {
+    "stash": WtaCase.WORK_STASH,
+    "head": WtaCase.WORK_DETACHED_COMMITS,
+    "ref": WtaCase.WORK_UNPUSHED_BRANCH,
+    "reflog": WtaCase.WORK_REFLOG_ONLY,
+}
+
+
+# ---------------------------------------------------------------------- manifests
+
+
+@dataclass
+class Manifest:
+    """Files a declared build or install wrote: absolute path -> digest."""
+
+    files: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: str | None) -> "Manifest":
+        if not path:
+            return cls()
+        try:
+            doc = json.loads(Path(path).read_text())
+            root = Path(doc["root"])
+            files = {str(norm(root / rel)): digest for rel, digest in doc["files"].items()}
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise refuse(WtaCase.REC_UNREADABLE, str(path), f"manifest cannot be read: {exc}")
+        return cls(files)
+
+    def regenerable(self, p: Path) -> bool:
+        want = self.files.get(str(norm(p)))
+        return want is not None and want == digest(p)
+
+    def listed(self, p: Path) -> bool:
+        return str(norm(p)) in self.files
+
+
+def digest(p: Path) -> str | None:
+    try:
+        if p.is_symlink():
+            return "symlink:" + os.readlink(p)
+        h = hashlib.sha256()
+        with p.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 16), b""):
+                h.update(chunk)
+        return "sha256:" + h.hexdigest()
+    except OSError:
+        return None
+
+
+def build_manifest(root: Path, skip_git: bool = True) -> dict:
+    root = norm(root)
+    files: dict[str, str] = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        if skip_git:
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+        for f in filenames:
+            p = Path(dirpath) / f
+            if skip_git and f == ".git":
+                continue
+            d = digest(p)
+            if d:
+                files[str(p.relative_to(root))] = d
+        for d in list(dirnames):
+            p = Path(dirpath) / d
+            if p.is_symlink():
+                files[str(p.relative_to(root))] = "symlink:" + os.readlink(p)
+    return {"schema": 1, "root": str(root), "files": dict(sorted(files.items()))}
+
+
+# ---------------------------------------------------------------------- commits
+
+
+def _present(store: Store, shas: set[str]) -> set[str]:
+    if not shas:
+        return set()
+    r = git.query(["--git-dir", str(store.common), "cat-file", "--batch-check"], stdin="\n".join(sorted(shas)) + "\n",
+                  subject=str(store.common))
+    present = set()
+    for line in r.out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] != "missing":
+            present.add(parts[0])
+    return present
+
+
+def _rev_list(store: Store, include: list[str], exclude: list[str]) -> list[str]:
+    if not include:
+        return []
+    stdin = "\n".join([*include, *(f"^{s}" for s in exclude)]) + "\n"
+    r = git.query(["--git-dir", str(store.common), "rev-list", "--stdin"], stdin=stdin, subject=str(store.common))
+    return r.out.split()
+
+
+def commit_losses(store: Store, dropped: set[str], *, label: str = "") -> list[Finding]:
+    """The findings for every commit dropping ``dropped`` owners would lose. Refuses when a
+    dropped ref, or any reflog, cannot be read."""
+    bad_dropped = [n for n in store.bad_refs if _owner_of_bad(n, store) in dropped or "(all)" in dropped]
+    if bad_dropped:
+        raise Stop([Finding(WtaCase.REF_UNREADABLE, n, store.bad_refs[n], store.remedy_fill(label)) for n in bad_dropped])
+    if store.bad_logs:
+        raise Stop([Finding(WtaCase.GIT_QUERY_FAILED, f, f"reflog unreadable: {e}", store.remedy_fill(label))
+                    for f, e in store.bad_logs.items()])
+    everything = "(all)" in dropped
+    gone = [r for r in store.roots if everything or r.owner in dropped]
+    kept = [r for r in store.roots if not (everything or r.owner in dropped)]
+    published = [r for r in store.roots if r.kind == "remote"]
+    present = _present(store, {r.sha for r in store.roots})
+    missing_named = [r for r in gone if r.named and r.sha not in present and r.kind != "remote"]
+    if missing_named:
+        raise Stop([Finding(WtaCase.GIT_QUERY_FAILED, r.name, f"names {r.sha}, an object the store does not have",
+                            store.remedy_fill(label)) for r in missing_named])
+    named_after = sorted({r.sha for r in [*kept, *published] if r.named and r.sha in present})
+    held_after = sorted(set(named_after) | {r.sha for r in kept if r.sha in present})
+    gone = [r for r in gone if r.sha in present and r.kind != "remote"]
+    if not gone:
+        return []
+    # One query first: most operations lose nothing.
+    if not (_rev_list(store, sorted({r.sha for r in gone if r.named}), named_after)
+            or _rev_list(store, sorted({r.sha for r in gone}), held_after)):
+        return []
+    findings: list[Finding] = []
+    seen: set[tuple[str, str]] = set()
+    # A commit some ref, stash or HEAD named before is a named loss, attributed to that holder;
+    # a reflog root is charged only with commits nothing named (CaseFor in the model).
+    named_before = sorted({r.sha for r in store.roots if r.named and r.sha in present})
+    for r in gone:
+        base = named_after if r.named else sorted(set(held_after) | set(named_before))
+        lost = _rev_list(store, [r.sha], base)
+        if not lost:
+            continue
+        case = ROOT_CASE.get(r.kind, WtaCase.WORK_UNPUSHED_BRANCH)
+        key = (case.id, r.name)
+        if key in seen:
+            continue
+        seen.add(key)
+        detail = f"{len(lost)} commit(s) held nowhere else, first {lost[-1][:12]}"
+        if r.kind == "reflog":
+            detail = f"commit {lost[-1][:12]} is held only by this reflog"
+        fill = store.remedy_fill(label)
+        if r.kind == "ref":
+            fill["ref"] = r.name
+        findings.append(Finding(case, r.name, detail, fill))
+    return findings
+
+
+def _owner_of_bad(name: str, store: Store) -> str:
+    if name.startswith("HEAD of "):
+        label = name[len("HEAD of "):]
+        for reg in store.registrations:
+            if reg.label == label or (reg.main and str(reg.path) == label):
+                return reg.owner
+        return "store-head"
+    if name.startswith("worktrees/"):
+        return f"wt:{name.split('/')[1]}"
+    for reg in store.registrations:
+        if name.startswith(f"{reg.label}: "):
+            return reg.owner
+    return f"ref:{name}"
+
+
+# ---------------------------------------------------------------------- files in a checkout
+
+
+def _split_z(out: str) -> list[str]:
+    return [x for x in out.split("\0") if x != ""]
+
+
+def checkout_custody(path: Path, manifest: Manifest, *, store_label: str = "") -> list[Finding]:
+    """Everything deleting the working tree at ``path`` would destroy, as findings."""
+    fill = {"checkout": str(path), "store": store_label}
+    out: list[Finding] = []
+    gd = git.query(["rev-parse", "--path-format=absolute", "--git-dir"], cwd=path, subject=str(path))
+    gitdir = Path(gd.out.strip())
+    for marker in OP_IN_PROGRESS:
+        if (gitdir / marker).exists():
+            out.append(Finding(WtaCase.GIT_OP_IN_PROGRESS, str(path), f"{marker} is present", fill))
+    st = git.query(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching",
+                    "--ignore-submodules=none"], cwd=path, subject=str(path))
+    entries = _split_z(st.out)
+    i = 0
+    uncommitted: list[str] = []
+    untracked: list[str] = []
+    ignored: list[str] = []
+    nested: list[str] = []
+    while i < len(entries):
+        e = entries[i]
+        xy, rel = e[:2], e[3:]
+        if xy[0] in "RC":
+            i += 1  # the rename/copy source follows
+        i += 1
+        if xy == "??":
+            p = path / rel
+            if rel.endswith("/") and (p / ".git").exists():
+                nested.append(rel)
+            else:
+                untracked.append(rel)
+        elif xy == "!!":
+            p = path / rel.rstrip("/")
+            if not _all_regenerable(p, manifest):
+                ignored.append(rel)
+        else:
+            uncommitted.append(rel)
+    for rels, case in ((uncommitted, WtaCase.WORK_UNCOMMITTED), (untracked, WtaCase.WORK_UNTRACKED_FILE),
+                       (ignored, WtaCase.WORK_IGNORED_FILE), (nested, WtaCase.WORK_NESTED_REPO)):
+        if rels:
+            more = f" (+{len(rels) - 5} more)" if len(rels) > 5 else ""
+            out.append(Finding(case, str(path), ", ".join(rels[:5]) + more, fill))
+    out += _hidden_by_flags(path, fill)
+    if (path / ".gitmodules").exists():
+        sm = git.query(["submodule", "status", "--recursive"], cwd=path, subject=str(path))
+        live = [ln.split()[1] for ln in sm.out.splitlines() if ln.strip() and not ln.startswith("-") and len(ln.split()) > 1]
+        if live:
+            out.append(Finding(WtaCase.WT_SUBMODULE, str(path), "initialized submodule(s): " + ", ".join(live), fill))
+    return out
+
+
+def _all_regenerable(p: Path, manifest: Manifest) -> bool:
+    if p.is_dir() and not p.is_symlink():
+        for dirpath, _, filenames in os.walk(p):
+            for f in filenames:
+                if not manifest.regenerable(Path(dirpath) / f):
+                    return False
+        return True
+    return manifest.regenerable(p)
+
+
+def _hidden_by_flags(path: Path, fill: dict[str, str]) -> list[Finding]:
+    r = git.query(["ls-files", "-v", "-z"], cwd=path, subject=str(path))
+    flagged = []
+    for e in _split_z(r.out):
+        tag, rel = e[:1], e[2:]
+        if tag == "S" or (tag.islower() and tag):
+            flagged.append(rel)
+    changed = []
+    for rel in flagged:
+        p = path / rel
+        if not p.exists() and not p.is_symlink():
+            continue  # absent by design (sparse), not deleted work
+        idx = git.query(["ls-files", "-s", "--", rel], cwd=path, subject=str(path)).out.split()
+        ho = git.query(["hash-object", "--", rel], cwd=path, subject=str(path)).out.strip()
+        if len(idx) >= 2 and idx[1] != ho:
+            changed.append(rel)
+    if changed:
+        return [Finding(WtaCase.WORK_HIDDEN_BY_INDEX_FLAG, str(path), ", ".join(changed[:5]), fill)]
+    return []
+
+
+def registration_custody(store: Store, reg: Registration) -> list[Finding]:
+    """Refusals about the registration itself (lock, git locks) before anything is read from its tree."""
+    out = []
+    fill = store.remedy_fill(str(reg.path or ""))
+    if reg.locked is not None:
+        out.append(Finding(WtaCase.WT_LOCKED, reg.label, f"locked: {reg.locked}", fill))
+    return out
