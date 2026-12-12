@@ -3,18 +3,18 @@ plugins {
 }
 
 /**
- * TWENTY-EIGHT integration test graphs for skill-manager, not two.
+ * THIRTY integration test graphs for skill-manager, not two.
  *
  * This comment said "Two integration test graphs" and named `smoke` and
  * `sponsored` until 2026-09-19. It had been wrong for a long time and it is
  * the first thing a reader of this file believes, so the count is now stated
- * where it can be checked: twenty-eight `testGraph(...)` registrations below,
+ * where it can be checked: thirty `testGraph(...)` registrations below,
  * one of them (`hyper-experiments`) conditional on an opt-in env var and
  * otherwise replaced by a same-named task that explains itself.
  *
  * Run them — one command, which also names what it did NOT run and why:
  *
- *   python3 test_graph/run-graphs.py            # the 27 graphs meant to run here
+ *   python3 test_graph/run-graphs.py            # the 29 graphs meant to run here
  *   python3 test_graph/run-graphs.py --list     # classification only, runs nothing
  *
  * One is opt-in rather than dead: `hyper-experiments` reaches github, npm and
@@ -325,6 +325,9 @@ validationGraph {
      *   - sync --from --merge with conflicting commits exits 8 and
      *     leaves the working tree in the conflicted state with
      *     <<<< / >>>> markers
+     *   - install from a subdirectory of a git repository records GIT
+     *     with the repository and the subpath, and a later sync moves it
+     *     (MRC-6, #469)
      *
      * No registry / postgres needed — only env.prepared + the gateway
      * (install touches it). The github side of the same flow is tested
@@ -356,9 +359,14 @@ validationGraph {
         // on the next sync after the offending reference is removed.
         // Self-contained fixture, so it runs after the aggregate sweep.
         node("sources/source-tracking/SourceSyncClearsStaleTransitiveError.java")
+        // MRC-6 (#469): a unit installed from a subdirectory of a git
+        // repository (`git+<bare>#:units/nested/<name>`) is recorded GIT
+        // with its repository and subpath, carries no error, and a sync
+        // after an upstream commit moves it. Self-contained fixture.
+        node("sources/source-tracking/SourceSubpathInstallSyncs.java")
 
         node("sources/common/ServersDown.java")
-                .dependsOn("source.sync.clears_stale_transitive_error")
+                .dependsOn("source.subpath.install_syncs")
         // THE FIXPOINT LAW. One shared post-condition, not a bespoke
         // check per graph: every home this graph produced must satisfy
         // `home verify`, and where it refuses, the remedy IT PRINTED must
@@ -790,6 +798,10 @@ validationGraph {
         // skill-manager command calls SkillStore.init(), so a node asserting the
         // clone's layout has to run before one that drives the CLI through it.
         node("sources/home-clone/HomeCloneToolchainsReprovisionable.java")
+        // MRC-21 (#504), MAN-1: a skill-script wrapper that names its tree
+        // relative to the home is a cold shim in a clone, `build` rebuilds it
+        // without --force, and the tool then runs. Homes of its own.
+        node("sources/home-clone/HomeCloneRelativeWrapperIsBuildable.java")
         node("sources/home-clone/HomeCloneDescriptorResolves.java")
         node("sources/home-clone/HomeCloneEditStaysInClone.java")
         node("sources/home-clone/HomeCloneWorksWithSourceRenamed.java")
@@ -1843,5 +1855,250 @@ validationGraph {
         node("sources/cheap-checks/ForeignInstallers.java")
         node("sources/cheap-checks/ForeignProjection.java")
         node("sources/cheap-checks/InstallExclusion.java")
+    }
+
+    /**
+     * agentic-cache — epic monorepo-cache (#463), built by MRC-3 (#466): the
+     * INSTRUMENT for GOAL-worktree-home-costs-less. It records; it judges no
+     * cost. The reading at the epic base is the baseline
+     * (results/epic-monorepo-cache/baseline/agentic-cache-baseline.md) and the
+     * target is set with the owner after it exists.
+     *
+     *   instrument.checked    which volume the run is measured on (recorded;
+     *                         fails if a dedicated one was asked for and is not
+     *                         there); the extent probe's two controls
+     *                         (asserted); idle free-space noise and a known
+     *                         write (recorded)
+     *   fixture.built         a project home with four units installed by the
+     *                         real CLI: two skill-script environments, one uv
+     *                         tool, one npm CLI dependency
+     *   worktree.a.created    the steps `skt ticket new` runs — home clone,
+     *                         policy live, describe --write, drift --record,
+     *                         sync --skip-mcp, refresh-plugins, exec --print-env
+     *                         — timed per step, with the free-space delta
+     *   worktree.a.built      `build --all`, the delta again, attributed per
+     *                         cache class (cache/, venvs/, npm/, tools/, pm/, the
+     *                         unit store) by the extent probe home-clone uses
+     *   worktree.b.*          the same for a second worktree home, also asked
+     *                         what it shares with the first
+     *   mono.repo.build       MRC-13 (#476): the second mono-repo worktree's
+     *                         build of one target, the runner's store shared
+     *                         and then private; hit against rebuild is
+     *                         asserted, the free-space deltas are recorded;
+     *                         skipped when the npm registry is unreachable
+     *   description.layers    clause (b), MRC-5 (#468): in a probe home of its
+     *                         own, each layer of the cache description is set in
+     *                         turn and `cache describe --json` is asked which
+     *                         one decided (asserted)
+     *   shared.store          clause (a), MRC-7 (#470): two more worktree homes
+     *                         whose project layer says skill-script = "shared".
+     *                         The first builds each environment into the run's
+     *                         own store; the second materializes and runs no
+     *                         install script (asserted). Its private bytes are
+     *                         asserted near zero only where a JDK copy shares
+     *                         blocks on the volume, and recorded otherwise
+     *   shared.uv.npm         clause (a), MRC-9 (#472): two more worktree homes
+     *                         whose project layer says uv-tools and npm are
+     *                         "shared". The first builds one store entry per
+     *                         class; the second takes both without an install
+     *                         and both tools run (asserted). Per-class private
+     *                         bytes are recorded, not judged
+     *   clone.profile         MRC-8 (#471): a home cloned under profile `cheap`
+     *                         (create cost recorded; every class the project
+     *                         holds is a link; a forced build through a link is
+     *                         refused; `home verify` accepts the links), one
+     *                         under `full` (the plain clone's shape), and a
+     *                         plain clone beside a skill-project.toml [cache]
+     *                         table (the project layer decides) (asserted)
+     *   apply.report          MRC-11 (#474): one home created `full` and built,
+     *                         moved with `cache apply` to `cheap`, to shared
+     *                         classes, and through a tree that differs from its
+     *                         store entry; `cache report --json` read at each
+     *                         shape and compared with the extent probe; the
+     *                         home deleted and the store pruned (asserted for
+     *                         skill-script; the other classes are recorded)
+     *   reading.recorded      one reading.json / reading.md per run, and the
+     *                         list of field names later tickets may assert on
+     *   torn.down             stops the fixture's gateway; on a dedicated
+     *                         volume, deletes the run's root
+     *
+     * Strictly ordered: free space is one number for the whole volume, so two
+     * measuring nodes may never overlap. Disk is a free-space delta read
+     * against the idle noise observed beside it, plus the extent probe — never
+     * du, which cannot see a clone.
+     *
+     * Later tickets extend THIS graph rather than adding one: MRC-5 the
+     * description layers, MRC-7 shared-store assertions, MRC-8 the clone
+     * profile, MRC-9 uv/npm, MRC-11 apply, MRC-13 a mono-repo build.
+     *
+     * Network: PyPI, the npm registry and the uv/node release downloads, the
+     * hosts `smoke` already reaches. No macOS-only tool is required, so the
+     * graph is in the run set and in CI's `full` and `touched` scopes like any
+     * other.
+     *
+     * THE VOLUME. Free space on the host volume is everybody's (48 MiB of idle
+     * movement in 11 s, measured with other graphs running), so a reading meant
+     * to be compared is taken on a volume of the run's own, which the operator
+     * mounts and the graph only verifies:
+     *
+     *   test_graph/sources/agentic-cache/volume.sh create     # macOS; prints the mountpoint
+     *   AGENTIC_CACHE_VOLUME=<mountpoint> python3 test_graph/run-graphs.py --only agentic-cache
+     *   test_graph/sources/agentic-cache/volume.sh release
+     *
+     * Without the variable the run is measured on the host volume and its report
+     * says `volume.kind = shared`. Readings of different kinds are never
+     * comparable.
+     */
+    testGraph("agentic-cache") {
+        node("sources/common/EnvPrepared.java")
+        node("sources/agentic-cache/AgenticCacheInstrumentChecked.java")
+        node("sources/agentic-cache/AgenticCacheFixtureBuilt.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeACreated.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeABuilt.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeBCreated.java")
+        node("sources/agentic-cache/AgenticCacheWorktreeBBuilt.java")
+        node("sources/agentic-cache/AgenticCacheDescriptionLayers.java")
+        node("sources/agentic-cache/AgenticCacheSharedStore.java")
+        node("sources/agentic-cache/AgenticCacheSharedUvNpm.java")
+        node("sources/agentic-cache/AgenticCacheCloneProfile.java")
+        node("sources/agentic-cache/AgenticCacheMonoRepoBuild.java")
+        node("sources/agentic-cache/AgenticCacheApplyReport.java")
+        node("sources/agentic-cache/AgenticCacheReadingRecorded.java")
+        node("sources/agentic-cache/AgenticCacheTornDown.java")
+    }
+
+    /**
+     * session-hooks — epic monorepo-cache (#463), built by MRC-4 (#467): ONE NODE
+     * PER METRIC of GOAL-one-hook-per-session, each in a scratch root, project and
+     * worktree home of its own, with scratch agent config directories.
+     *
+     *   (a) session.hooks.one.registration ......... SessionStart skt hook
+     *       registrations a session loads in each tier
+     *   (b) session.hooks.no.stale.enablement ...... enablements naming a plugin
+     *       its marketplace does not list (#460)
+     *   (c) session.hooks.status.names.owning.home . the hook's status names the
+     *       home that owns the working directory, the skt that said so is that
+     *       home's, and a second load in one session prints nothing
+     *
+     * Every node asserts the TARGET, carries a control arm (the reading before
+     * `home refresh-plugins` runs), and names its assertions setup_* / control_*
+     * / shape_*. The baseline on the epic base is red by design
+     * (results/epic-monorepo-cache/baseline/session-hooks-baseline.md); MRC-15
+     * (#478) decides the goal from the same nodes.
+     *
+     * No agent CLI is started and nothing is installed: the agent config files
+     * are written in the shape the CLIs write them. It runs the tla-spec-dev
+     * plugin's REAL hook scripts and skt source, read from this checkout's
+     * project home, which is why it is in EXCLUDED of
+     * .github/scripts/select-graph-set.py: a CI runner has no project home.
+     *
+     * The nodes share NO state; read all three after a red with
+     * TESTGRAPH_CONTINUE_AFTER_FAILURE=1.
+     */
+    testGraph("session-hooks") {
+        node("sources/common/EnvPrepared.java")
+        node("sources/session-hooks/SessionLoadsHooksOnce.java")
+        node("sources/session-hooks/NoStaleEnablement.java")
+        node("sources/session-hooks/HookNamesOwningHome.java")
+    }
+
+    /**
+     * mono-repo — epic monorepo-cache (#463), built by MRC-10 (#473): a
+     * mono-repo is ONE checkout an agent can find, and its member units are
+     * loaded from inside it.
+     *
+     *   mono.repo.fixture.published ....... examples/hello-mono-repo and a twin
+     *       with a same-named member, as local bare git repositories
+     *   mono.repo.installed ............... `install git+file://<bare>`: one
+     *       checkout under repos/, one record per member naming repository and
+     *       path, nothing copied into skills/ or plugins/
+     *   mono.repo.members.loaded .......... listed, shown and projected from
+     *       inside the checkout; no error record after a sync of everything
+     *   mono.repo.show.json ............... `repo show --json`; a directory that
+     *       holds a unit manifest and is listed by nothing is not a member
+     *   mono.repo.worktree.home ........... case 2: `home clone` gives the child
+     *       home a detached git worktree of the root's primary clone
+     *   mono.repo.project.is.the.repo ..... case 1: the project is the
+     *       mono-repo, no home holds a copy, and a ticket worktree's home reads
+     *       the ticket worktree
+     *   mono.repo.bare.name.ambiguous ..... a bare name two installed units
+     *       have is refused listing both; a member does not sync apart
+     *
+     *   mono.repo.derived.data ............ MRC-14 (#477): install wrote
+     *       cache/mono-repos/<repo>.json; it names every member, the source
+     *       roots and the fixture's [agent] table, and `repo show --json`
+     *       reports it current and agrees with it. (`sync <repo>` rewriting it
+     *       in the same command is asserted in mono.repo.sync.restates.members.)
+     *   mono.repo.skt.status .............. MRC-14: `skt status` for the
+     *       worktree home prints the mono-repo section with the fixture's
+     *       status_lines verbatim, and the plugin's hook manifest holds the
+     *       same registrations as before. Run from the tla-spec-dev plugin in
+     *       this checkout's project home (on a CI runner, from the pinned
+     *       checkout ci.yml lays down there, #500); with no plugin, or an skt
+     *       that predates the section, the node fails as NOT RUN (MRC-17).
+     *       Registered LAST: nothing depends on it, and a failed node stops
+     *       the nodes planned after it, which used to be the five build nodes.
+     *
+     *   mono.repo.build.provisioned ....... MRC-13: `repo provision` installs
+     *       the runner [build] pins; each target is listed in `repo show --json`
+     *       and is one artifact
+     *   mono.repo.build.first.home ........ a target is built in one home
+     *   mono.repo.build.second.home.hit ... the second worktree home takes it
+     *       from the first one's store: no real build, a logged hit
+     *   mono.repo.build.link.read.only .... mode link reads the store and a
+     *       new key adds no entry to it
+     *   mono.repo.build.none.no.cache ..... mode none builds a stored key twice
+     *
+     *   mono.repo.manual.pass.remedies .... MRC-21 (#504): the write refusal's
+     *       two commands give a linking home its own worktree; repo show, cache
+     *       describe and the shape record agree before and after; project
+     *       resolve with no gateway projects the members; a case-1 publish dry
+     *       run lists no file of the project's own home
+     *
+     * No docker and no gateway. The MRC-10 nodes reach no network: every
+     * repository is a local bare repository the fixture node makes, and every
+     * home is a scratch home. The five build nodes reach the npm registry once
+     * per home (the runner), and pass as skipped when it is unreachable.
+     * The root-home nodes share the `env.prepared` home, so the ambiguity node
+     * (which installs a second mono-repo into it) depends on the others.
+     *
+     * Not in CORE: MRC-10 wrote this graph and, by the epic's acceleration
+     * rule, did not run it. Its first reading belongs to the wave that merges
+     * the ticket.
+     */
+    testGraph("mono-repo") {
+        node("sources/common/EnvPrepared.java")
+        node("sources/mono-repo/MonoRepoFixturePublished.java")
+        node("sources/mono-repo/MonoRepoInstalled.java")
+        node("sources/mono-repo/MonoRepoMembersLoaded.java")
+        node("sources/mono-repo/MonoRepoShowJson.java")
+        node("sources/mono-repo/MonoRepoWorktreeHome.java")
+        node("sources/mono-repo/MonoRepoProjectIsTheRepo.java")
+        node("sources/mono-repo/MonoRepoBareNameAmbiguous.java")
+        // MRC-21 (#504): the remedies and summary lines the manual pass ran
+        // (MAN-3, MAN-4, MAN-5, MAN-10). Homes of its own under <scratch>/mrc21/.
+        node("sources/mono-repo/MonoRepoManualPassRemedies.java")
+        // MRC-12 (#475): publish as one commit, sync <repo>, custody between
+        // homes. Homes and a bare remote of their own under <scratch>/mrc12/.
+        node("sources/mono-repo/MonoRepoPublishOneCommit.java")
+        node("sources/mono-repo/MonoRepoSyncRestatesMembers.java")
+        node("sources/mono-repo/MonoRepoCloseOutCustody.java")
+        // MRC-22 (#507, MAN2-2): a private clone's stash and side-branch
+        // commit keep it; its own home under <scratch>/mrc22/.
+        node("sources/mono-repo/MonoRepoPrivateCloneKeepsGitWork.java")
+        // MRC-14 (#477): the derived data file. (skt status reading it is last.)
+        node("sources/mono-repo/MonoRepoDerivedDataWritten.java")
+        // MRC-13 (#476): builds through the pinned runner. Each provisions it
+        // with `repo provision` and is SKIPPED (green, with the reason) when the
+        // npm registry cannot be reached; see MonoRepoBuildSupport.
+        node("sources/mono-repo/MonoRepoBuildProvisioned.java")
+        node("sources/mono-repo/MonoRepoBuildFirstHome.java")
+        node("sources/mono-repo/MonoRepoBuildSecondHomeHit.java")
+        node("sources/mono-repo/MonoRepoBuildLinkReadOnly.java")
+        node("sources/mono-repo/MonoRepoBuildNoneNoCache.java")
+        // MRC-14 (#477): skt status reading the derived data. Last, so that a
+        // checkout with no tla-spec-dev plugin (#500) fails this node alone
+        // and the build nodes above have already run.
+        node("sources/mono-repo/MonoRepoSktStatus.java")
     }
 }

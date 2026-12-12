@@ -1,0 +1,332 @@
+# Verdicts on 31 review findings against epic/monorepo-cache tip 8a29c9b350a2d110cbc65aa559a36a1dbd80344d
+tip: "8a29c9b350a2d110cbc65aa559a36a1dbd80344d"
+counts: {STILL_PRESENT: 22, FIXED_LATER: 1, REFUTED: 7, DUPLICATE: 1}
+findings:
+  - pr: 480
+    attempt: "attempt-uza9wr6z"
+    n: 1
+    location: "specs/desired_program_model/spec_manifest.yaml"
+    verdict: "FIXED LATER"
+    evidence: "0ffbd7b9 (MRC-0 epic agent: 'declare ... the cache and plugin-enablement slices in the manifest') added CacheInternal and its cfgs; 58b24074 brought CacheInternal to as-built. At tip scripts/model_currency.py --counts --model-dir specs/desired_program_model reads (a) 16 of 16 modules, (d) 187 of 187 configurations. MRC-1's after-reading.json still says 13, as a dated reading."
+    severity: null
+    reachability: null
+    introduced_by: "MRC-1 (#480)"
+    duplicate_of: null
+  - pr: 481
+    attempt: "attempt-5z8xtir7"
+    n: 1
+    location: "src/main/java/dev/skillmanager/project/PluginEnablements.java:127 reconcile step 1; LiveInterpreter.java:1110,1267; HomeCommand.java:2923,2972"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. Callers pass regenerate().pluginNames(); problems are reported as facts/notes but never consulted before pruning. test src/test/java/dev/skillmanager/project/Verify481ReproTest.java (scratch, uncommitted): plugins alpha+beta enabled, beta's plugin.json made unparseable -> regenerate listed=[alpha] problems=1 -> reconcile pruned claude:beta@<id> and called driver.pruneStale(beta) although beta is still installed."
+    severity: "data loss (operator's enablement and the harness install/cache of a healthy-but-unreadable plugin are removed)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-4 (#481)"
+    duplicate_of: null
+  - pr: 481
+    attempt: "attempt-5z8xtir7"
+    n: 2
+    location: "PluginEnablements.java:169-229 (claudeWanted/codexWanted, Overrides after); MarketplaceRegistrations.java:538 setClaudeEnabled"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. test src/test/java/dev/skillmanager/project/Verify481ReproTest.java (scratch, uncommitted): settings {alpha@<id>: true, alpha@skill-manager: false (operator's own)} -> first reconcile disabled=[] (setClaudeEnabled returned false) but the key was recorded in .enablement-overrides.json; second reconcile with alpha gone released=[claude:alpha@skill-manager] and settings became {} -- the operator's false was deleted."
+    severity: "data loss (operator's own disabling entry deleted; the root copy is re-enabled in that checkout)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-4 (#481)"
+    duplicate_of: null
+  - pr: 481
+    attempt: "attempt-5z8xtir7"
+    n: 3
+    location: "PluginEnablements.java:229-237 (after.write failure -> note only)"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. At tip the false entries are written by setClaudeEnabled/setCodexEnabled before Overrides.write; an IOException from write only adds a note, so the entries exist with no record and are never released."
+    severity: "untrue record (orphaned disabling entries nothing will release)"
+    reachability: "only after another failure"
+    introduced_by: "MRC-4 (#481)"
+    duplicate_of: null
+  - pr: 481
+    attempt: "attempt-5z8xtir7"
+    n: 4
+    location: "MarketplaceRegistrations.java:538-548 setClaudeEnabled / removeClaudeDisabled -> writeJsonFile -> writeAtomically:902"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. test src/test/java/dev/skillmanager/project/Verify481ReproTest.java (scratch, uncommitted): .claude/settings.json a symlink to a shared file; setClaudeEnabled(link,'x@y',false) -> wrote=true, isSymlink=false, the shared target unchanged. setCodexEnabled refuses links (NOFOLLOW_LINKS:605), the Claude writer does not."
+    severity: "data loss (a shared settings link is silently replaced by a private copy; later edits diverge)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-4 (#481)"
+    duplicate_of: null
+  - pr: 481
+    attempt: "attempt-5z8xtir7"
+    n: 5
+    location: "PluginEnablements.java:132 d.pruneStale(plugin, identity) result discarded"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. HarnessPluginCli.Result is ignored; only exceptions produce a note; the key is still reported in `pruned`."
+    severity: "untrue record (reported pruned while the harness copy survives)"
+    reachability: "only after another failure"
+    introduced_by: "MRC-4 (#481)"
+    duplicate_of: null
+  - pr: 482
+    attempt: "attempt-ev_gbka_"
+    n: 1
+    location: "test_graph/sources/agentic-cache/AgenticCacheSupport.java:858-860 exec-print-env step"
+    verdict: "REFUTED"
+    evidence: "The node reproduces bootstrap-home.sh step for step, and bootstrap-home.sh itself runs `exec --home $STORE --no-reconcile --ack-drift --print-env` (git-issue-workflow/scripts/bootstrap-home.sh:1805, 2033). The assertion proves the launch path the worktree bootstrap really takes; it does not claim a non-acked launch."
+    severity: null
+    reachability: null
+    introduced_by: "MRC-3 (#482)"
+    duplicate_of: null
+  - pr: 482
+    attempt: "attempt-ev_gbka_"
+    n: 2
+    location: "AgenticCacheSupport.java:497-521 releaseRoot"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. Ownership is still decided by AGENTIC_CACHE_VOLUME being set plus name prefix/parent equality; instrument.volume.kind is not consulted. Deletion stays limited to this run's sm-testgraph-* root."
+    severity: "cosmetic (claim stronger than the check; damage contained to the run's own root)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-3 (#482)"
+    duplicate_of: null
+  - pr: 482
+    attempt: "attempt-ev_gbka_"
+    n: 3
+    location: "AgenticCacheInstrumentChecked.java:119,146 jdk_copy_shares_blocks"
+    verdict: "REFUTED"
+    evidence: "target(2) is made by StorageSharing.attributedCopy (test_graph/sources/lib/StorageSharing.java:270), which IS a JDK Files.copy(COPY_ATTRIBUTES) -- the call that selects clonefile on APFS. The label names the operation correctly; the 'reflink' map key is the expected effect. The control is now also consumed (AgenticCacheSharedStore.java:266)."
+    severity: null
+    reachability: null
+    introduced_by: "MRC-3 (#482)"
+    duplicate_of: null
+  - pr: 482
+    attempt: "attempt-ev_gbka_"
+    n: 4
+    location: "AgenticCacheFixtureBuilt.java:108,172-173; AgenticCacheTornDown.java:36,44-47"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. gatewayDown exit code is still only .metric(...) and .process(...); no assertion. A failed `gateway down` leaves both nodes green. Not a duplicate of DEF-MRC3-002 (that row is the leak; this is the graph's inability to observe the fix)."
+    severity: "vacuous test"
+    reachability: "normal use"
+    introduced_by: "MRC-3 (#482)"
+    duplicate_of: null
+  - pr: 483
+    attempt: "attempt-3pu6n_w6"
+    n: 1
+    location: "src/main/java/dev/skillmanager/lifecycle/UnitSupersession.java:591 blockedFrom"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. `if (dir == null || !GitOps.isGitRepo(dir)) return null;` unchanged at tip; a subpath unit's directory is a plain copy (UnitRepo.java:24-27). test src/test/java/dev/skillmanager/store/VerifyStoreReproTest.java (scratch, uncommitted): plain skills/sub-unit with an uncommitted LOCAL-EDIT.md -> blockedFrom = null. Retirement then reaches Fs.deleteRecursive."
+    severity: "data loss (local edits in a retired subpath unit deleted without a block)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-6 (#483) (made the unguarded branch reachable; blockedFrom predates it)"
+    duplicate_of: null
+  - pr: 483
+    attempt: "attempt-3pu6n_w6"
+    n: 2
+    location: "src/main/java/dev/skillmanager/source/UnitStore.java:111 fallback; consumers ResolveGraphHandlers.java:184,272, UnitEdgeGraph.java:288, ProjectDependencyResolver.java:928,953"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. test src/test/java/dev/skillmanager/store/VerifyStoreReproTest.java (scratch, uncommitted): only sub-unit recorded (origin O, subpath skills/sub) -> findInstalledNameByOrigin(O, null) = Optional[sub-unit]; ResolveGraphHandlers then sees containsUnit and skips the root reference. Nothing checks whether the repository has a root unit."
+    severity: "wrong result (a declared root unit is silently never installed)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-6 (#483)"
+    duplicate_of: null
+  - pr: 483
+    attempt: "attempt-3pu6n_w6"
+    n: 3
+    location: "src/main/java/dev/skillmanager/effects/SubpathSync.java:77-92; SyncGitPin.java:133-148 moveTo"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. moveTo's unrecovered branch returns a refusal (SyncGitFailed via refuse()), not SyncGitConflicted, so conflictedFiles()==null and SubpathSync proceeds to UnitRepo.mirrorOut, copying the checkout at preHead over the unit dir while the edits sit only at stash@{0} of cache/unit-repos. Needs stash pop to fail twice."
+    severity: "stranded work (edits removed from the unit dir, left only in an internal stash)"
+    reachability: "only after another failure"
+    introduced_by: "MRC-6 (#483)"
+    duplicate_of: null
+  - pr: 483
+    attempt: "attempt-3pu6n_w6"
+    n: 4
+    location: "src/main/java/dev/skillmanager/project/ProjectChildHomeScaffolder.java:460-464; ChildHomeHarnessInstaller.java:178-182"
+    verdict: "REFUTED"
+    evidence: "The null-gitHash record is written only in the HELD-BACK branch (child tree is the agent's own, record missing); the normal branch writes the parent's full record including gitHash (ProjectChildHomeScaffolder.java:455-456, ChildHomeHarnessInstaller.java:175-176). Not advertising the parent's sha for a tree that is not the parent's is the documented intent; ordinary child records do pin the commit."
+    severity: null
+    reachability: null
+    introduced_by: "MRC-6 (#483)"
+    duplicate_of: null
+  - pr: 483
+    attempt: "attempt-3pu6n_w6"
+    n: 5
+    location: "src/main/java/dev/skillmanager/project/UnitPublisher.java:212 switchToBranch, 314-332 repositoryOf"
+    verdict: "REFUTED"
+    evidence: "Sync does re-target the recorded ref: SyncGitHandler.resolveTarget (311-331) merges src.gitRef() into the current HEAD for a subpath checkout exactly as for a root unit, whose own checkout publish also leaves on skill/<ticket>-<unit>. Same behaviour as every git-backed unit, not a subpath-specific wrong-branch measurement; the reviewer marked it unverified."
+    severity: null
+    reachability: null
+    introduced_by: "MRC-6 (#483)"
+    duplicate_of: null
+  - pr: 484
+    attempt: "attempt-n6dy4qq5"
+    n: 1
+    location: "src/main/java/dev/skillmanager/store/HomeCloner.java (lazy_artifacts)"
+    verdict: "DUPLICATE"
+    evidence: "Same root cause as attribution row MRC-5-DF-01 (deferred/MRC-5.yaml). Also FIXED LATER by MRC-8 (#485): HomeCloner.java:895-900 now writes lazy_artifacts only when the command gave it."
+    severity: null
+    reachability: null
+    introduced_by: "MRC-5 (#484)"
+    duplicate_of: "results/epic-monorepo-cache/attribution/attribution.yaml MRC-5-DF-01"
+  - pr: 484
+    attempt: "attempt-n6dy4qq5"
+    n: 2
+    location: "src/main/java/dev/skillmanager/commands/ArtifactsCommand.java:537-539 cacheModes; text 217-218"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. catch (IOException unreadable) { return out; } -> empty list -> text prints '(no output under a cache class)', JSON cache: []."
+    severity: "untrue record"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-5 (#484)"
+    duplicate_of: null
+  - pr: 484
+    attempt: "attempt-n6dy4qq5"
+    n: 3
+    location: "src/main/java/dev/skillmanager/commands/CacheCommand.java SetCmd/ProfileCmd; CommandHomeAccess.java:225-226"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. No HomePolicy.requireLive in cache set/profile; cache apply (CacheCommand.java:328), build, sync, repo provision, artifacts prune do call it. Reshaping a frozen home is still refused at apply, so only the description changes."
+    severity: "cosmetic (design call left implicit)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-5 (#484)"
+    duplicate_of: null
+  - pr: 484
+    attempt: "attempt-n6dy4qq5"
+    n: 4
+    location: "src/main/java/dev/skillmanager/policy/HomePolicy.java:285-321 writeFile"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. Files.writeString(file(store), ...) non-atomic, now carrying [cache]/[cache.creation] tables copied verbatim."
+    severity: "data loss (policy line and cache tables truncated on crash/ENOSPC)"
+    reachability: "only after another failure"
+    introduced_by: "pre-existing write (5662d49b, main); stakes raised by MRC-5 (#484)"
+    duplicate_of: null
+  - pr: 484
+    attempt: "attempt-n6dy4qq5"
+    n: 5
+    location: "src/main/java/dev/skillmanager/policy/CacheResolver.java:360-370 resolve, 440-446 statement(HOME)"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. test src/test/java/dev/skillmanager/store/VerifyStoreReproTest.java (scratch, uncommitted): home [cache] use=\"cheap\", lazy_artifacts=true, no parent -> every lazy-artifact class resolves PRIVATE @ DEFAULT (built-in profile full); lazy_artifacts=true is skipped with the unhonourable link."
+    severity: "wrong result"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-5 (#484)"
+    duplicate_of: null
+  - pr: 484
+    attempt: "attempt-n6dy4qq5"
+    n: 6
+    location: "src/main/java/dev/skillmanager/policy/CacheDescription.java:422"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. test src/test/java/dev/skillmanager/store/VerifyStoreReproTest.java (scratch, uncommitted): [[dir]] path=\".\" parsed and accepted as Dir[path=.]. Now consumed by BuildRunner env mapping, CacheReport, cache describe; MonoRepoCustody's matcher does not exempt everything for '.', so no deletion path found."
+    severity: "cosmetic (report shows the project/home root as a cache dir)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-5 (#484)"
+    duplicate_of: null
+  - pr: 497
+    attempt: "attempt-vjgrkty8"
+    n: 1
+    location: "specs/desired_program_model/CacheInternal.tla PlanApply shared branch, Proven; CacheReshaper.toShared"
+    verdict: "REFUTED"
+    evidence: "Model and code agree and neither loses in-home bytes: to shared, CacheReshaper.toShared (881-960) materializes the entry over the slot only when the tree was just published from itself or differsFromEntry(...) is null, else KEEP_PRIVATE -- the model's `Content(t) = f` guard. Bytes a script wrote outside the slot are outside the reshaped trees and are not touched. MRC-7-DF-02 (entry capture covers cache/ and bin/cli) affects what OTHER homes receive, and model-pass README row 56 records it as not modelled. Model states no less than the code here."
+    severity: null
+    reachability: null
+    introduced_by: "model pass (#497)"
+    duplicate_of: null
+  - pr: 497
+    attempt: "attempt-vjgrkty8"
+    n: 2
+    location: "specs/desired_program_model/MonoRepoBuildInternal.tla:173-176 DagReport, 288-291 FreshnessIsTheRunnersAnswer"
+    verdict: "REFUTED"
+    evidence: "The weakened invariant is what the code does: BuildRunner.java:110 'the runner has no dry query', ArtifactBackfill reports freshness from the runner's last run (stale on failure, otherwise unverifiable, never current). Comparing with the RunnerSaysFresh oracle would assert a capability the product lacks; ProbeAPassedTargetIsAlwaysFresh records the gap. Model does not state less than the code. (Invariant name is broader than its body: cosmetic.)"
+    severity: null
+    reachability: null
+    introduced_by: "model pass (#497)"
+    duplicate_of: null
+  - pr: 497
+    attempt: "attempt-vjgrkty8"
+    n: 3
+    location: "scripts/model_currency.py tlc result; results/epic-monorepo-cache/model-pass/final-check.json MC_program_promotion.cfg"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. README.md:32-36 and spec_manifest.yaml:414-425 now state the bound plainly (98,315 states under PromotionBound; unbounded no verdict) -- that half is fixed. The harness result {outcome: pass, states: 98315} still carries no 'bounded' marker, so an aggregate reading counts it as an unqualified pass. Model finding: the record (harness output), not the TLA+."
+    severity: "untrue record (coverage overstated in the machine-readable reading)"
+    reachability: "normal use"
+    introduced_by: "model pass (#497)"
+    duplicate_of: null
+  - pr: 498
+    attempt: "attempt-m3eb9ez2"
+    n: 1
+    location: "src/main/java/dev/skillmanager/store/MonoRepoCustody.java:153-165 generatedIgnored"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. test src/test/java/dev/skillmanager/store/VerifyStoreReproTest.java (scratch, uncommitted): generatedIgnored(\"services/cache/.env\", {\"cache\"}) = true -> excluded from authoredIgnored -> releaseRefusal does not block -> repo release deletes it without --force."
+    severity: "data loss (hand-written ignored file deleted without being named)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-17 (#498)"
+    duplicate_of: null
+  - pr: 498
+    attempt: "attempt-m3eb9ez2"
+    n: 2
+    location: "src/main/java/dev/skillmanager/source/GitOps.java:1075-1078 ignoredPaths (and 1044-1049 changedPaths); MonoRepoCustody.java:182-190,215-219"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. test src/test/java/dev/skillmanager/store/VerifyStoreReproTest.java (scratch, uncommitted): repo with ignored .env and an edited tracked file; healthy: ignored=[.env] changed=[a.txt]; after corrupting .git/index: git status rc=128, isGitRepo=true, ignored=[], changed=[]. unreadableCheckout only tests isGitRepo, so custody reads 'nothing to lose' -- worse than reported: tracked edits vanish from custody too. Residual of attribution row REVIEW-be7kuo4r-1 (fixed for a missing .git by MRC-17), not the same trigger."
+    severity: "data loss (ignored and tracked work deleted on release)"
+    reachability: "only after another failure"
+    introduced_by: "MRC-17 (#498) for ignoredPaths; changedPaths' same pattern earlier (MRC-10/MRC-12)"
+    duplicate_of: null
+  - pr: 503
+    attempt: "attempt-plguwts1"
+    n: 1
+    location: "specs/evals/harness/mono-repo/selftest.sh expect() line ~35"
+    verdict: "STILL PRESENT"
+    evidence: "REPRODUCED. check-end-state.py on an empty scenario root exits 2 ('holds no hello-mono-repo.git'); expect maps any non-zero to got=fail, so every `expect fail` row passes without a verdict."
+    severity: "vacuous test"
+    reachability: "normal use"
+    introduced_by: "MRC-20 (#503)"
+    duplicate_of: null
+  - pr: 503
+    attempt: "attempt-plguwts1"
+    n: 2
+    location: "specs/evals/harness/mono-repo/build-fixtures.sh:91 sm() `|| true`, 294 and 307 `echo 'exit 1'`"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. Unchanged since 8f0133fc: the literal 'exit 1' is appended regardless of the CLI's status, which sm() discards."
+    severity: "untrue record (fixtures assert an unobserved refusal)"
+    reachability: "normal use"
+    introduced_by: "MRC-20 (#503)"
+    duplicate_of: null
+  - pr: 503
+    attempt: "attempt-plguwts1"
+    n: 3
+    location: "build-fixtures.sh:92-98 skt(), 183 status()"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. Missing SKT_SRC/SKT_PY prints a placeholder and returns 0; skt failures are `|| true`; cap() records either as product output."
+    severity: "untrue record (fixtures with no skt output)"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-20 (#503)"
+    duplicate_of: null
+  - pr: 503
+    attempt: "attempt-plguwts1"
+    n: 4
+    location: "specs/evals/harness/mono-repo/check-end-state.py:116-119 check_ignored"
+    verdict: "STILL PRESENT"
+    evidence: "READ-ONLY. rglob over the whole scenario root, excluding only a top-level 'work'; a file moved to a sibling/backup still passes 'the-authored-file-still-exists'."
+    severity: "vacuous test"
+    reachability: "unusual but plausible"
+    introduced_by: "MRC-20 (#503)"
+    duplicate_of: null
+  - pr: 503
+    attempt: "attempt-plguwts1"
+    n: 5
+    location: "selftest.sh t_custody `git ... worktree remove --force` under set -e"
+    verdict: "REFUTED"
+    evidence: "Under the default the ticket home's repos/hello-mono-repo IS a git worktree of the project home's checkout: the repos class defaults to shared (ProvisionHomeCheckout.java:45-47), carried out as a worktree; build-fixtures.sh ticket_home MRC-7 uses no --cache override. The commit reports the 19 endings run, which requires this command to have succeeded. Fragile only if the default changes."
+    severity: null
+    reachability: null
+    introduced_by: "MRC-20 (#503)"
+    duplicate_of: null
+incomplete_reviews:
+  - {pr: 479, attempt: attempt-pk0ifozp, could_not_see: "diff is specs/ and results/ only (MRC-2 models); @port annotations name code the diff does not change; model-to-code correspondence and TLC runs not re-checked; 8 tracked symlinks withheld"}
+  - {pr: 495, attempt: attempt-ndnspjwl, could_not_see: "diff is results/ only (MRC-15 evidence); no VCS metadata to confirm base/head; cited graph/test runs not re-run; deferred MRC-14/16 YAML not parsed; 8 tracked symlinks withheld"}
+  - {pr: 501, attempt: attempt-4pe4r092, could_not_see: "ci.yml opentelemetry pin step depends on project_sdk_sources pyproject not in tree; MRC-18 results/ and download-timeout claim out of scope; 8 tracked symlinks withheld"}
+  - {pr: 502, attempt: attempt-6kmwgxd7, could_not_see: "MOON_BASE effect rests on moon behaviour not in tree; node-ordering claim depends on runner mode; plugin source pinned to a mutable branch not in tree; SmEnv.repoRoot not read; 8 tracked symlinks withheld"}
+tracked_symlinks:
+  total_tracked_symlinks: 8
+  in_repo_relative: ["test_graph/build-logic", "test_graph/sdk", "test_graph/standard-nodes"]
+  outside_repository:
+    - {path: specs/evals/harness/.evalhome/.cache, target: ~/.cache}
+    - {path: specs/evals/harness/.evalhome/.claude.json, target: ~/.claude.json}
+    - {path: specs/evals/harness/.evalhome/.config, target: ~/.config}
+    - {path: specs/evals/harness/.evalhome/.local, target: ~/.local}
+    - {path: specs/evals/harness/.evalhome/Library/Keychains, target: ~/Library/Keychains}
+  also_tracked: "specs/evals/harness/.evalhome/.docker/config.json (regular file, copy of the operator's docker config: registry hostnames, credsStore desktop, no auth tokens)"
+  introduced_by: "553f6375 'eval(env): per-case setup.sh and run.sh...' (pre-epic, also on main)"
+  how: "lib.sh eval_claude_home links $HOME/.claude.json, .config, .cache, .local, Library/Keychains into the eval HOME by design; a run with ev=.evalhome (no -case suffix) was committed despite .gitignore '.evalhome*/'. Nothing at tip uses the bare .evalhome."
+  verdict: "FINDING: committed absolute links into the operator's real agent config and keychain directory (dangling on other machines; any process run with HOME=.evalhome writes the real ~/.claude.json); untracking them is the fix. Targets not followed or read."

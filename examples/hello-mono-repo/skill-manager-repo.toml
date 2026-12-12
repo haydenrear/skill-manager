@@ -1,0 +1,70 @@
+# skill-manager-repo.toml — this repository declares itself a MONO-REPO.
+#
+# One git repository holding built source and several units. Installing it
+# gives a home ONE checkout and one installed unit per member:
+#
+#   hello-mono-repo/hello-mono-skill
+#   hello-mono-repo/hello-mono-plugin
+#   hello-mono-repo/hello-mono-plugin:hello-mono-contained   (a skill the plugin contains)
+#
+# `skill-manager repo show hello-mono-repo` says where each of them is.
+
+[repo]
+name = "hello-mono-repo"
+# The repository has ONE version. Members do not version or pin apart from it.
+version = "0.1.0"
+description = "Example mono-repo: a small built CLI, one skill and one plugin with a contained skill."
+
+# Members are LISTED: paths, or one-level globs. A directory matched by a glob
+# is a member when it holds a unit manifest (SKILL.md, .claude-plugin/plugin.json,
+# harness.toml or a doc-repo skill-manager.toml). Nothing searches the tree:
+# fixtures/not-a-member/ holds a SKILL.md and is NOT a member, because nothing
+# here lists it.
+members = ["skills/*", "plugins/*"]
+
+# Built source. `repo show` reports each root so an agent, and an indexer,
+# know where the code the units are about lives.
+[[source]]
+path = "cli"
+language = "python"
+
+# The mono-repo layer of the cache description (see docs/cache-description.md).
+# The built CLI's output directory is cache: never copied into a worktree home.
+[[cache.dir]]
+name = "cli-build"
+path = "cli/build"
+
+# The build runner. Builds go through moon, which hashes each task's declared
+# inputs, skips a task whose hash it has seen and restores its outputs from a
+# store. This table NAMES the runner and PINS its version; projects, tasks,
+# inputs and outputs are moon's own files (.moon/workspace.yml, */moon.yml).
+#
+#   skill-manager repo provision hello-mono-repo   # install the pinned moon into this home
+#   skill-manager repo show hello-mono-repo        # the targets and what moon last said
+#   skt moon run cli:build                         # run one, from inside the checkout
+#
+# `targets` (which targets agents are shown; default all) and
+# `wrap = "<command prefix>"` (run every target under a wrapper) are optional.
+[build]
+runner = "moon"
+version = "2.6.8"
+
+# What this repository says to an agent that opens a session in a home holding
+# it. `skt status` (and so the session-start report) prints `status_lines`
+# verbatim under the repository's line: at most 5 lines of 160 characters, so
+# say only what a session should know before it does anything. `entry_points`
+# are the paths to read first, `notes` a markdown file with the rest. Advice
+# only: a malformed key is reported by `repo show` and never refuses the
+# manifest; a key skill-manager does not know is kept.
+[agent]
+summary = "Example mono-repo: build the CLI with moon, edit units in place, publish as one commit."
+status_lines = [
+  "build: skt moon run cli:build   check: skt moon run workflows:smoke",
+  "publish source + units as ONE commit: skill-manager repo publish hello-mono-repo --ticket <id>",
+]
+notes = "docs/agent-notes.md"
+
+[agent.entry_points]
+cli = "cli/hello_mono/__main__.py"
+workflows = "workflows/moon.yml"
+manifest = "skill-manager-repo.toml"

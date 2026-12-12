@@ -441,6 +441,23 @@ public final class LazyHomeScaffoldTest {
         m.put("bindings", new String[]{"bindings"});
         m.put("bindings list", new String[]{"bindings", "list"});
         m.put("bindings show", new String[]{"bindings", "show", "no-such-binding"});
+        // MRC-5 (#468). `cache set` and `cache profile` are here too: against a
+        // path that is not a home they refuse and write nothing, and against a
+        // home they write home.policy.toml only (CacheCommandTest).
+        m.put("cache", new String[]{"cache"});
+        m.put("cache describe", new String[]{"cache", "describe"});
+        m.put("cache set", new String[]{"cache", "set", "npm", "none"});
+        m.put("cache profile", new String[]{"cache", "profile", "full"});
+        // MRC-11 (#474). Against a path that is not a home both refuse.
+        m.put("cache apply", new String[]{"cache", "apply", "--dry-run"});
+        m.put("cache report", new String[]{"cache", "report"});
+        // MRC-7 (#470). A store that was never written, named explicitly so
+        // the user's own store is not opened.
+        m.put("cache store", new String[]{"cache", "store"});
+        m.put("cache store list",
+                new String[]{"cache", "store", "list", "--store", "/nonexistent/sm-guard/store"});
+        m.put("cache store prune", new String[]{"cache", "store", "prune", "--dry-run",
+                "--store", "/nonexistent/sm-guard/store"});
         m.put("cli", new String[]{"cli"});
         m.put("cli list", new String[]{"cli", "list"});
         m.put("cli show", new String[]{"cli", "show", "no-such-tool"});
@@ -466,6 +483,12 @@ public final class LazyHomeScaffoldTest {
         m.put("project show", new String[]{"project", "show", "no-such-project"});
         m.put("project profiles", new String[]{"project", "profiles"});
         m.put("project profiles list", new String[]{"project", "profiles", "list"});
+        // MRC-10 (#473).
+        m.put("repo", new String[]{"repo"});
+        m.put("repo list", new String[]{"repo", "list"});
+        m.put("repo show", new String[]{"repo", "show", "no-such-repo"});
+        // MRC-13 (#476).
+        m.put("repo env", new String[]{"repo", "env", "no-such-repo", "--json"});
         // READ since #241's H1. The decoy probe is the point: `home describe`
         // against a home that is not there must print a refusal and create
         // NOTHING. It was WRITE, and tryReconcile ran ahead of it and wrote

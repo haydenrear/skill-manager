@@ -1,0 +1,82 @@
+{
+  "status": "incomplete",
+  "findings": [],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "SharedToolTree.requireRelocatable (src/main/java/dev/skillmanager/cli/installer/SharedToolTree.java:97-138) now walks the whole tree and reports every offender instead of throwing at the first. I traced both callers, SharedUvTool.java:245 and SharedNpmTree.java:221, and neither parses the message, so the change only affects the refusal text. The new SharedUvNpmStoreTest case asserts the reason order and the five-plus-count format deterministically, so it observes the changed behavior.",
+    "The ci.yml provisioning step (ci.yml:742-760) cannot be checked here: `project_sdk_sources/sdk/python/pyproject.toml` at pin b0e35fdf is not in the tree. Whether the anchor `#subdirectory=sources/python\",\\n` matches exactly once there is unverified. If it does not, the step fails loudly with exit 1, which is the safe direction.",
+    "The skip test in the same step, `'\"opentelemetry-sdk' in text` (ci.yml:746), is a substring heuristic. If the pinned pyproject mentions an unbounded opentelemetry-sdk in any other context, the step prints that it added nothing and exits 0, and the graph jobs fail at describe again. Whether the pin contains such a string is unknown without the file.",
+    "The cap `>=1.25.0,<1.46` is also applied to opentelemetry-exporter-otlp-proto-http (ci.yml:756-757). Whether that package is a dependency of the pinned SDK, and whether any other pinned dependency needs opentelemetry >=1.46, cannot be checked from the tree. No graph job is observed on a runner with this step in the diff.",
+    "The MonoRepoSyncPublishTest changes (MonoRepoSyncPublishTest.java:195-244, 550-565) move the remote assertions to `refs/heads/skill/t-*-acme` and check the slugged name via `UnitPublisher.branchFor` (UnitPublisher.java:154) and `for-each-ref`. I verified the branch the publisher creates is the slugged form, so the assertions are consistent with the code. The ubuntu case-sensitivity failure is not reproduced in this tree; only the reasoning and the tree's publisher code support it.",
+    "The MRC-18 results/ files and the DEF-MRC18-001 download-timeout claim are outside this diff's code and were not reviewed, per the review focus. No test in the tree exercises PackageManagerRuntime.download's stall behavior, so that defect is neither confirmed nor covered by any graph here.",
+    "Graph coverage: the diff adds no graph node and changes no graph assertions. The graph results cited in the evidence (agentic-cache, session-hooks, ticket-lifecycle) cannot be re-observed from the tree, so the claim that the refusal change is covered by a green graph is not verified."
+  ],
+  "base": "6d5482301296f329948c6d384e92208f6dbf0f7e",
+  "head": "33fd4b2e64959a2b8650d6ddd1c37390e525b2de",
+  "attempt": "attempt-4pe4r092",
+  "executionId": "01a261fd-b657-7011-9f8f-7a78b8635610",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261fd-b657-7011-9f8f-7a78b8635610",
+    "outcome": "succeeded",
+    "durationMillis": 58633,
+    "tokens": 658041,
+    "cost_usd": 0.044200220000000005
+  },
+  "rows": [
+    {
+      "id": "REVIEW-4pe4r092-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "SharedToolTree.requireRelocatable (src/main/java/dev/skillmanager/cli/installer/SharedToolTree.java:97-138) now walks the whole tree and reports every offender instead of throwing at the first. I traced both callers, SharedUvTool.java:245 and SharedNpmTree.java:221, and neither parses the message, so the change only affects the refusal text. The new SharedUvNpmStoreTest case asserts the reason order and the five-plus-count format deterministically, so it observes the changed behavior.",
+      "observed": "SharedToolTree.requireRelocatable (src/main/java/dev/skillmanager/cli/installer/SharedToolTree.java:97-138) now walks the whole tree and reports every offender instead of throwing at the first. I traced both callers, SharedUvTool.java:245 and SharedNpmTree.java:221, and neither parses the message, so the change only affects the refusal text. The new SharedUvNpmStoreTest case asserts the reason order and the five-plus-count format deterministically, so it observes the changed behavior."
+    },
+    {
+      "id": "REVIEW-4pe4r092-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The ci.yml provisioning step (ci.yml:742-760) cannot be checked here: `project_sdk_sources/sdk/python/pyproject.toml` at pin b0e35fdf is not in the tree. Whether the anchor `#subdirectory=sources/python\",\\n` matches exactly once there is unverified. If it does not, the step fails loudly with exit 1, which is the safe direction.",
+      "observed": "The ci.yml provisioning step (ci.yml:742-760) cannot be checked here: `project_sdk_sources/sdk/python/pyproject.toml` at pin b0e35fdf is not in the tree. Whether the anchor `#subdirectory=sources/python\",\\n` matches exactly once there is unverified. If it does not, the step fails loudly with exit 1, which is the safe direction."
+    },
+    {
+      "id": "REVIEW-4pe4r092-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The skip test in the same step, `'\"opentelemetry-sdk' in text` (ci.yml:746), is a substring heuristic. If the pinned pyproject mentions an unbounded opentelemetry-sdk in any other context, the step prints that it added nothing and exits 0, and the graph jobs fail at describe again. Whether the pin contains such a string is unknown without the file.",
+      "observed": "The skip test in the same step, `'\"opentelemetry-sdk' in text` (ci.yml:746), is a substring heuristic. If the pinned pyproject mentions an unbounded opentelemetry-sdk in any other context, the step prints that it added nothing and exits 0, and the graph jobs fail at describe again. Whether the pin contains such a string is unknown without the file."
+    },
+    {
+      "id": "REVIEW-4pe4r092-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The cap `>=1.25.0,<1.46` is also applied to opentelemetry-exporter-otlp-proto-http (ci.yml:756-757). Whether that package is a dependency of the pinned SDK, and whether any other pinned dependency needs opentelemetry >=1.46, cannot be checked from the tree. No graph job is observed on a runner with this step in the diff.",
+      "observed": "The cap `>=1.25.0,<1.46` is also applied to opentelemetry-exporter-otlp-proto-http (ci.yml:756-757). Whether that package is a dependency of the pinned SDK, and whether any other pinned dependency needs opentelemetry >=1.46, cannot be checked from the tree. No graph job is observed on a runner with this step in the diff."
+    },
+    {
+      "id": "REVIEW-4pe4r092-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The MonoRepoSyncPublishTest changes (MonoRepoSyncPublishTest.java:195-244, 550-565) move the remote assertions to `refs/heads/skill/t-*-acme` and check the slugged name via `UnitPublisher.branchFor` (UnitPublisher.java:154) and `for-each-ref`. I verified the branch the publisher creates is the slugged form, so the assertions are consistent with the code. The ubuntu case-sensitivity failure is not reproduced in this tree; only the reasoning and the tree's publisher code support it.",
+      "observed": "The MonoRepoSyncPublishTest changes (MonoRepoSyncPublishTest.java:195-244, 550-565) move the remote assertions to `refs/heads/skill/t-*-acme` and check the slugged name via `UnitPublisher.branchFor` (UnitPublisher.java:154) and `for-each-ref`. I verified the branch the publisher creates is the slugged form, so the assertions are consistent with the code. The ubuntu case-sensitivity failure is not reproduced in this tree; only the reasoning and the tree's publisher code support it."
+    },
+    {
+      "id": "REVIEW-4pe4r092-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The MRC-18 results/ files and the DEF-MRC18-001 download-timeout claim are outside this diff's code and were not reviewed, per the review focus. No test in the tree exercises PackageManagerRuntime.download's stall behavior, so that defect is neither confirmed nor covered by any graph here.",
+      "observed": "The MRC-18 results/ files and the DEF-MRC18-001 download-timeout claim are outside this diff's code and were not reviewed, per the review focus. No test in the tree exercises PackageManagerRuntime.download's stall behavior, so that defect is neither confirmed nor covered by any graph here."
+    },
+    {
+      "id": "REVIEW-4pe4r092-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Graph coverage: the diff adds no graph node and changes no graph assertions. The graph results cited in the evidence (agentic-cache, session-hooks, ticket-lifecycle) cannot be re-observed from the tree, so the claim that the refusal change is covered by a green graph is not verified.",
+      "observed": "Graph coverage: the diff adds no graph node and changes no graph assertions. The graph results cited in the evidence (agentic-cache, session-hooks, ticket-lifecycle) cannot be re-observed from the tree, so the claim that the refusal change is covered by a green graph is not verified."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-4pe4r092/.meta-harness/evidence/01a261fd-b657-7011-9f8f-7a78b8635610",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-4pe4r092/review.json"
+}

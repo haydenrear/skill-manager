@@ -69,13 +69,18 @@ public final class ListCommand implements Callable<Integer> {
         System.out.printf("%-28s %-8s %-10s %-9s %-9s %s%n",
                 "NAME", "KIND", "VERSION", "BINDINGS", "SHA", "SOURCE");
         for (Row row : rows) {
+            // A mono-repo member (MRC-10) says which repository it belongs
+            // to after its source, the last column: the six column positions
+            // are what scripts read, and they are unchanged.
+            String source = row.source() == null ? "-" : row.source();
+            if (row.repository() != null) source = source + " (in " + row.repository() + ")";
             System.out.printf("%-28s %-8s %-10s %-9d %-9s %s%n",
                     row.name(),
                     row.kind(),
                     row.version() == null ? "-" : row.version(),
                     row.bindings(),
                     row.shortSha() == null ? "-" : row.shortSha(),
-                    row.source() == null ? "-" : row.source());
+                    source);
         }
         return 0;
     }
@@ -105,7 +110,10 @@ public final class ListCommand implements Callable<Integer> {
                     bindingCount,
                     rec == null ? null : rec.gitHash(),
                     shortSha,
-                    source));
+                    source,
+                    dev.skillmanager.store.UnitLocator.repoOf(u.name()),
+                    dev.skillmanager.store.UnitLocator.isMemberName(u.name()) && rec != null
+                            ? rec.subpath() : null));
         }
         return rows;
     }
@@ -123,5 +131,16 @@ public final class ListCommand implements Callable<Integer> {
             int bindings,
             String sha,
             String shortSha,
-            String source) {}
+            String source,
+            /**
+             * The mono-repo this unit is a member of (MRC-10, #473); absent
+             * for a unit installed alone, so such a row is what it always was.
+             */
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                    com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String repository,
+            /** A member's path inside its mono-repo's checkout; absent otherwise. */
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                    com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String path) {}
 }

@@ -241,7 +241,42 @@ public final class ArtifactFreshness {
             case HARNESS_INSTANCE -> byHarnessTemplate(artifact);
             case UNIT_DIGEST -> verdict(artifact, Freshness.UNVERIFIABLE,
                     "verifying a digest row is a full walk of the unit; this read did not do one");
+            case REPO_BUILD_TARGET -> byRunner(artifact);
         };
+    }
+
+    /**
+     * MRC-13 (#476), {@code FreshnessIsTheRunnersAnswer}: a build target's
+     * freshness is delegated to the runner, and this class computes nothing
+     * about its inputs.
+     *
+     * <p>moon answers "is it fresh" only by running the target, so a read
+     * can report two things and no more: the runner's last run FAILED, which
+     * is positive knowledge that the outputs are not built from the inputs;
+     * or what the last run said, with the verdict left undecided. It never
+     * says {@code current}: that would be a claim about inputs nothing here
+     * looked at.
+     */
+    private static Local byRunner(Artifact artifact) {
+        Map<String, String> r = artifact.recorded();
+        String target = r.getOrDefault("target", "<target>");
+        String ask = "; whether its inputs moved is the runner's answer, given by running it "
+                + "(`skt moon run " + target + "`: a cache hit restores the outputs and builds nothing)";
+        String exit = r.get("last_run_exit");
+        if (exit == null) {
+            return verdict(artifact, Freshness.UNVERIFIABLE,
+                    "the runner has not run it in this checkout" + ask);
+        }
+        if (!"0".equals(exit)) {
+            return verdict(artifact, Freshness.STALE,
+                    "the runner's last run of it failed (exit " + exit + ")");
+        }
+        String hash = r.get("last_run_hash");
+        return verdict(artifact, Freshness.UNVERIFIABLE,
+                "the runner last ran it" + (r.get("last_run_at") == null ? "" : " at " + r.get("last_run_at"))
+                        + (hash == null ? "" : " from input hash " + shortDigest(hash))
+                        + (r.get("last_run_cache") == null ? "" : " (cache " + r.get("last_run_cache") + ")")
+                        + ask);
     }
 
     /**
@@ -269,6 +304,18 @@ public final class ArtifactFreshness {
                             + "declared inputs to re-read");
         }
         String lockKey = lockKey(backend, tool);
+        // MRC-7: a tree taken from the shared store is the bytes of ONE entry,
+        // and the entry says which inputs it was built from. When the lock row
+        // records other inputs, the row and the tree describe two installs.
+        String entryInputs = artifact.recorded().get("store_entry_install_fingerprint");
+        if (entryInputs != null && recorded != null && !recorded.isBlank()
+                && !entryInputs.equals(recorded)) {
+            return verdict(artifact, Freshness.STALE,
+                    "it was materialized from shared store entry "
+                            + artifact.recorded().get("store_entry") + ", built from inputs "
+                            + shortDigest(entryInputs) + ", and its lock row records "
+                            + shortDigest(recorded), true);
+        }
         if (recorded == null || recorded.isBlank()) {
             return verdict(artifact, Freshness.UNVERIFIABLE,
                     "its lock row records no install fingerprint, so there is nothing to "
@@ -763,6 +810,13 @@ public final class ArtifactFreshness {
                         new CliProducer(unit.name(), dep));
             }
         }
+        // MRC-13 (#476): a mono-repo's [build] table pins its runner, which is
+        // provisioned and locked like a unit's CLI dependency.
+        // MRC-17 (#496): joined on the repository's own row. The package name
+        // was the key, so of two mono-repos only the first had a producer.
+        dev.skillmanager.repo.BuildRunner.declared(store).forEach((repo, dep) ->
+                out.putIfAbsent(lockKey(dep.backend(), dev.skillmanager.repo.BuildRunner.lockTool(repo)),
+                        new CliProducer(repo, dep)));
         return out;
     }
 

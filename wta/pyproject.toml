@@ -1,0 +1,21 @@
+[project]
+name = "wta"
+version = "0.30.0"
+description = "The worktree engine: the one code that adds, removes, moves, prunes, adopts and releases a git checkout or worktree in a skill-manager home."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest>=8.0",
+  "pyyaml>=6.0",
+  "hypothesis>=6.100",
+]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

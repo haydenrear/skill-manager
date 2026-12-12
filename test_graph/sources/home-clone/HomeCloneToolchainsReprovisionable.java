@@ -71,7 +71,10 @@ public class HomeCloneToolchainsReprovisionable {
             boolean venvsAbsent = emptyOrAbsent(cloneStore.resolve("venvs"));
             boolean toolsAbsent = emptyOrAbsent(cloneStore.resolve("tools"));
             boolean npmAbsent = emptyOrAbsent(cloneStore.resolve("npm"));
-            boolean cacheAbsent = emptyOrAbsent(cloneStore.resolve("cache"));
+            // cache/applied-shape.json is the record of the shape the clone was given
+            // (docs/cache-description.md), not toolchain content: it does not count.
+            boolean cacheAbsent = emptyOrAbsent(cloneStore.resolve("cache"))
+                    || holdsOnlyTheShapeRecord(cloneStore.resolve("cache"));
             // Named directly as well, so the assertion cannot be satisfied by a
             // clone that copies venvs/ under some other name.
             boolean fixtureVenvNotCarried =
@@ -143,6 +146,15 @@ public class HomeCloneToolchainsReprovisionable {
     }
 
     /** True when {@code dir} does not exist or holds nothing. */
+    private static boolean holdsOnlyTheShapeRecord(Path dir) {
+        if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir)) return false;
+        try (var entries = Files.list(dir)) {
+            return entries.allMatch(e -> e.getFileName().toString().equals("applied-shape.json"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static boolean emptyOrAbsent(Path dir) {
         if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) return true;
         if (Files.isSymbolicLink(dir)) return false;

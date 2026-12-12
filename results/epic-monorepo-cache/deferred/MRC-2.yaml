@@ -1,0 +1,40 @@
+# Deferred findings filed by MRC-2 (#465). Append-only; the epic owner edits `disposition`.
+# Duplicate search done first: results/*/deferred/ and specs/ for "probe_reach" and
+# "arraycopy": no earlier record.
+
+findings:
+  - id: DEF-MRC2-001
+    found_by: MRC-2 running TLC over every GitHistoryInternal configuration
+    found_at_commit: 9fdbec97a861
+    severity: low
+    kind: instrument
+    maps_to: "GitHistoryInternal_probe_reach.cfg (inside MRC-2's tla key) -- recorded, not fixed"
+    summary: >
+      `tlc2 -continue -config GitHistoryInternal_probe_reach.cfg GitHistoryInternal.tla`
+      exits 255, not with a clean completion. TLC throws
+      `java.lang.ArrayIndexOutOfBoundsException: arraycopy: length -67 is negative` while
+      evaluating ProbeNeverTornDownWithSideWork, after 26,095 of the healthy
+      configuration's 115,146 distinct states. All four probes are reported violated before
+      the exception, so the probe's claim ("4 violations") still reads true, but the run
+      stops early and its exit code is TLC's internal-error code rather than a violation
+      code. It is the same on the unmodified module at 9fdbec97 (checked with this
+      ticket's edits stashed), so MRC-2 did not cause it. The two probe configurations
+      this ticket adds (135 and 3,780 states) and CheapChecksInternal_probe_reach (1,039)
+      complete.
+    reproduction: >
+      cd specs/desired_program_model &&
+      java -cp <home>/bin/cli/.spec-double-compiler/tla2tools.jar tlc2.TLC -metadir /tmp/x
+      -continue -config GitHistoryInternal_probe_reach.cfg GitHistoryInternal.tla ; echo $?
+      -> 255, "TLC threw an unexpected exception", "127118 states generated, 26095 distinct
+      states found, 13731 states left on queue".
+    impact: >
+      scripts/model_currency.py (MRC-1) runs every .cfg against a declared expectation. A
+      harness that reads the exit code will see 255 for this probe; one that reads "is
+      violated" lines will see the four names. The manifest entry for this configuration
+      needs to say which.
+    action: >
+      Not investigated further. Likely candidates: TLC's trace reconstruction under
+      -continue with thousands of violating states. A probe that printed fewer traces
+      (a state constraint, or one probe per configuration) would avoid it. Owner: whoever
+      declares probe expectations in the manifest (MRC-1) or MRC-15.
+    disposition: recorded

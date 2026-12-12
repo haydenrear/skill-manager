@@ -41,8 +41,41 @@ public final class UnitStore {
     }
 
     public void write(InstalledUnit unit) throws IOException {
-        Fs.ensureDir(store.installedDir());
+        // A mono-repo member is recorded at installed/<repo>/<unit>.json
+        // (MRC-10): its name is `<repo>/<unit>`, so the file is one level down.
+        // MRC-25 (MRC-24-DF-08): a mono-repo's record and a unit's of the same
+        // name are one file. Never let a unit's record replace the repository's:
+        // that leaves its checkout and members with nothing that says they exist.
+        if (unit.unitKind() != dev.skillmanager.model.UnitKind.REPO) {
+            // Review R2: a record that exists but cannot be read cannot say it
+            // is not the mono-repo's; read() would call it absent.
+            Optional<InstalledUnit> existing = readKnown(unit.name());
+            if (existing.isPresent() && existing.get().unitKind() == dev.skillmanager.model.UnitKind.REPO) {
+                throw new IOException("refusing to record " + unit.unitKind() + " '" + unit.name()
+                        + "': " + file(unit.name()) + " is the record of the installed mono-repo '"
+                        + unit.name() + "', and a unit and a mono-repo cannot share a name");
+            }
+        }
+        Fs.ensureDir(file(unit.name()).getParent());
         JSON.writerWithDefaultPrettyPrinter().writeValue(file(unit.name()).toFile(), unit);
+    }
+
+    /**
+     * As {@link #read}, except that a record file that exists and cannot be
+     * read is an {@link IOException} ("cannot be read"), not absence. For a
+     * caller that would overwrite or replace what the file holds (MRC-25,
+     * review R2).
+     */
+    public Optional<InstalledUnit> readKnown(String unitName) throws IOException {
+        Path f = file(unitName);
+        if (!Files.exists(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+        try {
+            return Optional.of(JSON.readValue(f.toFile(), InstalledUnit.class));
+        } catch (IOException e) {
+            throw new IOException(f + " exists and cannot be read (" + e.getMessage().lines().findFirst()
+                    .orElse("") + "), so whether it is an installed mono-repo's record cannot be told; "
+                    + "nothing was written. Repair or move the file, then retry", e);
+        }
     }
 
     public Optional<InstalledUnit> read(String unitName) {
@@ -66,18 +99,67 @@ public final class UnitStore {
      * resolve to one installable root unit.
      */
     public Optional<String> findInstalledNameByOrigin(String expectedOrigin) throws IOException {
+        return findInstalledNameByOrigin(expectedOrigin, null);
+    }
+
+    /**
+     * {@link #findInstalledNameByOrigin(String)} for a coordinate that may name
+     * a directory inside the repository (MRC-6).
+     *
+     * <p>A repository is no longer one unit, so the origin alone stopped being
+     * a key: the unit installed from {@code <origin>#:a} and the one from
+     * {@code <origin>#:b} share it. The record's subpath has to match the
+     * coordinate's, a root coordinate ({@code subpath} null) matching a unit
+     * recorded at the root.
+     *
+     * <p>One fallback, for a coordinate that names the repository and a unit
+     * the fetcher FOUND below its root by walking: the coordinate carries no
+     * subpath and the record does. When no unit is recorded at the root and
+     * exactly one is recorded below it, that one is the answer. Several below
+     * it is no answer rather than an error: the coordinate does not say which.
+     */
+    public Optional<String> findInstalledNameByOrigin(String expectedOrigin, String subpath)
+            throws IOException {
         if (expectedOrigin == null || expectedOrigin.isBlank()) return Optional.empty();
+        String wanted = dev.skillmanager.model.Coord.normalizeSubpath(subpath);
         String match = null;
+        java.util.Set<String> below = new java.util.LinkedHashSet<>();
         for (var unit : store.listInstalledUnits().units()) {
             Optional<InstalledUnit> record = read(unit.name());
             if (record.isEmpty() || !sameOrigin(expectedOrigin, record.get().origin())) continue;
+            if (!java.util.Objects.equals(wanted, record.get().subpath())) {
+                below.add(unit.name());
+                continue;
+            }
             if (match != null && !match.equals(unit.name())) {
                 throw new IOException("multiple installed units share origin "
-                        + expectedOrigin + ": " + match + ", " + unit.name());
+                        + expectedOrigin + (wanted == null ? "" : "#:" + wanted)
+                        + ": " + match + ", " + unit.name());
             }
             match = unit.name();
         }
+        if (match == null && wanted == null && below.size() == 1) {
+            String only = below.iterator().next();
+            // Review of #483 (n 2): the fallback is for a unit the fetcher
+            // found by walking, which it does only when the repository's root
+            // holds no unit. When the repository on disk shows a unit (or a
+            // mono-repo) at its root, the root coordinate names THAT unit,
+            // which is not installed.
+            if (rootHoldsAUnit(only)) return Optional.empty();
+            return Optional.of(only);
+        }
         return Optional.ofNullable(match);
+    }
+
+    private boolean rootHoldsAUnit(String name) {
+        Optional<InstalledUnit> record = read(name);
+        if (record.isEmpty()) return false;
+        Optional<UnitRepo.Location> loc = UnitRepo.of(store, record.get());
+        if (loc.isEmpty() || !loc.get().below()) return false;
+        Path root = loc.get().root();
+        if (!Files.isDirectory(root)) return false;
+        return dev.skillmanager.store.Fetcher.holdsUnit(root)
+                || dev.skillmanager.model.MonoRepoParser.looksLikeMonoRepo(root);
     }
 
     public static boolean sameOrigin(String expected, String actual) {
@@ -86,11 +168,7 @@ public final class UnitStore {
     }
 
     private static String normalizeOrigin(String origin) {
-        String out = origin.trim();
-        if (out.startsWith("git+")) out = out.substring("git+".length());
-        while (out.endsWith("/")) out = out.substring(0, out.length() - 1);
-        if (out.endsWith(".git")) out = out.substring(0, out.length() - ".git".length());
-        return out;
+        return UnitRepo.identity(origin);
     }
 
     public void delete(String unitName) throws IOException {

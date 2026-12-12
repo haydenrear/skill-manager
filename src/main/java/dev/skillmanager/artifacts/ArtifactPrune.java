@@ -449,6 +449,12 @@ public final class ArtifactPrune {
                 || artifact.origin() != Artifact.Origin.LEDGER)) {
             return null;
         }
+        // MRC-13 (#476): a build target the home derives from its mono-repo's
+        // runner is live, and it has no bytes of this home's to delete.
+        if (artifact.kind() == ArtifactKind.REPO_BUILD_TARGET
+                && artifact.origin() != Artifact.Origin.LEDGER) {
+            return null;
+        }
         String owner = artifact.owner();
         if (owner == null) {
             // Not an orphan — unattributed. The shared package-manager roots
@@ -744,6 +750,15 @@ public final class ArtifactPrune {
      * one.
      */
     static String whyUndeletable(Path target, Path home, String relative) {
+        // MRC-8 (#471). A path at or under a cache-class tree that is a link
+        // to the parent home: what is behind it is the parent's, and the link
+        // itself is the shape the description declares. First, so the refusal
+        // names the class and the command that changes it rather than only
+        // "not inside this home".
+        dev.skillmanager.policy.CacheGuard.Refused linked =
+                dev.skillmanager.policy.CacheGuard.refusalForPath(
+                        new SkillStore(home), target, "artifacts prune of " + relative);
+        if (linked != null) return linked.getMessage();
         Path resolved = withResolvedParents(target);
         Path root = Fs.realOrNormalized(home);
         if (!resolved.startsWith(root) || resolved.equals(root)) {
@@ -908,6 +923,16 @@ public final class ArtifactPrune {
                 try {
                     Fs.deleteRecursive(target);
                     any = true;
+                    // MRC-17 (#496): the record of what the tree held at
+                    // install goes with the tree; it describes nothing now.
+                    try {
+                        dev.skillmanager.store.TreeRecord.forgetUnder(home,
+                                relative.replace('\\', '/'));
+                    } catch (IOException unreadable) {
+                        Log.warn("artifacts prune: removed %s; its install record under %s "
+                                + "could not be removed (%s)", relative,
+                                dev.skillmanager.store.TreeRecord.DIR, unreadable.getMessage());
+                    }
                 } catch (IOException | RuntimeException e) {
                     failed = true;
                     Log.warn("artifacts prune: could not remove %s (%s) — the rest of the plan "

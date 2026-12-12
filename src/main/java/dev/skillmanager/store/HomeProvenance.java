@@ -400,13 +400,8 @@ public final class HomeProvenance {
     // ------------------------------------------------------------ plumbing
 
     private static int countOccurrences(String haystack, String needle) {
-        if (haystack == null || haystack.isEmpty()) return 0;
-        int count = 0;
-        for (int at = haystack.indexOf(needle); at >= 0;
-             at = haystack.indexOf(needle, at + needle.length())) {
-            count++;
-        }
-        return count;
+        // MRC-21 (#504), MAN-6: whole-segment mentions, the unit HomeCloner's walk counts in.
+        return PathMention.count(haystack, needle);
     }
 
     /**

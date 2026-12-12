@@ -39,8 +39,52 @@ public final class SyncGitHandler {
     public static EffectReceipt run(SkillEffect.SyncGit e, EffectContext ctx) throws IOException {
         SkillStore store = ctx.store();
         String skillName = e.unitName();
-        Path storeDir = store.unitDir(skillName, e.kind());
+        // MRC-10: a mono-repo member has no repository of its own to move.
+        // Its directory is a path inside a checkout every other member
+        // shares, so a single-unit sync there would move them all, or reset
+        // work that is not this unit's. Whatever built this effect, it stops.
+        if (dev.skillmanager.store.UnitLocator.isMemberName(skillName)) {
+            String repo = dev.skillmanager.store.UnitLocator.repoOf(skillName);
+            if (e.pin() != null) {
+                // MRC-12: a member is not pinned apart from its repository
+                // (NoMemberIsApartFromItsRepository). A pin is a promise
+                // about where this unit lands, so it is refused by name
+                // rather than skipped.
+                String why = skillName + " is a member of mono-repo " + repo + " and cannot be "
+                        + "pinned to " + e.pin().label() + " apart from it: pin the repository "
+                        + "(`skill-manager sync " + repo + " --to <revision>`)";
+                return EffectReceipt.partial(e, why, new ContextFact.SyncGitFailed(skillName, why));
+            }
+            return EffectReceipt.skipped(e, skillName + " is a member of mono-repo " + repo
+                    + " and syncs with it, not alone");
+        }
         InstalledUnit src = ctx.source(skillName).orElse(null);
+        if (src != null && src.unitKind() == UnitKind.REPO) {
+            // MRC-12: the repository is the unit of sync. One move of its
+            // checkout by the rules below, then every member's record
+            // restated from it in the same step.
+            return MonoRepoSync.run(e, ctx, src);
+        }
+        Path storeDir = store.unitDir(skillName, e.kind());
+
+        if (src != null && src.isSubpathInstall()) {
+            // MRC-6: the unit directory is a copy of a repository
+            // subdirectory, so the git half of this sync runs in the unit's
+            // checkout of that repository.
+            return SubpathSync.run(e, ctx, src, storeDir, repo -> inRepository(e, ctx, src, repo));
+        }
+        return inRepository(e, ctx, src, storeDir);
+    }
+
+    /**
+     * The sync itself, in the directory that is the unit's repository: the
+     * unit directory for every unit that is its repository's root, the kept
+     * checkout for one installed from a repository subdirectory.
+     */
+    static EffectReceipt inRepository(SkillEffect.SyncGit e, EffectContext ctx,
+                                              InstalledUnit src, Path storeDir) throws IOException {
+        SkillStore store = ctx.store();
+        String skillName = e.unitName();
 
         if (e.pin() != null) {
             // HP-2: a requested immutable target never falls through to the
@@ -587,20 +631,48 @@ public final class SyncGitHandler {
         return GitOps.isAncestor(storeDir, "HEAD", targetHash);
     }
 
-    private static void refreshSourceRecord(EffectContext ctx, String skillName, Path storeDir) {
+    /**
+     * Restate the unit's record at the store's HEAD after a merge or an
+     * up-to-date check.
+     *
+     * <p>MRC-25 (MRC-22-DF-05): HEAD is read with {@link GitOps#headHashKnown}.
+     * When git cannot answer, the record KEEPS the hash it had: writing the
+     * null {@code headHash} returned over it made the next sync read "no
+     * baseline", i.e. no authored commits, and a pin could then reset HEAD
+     * past them. The kept baseline makes those decisions refuse instead.
+     *
+     * @return null when the record was restated; otherwise why it was not
+     */
+    static String refreshSourceRecord(EffectContext ctx, String skillName, Path storeDir) {
+        String failure = null;
         try {
-            ctx.source(skillName).ifPresent(old -> {
-                try {
+            String head;
+            try {
+                head = GitOps.headHashKnown(storeDir);
+            } catch (GitOps.Unreadable unreadable) {
+                head = null;
+                failure = "HEAD of " + storeDir + " could not be read (" + unreadable.getMessage()
+                        + "); the record keeps its baseline";
+            }
+            if (head == null && failure == null) {
+                failure = storeDir + " has no commit yet; the record keeps its baseline";
+            }
+            if (failure != null) {
+                Log.warn("%s: %s", skillName, failure);
+            } else {
+                final String moved = head;
+                var old = ctx.source(skillName);
+                if (old.isPresent()) {
                     ctx.writeSource(dev.skillmanager.source.RecordVersionRefresh.orSame(ctx.store(),
-                            old.withGitMoved(GitOps.headHash(storeDir), UnitStore.nowIso())));
-                } catch (IOException ex) {
-                    Log.warn("could not refresh source record for %s: %s", skillName, ex.getMessage());
+                            old.get().withGitMoved(moved, UnitStore.nowIso())));
                 }
-            });
+            }
             ctx.clearError(skillName, InstalledUnit.ErrorKind.MERGE_CONFLICT);
         } catch (Exception ex) {
             Log.warn("could not refresh source record for %s: %s", skillName, ex.getMessage());
+            if (failure == null) failure = "could not refresh the record: " + ex.getMessage();
         }
+        return failure;
     }
 
     /** Restate the record's version from the checkout when its hash is HEAD. Never fatal. */

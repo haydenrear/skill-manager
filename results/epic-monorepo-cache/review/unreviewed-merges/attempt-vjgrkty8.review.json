@@ -1,0 +1,116 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "specs/desired_program_model/CacheInternal.tla, PlanApply (m = \"shared\" branch) and ApplyCacheDescription/StartApply; Proven(h, c) (\"PROOF BEFORE DELETE\"); results/epic-monorepo-cache/deferred/MRC-11.yaml:87 (MRC-7-DF-02, open)",
+      "finding": "`cache apply` to shared replaces an own tree with the store's copy without any proof check. The `removes` guard, and therefore `Proven`, applies only to link/lazy/none, so a slot whose own tree is a build of the current key is re-materialized from the entry unconditionally. Proven treats a store entry as proof that a tree is recoverable, but the entry holds only what the script left under cache/ and bin/cli (MRC-7-DF-02, still open). Bytes a script wrote elsewhere in the home are therefore dropped on the shared reshape, and ApplyNeverDeletesUniqueContent (`~lost`) cannot observe it because the abstraction collapses a tree to one fingerprint. The model-pass README row 88 and row 56 nonetheless record ApplyNeverDeletesUniqueContent as modelled and the capture bound as not modelled. Path: a skill-script installed privately whose script writes under tools/ or another directory, then `cache set` to shared and `cache apply`."
+    },
+    {
+      "location": "specs/desired_program_model/MonoRepoBuildInternal.tla, FreshnessIsTheRunnersAnswer (diff hunk replacing `DagSaysFresh(w) = RunnerSaysFresh(w)`)",
+      "finding": "The freshness invariant was weakened. It used to compare the artifact report with the runner's oracle, RunnerSaysFresh. It now compares DagReport only with `last[w]` and asserts that the report is never \"current\". Under FreshnessSource = RUNNER the oracle is never referenced, so a report that disagrees with the runner's answer in the sense the invariant names would still pass. The only regression that catches anything is _regression_ownhash, which fails on the \"never current\" clause, not on the oracle. The change is documented as \"as built\", but the healthy config's pass now says less than the invariant name claims."
+    },
+    {
+      "location": "results/epic-monorepo-cache/model-pass/final-check.json, d.results \"MC_program_promotion.cfg\" (outcome pass, 98315 states); specs/desired_program_model/SkillManager.tla, PromotionBound; spec_manifest.yaml catalog_model",
+      "finding": "The promotion configuration's declared `pass` is now satisfied by a bounded run. The CONSTRAINT removes gateway-with-project-model and two-CLI-error states, which were never explored, and the claim that no invariant reads those pairs is established by reading definitions by hand, not by TLC. The harness reports `targets_met: true` and counts the run as `pass` under the unchanged declared expectation, while the README table presents the unbounded result as \"no verdict\". The manifest comment is honest, but the harness does not mark the run as bounded, so the aggregate reading overstates coverage of the promotion model."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "The diff contains no source under src/ and no test or graph change. Cache apply, the shared store, lock rows, clone profiles, mono-repo install/sync/publish, git commit stranding and the session hook code are therefore not in the reviewed change. I could not trace callers of those paths, so no code-level data-loss, write-through or lock-row finding is made from this diff.",
+    "The PluginEnablementInternal.cfg healthy configuration does not check OneHookRegistrationInASubdirectoryToo. The subdirectory duplicate-hook defect (MRC-4-DF-01) is observable only through PluginEnablementInternal_finding_subdirectory.cfg, which is declared finding-fails. The graph that exercises the hook (session-hooks) is not in this diff, so nothing here observes the subdirectory case in the product.",
+    "ASessionPrintsAtMostOneStatus holds only for a session that carries an id, and the model assumes the hook input carries one. Nothing in the diff shows that the hook scripts receive a session id, so the at-most-one-status claim is unverified against the code.",
+    "ProbeAPushedBranchNeverBlocksCloseOut and the other reach probes are declared to fail. They show only that the literal reading is reachable in the model; no graph in the diff checks the product's close-out behaviour against it.",
+    "Whether TLC checks invariants on states generated but excluded by a CONSTRAINT is not verified in the diff. The README's claim that every invariant is checked on every state inside the bound depends on that behaviour.",
+    "The MonoRepoBuildInternal and MonoRepoSyncInternal changes add many configurations whose healthy expectations are pass, but the models abstract the runner and git. No graph in the diff runs moon, git worktree or the store against the claimed behaviour, so passing TLC runs do not observe the product for these slices.",
+    "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. They were not reviewed."
+  ],
+  "base": "a90a542a4ea977111afc8d8c2d8ad5aa11520b5c",
+  "head": "5b65cd49bc071ca5f5a5cc25cf8e3cad95aea437",
+  "attempt": "attempt-vjgrkty8",
+  "executionId": "01a261fa-6054-7a22-8b0b-2bba38be7324",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261fa-6054-7a22-8b0b-2bba38be7324",
+    "outcome": "succeeded",
+    "durationMillis": 78517,
+    "tokens": 422450,
+    "cost_usd": 0.3331292
+  },
+  "rows": [
+    {
+      "id": "REVIEW-vjgrkty8-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/desired_program_model/CacheInternal.tla, PlanApply (m = \"shared\" branch) and ApplyCacheDescription/StartApply; Proven(h, c) (\"PROOF BEFORE DELETE\"); results/epic-monorepo-cache/deferred/MRC-11.yaml:87 (MRC-7-DF-02, open)",
+      "observed": "`cache apply` to shared replaces an own tree with the store's copy without any proof check. The `removes` guard, and therefore `Proven`, applies only to link/lazy/none, so a slot whose own tree is a build of the current key is re-materialized from the entry unconditionally. Proven treats a store entry as proof that a tree is recoverable, but the entry holds only what the script left under cache/ and bin/cli (MRC-7-DF-02, still open). Bytes a script wrote elsewhere in the home are therefore dropped on the shared reshape, and ApplyNeverDeletesUniqueContent (`~lost`) cannot observe it because the abstraction collapses a tree to one fingerprint. The model-pass README row 88 and row 56 nonetheless record ApplyNeverDeletesUniqueContent as modelled and the capture bound as not modelled. Path: a skill-script installed privately whose script writes under tools/ or another directory, then `cache set` to shared and `cache apply`."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/desired_program_model/MonoRepoBuildInternal.tla, FreshnessIsTheRunnersAnswer (diff hunk replacing `DagSaysFresh(w) = RunnerSaysFresh(w)`)",
+      "observed": "The freshness invariant was weakened. It used to compare the artifact report with the runner's oracle, RunnerSaysFresh. It now compares DagReport only with `last[w]` and asserts that the report is never \"current\". Under FreshnessSource = RUNNER the oracle is never referenced, so a report that disagrees with the runner's answer in the sense the invariant names would still pass. The only regression that catches anything is _regression_ownhash, which fails on the \"never current\" clause, not on the oracle. The change is documented as \"as built\", but the healthy config's pass now says less than the invariant name claims."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "results/epic-monorepo-cache/model-pass/final-check.json, d.results \"MC_program_promotion.cfg\" (outcome pass, 98315 states); specs/desired_program_model/SkillManager.tla, PromotionBound; spec_manifest.yaml catalog_model",
+      "observed": "The promotion configuration's declared `pass` is now satisfied by a bounded run. The CONSTRAINT removes gateway-with-project-model and two-CLI-error states, which were never explored, and the claim that no invariant reads those pairs is established by reading definitions by hand, not by TLC. The harness reports `targets_met: true` and counts the run as `pass` under the unchanged declared expectation, while the README table presents the unbounded result as \"no verdict\". The manifest comment is honest, but the harness does not mark the run as bounded, so the aggregate reading overstates coverage of the promotion model."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The diff contains no source under src/ and no test or graph change. Cache apply, the shared store, lock rows, clone profiles, mono-repo install/sync/publish, git commit stranding and the session hook code are therefore not in the reviewed change. I could not trace callers of those paths, so no code-level data-loss, write-through or lock-row finding is made from this diff.",
+      "observed": "The diff contains no source under src/ and no test or graph change. Cache apply, the shared store, lock rows, clone profiles, mono-repo install/sync/publish, git commit stranding and the session hook code are therefore not in the reviewed change. I could not trace callers of those paths, so no code-level data-loss, write-through or lock-row finding is made from this diff."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The PluginEnablementInternal.cfg healthy configuration does not check OneHookRegistrationInASubdirectoryToo. The subdirectory duplicate-hook defect (MRC-4-DF-01) is observable only through PluginEnablementInternal_finding_subdirectory.cfg, which is declared finding-fails. The graph that exercises the hook (session-hooks) is not in this diff, so nothing here observes the subdirectory case in the product.",
+      "observed": "The PluginEnablementInternal.cfg healthy configuration does not check OneHookRegistrationInASubdirectoryToo. The subdirectory duplicate-hook defect (MRC-4-DF-01) is observable only through PluginEnablementInternal_finding_subdirectory.cfg, which is declared finding-fails. The graph that exercises the hook (session-hooks) is not in this diff, so nothing here observes the subdirectory case in the product."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "ASessionPrintsAtMostOneStatus holds only for a session that carries an id, and the model assumes the hook input carries one. Nothing in the diff shows that the hook scripts receive a session id, so the at-most-one-status claim is unverified against the code.",
+      "observed": "ASessionPrintsAtMostOneStatus holds only for a session that carries an id, and the model assumes the hook input carries one. Nothing in the diff shows that the hook scripts receive a session id, so the at-most-one-status claim is unverified against the code."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "ProbeAPushedBranchNeverBlocksCloseOut and the other reach probes are declared to fail. They show only that the literal reading is reachable in the model; no graph in the diff checks the product's close-out behaviour against it.",
+      "observed": "ProbeAPushedBranchNeverBlocksCloseOut and the other reach probes are declared to fail. They show only that the literal reading is reachable in the model; no graph in the diff checks the product's close-out behaviour against it."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Whether TLC checks invariants on states generated but excluded by a CONSTRAINT is not verified in the diff. The README's claim that every invariant is checked on every state inside the bound depends on that behaviour.",
+      "observed": "Whether TLC checks invariants on states generated but excluded by a CONSTRAINT is not verified in the diff. The README's claim that every invariant is checked on every state inside the bound depends on that behaviour."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The MonoRepoBuildInternal and MonoRepoSyncInternal changes add many configurations whose healthy expectations are pass, but the models abstract the runner and git. No graph in the diff runs moon, git worktree or the store against the claimed behaviour, so passing TLC runs do not observe the product for these slices.",
+      "observed": "The MonoRepoBuildInternal and MonoRepoSyncInternal changes add many configurations whose healthy expectations are pass, but the models abstract the runner and git. No graph in the diff runs moon, git worktree or the store against the claimed behaviour, so passing TLC runs do not observe the product for these slices."
+    },
+    {
+      "id": "REVIEW-vjgrkty8-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. They were not reviewed.",
+      "observed": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. They were not reviewed."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-vjgrkty8/.meta-harness/evidence/01a261fa-6054-7a22-8b0b-2bba38be7324",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-vjgrkty8/review.json"
+}

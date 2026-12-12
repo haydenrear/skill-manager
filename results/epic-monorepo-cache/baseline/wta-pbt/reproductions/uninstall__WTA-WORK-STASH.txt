@@ -1,0 +1,7 @@
+# uninstall loses work as WTA-WORK-STASH
+# seed 2; shrunk; topology ticket
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology ticket: homes root (root), t1 (ticket); focus t1
+stash an edit of SKILL.md in proj-T-1/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT uninstall pbt-skill in t1 -> exit 0 LOST commit cd9800a66f78 (gone) as WTA-WORK-STASH; commit fab9e4d542ee (gone) as WTA-WORK-STASH

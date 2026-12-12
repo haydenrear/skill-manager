@@ -208,9 +208,22 @@ public final class BuildCommand implements Callable<Integer> {
         // for install and sync, rather than a second spelling of each.
         List<SkillEffect> effects = new ArrayList<>();
         List<CliDependency> gated = new ArrayList<>();
-        for (ArtifactBuild.Step step : rebuilds) gated.add(step.dep());
-        if (!dryRun) effects.add(new SkillEffect.CheckBuildPolicyGate(gated, yes));
+        // MRC-13 (#476): a mono-repo build target is rebuilt by its runner,
+        // not by an installer backend. Those steps carry no dependency and are
+        // run after the program, below.
+        List<ArtifactBuild.Step> runnerSteps = new ArrayList<>();
         for (ArtifactBuild.Step step : rebuilds) {
+            if (step.kind() == dev.skillmanager.artifacts.ArtifactKind.REPO_BUILD_TARGET) {
+                runnerSteps.add(step);
+            } else {
+                gated.add(step.dep());
+            }
+        }
+        if (!dryRun && (!gated.isEmpty() || runnerSteps.isEmpty())) {
+            effects.add(new SkillEffect.CheckBuildPolicyGate(gated, yes));
+        }
+        for (ArtifactBuild.Step step : rebuilds) {
+            if (runnerSteps.contains(step)) continue;
             effects.add(new SkillEffect.RebuildCliArtifact(step.id(), step.unitName(), step.dep(),
                     force));
         }
@@ -231,6 +244,7 @@ public final class BuildCommand implements Callable<Integer> {
                 new Program<>("build-" + plan.steps().size(), effects, receipts -> receipts);
 
         int exit = 0;
+        boolean programFailed = false;
         // `--json` emits exactly ONE document, and it is the BuildReport.
         //
         // Both interpreters emit their own JSON document when constructed with
@@ -252,12 +266,22 @@ public final class BuildCommand implements Callable<Integer> {
                 Executor.Outcome<List<EffectReceipt>> outcome =
                         new Executor(store, gw).run(program);
                 exit = record(outcome.result(), outcomes);
+                programFailed = programFailed(outcome.result(), exit, outcome.applied().size());
                 if (!outcome.applied().isEmpty()) {
                     // Only said when compensations really ran.
                     // RebuildCliArtifact yields none by design, so this line is
                     // about something else having gone wrong and must not be
                     // printed on every failure.
                     Log.warn("build rolled back %d effect(s)", outcome.applied().size());
+                }
+            }
+            if (!dryRun) {
+                if (!runRunnerSteps(store, runnerSteps, force, programFailed, outcomes)) {
+                    exit = exit == 0 ? 1 : exit;
+                }
+            } else {
+                for (ArtifactBuild.Step step : runnerSteps) {
+                    System.out.println("would run " + step.id() + " via " + step.producer());
                 }
             }
         } finally {
@@ -302,6 +326,95 @@ public final class BuildCommand implements Callable<Integer> {
             if (attempted && "stale".equals(view.freshnessAfter())) exit = 1;
         }
         return exit;
+    }
+
+    /**
+     * Whether the effect program ahead of the runner steps did not finish
+     * cleanly: an effect failed, the program halted with an exit code, or
+     * effects were rolled back.
+     */
+    public static boolean programFailed(List<EffectReceipt> receipts, int exit, int rolledBack) {
+        if (exit != 0 || rolledBack > 0) return true;
+        for (EffectReceipt receipt : receipts) {
+            if (receipt.status() == dev.skillmanager.effects.EffectStatus.FAILED) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Run the mono-repo build targets of one {@code build}, after its effect
+     * program.
+     *
+     * <p>MRC-17 (#496): the targets used to run whatever the program did. A
+     * build whose CLI rebuild failed, was refused or was rolled back still
+     * ran every requested target, and the rollback line read as if nothing
+     * more had happened. When the program failed, no target is run: each is
+     * recorded as skipped and the output says so, with the command that runs
+     * them.
+     *
+     * @return false when a target failed, or none was run because the program failed
+     */
+    public static boolean runRunnerSteps(SkillStore store, List<ArtifactBuild.Step> runnerSteps,
+                                         boolean force, boolean programFailed,
+                                         Map<String, String> outcomes) {
+        if (runnerSteps.isEmpty()) return true;
+        if (programFailed) {
+            List<String> ids = new ArrayList<>();
+            for (ArtifactBuild.Step step : runnerSteps) {
+                outcomes.put(step.id(), BuildReport.SKIPPED);
+                ids.add(ArtifactBuild.shellWord(step.id()));
+            }
+            Log.error("build: %d build target(s) were not run, because a step before them failed: %s. "
+                    + "Nothing was run in the mono-repo's checkout. Fix the failure above, then run "
+                    + "them: skill-manager build %s --home %s", runnerSteps.size(),
+                    String.join(", ", runnerSteps.stream().map(ArtifactBuild.Step::id).toList()),
+                    String.join(" ", ids), store.root());
+            return false;
+        }
+        boolean ok = true;
+        for (ArtifactBuild.Step step : runnerSteps) {
+            if (!runTarget(store, step, force, outcomes)) ok = false;
+        }
+        return ok;
+    }
+
+    /**
+     * MRC-13 (#476): hand one build target to its mono-repo's pinned runner.
+     * The runner hashes the inputs and decides whether it is a cache hit
+     * (outputs restored, nothing built) or a real build; the run log says which.
+     */
+    private static boolean runTarget(SkillStore store, ArtifactBuild.Step step, boolean force,
+                                     Map<String, String> outcomes) {
+        String repo = step.owner();
+        String target = step.id().substring(step.id().indexOf('/') + 1);
+        try {
+            dev.skillmanager.repo.BuildRunner.View view = dev.skillmanager.repo.BuildRunner
+                    .view(store, repo).orElseThrow(() -> new java.io.IOException(
+                            "mono-repo '" + repo + "' declares no [build] table"));
+            List<String> args = new ArrayList<>(List.of("run", target));
+            if (force) args.add("--force");
+            dev.skillmanager.repo.BuildRunner.RunResult result = dev.skillmanager.repo.BuildRunner
+                    .run(view, store, args, "skill-manager build");
+            if (result.exitCode() != 0) {
+                Log.error("build: the runner exited %d for %s", result.exitCode(), target);
+                outcomes.put(step.id(), BuildReport.FAILED);
+                return false;
+            }
+            boolean hit = result.targets().stream()
+                    .anyMatch(t -> target.equals(t.target()) && "hit".equals(t.cache()));
+            // Both are a target brought up to its inputs. `no-op` is a backend
+            // that wrote nothing because something outside the home satisfied
+            // it, which a cache hit is not: the runner restored the outputs.
+            outcomes.put(step.id(), BuildReport.BUILT);
+            Log.ok("%s: %s", target, hit
+                    ? "cache hit — the runner restored its outputs and built nothing"
+                    : "built by the runner");
+            return true;
+        } catch (java.io.IOException | RuntimeException failed) {
+            Log.error("build: %s: %s", step.id(), failed.getMessage());
+            outcomes.put(step.id(), BuildReport.FAILED);
+            return false;
+        }
     }
 
     /** Join receipts back onto artifact ids. */
@@ -439,7 +552,9 @@ public final class BuildCommand implements Callable<Integer> {
         if (after == null) return "";
         ArtifactFreshness.Verdict verdict = after.of(id);
         if (verdict == null) return "";
-        String caveat = view.verifiable() ? ""
+        // MRC-13: a build target's verdict already says whose answer it is.
+        String caveat = view.verifiable()
+                || verdict.kind() == dev.skillmanager.artifacts.ArtifactKind.REPO_BUILD_TARGET ? ""
                 : " (its backend records no install fingerprint, so this home cannot confirm "
                         + "what the rebuild produced — #120)";
         return " — " + verdict.reason() + caveat;

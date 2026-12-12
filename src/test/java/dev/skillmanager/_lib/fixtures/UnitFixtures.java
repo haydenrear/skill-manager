@@ -49,7 +49,7 @@ public final class UnitFixtures {
                     System.arraycopy(extraContained, 0, all, 1, extraContained.length);
                     yield scaffoldPlugin(tempRoot, name, DepSpec.empty(), all);
                 }
-                case DOC, HARNESS -> throw new UnsupportedOperationException(
+                case DOC, HARNESS, REPO -> throw new UnsupportedOperationException(
                         kind + " fixtures use scaffold* helpers — buildEquivalent's deps shape "
                                 + "doesn't apply to content-only kinds");
             };

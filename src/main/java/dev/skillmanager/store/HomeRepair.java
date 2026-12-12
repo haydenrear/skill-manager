@@ -778,22 +778,22 @@ public final class HomeRepair {
     /**
      * OHV-2 (c) — a projection ledger that outlived its unit. See
      * {@link Kind#ORPHANED_PROJECTION_RECORD}.
+     *
+     * <p>MRC-17 (#496): this used to list only the top level of
+     * {@code installed/}, so a mono-repo member's ledger at
+     * {@code installed/<repo>/<unit>.projections.json} was never examined and
+     * never removed after the member was gone. It now reads the ledgers
+     * through {@link dev.skillmanager.bindings.BindingStore#ledgerFiles}, the
+     * one walker that knows both levels.
      */
     private static int orphanedProjectionRecords(Path store, List<Finding> findings) {
         Path installed = store.resolve("installed");
         if (!Files.isDirectory(installed, LinkOption.NOFOLLOW_LINKS)) return 0;
-        List<Path> records;
-        try (var list = Files.list(installed)) {
-            records = list.filter(p -> p.getFileName().toString().endsWith(PROJECTIONS_SUFFIX))
-                    .sorted().toList();
-        } catch (IOException cannotList) {
-            return 0;
-        }
         int examined = 0;
-        for (Path record : records) {
+        for (Path record : dev.skillmanager.bindings.BindingStore.ledgerFiles(installed)) {
             if (!Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) continue;
             examined++;
-            String unit = unitOfRecord(record);
+            String unit = unitOfRecord(store, record);
             if (unit == null || unitStillHere(store, unit)) continue;
             int projections = 0;
             try {
@@ -806,7 +806,7 @@ public final class HomeRepair {
                 // The count is description; the finding does not depend on it.
             }
             findings.add(new Finding(Kind.ORPHANED_PROJECTION_RECORD,
-                    "installed/" + record.getFileName(),
+                    "installed/" + unit + PROJECTIONS_SUFFIX,
                     "records " + projections + " projection(s) of " + unit + ", and this home "
                             + "holds no installed/" + unit + ".json and no " + unit + " unit "
                             + "directory — the unit is gone and its record outlived it",
@@ -818,11 +818,21 @@ public final class HomeRepair {
         return examined;
     }
 
-    private static String unitOfRecord(Path record) {
-        String file = record.getFileName().toString();
-        if (!file.endsWith(PROJECTIONS_SUFFIX)) return null;
-        String unit = file.substring(0, file.length() - PROJECTIONS_SUFFIX.length());
-        return unit.isEmpty() ? null : unit;
+    /**
+     * The unit a ledger file records: its path under {@code installed/}
+     * without the suffix, so {@code <unit>} for a top-level ledger and
+     * {@code <repo>/<unit>} for a mono-repo member's. Null for any other path.
+     */
+    private static String unitOfRecord(Path store, Path record) {
+        Path installed = store.resolve("installed").toAbsolutePath().normalize();
+        Path abs = record.toAbsolutePath().normalize();
+        if (!abs.startsWith(installed) || abs.equals(installed)) return null;
+        Path rel = installed.relativize(abs);
+        if (rel.getNameCount() > 2) return null;
+        String name = rel.toString().replace(java.io.File.separatorChar, '/');
+        if (!name.endsWith(PROJECTIONS_SUFFIX)) return null;
+        String unit = name.substring(0, name.length() - PROJECTIONS_SUFFIX.length());
+        return unit.isEmpty() || unit.endsWith("/") ? null : unit;
     }
 
     /** An install record, or a unit directory of any kind, for {@code unit}. */
@@ -1160,7 +1170,9 @@ public final class HomeRepair {
         // guess, and guessing in the direction of "damage" is the spurious
         // hold-back this ticket's own clause 3 forbids.
         try {
-            if (HomePolicy.lazyArtifacts(new SkillStore(store))) return 0;
+            // MRC-5-DF-02: the same question partitionDeclared asks, of the
+            // description rather than of the one key.
+            if (dev.skillmanager.policy.CacheResolver.defersArtifacts(new SkillStore(store))) return 0;
         } catch (IOException unreadablePolicy) {
             // Symmetrical with partitionDeclared's "an unreadable policy is not
             // a licence to excuse anything", inverted for a method that
@@ -1544,7 +1556,7 @@ public final class HomeRepair {
             case ORPHANED_PROJECTION_RECORD -> {
                 Path record = store.resolve(finding.subject());
                 WriteConfinement.checkWrite(record, WHAT);
-                String unit = unitOfRecord(record);
+                String unit = unitOfRecord(store, record);
                 if (unit == null || unitStillHere(store, unit)) {
                     throw new IOException("the unit " + unit + " is back; its record is left in place");
                 }

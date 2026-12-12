@@ -26,9 +26,17 @@ import java.util.concurrent.Callable;
         footer = """
 
                 Sources:
-                  - github:user/repo[@ref] - direct git
+                  - github:user/repo[#ref] - direct git (or --ref <ref>)
                   - git+https://..., *.git, git@host:..., ssh://... - direct git URL
+                  - any of those with #[ref]:<path> - a unit in a subdirectory
+                    of the repository, e.g. github:user/repo#main:skills/hello
+                    or git+https://host/x.git#:plugins/p (no ref). The unit is
+                    recorded as git-tracked with its repository and path.
                   - ./path, /abs/path, file:<path> - local directory
+                  - any of those whose root holds `skill-manager-repo.toml` - a
+                    MONO-REPO: one checkout under `repos/<name>` and one
+                    installed unit per member it lists, each named
+                    `<repo>/<unit>`. See `skill-manager repo show <name>`.
 
                 A bare unit name (name[@version], skill:<name>, plugin:<name>)
                 is not a source: the skill-manager registry was removed, so
@@ -134,6 +142,16 @@ public final class InstallCommand implements Callable<Integer> {
         //      against policy.install. Halts with HaltWithExitCode 5/6
         //      on user-blocking violations / declined prompt.
         //   4. Commit + audit + provenance + summary + run + tail.
+        // MRC-10 (#473): a mono-repo is not one unit. A coordinate whose root
+        // holds skill-manager-repo.toml installs as ONE checkout plus a record
+        // per member, and the members then take the same dependency plan,
+        // policy gate and agent projection as any unit.
+        if (dev.skillmanager.effects.MonoRepoInstaller.names(store, source, version)) {
+            return dev.skillmanager.effects.MonoRepoInstaller.install(store, gw, source, version,
+                    new dev.skillmanager.effects.MonoRepoInstaller.Options(
+                            yes, dryRun, !dryRun, !noBindDefault, forceScripts, json)).exitCode();
+        }
+
         dev.skillmanager.effects.StagedProgram<InstallUseCase.Report> program =
                 InstallUseCase.buildProgram(store, gw, source, version, yes, dryRun,
                         !dryRun, !noBindDefault, forceScripts);

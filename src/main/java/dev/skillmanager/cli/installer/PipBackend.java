@@ -3,6 +3,7 @@ package dev.skillmanager.cli.installer;
 import dev.skillmanager.lock.Fingerprint;
 import dev.skillmanager.lock.Fingerprints;
 import dev.skillmanager.model.CliDependency;
+import dev.skillmanager.policy.CacheDescription.CacheClass;
 import dev.skillmanager.pm.PackageCaches;
 import dev.skillmanager.pm.PackageManager;
 import dev.skillmanager.pm.PackageManagerRuntime;
@@ -46,6 +47,10 @@ public final class PipBackend implements InstallerBackend {
     public InstallOutcome install(CliDependency dep, SkillStore store, String skillName,
                                   boolean force) throws IOException {
         if (!force && alreadyProvided(dep, store)) return InstallOutcome.ALREADY_PRESENT;
+        // MRC-8 (#471): venvs/ linked to the parent home, or left out, is not
+        // written. Asked here, past the presence check, so a tool the link
+        // already provides is a state and only a real write is refused.
+        dev.skillmanager.policy.CacheGuard.requireWritable(store, "pip install of " + dep.name(), dev.skillmanager.policy.CacheDescription.CacheClass.UV_TOOLS);
         String pkg = dep.packageRef();
         if (pkg == null || pkg.isBlank()) throw new IOException("pip: spec missing package name (pip:<package>)");
         Fs.ensureDir(store.cliBinDir());
@@ -68,6 +73,15 @@ public final class PipBackend implements InstallerBackend {
         // OHV-9 (#367): uv writes bin/cli entries itself, in a forked process
         // this codebase does not control, so it gets the same detach/restore as
         // a skill-script rather than an argument about how uv replaces files.
+        // MRC-9 (#472): in mode shared the environment comes from the per-user
+        // store, built there on a miss. Null means it cannot, and why has been
+        // said: this home then installs its own, as mode private does.
+        String dist = distributionName(pkg);
+        if (SharedToolTree.resolvesShared(store, CacheClass.UV_TOOLS, skillName,
+                "pip install of " + dep.name())) {
+            InstallOutcome shared = SharedUvTool.install(dep, store, pkg, uv, env);
+            if (shared != null) return shared;
+        }
         ForeignBinLinks foreign = ForeignBinLinks.detach(store, "uv tool install of " + pkg);
         try {
             Shell.mustWithEnv(List.of(uv, "tool", "install", "--force", pkg), env);
@@ -75,6 +89,9 @@ public final class PipBackend implements InstallerBackend {
             foreign.restore();
         }
         foreign.requireNoForeignWrite();
+        // This home built the environment itself: it is no longer a copy of a
+        // store entry.
+        if (!dist.isEmpty()) SharedToolTree.release(store, CacheClass.UV_TOOLS, dist);
         Log.ok("cli: installed %s via uv tool (bin=%s)", pkg, store.cliBinDir());
         return InstallOutcome.INSTALLED;
     }
@@ -113,16 +130,25 @@ public final class PipBackend implements InstallerBackend {
                     + "(expected pip:<package>), so nothing declares what would be installed");
         }
         String resolved = resolvedVersion(store, pkg);
-        String digest = Fingerprints.scheme("pip-v1")
-                .field("package", pkg)
-                .field("resolved", resolved)
-                .hex();
+        String digest = digest(pkg, resolved);
         return resolved != null
                 ? Fingerprint.resolved(digest, "declared spec + version " + resolved
                         + " resolved into venvs/" + distributionName(pkg))
                 : Fingerprint.declared(digest, "declared spec only — this home holds no venvs/"
                         + distributionName(pkg) + ", so the installed version is not "
                         + "observable here");
+    }
+
+    /**
+     * The {@code pip-v1} digest. One place, so the fact a shared store entry
+     * records about its inputs ({@link SharedUvTool}) is the digest the lock
+     * row of a home that materialized it will hold.
+     */
+    static String digest(String packageRef, String resolvedVersion) {
+        return Fingerprints.scheme("pip-v1")
+                .field("package", packageRef)
+                .field("resolved", resolvedVersion)
+                .hex();
     }
 
     /**
@@ -134,7 +160,12 @@ public final class PipBackend implements InstallerBackend {
     private static String resolvedVersion(SkillStore store, String packageRef) {
         String dist = distributionName(packageRef);
         if (dist.isEmpty()) return null;
-        Path lib = store.venvsDir().resolve(dist).resolve("lib");
+        return versionIn(store.venvsDir().resolve(dist), dist);
+    }
+
+    /** The version of {@code dist} installed in the environment at {@code venv}, or null. */
+    static String versionIn(Path venv, String dist) {
+        Path lib = venv.resolve("lib");
         if (!Files.isDirectory(lib)) return null;
         // <venv>/lib/python3.13/site-packages on posix, <venv>/Lib/site-packages
         // on Windows: walk shallowly rather than guessing the interpreter dir.

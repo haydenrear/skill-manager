@@ -214,6 +214,28 @@ public final class CommandHomeAccess {
         m.put("bindings", READ);
         m.put("bindings list", READ);
         m.put("bindings show", READ);
+        // MRC-5 (#468). `cache set` and `cache profile` write ONE file, the
+        // [cache] table of home.policy.toml, and their contract is that the
+        // description changes and nothing in the home moves. READ here means
+        // "does not scaffold", which is that contract: a WRITE row would lay
+        // out venvs/, npm/ and the rest in a home whose description may say
+        // those classes are absent.
+        m.put("cache", READ);
+        m.put("cache describe", READ);
+        m.put("cache set", READ);
+        m.put("cache profile", READ);
+        // MRC-11 (#474). `cache apply` moves class trees, and for exactly that
+        // reason must not be handed a scaffolded home: an empty venvs/ laid
+        // out before it plans is a tree the description may say is a link.
+        // `cache report` reads.
+        m.put("cache apply", READ);
+        m.put("cache report", READ);
+        // MRC-7 (#470). `cache store` is about the per-user shared store, not
+        // a home: neither command reads or lays out one. `prune` deletes store
+        // entries, which is not a write to any home.
+        m.put("cache store", READ);
+        m.put("cache store list", READ);
+        m.put("cache store prune", READ);
         m.put("cli", READ);
         m.put("cli list", READ);
         m.put("cli show", READ);
@@ -232,6 +254,12 @@ public final class CommandHomeAccess {
         m.put("pm list", READ);
         m.put("pm which", READ);
         m.put("policy", READ);
+        // MRC-10 (#473): both subcommands describe what is installed.
+        m.put("repo", READ);
+        m.put("repo list", READ);
+        m.put("repo show", READ);
+        // MRC-13 (#476): `repo env` describes the build runner as the home holds it.
+        m.put("repo env", READ);
         m.put("policy show", READ);
         m.put("policy path", READ);
         m.put("project", READ);
@@ -328,6 +356,10 @@ public final class CommandHomeAccess {
         m.put("install", WRITE);
         m.put("onboard", WRITE);
         m.put("pm install", WRITE);
+        // MRC-13 (#476): installs the pinned build runner into the home and places its store.
+        m.put("repo provision", WRITE);
+        // MRC-14 (#477): rewrites <home>/cache/mono-repos/<name>.json.
+        m.put("repo derive", WRITE);
         m.put("pm setup", WRITE);
         m.put("policy init", WRITE);
         m.put("project register", WRITE);
@@ -340,6 +372,8 @@ public final class CommandHomeAccess {
         m.put("unbind", WRITE);
         m.put("uninstall", WRITE);
         m.put("unit publish", WRITE);
+        m.put("repo publish", WRITE);       // MRC-12: commits, restates the member records
+        m.put("repo release", WRITE);       // MRC-12: removes a checkout and its records
         m.put("upgrade", WRITE);
 
         return Map.copyOf(m);

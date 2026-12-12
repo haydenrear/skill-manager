@@ -224,7 +224,35 @@ public final class SyncCommand implements Callable<Integer> {
         // distinct from the empty-store case (no targets, exit 0 with a
         // warning). Kind-agnostic check — sync handles both skills and
         // plugins.
-        if (name != null && !name.isBlank() && !store.containsUnit(name)) {
+        // MRC-10 (#473), MRC-12 (#475): the repository is the unit of sync.
+        // A member is never synced apart from its mono-repo and is refused
+        // here, naming the repository; the repository's own name is the
+        // whole-repository sync and goes on.
+        boolean monoRepo = name != null && !name.isBlank()
+                && dev.skillmanager.store.MonoRepos.isInstalled(store, name);
+        if (name != null && !name.isBlank()) {
+            var apart = dev.skillmanager.store.MonoRepos.apartRefusal(store, name, "sync");
+            if (apart.isPresent()) {
+                Log.error("%s", apart.get());
+                return 1;
+            }
+            // MAN2-6: `./<unit>` names the unit installed alone in this home
+            // when a member shares its bare name. From here on it is that unit.
+            dev.skillmanager.store.UnitLocator locator = new dev.skillmanager.store.UnitLocator(store);
+            var ownRefusal = locator.ownRefusal(name);
+            if (ownRefusal.isPresent()) {
+                Log.error("%s", ownRefusal.get());
+                return 1;
+            }
+            name = locator.ownNameOrNull(name);
+        }
+        if (monoRepo && fromDir != null) {
+            Log.error("--from applies a directory to one unit; a mono-repo syncs from its remote: "
+                    + "skill-manager sync %s", name);
+            return 2;
+        }
+
+        if (name != null && !name.isBlank() && !monoRepo && !store.containsUnit(name)) {
             // A retired unit is not "not installed" to the operator who was
             // told to sync it: its carrier serves the name now. Saying "not
             // installed: skill-manager" sent agents off to reinstall it.
@@ -347,6 +375,9 @@ public final class SyncCommand implements Callable<Integer> {
             //   DOC             → SyncDocRepo (four-state matrix)
             //   HARNESS         → fan out one SyncHarness per known
             //                     instance of that template
+            if (dev.skillmanager.store.MonoRepos.isInstalled(store, name)) {
+                return new ResolvedTargets(List.of(namedGitTarget()), List.of());
+            }
             dev.skillmanager.model.UnitKind kind = kindOf(store, name);
             if (fromDir != null) {
                 List<SyncUseCase.Target> targets = new ArrayList<>();
@@ -378,6 +409,27 @@ public final class SyncCommand implements Callable<Integer> {
         // post-update tail (or doc-repo drift sweep, or harness
         // reconcile) over the full set rather than missing kinds.
         List<SyncUseCase.Target> out = new ArrayList<>();
+        // MRC-12: each mono-repo moves once, BEFORE its members are visited,
+        // so the tail below sees the member list the move left. A repository
+        // that is the project itself is not moved by a whole-home sync: that
+        // checkout is the project's own working tree, and pulling it is its
+        // owner's (`sync <repo>` by name does it). Its records are restated
+        // from wherever the checkout already is.
+        for (String repo : dev.skillmanager.store.MonoRepos.names(store)) {
+            if (dev.skillmanager.store.MonoRepos.holding(store, repo)
+                    == dev.skillmanager.store.MonoRepos.Holding.PROJECT) {
+                if (!dryRun) {
+                    try {
+                        dev.skillmanager.store.MonoRepos.restateFromCheckout(store, repo);
+                    } catch (IOException unreadable) {
+                        Log.warn("%s: could not restate its member records from the project "
+                                + "checkout: %s", repo, unreadable.getMessage());
+                    }
+                }
+                continue;
+            }
+            out.add(new SyncUseCase.Target.Git(repo));
+        }
         var listed = store.listInstalledUnits();
         for (var u : listed.units()) {
             switch (u.kind()) {
@@ -387,7 +439,12 @@ public final class SyncCommand implements Callable<Integer> {
                     out.add(new SyncUseCase.Target.DocRepo(u.name(), force));
                 }
                 case HARNESS -> out.addAll(harnessInstanceTargets(store, u.name()));
+                // A mono-repo member (MRC-10) is a target like any unit, so the
+                // tail still installs its dependencies and projects it. Its
+                // git step is skipped by SyncGitHandler: it moves with its
+                // repository, which is MRC-12's.
                 case SKILL, PLUGIN -> out.add(new SyncUseCase.Target.Git(u.name()));
+                case REPO -> { }  // a container, never listed as a unit (MRC-10)
             }
         }
         return new ResolvedTargets(out, listed.problems());

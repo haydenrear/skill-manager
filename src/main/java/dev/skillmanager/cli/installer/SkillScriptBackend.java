@@ -4,7 +4,10 @@ import dev.skillmanager.lock.CliLock;
 import dev.skillmanager.lock.Fingerprint;
 import dev.skillmanager.lock.Fingerprints;
 import dev.skillmanager.model.CliDependency;
+import dev.skillmanager.policy.CacheDescription;
+import dev.skillmanager.policy.CacheResolver;
 import dev.skillmanager.shared.util.Fs;
+import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.SkillStore;
 import dev.skillmanager.util.Log;
 import dev.skillmanager.util.Platform;
@@ -116,6 +119,16 @@ import java.util.Map;
  *       skip for {@code skill-script:} deps. Policy gates still run before
  *       the script executes.</li>
  * </ul>
+ *
+ * <h3>Mode {@code shared} (MRC-7, #470)</h3>
+ *
+ * <p>When the home's cache description resolves {@code skill-script} to
+ * {@code shared} for the unit, a run that is not skipped does not execute the
+ * script in the home. It asks the per-user {@link SharedStore} for the entry
+ * keyed by the unit, the tool, the platform, the install fingerprint and the
+ * unit's bytes, and materializes that entry into the home. Only a miss runs the
+ * script, and then into the store's staging directory: see
+ * {@link #installShared}. Every other mode takes the path above unchanged.
  */
 public final class SkillScriptBackend implements InstallerBackend {
 
@@ -126,6 +139,9 @@ public final class SkillScriptBackend implements InstallerBackend {
      * {@code ..}.
      */
     public static final String SCRIPTS_DIRNAME = "skill-scripts";
+
+    /** The home directory of the tools class, which only these scripts write. */
+    static final String TOOLS_DIRNAME = "tools";
 
     @Override public String id() { return "skill-script"; }
 
@@ -189,6 +205,25 @@ public final class SkillScriptBackend implements InstallerBackend {
         if (force) {
             Log.step("cli: skill-script %s - force rerun requested", dep.name());
         }
+        // MRC-8 (#471): the script is about to run. Its environment under
+        // cache/ linked to the parent home, or left out, is not written; and
+        // because a script is unbounded and tools/ is where one may write, a
+        // linked tools/ refuses it too.
+        dev.skillmanager.policy.CacheGuard.requireWritable(store,
+                "skill-script install of " + dep.name(),
+                dev.skillmanager.policy.CacheDescription.CacheClass.SKILL_SCRIPT);
+        dev.skillmanager.policy.CacheGuard.requireNotLinked(store,
+                "skill-script install of " + dep.name(),
+                dev.skillmanager.policy.CacheDescription.CacheClass.TOOLS);
+
+        String slot = slot(skillName, dep);
+        if (resolvesShared(store, skillName, dep)) {
+            InstallOutcome shared = installShared(dep, store, skillName, target, resolved,
+                    currentFingerprint, slot);
+            // Null: the entry cannot stand in this home. Said so already; the
+            // home builds its own tree, as mode private would.
+            if (shared != null) return shared;
+        }
 
         Fs.makeExecutable(script);
 
@@ -196,23 +231,8 @@ public final class SkillScriptBackend implements InstallerBackend {
         cmd.add(script.toString());
         if (target.args() != null) cmd.addAll(target.args());
 
-        Map<String, String> env = new LinkedHashMap<>();
-        // The shared package stores go in first so the four SKILL_MANAGER_*
-        // variables below still win on a collision. A skill-script is the one
-        // installer whose body this codebase does not control — it may reach
-        // for uv, for `python -m venv` + pip, or for npm — so it gets all
-        // three content-addressed stores plus UV_LINK_MODE rather than
-        // whichever one we guessed it uses. SKILL_MANAGER_CACHE_DIR below is
-        // NOT one of these: it is this home's private staging and
-        // skill-script install root, an install target, and stays per-home.
-        env.putAll(dev.skillmanager.pm.PackageCaches.sharedEnvEnsured(store.venvsDir()));
-        env.put("SKILL_MANAGER_BIN_DIR", store.cliBinDir().toString());
-        env.put("SKILL_MANAGER_HOME", store.root().toString());
-        env.put("SKILL_MANAGER_CACHE_DIR", store.cacheDir().toString());
-        env.put("SKILL_DIR", skillRoot.toString());
-        env.put("SKILL_SCRIPTS_DIR", scriptsDir.toString());
-        env.put("SKILL_NAME", skillName);
-        env.put("SKILL_PLATFORM", Platform.currentKey());
+        Map<String, String> env = scriptEnv(store, skillName, store.root(), store.cliBinDir(),
+                store.cacheDir(), skillRoot, scriptsDir);
 
         Path logPath = skillScriptLogPath(store, skillName, dep.name());
         Log.step("cli: skill-script %s — running %s", dep.name(), script);
@@ -226,6 +246,16 @@ public final class SkillScriptBackend implements InstallerBackend {
         // fails the install below. See ForeignBinLinks.
         ForeignBinLinks foreign = ForeignBinLinks.detach(store, "skill-script " + dep.name());
         Map<String, Long> binBefore = binStamps(store);
+        // The script is about to write this home's tree itself, so a tree the
+        // home had taken from the shared store stops being that entry's bytes
+        // with the script's first write.
+        //
+        // MRC-17 (#496): the reference used to be released only after the
+        // script had SUCCEEDED. A script that wrote into the tree and then
+        // failed left the home's record and the store's reference still
+        // claiming the entry for bytes that were no longer it. Released before
+        // the run, the record is true whether the script succeeds or fails.
+        releaseSharedReference(store, slot);
         int rc;
         try {
             rc = Shell.runToLog(cmd, env, logPath);
@@ -240,7 +270,6 @@ public final class SkillScriptBackend implements InstallerBackend {
             throw new IOException("skill-script " + dep.name() + " exited " + rc
                     + " (log: " + logPath + ")" + failureTail(logPath, 40));
         }
-
         // Optional verification: if the user told us which binary the
         // script produces, fail fast when it's missing rather than
         // claiming success and letting a downstream `EnsureTool`
@@ -258,6 +287,357 @@ public final class SkillScriptBackend implements InstallerBackend {
                     + "skipping post-run verification)", dep.name());
         }
         return InstallOutcome.INSTALLED;
+    }
+
+    /**
+     * The environment a script runs with. {@code home} is the directory the
+     * script is told is the home: the home itself, or the store's staging view
+     * of it for a shared build.
+     */
+    private static Map<String, String> scriptEnv(SkillStore store, String skillName, Path home,
+                                                 Path binDir, Path cacheDir,
+                                                 Path skillRoot, Path scriptsDir) {
+        Map<String, String> env = new LinkedHashMap<>();
+        // The shared package stores go in first so the four SKILL_MANAGER_*
+        // variables below still win on a collision. A skill-script is the one
+        // installer whose body this codebase does not control — it may reach
+        // for uv, for `python -m venv` + pip, or for npm — so it gets all
+        // three content-addressed stores plus UV_LINK_MODE rather than
+        // whichever one we guessed it uses. SKILL_MANAGER_CACHE_DIR below is
+        // NOT one of these: it is this home's private staging and
+        // skill-script install root, an install target, and stays per-home.
+        env.putAll(dev.skillmanager.pm.PackageCaches.sharedEnvEnsured(store.venvsDir()));
+        env.put("SKILL_MANAGER_BIN_DIR", binDir.toString());
+        env.put("SKILL_MANAGER_HOME", home.toString());
+        env.put("SKILL_MANAGER_CACHE_DIR", cacheDir.toString());
+        env.put("SKILL_DIR", skillRoot.toString());
+        env.put("SKILL_SCRIPTS_DIR", scriptsDir.toString());
+        env.put("SKILL_NAME", skillName);
+        env.put("SKILL_PLATFORM", Platform.currentKey());
+        return env;
+    }
+
+    // ------------------------------------------------------------ mode shared
+
+    /** The home's name for one skill-script environment in the shared store. */
+    static String slot(String unitName, CliDependency dep) {
+        return unitName + "--" + dep.name();
+    }
+
+    /**
+     * Whether the home's cache description resolves {@code skill-script} to
+     * {@code shared} for this unit. A description that cannot be read decides
+     * nothing: the home behaves as mode private and says why.
+     */
+    private static boolean resolvesShared(SkillStore store, String unitName, CliDependency dep) {
+        try {
+            return CacheResolver.forHome(store)
+                    .resolve(CacheDescription.CacheClass.SKILL_SCRIPT, unitName).mode()
+                    == CacheDescription.Mode.SHARED;
+        } catch (IOException | RuntimeException unreadable) {
+            Log.warn("cli: skill-script %s — could not read this home's cache description (%s); "
+                    + "installing privately", dep.name(), unreadable.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * What a shared entry is keyed by: the install fingerprint, and what that
+     * fingerprint does not cover but the built tree depends on — which unit and
+     * tool it is for, the platform it was built on, and the unit's bytes
+     * outside {@code skill-scripts/} (a script that installs the unit's own
+     * package builds a different tree from different sources).
+     */
+    static String storeFingerprint(String unitName, CliDependency dep, String installFingerprint,
+                                   Path unitRoot) throws IOException {
+        return storeFingerprint(unitName, dep, installFingerprint, unitRoot, false);
+    }
+
+    /**
+     * @param capturesTools whether the entry also holds what the script wrote
+     *        under {@code tools/} (MRC-9: the tools class in mode shared). Such
+     *        an entry has other outputs than one built without, so it is
+     *        another key; an entry built without keeps the key it had.
+     */
+    static String storeFingerprint(String unitName, CliDependency dep, String installFingerprint,
+                                   Path unitRoot, boolean capturesTools) throws IOException {
+        Fingerprints fp = Fingerprints.scheme("shared-store-skill-script-v1")
+                .field("unit", unitName)
+                .field("tool", dep.name())
+                .field("platform", Platform.currentKey())
+                .field("install", installFingerprint);
+        if (capturesTools) fp.field("outputs", "cache,bin/cli,tools");
+        List<Path> files = new ArrayList<>();
+        Files.walkFileTree(unitRoot, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(
+                    Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+                String name = dir.getFileName().toString();
+                // Not inputs: git's own store, bytecode Python writes back, and
+                // environments built inside the unit, whose files spell the
+                // home they stand in and so differ in every home.
+                //
+                // MRC-17 (#496): nor what a packaging run leaves in the unit it
+                // installs. The script runs with SKILL_DIR naming the live
+                // unit, so `pip install -e "$SKILL_DIR"` writes <name>.egg-info
+                // (and setuptools .eggs) into it; those were hashed, so the
+                // next key over the same unit differed and a forced run
+                // published a second entry instead of materializing the first.
+                // Only names no author writes by hand: `build` and `dist` are
+                // ordinary directory names and stay inputs.
+                return name.equals(".git") || name.equals("__pycache__")
+                        || name.equals(".venv") || name.equals("node_modules")
+                        || name.equals(".eggs") || name.endsWith(".egg-info")
+                        ? java.nio.file.FileVisitResult.SKIP_SUBTREE
+                        : java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(
+                    Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                String name = file.getFileName().toString();
+                // Bytecode written beside its source (MRC-17), as __pycache__ above.
+                if (name.endsWith(".pyc") || name.endsWith(".pyo")) {
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+                if (attrs.isRegularFile()) files.add(file);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+        files.sort(null);
+        for (Path file : files) {
+            fp.file("unit-file", unitRoot.relativize(file).toString().replace('\\', '/'), file);
+        }
+        return fp.hex();
+    }
+
+    /**
+     * The shared store key, and the install fingerprint behind it, that
+     * {@link #installShared} would use for {@code dep} in {@code store} now.
+     * For {@code cache apply} (MRC-11), which publishes a tree this home
+     * already built instead of running the script again.
+     *
+     * @param capturesTools as {@link #storeFingerprint(String, CliDependency, String, Path, boolean)}
+     */
+    static StoreIdentity storeIdentity(SkillStore store, String unitName, CliDependency dep,
+                                       boolean capturesTools) throws IOException {
+        CliDependency.InstallTarget target = pickTarget(dep);
+        if (target == null || target.script() == null || target.script().isBlank()) {
+            throw new IOException("skill-script " + dep.name() + " declares no install script");
+        }
+        ResolvedScript resolved = resolveScript(store, unitName, target.script());
+        String install = fingerprintScripts(resolved.scriptsDir, target.script(), target.args());
+        return new StoreIdentity(new SharedStore.Key(
+                CacheDescription.CacheClass.SKILL_SCRIPT.wire(),
+                storeFingerprint(unitName, dep, install, resolved.skillRoot, capturesTools)),
+                install, target.binary());
+    }
+
+    /** @see #storeIdentity */
+    record StoreIdentity(SharedStore.Key key, String installFingerprint, String binary) {}
+
+    /**
+     * Take this environment from the shared store, building the entry first
+     * when the store does not hold it.
+     *
+     * <h2>A hit runs nothing</h2>
+     *
+     * <p>The entry's outputs — the {@code cache/} trees and {@code bin/cli}
+     * shims the script wrote when the entry was built — are copied into this
+     * home copy-on-write and re-anchored to it. No script runs and no log is
+     * written under {@code logs/skill-scripts/}.
+     *
+     * <h2>A miss builds into the store, not into the home</h2>
+     *
+     * <p>The script is run with {@code SKILL_MANAGER_HOME} naming a staging
+     * directory in the store that looks like this home: {@code cache/} and
+     * {@code bin/cli/} are empty and the script's to write, and every other
+     * entry of the home is a link to the home's own, so the unit, the bundled
+     * package managers and anything else the script reads are where it expects
+     * them. What the script wrote under {@code cache/} and {@code bin/cli/} is
+     * the entry. The links are removed before the entry is published.
+     *
+     * <p>A script that writes anywhere else — another directory of the home,
+     * or outside it — has written something the entry does not hold, and the
+     * next home to materialize the entry will not have it. Such a unit should
+     * leave the class private; a script that does not write its declared
+     * binary into {@code bin/cli} is refused here with that advice.
+     *
+     * <h2>A forced run does not rebuild the entry</h2>
+     *
+     * <p>An entry is never modified. {@code --force-scripts} over an unchanged
+     * fingerprint materializes the entry again; changed inputs are a new entry.
+     *
+     * @return the outcome, or null when the entry cannot stand in this home and
+     *         the caller should install privately
+     */
+    private InstallOutcome installShared(CliDependency dep, SkillStore store, String skillName,
+                                         CliDependency.InstallTarget target,
+                                         ResolvedScript resolved, String installFingerprint,
+                                         String slot) throws IOException {
+        SharedStore shared = SharedStore.open();
+        // MRC-9 (#472): the tools class has no build of its own. Its trees are
+        // written by these scripts, so in mode shared they are part of the
+        // script's entry.
+        boolean capturesTools = SharedToolTree.resolvesShared(store,
+                CacheDescription.CacheClass.TOOLS, skillName, "skill-script " + dep.name());
+        SharedStore.Key key = new SharedStore.Key(
+                CacheDescription.CacheClass.SKILL_SCRIPT.wire(),
+                storeFingerprint(skillName, dep, installFingerprint, resolved.skillRoot,
+                        capturesTools));
+        Map<String, String> facts = new LinkedHashMap<>();
+        facts.put("unit", skillName);
+        facts.put("tool", dep.name());
+        facts.put("platform", Platform.currentKey());
+        facts.put("install_fingerprint", installFingerprint);
+        if (capturesTools) facts.put("captures", "tools");
+
+        Map<String, Long> binBefore = binStamps(store);
+        SharedStore.Materialization made;
+        try {
+            made = shared.obtain(key, slot, store.root(), store.root(), facts,
+                    staging -> buildIntoStore(staging, dep, store, skillName, target, resolved,
+                            capturesTools));
+        } catch (SharedStore.NotRelocatableException cannot) {
+            Log.warn("cli: skill-script %s — %s. Installing it privately in this home instead.",
+                    dep.name(), cannot.getMessage());
+            return null;
+        }
+        if (made.built()) {
+            Log.ok("cli: skill-script %s — built shared store entry %s and materialized it "
+                    + "into this home", dep.name(), shortKey(key));
+        } else {
+            Log.ok("cli: skill-script %s — materialized from shared store entry %s "
+                    + "(no install script run)", dep.name(), shortKey(key));
+        }
+        // The copy names this home by absolute path wherever the build named
+        // its own; the same rewrite a private install gets makes a shim derive
+        // the home from where it stands. A copied shim keeps the entry's
+        // timestamp, so every shim this entry provides is looked at, stamp or not.
+        for (String output : made.outputs()) {
+            Path placed = store.root().resolve(output);
+            if (placed.getParent().equals(store.cliBinDir())) {
+                binBefore.remove(placed.getFileName().toString());
+            }
+        }
+        reportFrozenShims(dep, store, binBefore);
+
+        if (target.binary() != null && !target.binary().isBlank()) {
+            Path produced = store.cliBinDir().resolve(target.binary());
+            if (!Files.isExecutable(produced)) {
+                throw new IOException("skill-script " + dep.name() + ": shared store entry "
+                        + key + " did not provide executable " + produced
+                        + " (declared binary='" + target.binary() + "')");
+            }
+        }
+        return InstallOutcome.INSTALLED;
+    }
+
+    private static String shortKey(SharedStore.Key key) {
+        return key.cacheClass() + "/" + key.fingerprint().substring(0, 12);
+    }
+
+    /**
+     * Run the script against a staging view of this home and say what it
+     * wrote. See {@link #installShared}.
+     */
+    private List<String> buildIntoStore(Path staging, CliDependency dep, SkillStore store,
+                                        String skillName, CliDependency.InstallTarget target,
+                                        ResolvedScript resolved, boolean capturesTools)
+            throws IOException {
+        Path home = store.root().toAbsolutePath().normalize();
+        Path cache = staging.resolve(home.relativize(store.cacheDir().toAbsolutePath().normalize()));
+        Path bin = staging.resolve(home.relativize(store.cliBinDir().toAbsolutePath().normalize()));
+        Files.createDirectories(cache);
+        Files.createDirectories(bin);
+        List<Path> view = new ArrayList<>();
+        // tools/ in mode shared: a directory of the staging view the script
+        // writes into, holding links to the tools the home already has so a
+        // script that reads one finds it. What is left when the links are
+        // removed is what this script wrote.
+        Path tools = staging.resolve(TOOLS_DIRNAME);
+        if (capturesTools) {
+            Files.createDirectories(tools);
+            linkView(home.resolve(TOOLS_DIRNAME), tools, view);
+        }
+        linkView(home, staging, view);
+        linkView(store.cliBinDir().getParent(), bin.getParent(), view);
+
+        try {
+            Path script = viewOf(home, staging, resolved.script);
+            Fs.makeExecutable(resolved.script);
+            List<String> cmd = new ArrayList<>();
+            cmd.add(script.toString());
+            if (target.args() != null) cmd.addAll(target.args());
+            Map<String, String> env = scriptEnv(store, skillName, staging, bin, cache,
+                    viewOf(home, staging, resolved.skillRoot),
+                    viewOf(home, staging, resolved.scriptsDir));
+
+            Path logPath = skillScriptLogPath(store, skillName, dep.name());
+            Log.step("cli: skill-script %s — building shared store entry with %s",
+                    dep.name(), resolved.script);
+            Log.step("cli: skill-script %s — writing output to %s", dep.name(), logPath);
+            int rc = Shell.runToLog(cmd, env, logPath);
+            if (rc != 0) {
+                throw new IOException("skill-script " + dep.name() + " exited " + rc
+                        + " (log: " + logPath + ")" + failureTail(logPath, 40));
+            }
+        } finally {
+            for (Path link : view) {
+                if (Files.isSymbolicLink(link)) Files.delete(link);
+            }
+        }
+
+        if (target.binary() != null && !target.binary().isBlank()
+                && !Files.isExecutable(bin.resolve(target.binary()))) {
+            throw new IOException("skill-script " + dep.name() + " exited 0 but did not write "
+                    + "executable bin/cli/" + target.binary() + " under $SKILL_MANAGER_HOME "
+                    + "(or $SKILL_MANAGER_BIN_DIR), so what it built cannot be shared. Set "
+                    + "skill-script to private for this unit or home (`skill-manager cache set "
+                    + "skill-script private`).");
+        }
+        List<String> outputs = new ArrayList<>();
+        for (Path dir : capturesTools ? List.of(cache, bin, tools) : List.of(cache, bin)) {
+            try (var entries = Files.list(dir)) {
+                for (Path entry : entries.sorted().toList()) {
+                    outputs.add(staging.relativize(entry).toString().replace('\\', '/'));
+                }
+            }
+        }
+        return outputs;
+    }
+
+    /**
+     * Link every entry of {@code real} that {@code view} does not already hold
+     * into {@code view}, recording each link made.
+     */
+    private static void linkView(Path real, Path view, List<Path> made) throws IOException {
+        if (!Files.isDirectory(real)) return;
+        try (var entries = Files.list(real)) {
+            for (Path entry : entries.toList()) {
+                Path link = view.resolve(entry.getFileName().toString());
+                if (Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+                Files.createSymbolicLink(link, entry.toAbsolutePath().normalize());
+                made.add(link);
+            }
+        }
+    }
+
+    /** {@code path} as the staging view spells it, when it is inside the home. */
+    private static Path viewOf(Path home, Path staging, Path path) {
+        Path absolute = path.toAbsolutePath().normalize();
+        return absolute.startsWith(home) ? staging.resolve(home.relativize(absolute)) : absolute;
+    }
+
+    /** This home rebuilt the slot's tree itself: it no longer references a store entry. */
+    private static void releaseSharedReference(SkillStore store, String slot) {
+        try {
+            SharedStore.release(store.root(),
+                    CacheDescription.CacheClass.SKILL_SCRIPT.wire(), slot);
+        } catch (IOException | RuntimeException failed) {
+            Log.warn("cli: could not release this home's shared store reference for %s: %s",
+                    slot, failed.getMessage());
+        }
     }
 
     /**

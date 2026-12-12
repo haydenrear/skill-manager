@@ -129,12 +129,41 @@ public final class CliDependencyCleaner {
 
         List<Path> removed = new ArrayList<>();
         for (Path candidate : candidates) {
+            // MRC-8 (#471): venvs/<tool> under a venvs/ that is a link is the
+            // PARENT home's tool. Removing a unit here does not remove it there.
+            dev.skillmanager.policy.CacheGuard.Refused linked =
+                    dev.skillmanager.policy.CacheGuard.refusalForPath(
+                            store, candidate, "removing " + dep.name());
+            if (linked != null) {
+                dev.skillmanager.util.Log.warn("cli: %s", linked.getMessage());
+                continue;
+            }
             if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(candidate)) {
                 Fs.deleteRecursive(candidate);
                 removed.add(candidate);
+                forgetRecord(store, candidate);
             }
         }
         return removed;
+    }
+
+    /**
+     * MRC-21 (#504): the record of what an install wrote at {@code removed}
+     * (an entry point, or a tool's tree) goes with it. A record of a path
+     * that is gone describes nothing, and left a home that had installed and
+     * removed a unit different from one that never had.
+     */
+    private static void forgetRecord(SkillStore store, Path removed) {
+        Path home = store.root().toAbsolutePath().normalize();
+        try {
+            String rel = home.relativize(removed.toAbsolutePath().normalize()).toString()
+                    .replace(java.io.File.separatorChar, '/');
+            dev.skillmanager.store.TreeRecord.forgetUnder(home, rel);
+        } catch (IOException | RuntimeException unreadable) {
+            dev.skillmanager.util.Log.warn("cli: removed %s; its install record under %s could "
+                    + "not be removed (%s)", removed, dev.skillmanager.store.TreeRecord.DIR,
+                    unreadable.getMessage());
+        }
     }
 
     private static void addUnder(Set<Path> out, Path root, String relative) {

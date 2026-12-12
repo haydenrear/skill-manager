@@ -1,0 +1,127 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/store/HomeRepair.java:782-797 (orphanedProjectionRecords), with BindingStore.ledgerFiles at src/main/java/dev/skillmanager/bindings/BindingStore.java:146-165",
+      "finding": "The orphaned-projection-record check still lists only top-level installed/*.projections.json (Files.list(installed) filtered by suffix). A mono-repo member's ledger at installed/<repo>/<unit>.projections.json is never examined, so `home repair` does not report it as ORPHANED_PROJECTION_RECORD and `home repair --fix` never deletes it, even after the member is gone. This is the same one-level assumption the ticket fixed in BindingStore and HomeCloner, left in place. Reachable: any home with a mono-repo member whose unit directory and installed/<unit>.json were removed. Deferred in results/.../deferred/MRC-16.yaml as DEF-MRC16-003; it is a real defect at head, not only a gap."
+    },
+    {
+      "location": "test_graph/sources/mono-repo/MonoRepoSupport.java, applyHome (non-root branch: SmEnv.apply(pb, home, SmEnv.sandboxUnder(store.getParent())))",
+      "finding": "For any home that is not the env.prepared root, the agent directories are derived from store.getParent(). If such a home sits directly under the operator's home (for example ~/.skill-manager while env.prepared is published), sandboxUnder yields CLAUDE_HOME=~ and the config dir ~/.claude, which is the operator's real Claude configuration. SmEnv.sandboxOf deliberately never does this (its comment: 'Never the operator's home'). The reachable precondition is a caller passing a real or non-scratch home path while env.prepared exists. Every mono-repo caller in the tree passes scratch homes, so this is conditional, but applyHome has no guard that the derived root lies under the graph's scratch root."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/bindings/BindingStore.java:146-165 (ledgerFiles) and src/main/java/dev/skillmanager/store/HomeCloner.java:1759-1775 (rewrite of ledgers)",
+      "finding": "ledgerFiles swallows every IOException silently. The previous HomeCloner code logged 'clone: could not list %s' on failure, and that warning is now gone. If installed/ or a member directory cannot be listed, the clone's re-anchor pass rewrites fewer ledgers, returns a smaller count, and emits no warning. Whatever it misses keeps naming the source home's agent directories. The clone's own verification is the only backstop."
+    },
+    {
+      "location": "test_graph/sources/mono-repo/MonoRepoInstalled.java, controlNoRepoListed (refusedNotAHome branch)",
+      "finding": "The 'nothing installed yet' control now also passes when `repo list --json` refuses with error not_a_home, for any cause. A home that is misconfigured or points at the wrong directory passes the control, so the control no longer distinguishes 'nothing is installed' from 'the command could not see the home'. This is a weakened guard. The change is made to fix a control that read before the home existed, and a narrower check, such as requiring the home directory to be absent, would keep the control meaningful."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "The SDK that supplies NodeResult.process(...), NodeResult.assertion(name, bool) and the other calls used in ParentHomeSurvivesAChildBuild and ScaffoldTreeDoesNotStrandTheBaseline is a tracked symlink into .skill-manager, which is not in the reviewed tree. The new assertion and process calls therefore cannot be checked against their signatures here. Also, the 8 tracked symlinks under specs/evals/harness/.evalhome were not provided.",
+    "No unit test covers the new reach of BindingStore.findById, listAll and the unbind, rebind and project-remove paths into member ledgers. HomeCloneTest covers only the clone re-anchor. Symlinked entries in installed/ (a top-level *.projections.json link or a symlinked member directory) are not tested, and HomeCloner's rewrite writes through such a link if one is present. The old glob had the same exposure, so this is not introduced by the diff, but nothing tests it.",
+    "Verdicts in results/.../tickets/MRC-16 were recorded at commits 8d9019a5 and 5e7c89f8 (dirty tree), and the unit suite at cf4a1681. The review head is a16a2324. The diff does not show that no source change lies between those commits and the head, so the green verdicts are not proven to cover the head tree.",
+    "The shared-store and mono-repo cost readings and the agentic-cache reading are records, not assertions, so they cannot catch a regression in cost. The reading's wall times are load-sensitive, as DEF-MRC16-004 notes.",
+    "The onboard red (DEF-MRC16-001) depends on an upstream opentelemetry-sdk release that is outside this tree. I could not verify the import failure from here, and this review does not treat it as a finding.",
+    "The onboarding escapingLinks change accepts a link that escapes lexically when its physical target lies under the real agent root. That is the intended semantics, but no test or graph node exercises a link that escapes lexically and lands under a symlinked root, so the weakened edge is unobserved.",
+    "The layers node does not exercise the mono-repo cache layer (DEF-MRC16-002). Clause (b) of the cache description is therefore covered only by the CacheResolverTest unit test and by build-node readings of cache_decided_by=monorepo, not by a graph that observes the precedence."
+  ],
+  "base": "09a529ef7f6c1dd3e1d98a00d6ae1cb811880a10",
+  "head": "a16a2324b4d3a5a9579c6c1aa420abe55815002b",
+  "attempt": "attempt-gxejvsc8",
+  "executionId": "01a25354-14c7-7681-ba3e-06d63fda9a54",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a25354-14c7-7681-ba3e-06d63fda9a54",
+    "outcome": "succeeded",
+    "durationMillis": 79170,
+    "tokens": 683327,
+    "cost_usd": 0.10842395
+  },
+  "rows": [
+    {
+      "id": "REVIEW-gxejvsc8-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/HomeRepair.java:782-797 (orphanedProjectionRecords), with BindingStore.ledgerFiles at src/main/java/dev/skillmanager/bindings/BindingStore.java:146-165",
+      "observed": "The orphaned-projection-record check still lists only top-level installed/*.projections.json (Files.list(installed) filtered by suffix). A mono-repo member's ledger at installed/<repo>/<unit>.projections.json is never examined, so `home repair` does not report it as ORPHANED_PROJECTION_RECORD and `home repair --fix` never deletes it, even after the member is gone. This is the same one-level assumption the ticket fixed in BindingStore and HomeCloner, left in place. Reachable: any home with a mono-repo member whose unit directory and installed/<unit>.json were removed. Deferred in results/.../deferred/MRC-16.yaml as DEF-MRC16-003; it is a real defect at head, not only a gap."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/mono-repo/MonoRepoSupport.java, applyHome (non-root branch: SmEnv.apply(pb, home, SmEnv.sandboxUnder(store.getParent())))",
+      "observed": "For any home that is not the env.prepared root, the agent directories are derived from store.getParent(). If such a home sits directly under the operator's home (for example ~/.skill-manager while env.prepared is published), sandboxUnder yields CLAUDE_HOME=~ and the config dir ~/.claude, which is the operator's real Claude configuration. SmEnv.sandboxOf deliberately never does this (its comment: 'Never the operator's home'). The reachable precondition is a caller passing a real or non-scratch home path while env.prepared exists. Every mono-repo caller in the tree passes scratch homes, so this is conditional, but applyHome has no guard that the derived root lies under the graph's scratch root."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/bindings/BindingStore.java:146-165 (ledgerFiles) and src/main/java/dev/skillmanager/store/HomeCloner.java:1759-1775 (rewrite of ledgers)",
+      "observed": "ledgerFiles swallows every IOException silently. The previous HomeCloner code logged 'clone: could not list %s' on failure, and that warning is now gone. If installed/ or a member directory cannot be listed, the clone's re-anchor pass rewrites fewer ledgers, returns a smaller count, and emits no warning. Whatever it misses keeps naming the source home's agent directories. The clone's own verification is the only backstop."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/mono-repo/MonoRepoInstalled.java, controlNoRepoListed (refusedNotAHome branch)",
+      "observed": "The 'nothing installed yet' control now also passes when `repo list --json` refuses with error not_a_home, for any cause. A home that is misconfigured or points at the wrong directory passes the control, so the control no longer distinguishes 'nothing is installed' from 'the command could not see the home'. This is a weakened guard. The change is made to fix a control that read before the home existed, and a narrower check, such as requiring the home directory to be absent, would keep the control meaningful."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The SDK that supplies NodeResult.process(...), NodeResult.assertion(name, bool) and the other calls used in ParentHomeSurvivesAChildBuild and ScaffoldTreeDoesNotStrandTheBaseline is a tracked symlink into .skill-manager, which is not in the reviewed tree. The new assertion and process calls therefore cannot be checked against their signatures here. Also, the 8 tracked symlinks under specs/evals/harness/.evalhome were not provided.",
+      "observed": "The SDK that supplies NodeResult.process(...), NodeResult.assertion(name, bool) and the other calls used in ParentHomeSurvivesAChildBuild and ScaffoldTreeDoesNotStrandTheBaseline is a tracked symlink into .skill-manager, which is not in the reviewed tree. The new assertion and process calls therefore cannot be checked against their signatures here. Also, the 8 tracked symlinks under specs/evals/harness/.evalhome were not provided."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No unit test covers the new reach of BindingStore.findById, listAll and the unbind, rebind and project-remove paths into member ledgers. HomeCloneTest covers only the clone re-anchor. Symlinked entries in installed/ (a top-level *.projections.json link or a symlinked member directory) are not tested, and HomeCloner's rewrite writes through such a link if one is present. The old glob had the same exposure, so this is not introduced by the diff, but nothing tests it.",
+      "observed": "No unit test covers the new reach of BindingStore.findById, listAll and the unbind, rebind and project-remove paths into member ledgers. HomeCloneTest covers only the clone re-anchor. Symlinked entries in installed/ (a top-level *.projections.json link or a symlinked member directory) are not tested, and HomeCloner's rewrite writes through such a link if one is present. The old glob had the same exposure, so this is not introduced by the diff, but nothing tests it."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Verdicts in results/.../tickets/MRC-16 were recorded at commits 8d9019a5 and 5e7c89f8 (dirty tree), and the unit suite at cf4a1681. The review head is a16a2324. The diff does not show that no source change lies between those commits and the head, so the green verdicts are not proven to cover the head tree.",
+      "observed": "Verdicts in results/.../tickets/MRC-16 were recorded at commits 8d9019a5 and 5e7c89f8 (dirty tree), and the unit suite at cf4a1681. The review head is a16a2324. The diff does not show that no source change lies between those commits and the head, so the green verdicts are not proven to cover the head tree."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The shared-store and mono-repo cost readings and the agentic-cache reading are records, not assertions, so they cannot catch a regression in cost. The reading's wall times are load-sensitive, as DEF-MRC16-004 notes.",
+      "observed": "The shared-store and mono-repo cost readings and the agentic-cache reading are records, not assertions, so they cannot catch a regression in cost. The reading's wall times are load-sensitive, as DEF-MRC16-004 notes."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The onboard red (DEF-MRC16-001) depends on an upstream opentelemetry-sdk release that is outside this tree. I could not verify the import failure from here, and this review does not treat it as a finding.",
+      "observed": "The onboard red (DEF-MRC16-001) depends on an upstream opentelemetry-sdk release that is outside this tree. I could not verify the import failure from here, and this review does not treat it as a finding."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The onboarding escapingLinks change accepts a link that escapes lexically when its physical target lies under the real agent root. That is the intended semantics, but no test or graph node exercises a link that escapes lexically and lands under a symlinked root, so the weakened edge is unobserved.",
+      "observed": "The onboarding escapingLinks change accepts a link that escapes lexically when its physical target lies under the real agent root. That is the intended semantics, but no test or graph node exercises a link that escapes lexically and lands under a symlinked root, so the weakened edge is unobserved."
+    },
+    {
+      "id": "REVIEW-gxejvsc8-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The layers node does not exercise the mono-repo cache layer (DEF-MRC16-002). Clause (b) of the cache description is therefore covered only by the CacheResolverTest unit test and by build-node readings of cache_decided_by=monorepo, not by a graph that observes the precedence.",
+      "observed": "The layers node does not exercise the mono-repo cache layer (DEF-MRC16-002). Clause (b) of the cache description is therefore covered only by the CacheResolverTest unit test and by build-node readings of cache_decided_by=monorepo, not by a graph that observes the precedence."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-gxejvsc8/.meta-harness/evidence/01a25354-14c7-7681-ba3e-06d63fda9a54",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-gxejvsc8/review.json"
+}

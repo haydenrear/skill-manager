@@ -248,7 +248,7 @@ jobs:
       - name: Provision the test-graph scaffolder (ScaffoldedTreeIsNotContentTest)
         env:
           TG_REPO: https://github.com/haydenrear/test-graph
-          TG_SHA: b0e35fdfdbccffd6ac311e5b564aaba4925ec221
+          TG_SHA: e6eab82bb8fc1dc9ac68005be403d240ae04c062
         run: |
           set -euo pipefail
           dest="$RUNNER_TEMP/test-graph"
@@ -701,7 +701,7 @@ jobs:
       - name: Provision the test-graph skill (runner + SDK)
         env:
           TG_REPO: https://github.com/haydenrear/test-graph
-          TG_SHA: b0e35fdfdbccffd6ac311e5b564aaba4925ec221
+          TG_SHA: e6eab82bb8fc1dc9ac68005be403d240ae04c062
         run: |
           set -euo pipefail
           dest="$RUNNER_TEMP/test-graph"
@@ -831,6 +831,44 @@ jobs:
           chmod 700 "$helper"
           git config --global credential."https://github.com".helper "$helper"
           echo "git credential helper configured for github.com (read); remote URLs stay clean"
+
+      # PROVISIONING, NOT EXCLUSION (#500). mono.repo.skt.status runs the
+      # tla-spec-dev plugin's own skt source (`skt status`) and reads its
+      # hooks/, from `<checkout>/.skill-manager/plugins/tla-spec-dev`
+      # (SessionHooksKit.pluginSource). On a laptop `project resolve` puts it
+      # there. A runner has no project home, so since MRC-17 (#496) the node
+      # failed as NOT RUN, and the five mono.repo.build.* nodes planned after
+      # it never started (run 48128780042: 12 of 18 passed, 1 failed, 5 not
+      # started).
+      #
+      # The plugin is PRIVATE; the credential helper of the step above reads
+      # it. Only this one directory is laid down: no home is resolved, nothing
+      # is installed, and the scratch homes the graph makes are unaffected.
+      #
+      # PINNED BY SHA, like TG_SHA. The pin is the tip of the plugin's
+      # `epic/monorepo-cache` branch: the node needs the skt that prints the
+      # mono-repo section (report schema 5), which the plugin's `main` does not
+      # hold yet. MOVE IT to main's merge commit once
+      # haydenrear/tla-spec-dev-plugin#310 merges — a branch tip can be
+      # rewritten or deleted, and this step then fails naming the pin.
+      - name: Provision the tla-spec-dev plugin source (mono-repo)
+        if: matrix.graph == 'mono-repo'
+        env:
+          TSD_REPO: https://github.com/haydenrear/tla-spec-dev-plugin
+          TSD_SHA: d84992f84c03e9da18d22fcd490ea28cc695aecd
+        run: |
+          set -euo pipefail
+          dest=".skill-manager/plugins/tla-spec-dev"
+          git init -q "$dest"
+          if ! git -C "$dest" fetch -q --depth 1 "$TSD_REPO" "$TSD_SHA"; then
+            echo "::error::tla-spec-dev-plugin@$TSD_SHA is not fetchable — bump TSD_SHA (or TLA_SPEC_DEV_PLUGIN_TOKEN cannot read the repository)"; exit 1
+          fi
+          git -C "$dest" checkout -q FETCH_HEAD
+          for f in hooks/hooks.json hooks/skt-session-start.sh \
+                   skills/skt/src/skt/cli.py skills/skt/src/skt/monorepo.py; do
+            test -f "$dest/$f" || { echo "::error::tla-spec-dev-plugin@$TSD_SHA has no $f"; exit 1; }
+          done
+          echo "tla-spec-dev-plugin@$(git -C "$dest" rev-parse HEAD) -> $dest"
 
       # THE CAUSE OF THE NIGHTLY `project-libs` RED (#461). Run 46282232974:
       # the probe above recorded Maven Central answering 429 to that one job

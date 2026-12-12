@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.skillmanager.lock.Fingerprint;
 import dev.skillmanager.lock.Fingerprints;
 import dev.skillmanager.model.CliDependency;
+import dev.skillmanager.policy.CacheDescription.CacheClass;
 import dev.skillmanager.pm.PackageManager;
 import dev.skillmanager.pm.PackageManagerRuntime;
 import dev.skillmanager.store.SkillStore;
@@ -46,6 +47,8 @@ public final class NpmBackend implements InstallerBackend {
     public InstallOutcome install(CliDependency dep, SkillStore store, String skillName,
                                   boolean force) throws IOException {
         if (!force && alreadyProvided(dep, store)) return InstallOutcome.ALREADY_PRESENT;
+        // MRC-8 (#471): npm/ linked to the parent home, or left out, is not written.
+        dev.skillmanager.policy.CacheGuard.requireWritable(store, "npm install of " + dep.name(), dev.skillmanager.policy.CacheDescription.CacheClass.NPM);
         String pkg = dep.packageRef();
         if (pkg == null || pkg.isBlank()) throw new IOException("npm: spec missing package name (npm:<package>)");
 
@@ -68,7 +71,19 @@ public final class NpmBackend implements InstallerBackend {
         Map<String, String> env = new java.util.LinkedHashMap<>(
                 dev.skillmanager.pm.PackageCaches.sharedEnvEnsured(store.venvsDir()));
         env.put("PATH", nodeDir + java.io.File.pathSeparator + System.getenv("PATH"));
+        // MRC-9 (#472): in mode shared the package tree comes from the per-user
+        // store, built there on a miss. Null means it cannot, and why has been
+        // said: this home then installs its own, as mode private does.
+        if (SharedToolTree.resolvesShared(store, CacheClass.NPM, skillName,
+                "npm install of " + dep.name())) {
+            InstallOutcome shared = SharedNpmTree.install(dep, store, skillName, pkg, node, npm,
+                    pm.currentVersion(PackageManager.NODE), env);
+            if (shared != null) return shared;
+        }
         Shell.mustWithEnv(List.of(npm, "install", "-g", "--prefix", prefix.toString(), pkg), env);
+        // This home built the tree itself: it is no longer a copy of a store entry.
+        SharedToolTree.release(store, CacheClass.NPM,
+                SharedNpmTree.slot(skillName, packageName(pkg)));
 
         Path srcBin = prefix.resolve("bin");
         if (!Files.isDirectory(srcBin)) {
@@ -115,16 +130,25 @@ public final class NpmBackend implements InstallerBackend {
                     + "(expected npm:<package>), so nothing declares what would be installed");
         }
         String resolved = unitName == null ? null : resolvedVersion(store, unitName, pkg);
-        String digest = Fingerprints.scheme("npm-v1")
-                .field("package", pkg)
-                .field("resolved", resolved)
-                .hex();
+        String digest = digest(pkg, resolved);
         return resolved != null
                 ? Fingerprint.resolved(digest, "declared spec + version " + resolved
                         + " installed into npm/" + unitName)
                 : Fingerprint.declared(digest, "declared spec only — this home holds no npm/"
                         + unitName + " prefix for " + packageName(pkg) + ", so the installed "
                         + "version is not observable here");
+    }
+
+    /**
+     * The {@code npm-v1} digest. One place, so the fact a shared store entry
+     * records about its inputs ({@link SharedNpmTree}) is the digest the lock
+     * row of a home that materialized it will hold.
+     */
+    static String digest(String packageRef, String resolvedVersion) {
+        return Fingerprints.scheme("npm-v1")
+                .field("package", packageRef)
+                .field("resolved", resolvedVersion)
+                .hex();
     }
 
     /** The {@code version} in {@code npm/<unit>/lib/node_modules/<pkg>/package.json}. */

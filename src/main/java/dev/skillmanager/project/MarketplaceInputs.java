@@ -217,6 +217,17 @@ public record MarketplaceInputs(
                     "the entry's name, source path and stored link target, plus the commit of "
                             + "plugins/" + name + ", a git checkout with a clean status");
         }
+        // MRC-12: a mono-repo member is a directory INSIDE a checkout, with no
+        // commit of its own. Its cheap identity is the git tree of its path,
+        // when that subtree is exactly what HEAD holds; asking "is this the
+        // repository root" of it always answered no and walked every file.
+        Optional<String> tree = GitOps.cleanSubtree(contents);
+        if (tree.isPresent()) {
+            return Fingerprint.resolved(digest.field("git_tree", tree.get()).hex(),
+                    "the entry's name, source path and stored link target, plus the git tree of "
+                            + "plugins/" + name + ", a directory inside a checkout whose subtree "
+                            + "is exactly what HEAD holds");
+        }
         Map<String, String> entries;
         try {
             entries = ChildHomeMaterializer.entryDigests(contents, HomeDigest.EXCLUDED);

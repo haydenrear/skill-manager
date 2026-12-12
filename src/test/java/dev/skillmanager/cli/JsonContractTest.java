@@ -569,6 +569,21 @@ public final class JsonContractTest {
                 "--from", "/nonexistent/sm-guard/a", "--to", "/nonexistent/sm-guard/b");
         expect("skill-manager home describe", Mode.FAILS,
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        expect("skill-manager cache describe", Mode.FAILS,
+                "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        expect("skill-manager cache apply", Mode.FAILS,
+                "the named path is not a home", "--home", "/nonexistent/sm-guard/x", "--dry-run");
+        expect("skill-manager cache report", Mode.FAILS,
+                "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        // MRC-7 (#470). A store nobody has written is an empty list and an
+        // empty prune, not a failure; named explicitly so the user's own store
+        // is never opened by this guard.
+        expect("skill-manager cache store list", Mode.SUCCEEDS,
+                "a store that was never written lists no entries",
+                "--store", "/nonexistent/sm-guard/store");
+        expect("skill-manager cache store prune", Mode.SUCCEEDS,
+                "a store that was never written has nothing to prune",
+                "--dry-run", "--store", "/nonexistent/sm-guard/store");
         // HIS-13. The DETECT spelling, deliberately: it is the default and it
         // is the one an operator and a graph node run. `--fix` shares the
         // document shape and adds three fields, and pinning the read-only form
@@ -576,6 +591,12 @@ public final class JsonContractTest {
         // on having written something first.
         expect("skill-manager home repair", Mode.FAILS,
                 "the named path is not a home", "--home", "/nonexistent/sm-guard/x");
+        expect("skill-manager repo show", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
+        expect("skill-manager repo env", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
+        expect("skill-manager repo provision", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
+        expect("skill-manager repo derive", Mode.FAILS, "no such mono-repo is installed", "no-such-repo");
+        expect("skill-manager repo publish", Mode.FAILS, "no such mono-repo is installed",
+                "no-such-repo", "--ticket", "T-1", "--no-pr");
         expect("skill-manager show", Mode.FAILS, "no such unit is installed", "no-such-unit");
         expect("skill-manager artifacts show", Mode.FAILS, "no such artifact", "no-such-unit");
         expect("skill-manager bindings show", Mode.FAILS, "no such binding", "no-such-unit");
@@ -628,6 +649,7 @@ public final class JsonContractTest {
         expect("skill-manager artifacts prune", Mode.SUCCEEDS, "nothing to prune, in JSON");
         expect("skill-manager artifacts record", Mode.SUCCEEDS, "records nothing, in JSON");
         expect("skill-manager bindings list", Mode.SUCCEEDS, "no bindings, in JSON");
+        expect("skill-manager repo list", Mode.SUCCEEDS, "no mono-repos, in JSON");
         expect("skill-manager harness list", Mode.SUCCEEDS, "no templates, in JSON");
         expect("skill-manager lock status", Mode.SUCCEEDS, "an empty lock, in JSON");
         expect("skill-manager home shims", Mode.FAILS,

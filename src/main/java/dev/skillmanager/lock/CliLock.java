@@ -163,6 +163,16 @@ public final class CliLock {
             return fingerprint == null ? null : fingerprint.value();
         }
 
+        /**
+         * This row under another tool key. MRC-17 (#496): a mono-repo's
+         * runner row is kept per repository, and is handed to the installer
+         * under the package's own name.
+         */
+        public Entry withTool(String nextTool) {
+            return new Entry(backend, nextTool, version, spec, sha256, requestedBy, installedAt,
+                    binary, fingerprint, declaredPin, provided, gitInputs);
+        }
+
         public Entry withRequester(String skillName) {
             if (requestedBy.contains(skillName)) return this;
             List<String> merged = new ArrayList<>(requestedBy);
@@ -231,6 +241,11 @@ public final class CliLock {
 
     private CliLock(Map<String, Map<String, Entry>> entries) {
         this.entries = entries;
+    }
+
+    /** A lock holding no row, backed by no file until {@link #save}. */
+    public static CliLock empty() {
+        return new CliLock(new TreeMap<>());
     }
 
     public static CliLock load(SkillStore store) throws IOException {

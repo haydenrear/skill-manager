@@ -1,0 +1,919 @@
+[
+ {
+  "nodeId": "env.prepared",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "home_created",
+    "status": "passed"
+   },
+   {
+    "name": "agent_home_created",
+    "status": "passed"
+   },
+   {
+    "name": "codex_home_created",
+    "status": "passed"
+   },
+   {
+    "name": "gemini_home_created",
+    "status": "passed"
+   },
+   {
+    "name": "ports_allocated",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "gatewayPort": 60521,
+   "durationMs": 25
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.fixture.published",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "setup_example_is_a_mono_repo",
+    "status": "passed"
+   },
+   {
+    "name": "setup_example_holds_an_unlisted_unit_manifest",
+    "status": "passed"
+   },
+   {
+    "name": "setup_fixture_published_to_a_bare_repository",
+    "status": "passed"
+   },
+   {
+    "name": "setup_twin_published_to_a_bare_repository",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 373
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.installed",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "control_no_mono_repo_listed_before_install",
+    "status": "passed"
+   },
+   {
+    "name": "control_no_checkout_before_install",
+    "status": "passed"
+   },
+   {
+    "name": "install_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "exactly_one_checkout_under_repos",
+    "status": "passed"
+   },
+   {
+    "name": "no_member_copied_into_skills_or_plugins",
+    "status": "passed"
+   },
+   {
+    "name": "repository_recorded_at_installed_commit",
+    "status": "passed"
+   },
+   {
+    "name": "one_record_per_listed_member_and_no_other",
+    "status": "passed"
+   },
+   {
+    "name": "skill_record_names_repository_and_path",
+    "status": "passed"
+   },
+   {
+    "name": "plugin_record_names_repository_and_path",
+    "status": "passed"
+   },
+   {
+    "name": "members_recorded_at_the_repository_commit",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 12605
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.members.loaded",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "both_members_listed_like_any_unit",
+    "status": "passed"
+   },
+   {
+    "name": "list_says_which_repository_and_path",
+    "status": "passed"
+   },
+   {
+    "name": "unlisted_manifest_directory_is_not_listed",
+    "status": "passed"
+   },
+   {
+    "name": "skill_member_loaded_from_inside_the_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "contained_skill_of_member_plugin_addressed_by_qualified_name",
+    "status": "passed"
+   },
+   {
+    "name": "skill_member_projected_into_agent_from_the_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "sync_all_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "no_error_record_on_any_member_after_sync",
+    "status": "passed"
+   },
+   {
+    "name": "no_needs_git_migration_after_sync",
+    "status": "passed"
+   },
+   {
+    "name": "sync_all_left_the_checkout_at_the_installed_commit",
+    "status": "passed"
+   },
+   {
+    "name": "still_one_checkout_and_no_copy_after_sync",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 7548
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.show.json",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "show_prints_one_json_document",
+    "status": "passed"
+   },
+   {
+    "name": "show_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "shape_is_versioned",
+    "status": "passed"
+   },
+   {
+    "name": "names_repository_version_and_holding",
+    "status": "passed"
+   },
+   {
+    "name": "checkout_path_is_the_one_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "commit_is_the_installed_commit",
+    "status": "passed"
+   },
+   {
+    "name": "source_root_reported_and_present",
+    "status": "passed"
+   },
+   {
+    "name": "members_with_paths_and_kinds",
+    "status": "passed"
+   },
+   {
+    "name": "contained_skill_reported_below_its_plugin",
+    "status": "passed"
+   },
+   {
+    "name": "control_unlisted_manifest_is_in_the_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "unlisted_manifest_directory_is_not_a_member",
+    "status": "passed"
+   },
+   {
+    "name": "unlisted_manifest_directory_has_no_record",
+    "status": "passed"
+   },
+   {
+    "name": "effective_cache_description_says_repos_shared_by_monorepo_layer",
+    "status": "passed"
+   },
+   {
+    "name": "declared_cache_directory_reported",
+    "status": "passed"
+   },
+   {
+    "name": "no_problems_reported",
+    "status": "passed"
+   },
+   {
+    "name": "unknown_name_refused_with_one_json_document",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 2999
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.worktree.home",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "control_root_holds_the_primary_clone",
+    "status": "passed"
+   },
+   {
+    "name": "home_clone_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "child_checkout_is_a_linked_git_worktree",
+    "status": "passed"
+   },
+   {
+    "name": "child_home_holds_no_second_object_store",
+    "status": "passed"
+   },
+   {
+    "name": "primary_clone_lists_the_child_worktree",
+    "status": "passed"
+   },
+   {
+    "name": "child_is_at_the_commit_its_parent_is_at",
+    "status": "passed"
+   },
+   {
+    "name": "child_head_is_detached",
+    "status": "passed"
+   },
+   {
+    "name": "a_write_in_the_child_checkout_does_not_reach_the_root",
+    "status": "passed"
+   },
+   {
+    "name": "repo_show_in_child_says_worktree_and_its_own_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "member_loaded_from_the_child_worktree",
+    "status": "passed"
+   },
+   {
+    "name": "no_error_record_on_member_in_child",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 5625
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.project.is.the.repo",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "setup_project_cloned",
+    "status": "passed"
+   },
+   {
+    "name": "install_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "project_home_holds_no_copy_of_the_repository",
+    "status": "passed"
+   },
+   {
+    "name": "repository_recorded_as_the_project_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "repo_show_says_project_and_names_the_project_directory",
+    "status": "passed"
+   },
+   {
+    "name": "member_loaded_from_the_project_tree",
+    "status": "passed"
+   },
+   {
+    "name": "setup_ticket_worktree_added",
+    "status": "passed"
+   },
+   {
+    "name": "ticket_home_clone_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "ticket_home_holds_no_copy_of_the_repository",
+    "status": "passed"
+   },
+   {
+    "name": "ticket_home_checkout_is_the_ticket_worktree",
+    "status": "passed"
+   },
+   {
+    "name": "ticket_members_load_from_the_ticket_worktree",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 11695
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.bare.name.ambiguous",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "control_bare_name_resolves_when_one_unit_has_it",
+    "status": "passed"
+   },
+   {
+    "name": "second_mono_repo_with_same_member_name_installs",
+    "status": "passed"
+   },
+   {
+    "name": "bare_name_refused_when_two_units_have_it",
+    "status": "passed"
+   },
+   {
+    "name": "refusal_lists_both_candidates",
+    "status": "passed"
+   },
+   {
+    "name": "qualified_names_resolve_to_their_own_checkouts",
+    "status": "passed"
+   },
+   {
+    "name": "sync_of_a_member_is_refused",
+    "status": "passed"
+   },
+   {
+    "name": "sync_refusal_names_the_repository",
+    "status": "passed"
+   },
+   {
+    "name": "refused_sync_left_the_checkout_at_its_commit",
+    "status": "passed"
+   },
+   {
+    "name": "sync_by_ambiguous_bare_name_is_refused_listing_candidates",
+    "status": "passed"
+   },
+   {
+    "name": "agent_flat_name_still_resolves_to_the_first_installed",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 11031
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.publish.one.commit",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "setup_root_home_and_worktree_home",
+    "status": "passed"
+   },
+   {
+    "name": "dry_run_names_exactly_the_three_paths",
+    "status": "passed"
+   },
+   {
+    "name": "dry_run_pushes_nothing",
+    "status": "passed"
+   },
+   {
+    "name": "dry_run_commits_nothing",
+    "status": "passed"
+   },
+   {
+    "name": "publish_reports_one_branch_named_for_the_ticket",
+    "status": "passed"
+   },
+   {
+    "name": "remote_holds_exactly_one_publish_branch",
+    "status": "passed"
+   },
+   {
+    "name": "remote_branch_is_exactly_one_new_commit",
+    "status": "passed"
+   },
+   {
+    "name": "commit_holds_source_and_both_member_paths",
+    "status": "passed"
+   },
+   {
+    "name": "commit_holds_no_other_path_and_no_bytecode",
+    "status": "passed"
+   },
+   {
+    "name": "report_names_the_pushed_commit_and_its_paths",
+    "status": "passed"
+   },
+   {
+    "name": "parent_checkout_did_not_move",
+    "status": "passed"
+   },
+   {
+    "name": "member_record_names_the_published_commit",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 9921
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.sync.restates.members",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "control_second_home_at_the_installed_commit",
+    "status": "passed"
+   },
+   {
+    "name": "control_members_before_the_sync",
+    "status": "passed"
+   },
+   {
+    "name": "setup_trunk_moved_with_a_member_added_and_one_removed",
+    "status": "passed"
+   },
+   {
+    "name": "sync_repo_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "checkout_moved_to_the_trunk_commit",
+    "status": "passed"
+   },
+   {
+    "name": "checkout_holds_the_published_edit",
+    "status": "passed"
+   },
+   {
+    "name": "member_added_upstream_has_a_record",
+    "status": "passed"
+   },
+   {
+    "name": "member_removed_upstream_has_no_record",
+    "status": "passed"
+   },
+   {
+    "name": "every_record_names_the_one_commit",
+    "status": "passed"
+   },
+   {
+    "name": "home_still_holds_one_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "added_member_is_shown",
+    "status": "passed"
+   },
+   {
+    "name": "removed_member_is_not_shown",
+    "status": "passed"
+   },
+   {
+    "name": "repo_show_lists_the_members_of_the_new_commit",
+    "status": "passed"
+   },
+   {
+    "name": "control_derived_data_named_the_installed_members",
+    "status": "passed"
+   },
+   {
+    "name": "derived_data_rewritten_by_the_same_sync",
+    "status": "passed"
+   },
+   {
+    "name": "repo_show_reports_derived_data_current_immediately",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 11434
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.close.out.custody",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "control_parent_checkout_lacks_the_branch_commit",
+    "status": "passed"
+   },
+   {
+    "name": "close_out_refused_with_unmerged_branch_commits",
+    "status": "passed"
+   },
+   {
+    "name": "refusal_names_the_repository_and_the_home_sync_remedy",
+    "status": "passed"
+   },
+   {
+    "name": "primary_clone_removal_refused_while_a_worktree_exists",
+    "status": "passed"
+   },
+   {
+    "name": "primary_clone_and_worktree_intact_after_the_refusal",
+    "status": "passed"
+   },
+   {
+    "name": "home_sync_merges_the_child_branch",
+    "status": "passed"
+   },
+   {
+    "name": "parent_checkout_holds_the_commit",
+    "status": "passed"
+   },
+   {
+    "name": "parent_member_records_moved_with_the_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "close_out_accepted_after_home_sync",
+    "status": "passed"
+   },
+   {
+    "name": "release_removes_and_prunes_the_git_worktree",
+    "status": "passed"
+   },
+   {
+    "name": "primary_clone_untouched_by_the_release",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 8826
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.derived.data",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "derived_file_written_by_install",
+    "status": "passed"
+   },
+   {
+    "name": "control_file_is_outside_the_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "control_nothing_derived_is_in_the_checkout_tree",
+    "status": "passed"
+   },
+   {
+    "name": "header_names_the_commit_and_the_file",
+    "status": "passed"
+   },
+   {
+    "name": "names_every_member_with_kind_path_and_flat_name",
+    "status": "passed"
+   },
+   {
+    "name": "names_the_contained_skill_below_its_plugin",
+    "status": "passed"
+   },
+   {
+    "name": "unlisted_directory_is_not_named",
+    "status": "passed"
+   },
+   {
+    "name": "names_the_checkout_and_the_source_root",
+    "status": "passed"
+   },
+   {
+    "name": "names_the_runner_its_store_mode_and_the_run_log",
+    "status": "passed"
+   },
+   {
+    "name": "agent_table_of_the_fixture_is_carried",
+    "status": "passed"
+   },
+   {
+    "name": "agent_entry_points_are_in_the_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "repo_show_reports_the_file_current",
+    "status": "passed"
+   },
+   {
+    "name": "file_and_repo_show_agree_on_every_section",
+    "status": "passed"
+   },
+   {
+    "name": "no_stale_derived_data_problem",
+    "status": "passed"
+   },
+   {
+    "name": "repo_derive_check_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "derived_directory_is_not_listed_as_a_mono_repo",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 4572
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.skt.status",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "child_home_derived_file_describes_its_worktree",
+    "status": "passed"
+   },
+   {
+    "name": "derived_file_carries_the_fixture_status_lines",
+    "status": "passed"
+   },
+   {
+    "name": "plugin_hook_registrations_and_scripts_unchanged",
+    "status": "passed"
+   },
+   {
+    "name": "skt_status_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "skt_status_prints_the_mono_repo_section",
+    "status": "passed"
+   },
+   {
+    "name": "section_names_commit_holding_and_members",
+    "status": "passed"
+   },
+   {
+    "name": "agent_status_lines_printed_verbatim",
+    "status": "passed"
+   },
+   {
+    "name": "no_stale_derived_data_line",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 449
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.build.provisioned",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "runner_declared_and_not_provisioned_before",
+    "status": "passed"
+   },
+   {
+    "name": "not_provisioned_is_not_a_problem",
+    "status": "passed"
+   },
+   {
+    "name": "runner_store_is_a_declared_cache_directory",
+    "status": "passed"
+   },
+   {
+    "name": "repo_provision_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "home_holds_the_pinned_runner",
+    "status": "passed"
+   },
+   {
+    "name": "cli_lock_row_at_the_pin_requested_by_the_mono_repo",
+    "status": "passed"
+   },
+   {
+    "name": "store_is_shared_and_outside_the_home",
+    "status": "passed"
+   },
+   {
+    "name": "target_listed_in_repo_show_json",
+    "status": "passed"
+   },
+   {
+    "name": "workflow_listed_as_a_target",
+    "status": "passed"
+   },
+   {
+    "name": "freshness_is_asked_of_the_runner",
+    "status": "passed"
+   },
+   {
+    "name": "no_problem_after_provisioning",
+    "status": "passed"
+   },
+   {
+    "name": "target_is_one_artifact",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 14936
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.build.first.home",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "control_nothing_built_yet",
+    "status": "passed"
+   },
+   {
+    "name": "build_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "build_script_ran_once",
+    "status": "passed"
+   },
+   {
+    "name": "output_is_in_the_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "run_log_has_one_line_saying_miss_with_the_runners_hash",
+    "status": "passed"
+   },
+   {
+    "name": "store_holds_an_entry",
+    "status": "passed"
+   },
+   {
+    "name": "repo_show_reports_the_last_run",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 4630
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.build.second.home.hit",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "control_never_built_in_the_second_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "repo_provision_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "second_home_reads_the_primary_checkouts_store",
+    "status": "passed"
+   },
+   {
+    "name": "second_home_has_its_own_run_log",
+    "status": "passed"
+   },
+   {
+    "name": "build_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "build_script_did_not_run_again",
+    "status": "passed"
+   },
+   {
+    "name": "output_restored_into_the_second_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "run_log_says_hit_under_the_first_homes_hash",
+    "status": "passed"
+   },
+   {
+    "name": "second_checkout_holds_no_store_of_its_own",
+    "status": "passed"
+   },
+   {
+    "name": "shared_store_gained_no_entry",
+    "status": "passed"
+   },
+   {
+    "name": "repo_show_reports_the_hit",
+    "status": "passed"
+   },
+   {
+    "name": "second_checkout_has_no_uncommitted_change",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 14507
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.build.link.read.only",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "repo_provision_cache_link_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "mode_is_link_decided_by_the_home_layer",
+    "status": "passed"
+   },
+   {
+    "name": "a_key_the_store_holds_is_a_hit",
+    "status": "passed"
+   },
+   {
+    "name": "a_new_key_is_built_in_this_checkout",
+    "status": "passed"
+   },
+   {
+    "name": "the_store_gained_no_entry",
+    "status": "passed"
+   },
+   {
+    "name": "setup_edit_reverted",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 9609
+  },
+  "failure": null
+ },
+ {
+  "nodeId": "mono.repo.build.none.no.cache",
+  "status": "passed",
+  "assertions": [
+   {
+    "name": "repo_provision_cache_none_exits_zero",
+    "status": "passed"
+   },
+   {
+    "name": "mode_is_none_and_the_runner_cache_is_off",
+    "status": "passed"
+   },
+   {
+    "name": "control_the_store_holds_this_key",
+    "status": "passed"
+   },
+   {
+    "name": "two_builds_of_one_key_both_really_ran",
+    "status": "passed"
+   },
+   {
+    "name": "the_store_gained_no_entry",
+    "status": "passed"
+   },
+   {
+    "name": "control_back_in_shared_the_same_key_is_a_hit",
+    "status": "passed"
+   }
+  ],
+  "metrics": {
+   "durationMs": 14814
+  },
+  "failure": null
+ }
+]

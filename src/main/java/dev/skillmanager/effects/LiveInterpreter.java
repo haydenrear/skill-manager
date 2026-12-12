@@ -556,6 +556,13 @@ public final class LiveInterpreter implements ProgramInterpreter {
         try {
             for (var r : graph.resolved()) {
                 dev.skillmanager.model.UnitKind k = r.unit().kind();
+                // MRC-10: a member is never committed. Its directory is its
+                // path in the mono-repo's checkout, which this copy would
+                // first delete (see InstallUseCase.buildProgramForPlacedUnits).
+                if (dev.skillmanager.store.UnitLocator.isMemberName(r.name())) {
+                    throw new IOException(r.name() + " is a mono-repo member; it is placed with "
+                            + "its repository, not committed as a unit");
+                }
                 Path dst = ctx.store().unitDir(r.name(), k);
                 if (java.nio.file.Files.exists(dst)) {
                     dev.skillmanager.shared.util.Fs.deleteRecursive(dst);
@@ -960,11 +967,25 @@ public final class LiveInterpreter implements ProgramInterpreter {
      */
     private EffectReceipt syncAgents(SkillEffect.SyncAgents e, EffectContext ctx) {
         List<AgentUnit> units = freshen(e.units());
-        McpWriter writer = new McpWriter(e.gateway());
+        // MRC-21 (#504), MAN-4: a null gateway projects the units and writes no
+        // agent MCP entry (there is no gateway to name in one).
+        McpWriter writer = e.gateway() == null ? null : new McpWriter(e.gateway());
         dev.skillmanager.project.ProjectorRegistry projectors =
                 dev.skillmanager.project.ProjectorRegistry.defaultRegistry();
         List<ContextFact> facts = new ArrayList<>();
         int failed = 0;
+        // MRC-23 (#508), MAN2-18: the MAN-11 refusal, for every writer of agent
+        // config this step has. A non-root home whose agent variable names the
+        // operator's user-scope directory projects nothing there and writes no
+        // MCP entry there: that agent is skipped, named, and the step fails.
+        java.util.Map<String, dev.skillmanager.project.PluginEnablements.Misdirected> misdirected =
+                new java.util.LinkedHashMap<>();
+        for (var m : dev.skillmanager.project.PluginEnablements.misdirectedAgentConfig(ctx.store())) {
+            misdirected.put(m.agent(), m);
+            Log.error("agents: %s", m.message(ctx.store().root()));
+            facts.add(new ContextFact.AgentMcpConfigFailed(m.agent(), m.message(ctx.store().root())));
+            failed++;
+        }
         // Per-projector x per-unit fan-out — replaces the ticket-08 split
         // path (SkillSync vs direct plugin symlink) with one strategy
         // call. Each projector's planProjection decides whether the unit
@@ -972,6 +993,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // for plugins). Per-(agent, unit) try/catch so one failure doesn't
         // sink the whole sweep.
         for (dev.skillmanager.project.Projector proj : projectors.projectors()) {
+            if (misdirected.containsKey(proj.agentId())) continue;
             // #311, the second face. A projector's target directories are
             // derived from agent-home environment variables, and CODEX_HOME /
             // GEMINI_HOME name the config directory ITSELF — so pointing
@@ -1038,7 +1060,8 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // the virtual-mcp-gateway entry. Iterate Agent.all() directly so
         // adding a Projector-less agent (display-only) wouldn't drop its
         // MCP config write.
-        for (Agent agent : Agent.all()) {
+        for (Agent agent : writer == null ? List.<Agent>of() : Agent.all()) {
+            if (misdirected.containsKey(agent.id())) continue;
             try {
                 McpWriter.ConfigChange change = writer.writeAgentEntry(agent);
                 facts.add(new ContextFact.AgentMcpConfigChanged(
@@ -1075,6 +1098,21 @@ public final class LiveInterpreter implements ProgramInterpreter {
      *       {@code <agentPluginsDir>/<name>} entries.</li>
      * </ol>
      */
+    private static List<String> holdersOfTheirFlatName(dev.skillmanager.store.UnitLocator locator,
+                                                       List<String> plugins) {
+        List<String> out = new ArrayList<>();
+        for (String name : plugins) {
+            boolean member = !dev.skillmanager.store.UnitLocator.leaf(name).equals(name);
+            if (member && !locator.holdsFlatName(name, dev.skillmanager.model.UnitKind.PLUGIN)) {
+                Log.info("agents: %s is not registered with any harness: another installed plugin "
+                        + "already goes by '%s' there", name, dev.skillmanager.store.UnitLocator.leaf(name));
+                continue;
+            }
+            out.add(name);
+        }
+        return out;
+    }
+
     private EffectReceipt refreshHarnessPlugins(SkillEffect.RefreshHarnessPlugins e, EffectContext ctx) {
         List<ContextFact> facts = new ArrayList<>();
         int failed = 0;
@@ -1096,8 +1134,16 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // for plugins removed in the same program — the marketplace.json
         // already excludes them, so we just need the harness to drop its
         // own record.
-        List<String> reinstall = e.reinstall();
-        List<String> uninstall = e.uninstall();
+        // MRC-17 (#496): two mono-repo members can share a plugin name
+        // (acme/x and zeta/x). The marketplace lists one of them, the holder
+        // of the flat name, and the other is "not projected". Its name used
+        // to be mapped to the same leaf and passed to the harness anyway,
+        // which re-registered the HOLDER's entry and reported success under
+        // the other member's name. A member that does not hold its flat name
+        // is now left out of both lists.
+        dev.skillmanager.store.UnitLocator flatNames = new dev.skillmanager.store.UnitLocator(ctx.store());
+        List<String> reinstall = holdersOfTheirFlatName(flatNames, e.reinstall());
+        List<String> uninstall = holdersOfTheirFlatName(flatNames, e.uninstall());
 
         // Legacy cleanup: pre-marketplace builds left symlinks under
         // <agentPluginsDir>/<name>. Drop them so the harness doesn't
@@ -1132,6 +1178,13 @@ public final class LiveInterpreter implements ProgramInterpreter {
         List<dev.skillmanager.project.HarnessPluginCli.Driver> missing = new ArrayList<>();
         List<dev.skillmanager.project.HarnessPluginCli.Driver> available = new ArrayList<>();
         for (var d : drivers) {
+            // MRC-21 (#504), MAN-11: not at the operator's user scope from a home
+            // that is not the root. See PluginEnablements.misdirected.
+            var misdirected = dev.skillmanager.project.PluginEnablements.misdirected(ctx.store(), d.agentId());
+            if (misdirected != null) {
+                Log.warn("agents: %s", misdirected.message(ctx.store().root()));
+                continue;
+            }
             if (d.available()) available.add(d); else missing.add(d);
         }
         if (!missing.isEmpty()) {
@@ -1187,7 +1240,11 @@ public final class LiveInterpreter implements ProgramInterpreter {
 
                 for (String name : reinstall) {
                     dev.skillmanager.project.HarnessPluginCli.Result r =
-                            driver.reinstallPlugin(name, marketplaceName);
+                            driver.reinstallPlugin(
+                                    // The marketplace entry of a mono-repo member is
+                                    // its own plugin name (MRC-10); errors below stay
+                                    // on the unit, `<repo>/<plugin>`.
+                                    dev.skillmanager.store.UnitLocator.leaf(name), marketplaceName);
                     facts.add(new ContextFact.HarnessPluginCli(
                             driver.agentId(), name, "install", r.ok(),
                             r.ok() ? null : truncate(r.stderr())));
@@ -1202,7 +1259,8 @@ public final class LiveInterpreter implements ProgramInterpreter {
                 }
                 for (String name : uninstall) {
                     dev.skillmanager.project.HarnessPluginCli.Result r =
-                            driver.uninstallPlugin(name, marketplaceName);
+                            driver.uninstallPlugin(
+                                    dev.skillmanager.store.UnitLocator.leaf(name), marketplaceName);
                     facts.add(new ContextFact.HarnessPluginCli(
                             driver.agentId(), name, "uninstall", r.ok(),
                             r.ok() ? null : truncate(r.stderr())));
@@ -1212,6 +1270,31 @@ public final class LiveInterpreter implements ProgramInterpreter {
                         driver.agentId(), null, "marketplace-add", false, ex.getMessage()));
                 failed++;
             }
+        }
+
+        // MRC-4 (#467, #460): after the registrations, so it judges the config the
+        // drivers just wrote. Enablements of a plugin this marketplace no longer
+        // lists go; in a project or worktree home, each less specific home's copy
+        // of a plugin this home enables is switched off in THIS home's config, so
+        // a session in the checkout loads one copy. No agent CLI is needed.
+        dev.skillmanager.project.PluginEnablements.Reconciled reconciled =
+                dev.skillmanager.project.PluginEnablements.reconcile(ctx.store(), currentPlugins, drivers);
+        for (String key : reconciled.pruned()) {
+            Log.info("agents: pruned %s — %s no longer lists that plugin", key, marketplaceName);
+        }
+        for (String key : reconciled.disabled()) {
+            Log.info("agents: disabled %s in this home's config — its own copy is the one in force here", key);
+        }
+        for (String key : reconciled.released()) {
+            Log.info("agents: released %s — this home no longer enables that plugin", key);
+        }
+        for (String note : reconciled.notes()) Log.warn("agents: %s", note);
+        // MRC-23 (#508, review #481-3, #481-5): a harness copy that could not be
+        // pruned, or an entry its record does not match, fails this step.
+        for (String failure : reconciled.failures()) {
+            Log.error("agents: %s", failure);
+            facts.add(new ContextFact.HarnessPluginCli("plugin-enablement", null, "reconcile", false, failure));
+            failed++;
         }
 
         // #442: plugins this sync left alone. Nothing installs them, so nothing
@@ -1271,14 +1354,34 @@ public final class LiveInterpreter implements ProgramInterpreter {
         UnitKind unitKind = ctx.source(e.unitName())
                 .map(InstalledUnit::unitKind)
                 .orElse(UnitKind.SKILL);
+        // The unit's repository, which for a unit installed from a repository
+        // subdirectory (MRC-6) is its kept checkout and not its directory:
+        // asked of the directory, every probe below reads "not git-tracked"
+        // and NEEDS_GIT_MIGRATION could never clear.
+        InstalledUnit recorded = ctx.source(e.unitName()).orElse(null);
         Path dir = ctx.store().unitDir(e.unitName(), unitKind);
+        if (recorded != null && recorded.isSubpathInstall()) {
+            try {
+                dir = dev.skillmanager.source.UnitRepo.ensure(ctx.store(), recorded);
+            } catch (IOException unreachable) {
+                dir = dev.skillmanager.source.UnitRepo.checkoutDir(ctx.store(), e.unitName(), unitKind);
+            }
+        }
+        boolean below = recorded != null && recorded.isSubpathInstall();
+        // MRC-12: a mono-repo and its members answer from the repository's
+        // one checkout, which a member is INSIDE and is not the root of.
+        if (recorded != null && (recorded.unitKind() == UnitKind.REPO
+                || dev.skillmanager.store.UnitLocator.isMemberName(e.unitName()))) {
+            dir = dev.skillmanager.source.UnitRepo.gitRoot(ctx.store(), e.unitName(), unitKind);
+            below = true;
+        }
         // Exhaustive switch EXPRESSION, no default: a newly added
         // ErrorKind fails to compile here until someone decides whether
         // it gets a cheap self-heal probe — a kind can never again be
         // silently left un-reconciled.
         boolean cleared = switch (e.kind()) {
             case MERGE_CONFLICT -> clearIf(ctx, e.unitName(), e.kind(),
-                    GitOps.isGitRepo(dir) && GitOps.unmergedFiles(dir).isEmpty());
+                    GitOps.isGitRepo(dir) && GitOps.unmergedFilesIfKnown(dir).map(List::isEmpty).orElse(false));
             case NO_GIT_REMOTE -> clearIf(ctx, e.unitName(), e.kind(),
                     GitOps.isGitRepo(dir) && GitOps.originUrl(dir) != null);
             // Cleared when the unit became git-tracked — OR when the record
@@ -1289,7 +1392,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
             // this change would keep appending an outstanding error to every
             // command until someone uninstalled it.
             case NEEDS_GIT_MIGRATION -> clearIf(ctx, e.unitName(), e.kind(),
-                    GitOps.isGitRepo(dir)
+                    below || GitOps.isGitRepo(dir)
                             || ctx.source(e.unitName())
                                     .map(InstalledUnit::installSource)
                                     .filter(InstalledUnit.InstallSource.LOCAL_FILE::equals)
@@ -1418,6 +1521,33 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // The resolver lists top-level coords first (matching the input
         // order); the first resolved unit is the one the user asked for.
         String name = graph.resolved().get(0).name();
+        // MRC-25 (MRC-24-DF-08): a unit and a mono-repo of one name would share
+        // installed/<name>.json, so the unit's record would replace the
+        // repository's (its checkout and members left with no record). The
+        // mono-repo installer refuses the other order; this refuses this one,
+        // for every unit the install would place, not only the top-level one.
+        for (var unit : graph.resolved()) {
+            // Review R2: a record that cannot be read cannot say it is not a
+            // mono-repo's; refuse rather than read it as absent.
+            try {
+                new dev.skillmanager.source.UnitStore(ctx.store()).readKnown(unit.name());
+            } catch (IOException unreadable) {
+                String msg = "'" + unit.name() + "': " + unreadable.getMessage();
+                Log.error("%s", msg);
+                return EffectReceipt.okAndHalt(e, msg,
+                        new ContextFact.HaltWithExitCode(1, "installed record cannot be read"));
+            }
+            if (dev.skillmanager.store.MonoRepos.isInstalled(ctx.store(), unit.name())) {
+                String msg = "'" + unit.name() + "' is the name of an installed mono-repo; a unit and a "
+                        + "mono-repo cannot share a name, since both are recorded in installed/"
+                        + unit.name() + ".json. Nothing was installed. Release the mono-repo first "
+                        + "(skill-manager uninstall " + unit.name() + "), or install the unit under "
+                        + "another name";
+                Log.error("%s", msg);
+                return EffectReceipt.okAndHalt(e, msg,
+                        new ContextFact.HaltWithExitCode(1, "unit name is an installed mono-repo"));
+            }
+        }
         return rejectIfInstalled(new SkillEffect.RejectIfAlreadyInstalled(name), ctx);
     }
 
@@ -1494,9 +1624,17 @@ public final class LiveInterpreter implements ProgramInterpreter {
         // Cooperative halt — the precondition check fired correctly,
         // it just found the unit already present and wants the program
         // to stop rather than overwrite.
+        // MRC-21 (#504), MAN-12. This is also what a rerun meets after an
+        // install was killed part-way: the unit is in the store, its tools and
+        // agent projection are not finished, and "remove it first" was the only
+        // advice printed. `sync <unit>` is what completes it, so it is named
+        // first; removing is for installing a different copy.
         return EffectReceipt.okAndHalt(e,
                 "unit '" + e.unitName() + "' is already installed at " + at
-                        + " — remove it first (skill-manager remove " + e.unitName() + ")");
+                        + ". If an earlier install of it was interrupted, complete it with: "
+                        + "skill-manager sync " + e.unitName()
+                        + ". To install it afresh, remove it first: skill-manager remove "
+                        + e.unitName());
     }
 
     /**
@@ -1816,6 +1954,15 @@ public final class LiveInterpreter implements ProgramInterpreter {
                     ? null : carrier.getFileName().toString();
             if (pluginBeingInstalled.equals(carrierName)) continue;
             return root;
+        }
+        // MRC-12 (DEF-MRC10-003): a mono-repo member is installed too, and is
+        // at none of the rungs above. It is inside its repository's checkout.
+        for (String repo : dev.skillmanager.store.MonoRepos.names(store)) {
+            for (InstalledUnit member : dev.skillmanager.store.MonoRepos.memberRecords(store, repo)) {
+                if (!name.equals(dev.skillmanager.store.UnitLocator.leaf(member.name()))) continue;
+                return store.unitDir(member.name(),
+                        member.unitKind() == null ? UnitKind.SKILL : member.unitKind());
+            }
         }
         return null;
     }
@@ -2180,6 +2327,17 @@ public final class LiveInterpreter implements ProgramInterpreter {
 
     private EffectReceipt rebuildCliArtifact(SkillEffect.RebuildCliArtifact e) {
         try {
+            // MRC-17 (#496): a mono-repo's pinned runner is recorded under the
+            // repository's own lock key. Rebuilt through the generic path it
+            // would be written to the package's shared row, where two
+            // mono-repos' pins overwrite each other.
+            if (dev.skillmanager.repo.BuildRunner.isRunnerOf(store, e.unitName(), e.dep())) {
+                dev.skillmanager.repo.BuildRunner.View runner = dev.skillmanager.repo.BuildRunner
+                        .view(store, e.unitName()).orElseThrow();
+                dev.skillmanager.repo.BuildRunner.installRunner(store, e.unitName(), runner.build(), true);
+                return EffectReceipt.ok(e, new ContextFact.CliInstalled(
+                        e.unitName(), e.dep().name(), e.dep().backend()));
+            }
             dev.skillmanager.cli.installer.InstallerRegistry registry =
                     new dev.skillmanager.cli.installer.InstallerRegistry();
             // HIS-7. A REBUILD is the one moment this home has a reason to own
@@ -2370,10 +2528,37 @@ public final class LiveInterpreter implements ProgramInterpreter {
     // --------------------------------------------------- store / agent removal
 
     private EffectReceipt removeFromStore(SkillEffect.RemoveUnitFromStore e, EffectContext ctx) {
+        // MRC-10: a mono-repo member's unit directory is a path INSIDE its
+        // repository's checkout. Deleting it would delete tracked files of a
+        // repository other members share; the commands refuse first, and this
+        // is the same refusal for any program that did not ask them.
+        if (dev.skillmanager.store.UnitLocator.isMemberName(e.unitName())) {
+            return EffectReceipt.failed(e, e.unitName() + " is a member of mono-repo "
+                    + dev.skillmanager.store.UnitLocator.repoOf(e.unitName())
+                    + " and is not removed apart from it");
+        }
+        // MRC-17 (#496): a mono-repo's "unit directory" is its CHECKOUT, a git
+        // repository: for a project placement the developer's own working
+        // tree, for a link the parent home's. This effect deletes a directory
+        // and knows nothing of branches, worktrees or unpushed commits, so it
+        // never removes one. The commands refused first; this is the same
+        // refusal for a program built without asking them.
+        if (e.kind() == dev.skillmanager.model.UnitKind.REPO
+                || dev.skillmanager.store.MonoRepos.isInstalled(ctx.store(), e.unitName())) {
+            return EffectReceipt.failed(e, e.unitName() + " is a mono-repo: its checkout is a git "
+                    + "repository and is removed only by `skill-manager repo release "
+                    + e.unitName() + "` (or uninstall/remove), which checks what would be lost "
+                    + "(MonoRepoCustody). Nothing was removed");
+        }
         try {
             Path dir = ctx.store().unitDir(e.unitName(), e.kind());
             if (!java.nio.file.Files.exists(dir)) return EffectReceipt.skipped(e, "not in store");
             dev.skillmanager.shared.util.Fs.deleteRecursive(dir);
+            // The checkout kept for a unit installed from a repository
+            // subdirectory (MRC-6) goes with it. Never fatal: it is a cache.
+            try {
+                dev.skillmanager.source.UnitRepo.discard(ctx.store(), e.unitName(), e.kind());
+            } catch (Exception ignored) {}
             try { ctx.sourceStore().delete(e.unitName()); } catch (Exception ignored) {}
             ctx.invalidate();
             return EffectReceipt.ok(e, new ContextFact.SkillRemovedFromStore(e.unitName()));
@@ -2493,7 +2678,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
                     name, null, name,
                     List.of(), List.of(), List.of(), List.of(),
                     java.util.Map.of(), List.of(), null);
-            case DOC, HARNESS -> throw new IllegalStateException(
+            case DOC, HARNESS, REPO -> throw new IllegalStateException(
                     "doc-repos and harness templates do not project into agent dirs — "
                             + "no projector unlink path");
         };
@@ -2780,7 +2965,7 @@ public final class LiveInterpreter implements ProgramInterpreter {
         java.nio.file.Path targetRoot = switch (unit.kind()) {
             case SKILL -> proj.skillsDir();
             case PLUGIN -> proj.pluginsDir();
-            case DOC, HARNESS -> throw new IllegalStateException(
+            case DOC, HARNESS, REPO -> throw new IllegalStateException(
                     "doc-repos and harness templates never reach SyncAgents — "
                             + "they don't project into agent dirs");
         };

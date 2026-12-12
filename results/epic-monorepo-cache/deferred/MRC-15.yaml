@@ -1,0 +1,98 @@
+# Deferred findings of MRC-15 (#478), the evaluation ticket. Inline mode, budget 5.
+# This ticket fixes nothing: each entry is a shortfall or a regression met while
+# measuring, recorded with its reproduction and left for the epic owner.
+version: 1
+epic: monorepo-cache
+ticket: MRC-15
+findings:
+  - id: DEF-MRC15-001
+    found_at: "2026-12-07"
+    severity: low
+    kind: goal-shortfall
+    owner: epic agent
+    disposition: recorded
+    summary: >
+      GOAL-worktree-home-costs-less clause (a), uv-tools: a second home under
+      mode shared holds MORE private bytes in the uv-tools class than a private
+      home, not at least 90% fewer (proposed target).
+    detail: >
+      25,563 private bytes under shared against 8,653 under profile full and
+      8,652 at the baseline, identical in both runs of this ticket and in
+      MRC-16's reading. Measurable bytes 120,959, of which 95,396 are backed by
+      the store. The graph records the figure and does not judge it. The
+      absolute difference is about 17 KiB and the class is mostly files under
+      the probe's 4,096-byte floor; the cause was not investigated. MRC-9-DF-02
+      (the store-built uv tool's entry script) is open on the same class.
+    reproduction: >
+      AGENTIC_CACHE_VOLUME=<dedicated volume> python3 test_graph/run-graphs.py --only agentic-cache;
+      read shared_uv_npm.cost.uv-tools in the run's agentic-cache/reading.json.
+    evidence: results/epic-monorepo-cache/goals/GOAL-worktree-home-costs-less/README.md
+    action: >
+      Owner decision when the proposed target is answered: state the target
+      over the three classes together (99.96% fewer in sum), or find why a
+      store-built uv tool shares less than a private one.
+  - id: DEF-MRC15-002
+    found_at: "2026-12-07"
+    severity: low
+    kind: goal-shortfall
+    owner: epic agent
+    disposition: recorded
+    summary: >
+      GOAL-worktree-home-costs-less clause (c), wall time: creating a home under
+      profile cheap takes 11.9 s, which is 70% to 72% of the same run's default
+      create, not at most half (proposed target).
+    detail: >
+      11.925 s and 11.888 s against a default create of 16.6 to 16.9 s in the
+      same runs, and against a baseline of 18.8 to 28.3 s taken at a load
+      average of 19 to 59. Under half of the baseline's slowest run only. Create
+      is seven CLI commands and the same CLI running --version took 1.10 to
+      1.16 s, so 7.7 to 8.1 s of the 11.9 s is CLI starts. The free-space half
+      of the clause is met (148 KiB against about 68,000 KiB).
+    reproduction: >
+      As DEF-MRC15-001; read summary.cheap_create_wall_ms beside
+      summary.worktree_a_create_wall_ms.
+    evidence: results/epic-monorepo-cache/goals/GOAL-worktree-home-costs-less/README.md
+    action: Owner decision when the proposed target is answered.
+  - id: DEF-MRC15-003
+    found_at: "2026-12-07"
+    severity: medium
+    kind: unmeasurable-clause
+    owner: epic agent
+    disposition: recorded
+    summary: >
+      GOAL-model-is-current clause (d): MC_program_promotion.cfg, declared pass,
+      gave TLC no verdict in 1,800 s on the desired model. Restates DEF-MRC1-001
+      and DEF-EPIC-002 with the evaluation run's figures; neither was acted on
+      before this ticket.
+    detail: >
+      Timeout at 1,800.0 s with 1,626,416 distinct states and no violation
+      reported. The other 153 configurations behave as declared, each in under
+      17 s. A timeout is not a pass, so the clause reads 153 of 154.
+    reproduction: >
+      python3 scripts/model_currency.py --model-dir specs/desired_program_model
+      --only '^MC_program_promotion' --timeout 1800
+    evidence: results/epic-monorepo-cache/goals/GOAL-model-is-current/desired-reading.json
+    action: >
+      As DEF-MRC1-001 says: bound the configuration until it terminates, or run
+      it once to completion and record the wall time.
+  - id: DEF-MRC15-004
+    found_at: "2026-12-07"
+    severity: medium
+    kind: regression
+    owner: epic agent
+    disposition: recorded
+    summary: >
+      The model's test suite is red on the epic tip: 1 failed, 10 passed, in
+      specs/program_model/tests and in specs/desired_program_model/tests. Two
+      backlog files of this epic are not valid YAML.
+    detail: >
+      test_spec_manifests_parse.py checks that every hand-authored YAML in the
+      repository parses. results/epic-monorepo-cache/deferred/MRC-14.yaml (line
+      56) and MRC-16.yaml (line 47) each have a summary whose plain scalar
+      begins with a backtick. The suite read 11 passed at the baseline, so
+      clause (d)'s "tests green" is not met. Not edited here: the files are
+      other tickets' backlogs, and this ticket does not change a file so that a
+      measured clause passes.
+    reproduction: uv run --with pytest pytest specs/program_model/tests -q
+    evidence: results/epic-monorepo-cache/goals/GOAL-model-is-current/accepted-tests.txt
+    action: Quote or fold the two scalars, then rerun the reproduction.

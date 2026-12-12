@@ -138,14 +138,34 @@ public final class MarketplaceRegistrations {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** Every entry in {@code claudeDir}'s two files and {@code codexDir}'s one. Unreadable files contribute nothing. */
+    /**
+     * Every entry in {@code claudeDir}'s two files and {@code codexDir}'s one.
+     * Unreadable files contribute nothing.
+     *
+     * <p>MRC-4 (#467): an entry whose value DISABLES the plugin
+     * ({@code "p@m": false}, {@code enabled = false}) is not an enablement and is
+     * not returned. {@link PluginEnablements} writes exactly such entries into a
+     * project or worktree home's config to switch off a less specific home's copy
+     * of a plugin; read as enablements they would be judged {@code FOREIGN} and
+     * {@code home repair --fix} would remove the override that keeps a session to
+     * one copy. {@link #readWithDisabled} returns them too.
+     */
     public static List<Entry> read(Path claudeDir, Path codexDir) {
+        return read(claudeDir, codexDir, false);
+    }
+
+    /** {@link #read(Path, Path)} plus the entries that disable a plugin. */
+    public static List<Entry> readWithDisabled(Path claudeDir, Path codexDir) {
+        return read(claudeDir, codexDir, true);
+    }
+
+    private static List<Entry> read(Path claudeDir, Path codexDir, boolean withDisabled) {
         List<Entry> out = new ArrayList<>();
         if (claudeDir != null) {
             readClaudeRegistrations(knownMarketplaces(claudeDir), Section.KNOWN_MARKETPLACES, out);
-            readClaudeSettings(claudeSettings(claudeDir), out);
+            readClaudeSettings(claudeSettings(claudeDir), out, withDisabled);
         }
-        if (codexDir != null) readCodex(codexConfig(codexDir), out);
+        if (codexDir != null) readCodex(codexConfig(codexDir), out, withDisabled);
         return out;
     }
 
@@ -173,7 +193,7 @@ public final class MarketplaceRegistrations {
         }
     }
 
-    private static void readClaudeSettings(Path file, List<Entry> out) {
+    private static void readClaudeSettings(Path file, List<Entry> out, boolean withDisabled) {
         readJson(file).ifPresent(root -> {
             JsonNode extra = root.path("extraKnownMarketplaces");
             if (extra.isObject()) addRegistrations(file, Section.EXTRA_KNOWN_MARKETPLACES, extra, out);
@@ -184,6 +204,7 @@ public final class MarketplaceRegistrations {
                     String key = names.next();
                     int at = key.lastIndexOf('@');
                     if (at <= 0 || at == key.length() - 1) continue;
+                    if (!withDisabled && disables(enabled.get(key))) continue;
                     out.add(new Entry(Agent.CLAUDE, file, Section.ENABLED_PLUGINS, key,
                             key.substring(at + 1), null));
                 }
@@ -191,14 +212,19 @@ public final class MarketplaceRegistrations {
         });
     }
 
-    /** The entries of one Codex {@code config.toml}, wherever it lives. */
+    /** A Claude {@code enabledPlugins} value that switches the plugin off. */
+    private static boolean disables(JsonNode value) {
+        return value != null && value.isBoolean() && !value.booleanValue();
+    }
+
+    /** The entries of one Codex {@code config.toml}, wherever it lives; disabled plugins are not enablements. */
     public static List<Entry> readCodexFile(Path file) {
         List<Entry> out = new ArrayList<>();
-        readCodex(file, out);
+        readCodex(file, out, false);
         return out;
     }
 
-    private static void readCodex(Path file, List<Entry> out) {
+    private static void readCodex(Path file, List<Entry> out, boolean withDisabled) {
         if (!Files.isRegularFile(file)) return;
         TomlParseResult parsed;
         try {
@@ -219,6 +245,10 @@ public final class MarketplaceRegistrations {
             for (String key : plugins.keySet()) {
                 int at = key.lastIndexOf('@');
                 if (at <= 0 || at == key.length() - 1) continue;
+                if (!withDisabled) {
+                    TomlTable t = plugins.getTable(List.of(key));
+                    if (t != null && Boolean.FALSE.equals(t.getBoolean("enabled"))) continue;
+                }
                 out.add(new Entry(Agent.CODEX, file, Section.CODEX_PLUGINS, key, key.substring(at + 1), null));
             }
         }
@@ -477,6 +507,280 @@ public final class MarketplaceRegistrations {
         return written;
     }
 
+    // ------------------------------------------------ enabling and disabling
+
+    /**
+     * The value of every {@code <plugin>@<marketplace>} key in a Claude settings
+     * file's {@code enabledPlugins}: true unless the value is the literal
+     * {@code false}. Empty when the file is absent or unreadable.
+     */
+    public static Map<String, Boolean> claudeEnabledPlugins(Path settings) {
+        Map<String, Boolean> out = new java.util.LinkedHashMap<>();
+        readJson(settings).ifPresent(root -> {
+            JsonNode enabled = root.path("enabledPlugins");
+            if (!enabled.isObject()) return;
+            enabled.fields().forEachRemaining(f -> {
+                int at = f.getKey().lastIndexOf('@');
+                if (at <= 0 || at == f.getKey().length() - 1) return;
+                out.put(f.getKey(), !disables(f.getValue()));
+            });
+        });
+        return out;
+    }
+
+    /**
+     * Set {@code enabledPlugins[key]} to {@code value} in an EXISTING Claude
+     * settings file. A missing or unreadable file is left alone: creating one is
+     * a statement about a checkout nothing here has the standing to make.
+     *
+     * @return true when the file was written
+     */
+    public static boolean setClaudeEnabled(Path settings, String key, boolean value) throws IOException {
+        if (!(readJson(settings).orElse(null) instanceof ObjectNode root)) return false;
+        ObjectNode enabled = root.path("enabledPlugins") instanceof ObjectNode o
+                ? o : root.putObject("enabledPlugins");
+        JsonNode had = enabled.get(key);
+        if (had != null && had.isBoolean() && had.booleanValue() == value) return false;
+        enabled.put(key, value);
+        writeJsonFile(settings, root);
+        return true;
+    }
+
+    /** Remove {@code enabledPlugins[key]} only while its value is the literal {@code false}. */
+    public static boolean removeClaudeDisabled(Path settings, String key) throws IOException {
+        if (!(readJson(settings).orElse(null) instanceof ObjectNode root)) return false;
+        if (!(root.path("enabledPlugins") instanceof ObjectNode enabled)) return false;
+        if (!disables(enabled.get(key))) return false;
+        enabled.remove(key);
+        writeJsonFile(settings, root);
+        return true;
+    }
+
+    /**
+     * {@code [plugins."<plugin>@<marketplace>"]} of one Codex config, each mapped
+     * to its {@code enabled} value (true when the table does not say).
+     */
+    public static Map<String, Boolean> codexPlugins(Path config) {
+        Map<String, Boolean> out = new java.util.LinkedHashMap<>();
+        TomlTable plugins = parseToml(config).map(p -> p.getTable("plugins")).orElse(null);
+        if (plugins == null) return out;
+        for (String key : plugins.keySet()) {
+            int at = key.lastIndexOf('@');
+            if (at <= 0 || at == key.length() - 1) continue;
+            TomlTable t = plugins.getTable(List.of(key));
+            out.put(key, t == null || !Boolean.FALSE.equals(t.getBoolean("enabled")));
+        }
+        return out;
+    }
+
+    /** {@code [marketplaces.<name>] source} of one Codex config. */
+    public static Map<String, String> codexMarketplaces(Path config) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        TomlTable marketplaces = parseToml(config).map(p -> p.getTable("marketplaces")).orElse(null);
+        if (marketplaces == null) return out;
+        for (String name : marketplaces.keySet()) {
+            TomlTable t = marketplaces.getTable(List.of(name));
+            out.put(name, t == null ? null : t.getString("source"));
+        }
+        return out;
+    }
+
+    private static Optional<TomlParseResult> parseToml(Path file) {
+        if (file == null || !Files.isRegularFile(file)) return Optional.empty();
+        try {
+            return Optional.of(Toml.parse(Files.readString(file, StandardCharsets.UTF_8)));
+        } catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Set {@code enabled} in {@code [plugins."<key>"]} of an EXISTING Codex
+     * config, appending the table when it is absent. Edited as text, like every
+     * other write to that file.
+     *
+     * @return true when the file was written
+     */
+    public static boolean setCodexEnabled(Path config, String key, boolean value) throws IOException {
+        if (!Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS)) return false;
+        String text = Files.readString(config, StandardCharsets.UTF_8);
+        String edited = setTableBoolean(text, "plugins", key, "enabled", value);
+        if (edited.equals(text)) return false;
+        writeAtomically(config, edited);
+        return true;
+    }
+
+    /**
+     * Take {@code enabled} out of {@code [plugins."<key>"]}, only while it says
+     * {@code enabled = false}; the table header goes too when nothing is left
+     * under it.
+     *
+     * <p>MRC-25 (#513, MRC-23-DF-10): this used to cut the whole table, its
+     * sub-tables with it. The home wrote one line there; any other line, comment
+     * or sub-table is the operator's and stays.
+     */
+    public static boolean removeCodexDisabled(Path config, String key) throws IOException {
+        if (!Boolean.FALSE.equals(codexPlugins(config).get(key))) return false;
+        String text = Files.readString(config, StandardCharsets.UTF_8);
+        String edited = removeTableKey(text, "plugins", key, "enabled");
+        if (edited.equals(text)) return false;
+        writeAtomically(config, edited);
+        return true;
+    }
+
+    /**
+     * {@code text} without the {@code <name> = ...} line of {@code [<table>."<key>"]}
+     * (bare or quoted key). When the table then holds no line but blanks, its
+     * header goes too, with the blank lines before the next table; its
+     * sub-tables are never touched. Every other byte is kept.
+     */
+    static String removeTableKey(String text, String table, String key, String name) {
+        String[] lines = text.split("\n", -1);
+        int header = -1;
+        for (int i = 0; i < lines.length; i++) {
+            String t = lines[i].strip();
+            if (t.startsWith("[") && !t.startsWith("[[") && namesExactTable(t, table, key)) {
+                header = i;
+                break;
+            }
+        }
+        if (header < 0) return text;
+        int end = lines.length;
+        for (int i = header + 1; i < lines.length; i++) {
+            if (lines[i].strip().startsWith("[")) {
+                end = i;
+                break;
+            }
+        }
+        java.util.regex.Pattern assignment =
+                java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(name) + "\\s*=.*");
+        int at = -1;
+        boolean othersRemain = false;
+        for (int i = header + 1; i < end; i++) {
+            String t = lines[i].strip();
+            if (at < 0 && assignment.matcher(t).matches()) at = i;
+            else if (!t.isEmpty()) othersRemain = true;
+        }
+        if (at < 0) return text;
+        List<String> kept = new ArrayList<>(List.of(lines));
+        if (othersRemain) {
+            kept.remove(at);
+        } else {
+            // The header and everything through the line before the next
+            // table: the key and the blank separator that went with it.
+            for (int i = end - 1; i >= header; i--) kept.remove(i);
+        }
+        String result = String.join("\n", kept);
+        if (!othersRemain) {
+            result = result.replaceAll("\n{3,}", "\n\n");
+            if (text.endsWith("\n")) result = result.replaceAll("\n+$", "") + "\n";
+        }
+        return result;
+    }
+
+    /** {@code text} with {@code <name> = <value>} in {@code [<table>."<key>"]}, the table appended when absent. */
+    static String setTableBoolean(String text, String table, String key, String name, boolean value) {
+        String assignment = name + " = " + value;
+        String[] lines = text.split("\n", -1);
+        int header = -1;
+        for (int i = 0; i < lines.length; i++) {
+            String t = lines[i].strip();
+            if (t.startsWith("[") && !t.startsWith("[[") && namesExactTable(t, table, key)) {
+                header = i;
+                break;
+            }
+        }
+        if (header < 0) {
+            String sep = text.isEmpty() || text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
+            return text + sep + "[" + table + ".\"" + key + "\"]\n" + assignment + "\n";
+        }
+        int end = lines.length;
+        for (int i = header + 1; i < lines.length; i++) {
+            if (lines[i].strip().startsWith("[")) {
+                end = i;
+                break;
+            }
+        }
+        boolean replaced = false;
+        for (int i = header + 1; i < end; i++) {
+            if (lines[i].strip().matches(java.util.regex.Pattern.quote(name) + "\\s*=.*")) {
+                lines[i] = assignment;
+                replaced = true;
+                break;
+            }
+        }
+        StringBuilder out = new StringBuilder(text.length() + assignment.length() + 1);
+        for (int i = 0; i < lines.length; i++) {
+            out.append(lines[i]);
+            if (i == header && !replaced) out.append('\n').append(assignment);
+            if (i < lines.length - 1) out.append('\n');
+        }
+        return out.toString();
+    }
+
+    // ----------------------------------------------- Codex hook trust state
+
+    /**
+     * The plugin keys ({@code <plugin>@<marketplace>}) that have at least one
+     * {@code [hooks.state."<plugin>@<marketplace>:<file>:<event>:<i>:<j>"]} table
+     * in one Codex config. Codex records there, per hook, the hash it trusted and
+     * whether the hook is switched on (measured on codex-cli 0.169); the entry
+     * outlives the plugin it names (#460).
+     */
+    public static List<String> codexHookStatePlugins(Path config) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (config == null || !Files.isRegularFile(config)) return List.of();
+        String text;
+        try {
+            text = Files.readString(config, StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            return List.of();
+        }
+        for (String line : text.split("\n", -1)) {
+            String plugin = hookStatePlugin(line.strip());
+            if (plugin != null) out.add(plugin);
+        }
+        return List.copyOf(out);
+    }
+
+    /** Cut every {@code [hooks.state."<pluginKey>:..."]} table from one Codex config; returns how many. */
+    public static int removeCodexHookState(Path config, String pluginKey) throws IOException {
+        if (!Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS)) return 0;
+        String text = Files.readString(config, StandardCharsets.UTF_8);
+        String[] lines = text.split("\n", -1);
+        StringBuilder out = new StringBuilder(text.length());
+        boolean cutting = false;
+        int cut = 0;
+        for (int i = 0; i < lines.length; i++) {
+            String trimmed = lines[i].strip();
+            if (trimmed.startsWith("[")) {
+                cutting = pluginKey.equals(hookStatePlugin(trimmed));
+                if (cutting) cut++;
+            }
+            if (cutting) continue;
+            out.append(lines[i]);
+            if (i < lines.length - 1) out.append('\n');
+        }
+        if (cut == 0) return 0;
+        String result = out.toString().replaceAll("\n{3,}", "\n\n");
+        if (text.endsWith("\n")) result = result.replaceAll("\n+$", "") + "\n";
+        writeAtomically(config, result);
+        return cut;
+    }
+
+    /** The {@code <plugin>@<marketplace>} a {@code [hooks.state."..."]} header names, or null. */
+    private static String hookStatePlugin(String header) {
+        if (!header.startsWith("[") || header.startsWith("[[")) return null;
+        String inner = header.replaceFirst("^\\[", "").replaceFirst("\\]\\s*(#.*)?$", "").strip();
+        String prefix = "hooks.state.\"";
+        if (!inner.startsWith(prefix) || !inner.endsWith("\"")) return null;
+        String key = inner.substring(prefix.length(), inner.length() - 1);
+        int colon = key.indexOf(':');
+        String plugin = colon < 0 ? key : key.substring(0, colon);
+        int at = plugin.lastIndexOf('@');
+        return at <= 0 || at == plugin.length() - 1 ? null : plugin;
+    }
+
     private static ObjectNode containerOf(ObjectNode root, Section section) {
         return switch (section) {
             case KNOWN_MARKETPLACES -> root;
@@ -647,14 +951,18 @@ public final class MarketplaceRegistrations {
         return false;
     }
 
+    /** {@link #namesTable} without the sub-tables: the header is exactly {@code [<table>.<key>]}. */
+    private static boolean namesExactTable(String header, String table, String key) {
+        String inner = header.replaceFirst("^\\[+", "").replaceFirst("\\]+\\s*(#.*)?$", "").strip();
+        return inner.equals(table + "." + key) || inner.equals(table + ".\"" + key + "\"");
+    }
+
+    /**
+     * MRC-23 (#508, review #481-4): a settings file that is a symbolic link (a
+     * checkout sharing one file) is written through to its target; the link
+     * is never replaced by a private copy.
+     */
     private static void writeAtomically(Path file, String content) throws IOException {
-        Path tmp = file.resolveSibling(file.getFileName() + ".skill-manager-tmp");
-        Files.writeString(tmp, content, StandardCharsets.UTF_8);
-        try {
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException atomicUnsupported) {
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        }
+        dev.skillmanager.shared.util.Fs.writeAtomically(file, content);
     }
 }

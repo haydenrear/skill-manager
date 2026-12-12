@@ -1,0 +1,2068 @@
+# Bug attribution -- epic monorepo-cache (#463), machine-readable rows.
+#
+# Schema: spec-double-2 references/bug_attribution.md (CATCH section 4, origin/channel/effect 4.3,
+# instrument defects 6a, BLIND section 6) with the fields skt's regression agent writes
+# (skt references/regression-agent.md: origin, area, effect, fix, pinned_by, introduced_by).
+# The prose reading is README.md beside this file; step-size.md is its section 5 alone.
+#
+# WHERE THESE ROWS BELONG. specs/deferred_findings.yaml does not exist on main, so the rows live in the
+# epic's results, as earlier epics' did (results/epic-honest-pins/attribution/). Full finding text stays in
+# ../deferred/<ticket>.yaml, ../review/pr-<n>.review.json and <git common dir>/skt-regress/. Nothing there
+# was edited and no disposition was recorded with `skt agent dispose`: README.md lists the proposals.
+#
+# Ids are kept where a row was absorbed: REVIEW-<attempt>-<n> and REGRESS-<id>-<attempt>-<n> are skt's.
+# `introduced_by` is this record's own trace (git log -S, the PR that added the file, CI job logs); the
+# evidence is in `introduced_evidence`. It replaces the small-model rows' introduced_by, which was null on
+# 11 of 14 rows. `distance` counts merges into the epic branch between the introducing merge and the stage
+# that found the defect (the model pass counts as one). `counted: false` marks a refuted finding, a
+# duplicate of another row, or an uninvestigated aside: kept, not counted.
+# `anchor` (a TLA+ action, bug_attribution.md 7a) was not assigned in this pass: UNDECIDED for every row.
+# Paths: `~` is the operator's home, `<worktree>` the epic worktree.
+
+meta:
+  epic: monorepo-cache
+  epic_issue: 463
+  base: 15476a04
+  head: 7d8a01dc
+  written: "2026-12-08"
+  step: epic
+  anchor: UNDECIDED
+  merge_order:
+    - {position: 1, ticket: "MRC-1", pr: 480}
+    - {position: 2, ticket: "MRC-2", pr: 479}
+    - {position: 3, ticket: "MRC-3", pr: 482}
+    - {position: 4, ticket: "MRC-4", pr: 481}
+    - {position: 5, ticket: "MRC-5", pr: 484}
+    - {position: 6, ticket: "MRC-6", pr: 483}
+    - {position: 7, ticket: "MRC-8", pr: 485}
+    - {position: 8, ticket: "MRC-7", pr: 486}
+    - {position: 9, ticket: "MRC-10", pr: 487}
+    - {position: 10, ticket: "MRC-9", pr: 488}
+    - {position: 11, ticket: "MRC-12", pr: 489}
+    - {position: 12, ticket: "MRC-13", pr: 490}
+    - {position: 13, ticket: "MRC-11", pr: 491}
+    - {position: 14, ticket: "MRC-14", pr: 492}
+    - {position: 15, ticket: "MRC-16", pr: 494}
+    - {position: 16, ticket: "MRC-15", pr: 495}
+    - {position: 17, ticket: "model-pass", pr: 497}
+    - {position: 18, ticket: "MRC-17", pr: 498}
+    - {position: 19, ticket: "MRC-18", pr: 501}
+    - {position: 20, ticket: "PR-502", pr: 502}
+  manual_acceptance: "PLACEHOLDER: results/epic-monorepo-cache/manual-acceptance/ had not landed when this was written; no manual-pass row exists yet"
+  conservation: >
+    First anchoring pass for this epic. No source row was dropped. Three review findings are one row each
+    with a ledger finding they restate (duplicate_of); REGRESS-early-w3-1-1, REGRESS-w6-2-6 and MRC-18's
+    ticket-lifecycle red are one row (DEF-EPIC-005); REGRESS-w6-2-1 restates REGRESS-w6-1-1 and -1-2;
+    REGRESS-w6-2-4 and -2-7 restate REGRESS-early-w3-1-2 and -1-3.
+
+findings:
+  - id: "REVIEW-5af03vkn-1"
+    title: "a deferred cache class returns SKIPPED before the moved-pin check, so a moved pin is recorded over the old install"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-485 #1 (confirmed-fixed)"
+    introduced_by: "MRC-8"
+    introduced_pr: 485
+    introduced_evidence: "hunk of PR #485's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "5a919320"
+    earliest_catch: "an integration graph across both tickets; earliest at the first boundary after the second merged (the guard is honest-pins' pinMovedSince, epic #411)"
+    distance: 9
+    built_on: "no later ticket changed it; 9 merges on top"
+    pinned_by: "src/test/java/dev/skillmanager/cli/installer/CliPinTest (MRC-17: a deferred class does not let a moved pin be recorded)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-5af03vkn-2"
+    title: "home clone drops any link at a class-tree path of the source, declared or not, without a word"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-485 #2 (confirmed-fixed)"
+    introduced_by: "MRC-8"
+    introduced_pr: 485
+    introduced_evidence: "hunk of PR #485's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "afbf379f"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 9
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/store/CloneCacheProfileTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-5af03vkn-3"
+    title: "home clone --cache-profile cheap is recorded for a copy that has no parent"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-485 #3 (confirmed-fixed)"
+    introduced_by: "MRC-8"
+    introduced_pr: 485
+    introduced_evidence: "hunk of PR #485's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "afbf379f"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 9
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/commands/CacheCommandTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-vuyxxvcc-1"
+    title: "shared-store materialize deletes each old output before moving the new one in; a failure part way leaves a half-swapped home"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-486 #1 (confirmed-fixed)"
+    introduced_by: "MRC-7"
+    introduced_pr: 486
+    introduced_evidence: "hunk of PR #486's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 8
+    built_on: "yes: MRC-9 (uv/npm) and MRC-11 (cache apply) call the same materialize"
+    pinned_by: "src/test/java/dev/skillmanager/store/SharedStoreTest (a swap that fails on the second output puts the first back)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-vuyxxvcc-2"
+    title: "text re-anchoring is a raw substring replace with no path boundary, so a sibling directory's path is rewritten"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-486 #2 (confirmed-fixed)"
+    introduced_by: "MRC-7"
+    introduced_pr: 486
+    introduced_evidence: "hunk of PR #486's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 8
+    built_on: "yes: every later shared class re-anchors through it"
+    pinned_by: "src/test/java/dev/skillmanager/store/SharedStoreTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-vuyxxvcc-3"
+    title: "text files over 8 MiB are copied without re-anchoring and without a check"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful on the diff, stale on the tree: the reviewer read PR #486's diff five merges after MRC-11 fixed it"
+    area: "pr-486 #3 (already-fixed)"
+    introduced_by: "MRC-7"
+    introduced_pr: 486
+    introduced_evidence: "hunk of PR #486's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "MRC-11 (already fixed when reviewed)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 8
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/store/SharedStoreTest (existing MRC-11 case)"
+    duplicate_of: "MRC-9-DF-03"
+    counted: false
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-vuyxxvcc-4"
+    title: "a private re-run that fails over a materialized tree leaves a claim on the store entry"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-486 #4 (confirmed-fixed)"
+    introduced_by: "MRC-7"
+    introduced_pr: 486
+    introduced_evidence: "hunk of PR #486's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "afbf379f"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 8
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/cli/installer/SkillScriptSharedStoreTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-vuyxxvcc-5"
+    title: "the store key is computed over the live unit root, which the build then writes into (*.egg-info), so the key moves"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-486 #5 (confirmed-fixed)"
+    introduced_by: "MRC-7"
+    introduced_pr: 486
+    introduced_evidence: "hunk of PR #486's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "afbf379f"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 8
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/cli/installer/SkillScriptSharedStoreTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-vuyxxvcc-6"
+    title: "materialize removes whatever stands at an output path, including content this home did not materialize"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-486 #6 (confirmed-fixed)"
+    introduced_by: "MRC-7"
+    introduced_pr: 486
+    introduced_evidence: "hunk of PR #486's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 8
+    built_on: "yes: MRC-9 and MRC-11 call the same materialize"
+    pinned_by: "src/test/java/dev/skillmanager/store/SharedStoreTest (content this home did not materialize is kept aside)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-8iw2_xqs-1"
+    title: "the store-removal effect can delete a mono-repo's whole checkout; the guard is only in the commands"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-487 #1 (confirmed-fixed)"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "hunk of PR #487's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 7
+    built_on: "yes: MRC-12 built the custody rules beside it without closing this path"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoSyncPublishTest (the store-removal effect never deletes a mono-repo's checkout)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-8iw2_xqs-2"
+    title: "a member plugin that does not hold its flat name is registered with a harness under that name"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-487 #2 (confirmed-fixed)"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "hunk of PR #487's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "666b92cd"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 7
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoInstallTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-8iw2_xqs-3"
+    title: "a member install that fails is rolled back only in part: records, checkout and git worktree stay"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-487 #3 (confirmed-fixed)"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "hunk of PR #487's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "666b92cd; the kept partial result is DEF-MRC17-004 (open)"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 7
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoInstallTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-xbkjpfvl-1"
+    title: "REFUTED: shared npm prunes a package's dependencies"
+    repo: skill-manager
+    kind: "product"
+    severity: "none (not a defect)"
+    channel: independent-review
+    effect: "reviewer error: npm nests dependencies under the package; refuted by a live run with rimraf's 41 dependencies"
+    area: "pr-488 #1 (refuted)"
+    introduced_by: "MRC-9"
+    introduced_pr: 488
+    introduced_evidence: "hunk of PR #488's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe (hardening only)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 6
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/cli/installer/SharedUvNpmStoreTest; live-npm.txt"
+    counted: false
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-xbkjpfvl-2"
+    title: "a shared skill-script build reads the building home's tools/, and the entry's key does not cover what it read"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-488 #2 (deferred)"
+    introduced_by: "MRC-9"
+    introduced_pr: 488
+    introduced_evidence: "hunk of PR #488's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "open: DEF-MRC17-001 (design decision)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 6
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-1"
+    title: "a checkout that is not a readable git repository passes every custody check and is deleted"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-489 #1 (confirmed-fixed)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 5
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoSyncPublishTest (not a readable git repository is refused, not deleted)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-2"
+    title: "custody counts tracked and untracked files only; an ignored file somebody wrote is deleted with the worktree"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-489 #2 (confirmed-fixed)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 5
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoSyncPublishTest (an ignored file somebody wrote keeps the worktree)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-3"
+    title: "a member that cannot be unprojected is skipped and the repository's records are dropped anyway"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-489 #3 (confirmed-fixed)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "666b92cd"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 5
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoSyncPublishTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-4"
+    title: "home sync --to <project> merges into the developer's own PROJECT checkout"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-489 #4 (deferred)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "open: DEF-MRC17-002 (design decision; today's behaviour pinned in 666b92cd)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 5
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoSyncPublishTest (pin)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-5"
+    title: "a home that links a mono-repo leaves no record, so the primary clone can be removed under it"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful; the ticket had recorded it itself and left it"
+    area: "pr-489 #5 (confirmed-fixed)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "666b92cd"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 5
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoInstallTest (the primary clone is not removed while a home in no registry links to it)"
+    duplicate_of: "DEF-MRC12-002"
+    counted: false
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-6"
+    title: "a PROJECT-held repository is restated while sync resolves its targets, outside the program and its rollback"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-489 #6 (deferred)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "open: DEF-MRC17-003 (needs a new sync target kind)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 5
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-7"
+    title: "publish commits and restates every member record before the push; a rejected push leaves records naming an unpublished commit"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-489 #7 (confirmed-fixed)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "666b92cd"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 5
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoSyncPublishTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-be7kuo4r-8"
+    title: "after a manifest refusal the record is rewritten to the old commit while the checkout stays at the new one"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-489 #8 (confirmed-fixed)"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "hunk of PR #489's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "666b92cd"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 5
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoSyncPublishTest (repo show reports records that name another commit)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-hkhc5v67-1"
+    title: "repo provision --cache link writes link into a home that has no parent"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-490 #1 (confirmed-fixed)"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "hunk of PR #490's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 4
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoBuildTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-hkhc5v67-2"
+    title: "--fix writes the workspace file before it checks the result, and inserts at the wrong indent"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-490 #2 (confirmed-fixed)"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "hunk of PR #490's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 4
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoBuildTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-hkhc5v67-3"
+    title: "one cli-lock row for the runner although each mono-repo pins its own version"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-490 #3 (confirmed-fixed)"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "hunk of PR #490's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 4
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoBuildTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-hkhc5v67-4"
+    title: "runner steps run after a failed or rolled-back build program"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-490 #4 (confirmed-fixed)"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "hunk of PR #490's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 4
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoBuildTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-hkhc5v67-5"
+    title: "placing the runner store discards a checkout entry that differs from the store's copy, on a name match"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-490 #5 (confirmed-fixed)"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "hunk of PR #490's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 4
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoBuildTest (placing the store keeps a checkout entry that differs)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-hkhc5v67-6"
+    title: "every artifact list, repo show and repo env spawns the runner (5 spawns where 1); a hanging runner hangs a read"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-490 #6 (confirmed-fixed)"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "hunk of PR #490's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 4
+    built_on: "yes: MRC-14 added a call on every checkout move (REVIEW-ua6s9qh9-2)"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoBuildTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-hkhc5v67-7"
+    title: "the build nodes pass when provisioning fails with any of about 17 network-looking strings"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "vacuous green"
+    channel: independent-review
+    effect: "false green"
+    area: "pr-490 #7 (confirmed-fixed)"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "hunk of PR #490's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "943ebe1a"
+    earliest_catch: "independent review of the ticket's merge, run at the merge (a first run would have been green: the skip branch is the defect)"
+    distance: 4
+    built_on: "not established"
+    pinned_by: "mono.repo.build.* and agentic.cache.mono.repo.build fail as NOT RUN unless MONO_REPO_BUILD_OFFLINE_OK=1"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-lrn0efki-1"
+    title: "cache apply removes a tree when the parent's differs, on a matching lock fingerprint alone"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-491 #1 (confirmed-fixed)"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "hunk of PR #491's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 3
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/policy/CacheApplyReportTest; tier1-red-on-base.txt"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-lrn0efki-2"
+    title: "a file added inside a claimed skill-script tree is not seen as unattributed, and goes with the tree"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-491 #2 (confirmed-fixed)"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "hunk of PR #491's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 3
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/policy/CacheApplyReportTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-lrn0efki-3"
+    title: "private -> shared publishes a locally modified tree into the shared store under the install's key"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-491 #3 (confirmed-fixed)"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "hunk of PR #491's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a data-loss checklist at the ticket (every delete or move path names what proves the tree is not unique), else review at the merge"
+    distance: 3
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/policy/CacheApplyReportTest (a locally modified tree is kept private, never published)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-lrn0efki-4"
+    title: "a materialized copy of an older store entry is called in sync on a slot-name match"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-491 #4 (confirmed-fixed)"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "hunk of PR #491's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 3
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/policy/CacheApplyReportTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-lrn0efki-5"
+    title: "the transaction commit runs outside the rollback, so a failed discard undoes or misreports an applied class"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-491 #5 (confirmed-fixed)"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "hunk of PR #491's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe"
+    earliest_catch: "a failure-path unit test at the ticket (the step after the one that fails), else review at the merge"
+    distance: 3
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/policy/CacheApplyReportTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-lrn0efki-6"
+    title: "REFUTED: cache apply is classed READ although it writes"
+    repo: skill-manager
+    kind: "product"
+    severity: "none (not a defect)"
+    channel: independent-review
+    effect: "reviewer error: READ in that table means does-not-scaffold"
+    area: "pr-491 #6 (refuted)"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "hunk of PR #491's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "9206e9fe (pin only)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 3
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/policy/CacheApplyReportTest (cache apply is no scaffolder)"
+    counted: false
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-ua6s9qh9-1"
+    title: "home verify excuses the whole derived file once it names the parent's clone, so any other leak in it passes"
+    repo: skill-manager
+    kind: "product"
+    severity: "vacuous green"
+    channel: independent-review
+    effect: "false green in a product check"
+    area: "pr-492 #1 (confirmed-fixed)"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    introduced_evidence: "hunk of PR #492's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "afbf379f; residue DEF-MRC17-009 (open)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 2
+    built_on: "yes: it is the over-broad half of DEF-MRC14-004's in-ticket fix; narrowing it broke mono.repo.worktree.home (MRC17-G2)"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoDerivedDataTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-ua6s9qh9-2"
+    title: "every checkout move now spawns the pinned runner to rewrite the derived file"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-492 #2 (confirmed-fixed)"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    introduced_evidence: "hunk of PR #492's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "an integration graph across both tickets; earliest at the first boundary after the second merged"
+    distance: 2
+    built_on: "it is itself MRC-14 building on MRC-13's unbounded target read (REVIEW-hkhc5v67-6)"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoBuildTest (the two target-list tests)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-ua6s9qh9-3"
+    title: "mono.repo.skt.status passes without running skt status when the plugin is absent"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "vacuous green"
+    channel: independent-review
+    effect: "false green"
+    area: "pr-492 #3 (confirmed-fixed)"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    introduced_evidence: "hunk of PR #492's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "943ebe1a"
+    earliest_catch: "independent review of the ticket's merge, run at the merge (a first run on this host was green; on a host without the plugin it was green and blind)"
+    distance: 2
+    built_on: "yes: the fix turned it red on CI and hid a second node defect behind it (CI-SKT-STATUS-NOT-RUN)"
+    pinned_by: "mono.repo.skt.status: skt_status_was_run_against_this_home"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-ua6s9qh9-4"
+    title: "[agent] paths are checked lexically; a link out of the checkout passes and is shown"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-492 #4 (confirmed-fixed)"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    introduced_evidence: "hunk of PR #492's own diff (review base..head is that merge)"
+    found_by: "independent review"
+    fix: "db7c2dae"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 2
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/monorepo/MonoRepoDerivedDataTest"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-gxejvsc8-1"
+    title: "home repair's orphaned-record check lists only installed/*.projections.json, not a mono-repo member's ledger"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-494 #1 (confirmed-fixed)"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "the check is OHV-2's (afaabc8d, 2026-09-13); the member ledger path it does not list is MRC-10's (#487). The reviewer met it in #494 because MRC-16 fixed three sibling readers there"
+    found_by: "independent review"
+    fix: "afbf379f"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 7
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/store/DamagedHomeIsRepairableTest"
+    duplicate_of: "DEF-MRC16-003"
+    counted: false
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-gxejvsc8-2"
+    title: "the graph fixture derives agent directories from the store's parent, so a home directly under the operator's home would write there"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "unsafe fixture; never observed to write"
+    area: "pr-494 #2 (confirmed-fixed)"
+    introduced_by: "MRC-16"
+    introduced_pr: 494
+    introduced_evidence: "introduced by MRC-16's fixture fix 5918a291 (#494)"
+    found_by: "independent review"
+    fix: "943ebe1a"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 1
+    built_on: "not established"
+    pinned_by: "MonoRepoSupport.guardedAgentRoot refuses a home under the operator's home directory"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-gxejvsc8-3"
+    title: "BindingStore.ledgerFiles swallows every IOException; the clone's 'could not list' warning is gone"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: independent-review
+    effect: "faithful"
+    area: "pr-494 #3 (confirmed-fixed)"
+    introduced_by: "MRC-16"
+    introduced_pr: 494
+    introduced_evidence: "git log -S ledgerFiles: cf4a1681 (MRC-16) added it"
+    found_by: "independent review"
+    fix: "afbf379f"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 1
+    built_on: "not established"
+    pinned_by: "src/test/java/dev/skillmanager/store/HomeCloneTest (a ledger directory that cannot be listed is named)"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REVIEW-gxejvsc8-4"
+    title: "the mono.repo.installed control now passes on any not_a_home refusal, including a misconfigured home"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "vacuous green"
+    channel: independent-review
+    effect: "false green"
+    area: "pr-494 #4 (confirmed-fixed)"
+    introduced_by: "regress-w6 (small-model fix)"
+    introduced_pr: null
+    introduced_evidence: "git log -S refusedNotAHome: 71b6bea9 'regress: mono.repo.installed control accepts not_a_home', the regression agent's own fix commit, merged through #494"
+    found_by: "independent review"
+    fix: "943ebe1a"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: null
+    built_on: "not established"
+    pinned_by: "mono.repo.installed: the control also requires no installed/, repos/ or units.lock.toml"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-1-1"
+    title: "mono.repo.installed control read `repo list` on a directory that was not yet a home"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    area: "graph node written and never run"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "node file added by MRC-10 (#487); the not_a_home refusal is MRC-10's too (2a80cbd3). The small-model row's introduced_by was right; skt marked it unverified because it looks for a change to the node's sources and the node was new"
+    found_by: "regression agent"
+    fix: "71b6bea9 (then tightened in 943ebe1a)"
+    earliest_catch: "running the ticket's own new graph node once"
+    distance: 4
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-1-2"
+    title: "mono.repo.installed counted the projection ledger as a member record"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    area: "graph node written and never run"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "node file added by MRC-10 (#487)"
+    found_by: "regression agent"
+    fix: "71b6bea9"
+    earliest_catch: "running the ticket's own new graph node once"
+    distance: 4
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-2-2"
+    title: "every home the mono-repo graph drives wrote one shared agent directory, so another home's install re-pointed the link the node read"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    area: "graph fixture (MonoRepoSupport) written and never run"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "MonoRepoSupport.java added by MRC-10 (#487). Small-model row: origin unknown, introduced_by null"
+    found_by: "regression agent"
+    fix: "5918a291 (MRC-16)"
+    earliest_catch: "running the ticket's own new graph node once"
+    distance: 4
+    built_on: "yes: MRC-12, MRC-13 and MRC-14 added ten nodes on the same fixture"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-2-3"
+    title: "home clone did not re-anchor a mono-repo member's projection ledger, then refused its own copy (SOURCE_AGENT_HOME)"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: test-graph
+    effect: "faithful"
+    area: "BindingStore / HomeCloner listing installed/*.projections.json only"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    introduced_evidence: "the member ledger path installed/<repo>/<unit>.projections.json is MRC-10's (#487); the three single-level readers predate the epic. Small-model row: introduced_by null"
+    found_by: "regression agent"
+    fix: "cf4a1681 (MRC-16); siblings in afbf379f (MRC-17)"
+    earliest_catch: "a graph for the touched area, run at the ticket (home-clone over a mono-repo home), or running the ticket's own new graph node once"
+    distance: 4
+    built_on: "yes: MRC-12, MRC-13, MRC-14 each drive mono-repo homes; fixed in three bites (cf4a1681, 8d9019a5, afbf379f)"
+    pinned_by: "store/HomeCloneTest (a mono-repo member's ledger is re-anchored like any other); agentic.cache.mono.repo.build"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-early-w3-1-2"
+    title: "onboarding.bootstrapped required the clone to hold exactly the source's units; bootstrap-home.sh now installs the manifest-declared one too"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red; 16 nodes skipped behind it"
+    area: "skill-manager graph did not follow a plugin change"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "DEF-EPIC-003: node source identical to main. The small-model row said origin product; the fix went into the node"
+    found_by: "regression agent"
+    fix: "540f94ed (regress/w6)"
+    earliest_catch: "not catchable at the ticket (external or environment): the node went stale on plugin #290 (1ff6a32e, 2026-12-05), two days before dispatch; a main-branch sweep would have shown it"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-early-w3-1-3"
+    title: "sync.settles.scaffold.tree.does.not.strand.baseline returned a bare pass, which the SDK now refuses"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    area: "skill-manager graph did not follow a plugin SDK change"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "DEF-EPIC-004"
+    found_by: "regression agent"
+    fix: "dd70748e (regress/w6)"
+    earliest_catch: "not catchable at the ticket (external or environment): the SDK rule is plugin 3cb94ec4 (2026-11-11); identical on main"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC16-HOME-INTEGRITY-BARE-PASS"
+    title: "home.integrity.parent.survives.child.build returned a bare pass (same family as the row above)"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "node added cb885f7e (2026-08-21)"
+    found_by: "first graph run (MRC-16)"
+    fix: "5e7c89f8"
+    earliest_catch: "not catchable at the ticket (external or environment): same plugin SDK rule; second occurrence of the family"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-2-8"
+    title: "home.clone.toolchains.reprovisionable counted cache/applied-shape.json as toolchain content"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    area: "existing node made stale by a product change"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "git log -S applied-shape.json: first in src/main at #491 (MRC-11). home-clone passed in early-w3 at MRC-1..8 and failed in w6 at de49a704, the commit that records MRC-11's merge"
+    found_by: "regression agent"
+    fix: "a1a89925 (regress/w6)"
+    earliest_catch: "a graph for the touched area, run at the ticket (home-clone is the graph for what MRC-11 changed)"
+    distance: 0
+    built_on: "the record is MRC-11's fix for MRC-8-DF-02"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-2-9"
+    title: "lazy.clone.declares.without.building counted cache/applied-shape.json as a built cache tree"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    area: "existing node made stale by a product change"
+    introduced_by: "MRC-11"
+    introduced_pr: 491
+    introduced_evidence: "same cause as REGRESS-w6-2-8; the agent had spent its 60-line budget and escalated it"
+    found_by: "regression agent"
+    fix: "b37b4c5b (MRC-16)"
+    earliest_catch: "a graph for the touched area, run at the ticket (artifact-dag)"
+    distance: 0
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-2-5"
+    title: "onboarding.projections.materialized compared a link target under /private/var with a root under /var"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "what made it newly red was not traced"
+    found_by: "regression agent"
+    fix: "a330d2e2 (MRC-16)"
+    earliest_catch: "not established: the node is 1dbfcc64 (2026-08-01) and sat skipped behind onboarding.bootstrapped in every run this epic kept"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC16-BINDINGS-ORDER"
+    title: "home.clone.works.with.source.renamed read the first row of `bindings list`, which was directory order"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    area: "existing node with a latent order dependence (5ca3cb07, 2026-07-26), exposed by MRC-16's product fix"
+    introduced_by: "MRC-16"
+    introduced_pr: 494
+    found_by: "first graph run (MRC-16)"
+    fix: "8d9019a5"
+    earliest_catch: "caught at the ticket (MRC-16's own sweep, after its fix cf4a1681 sorted the listing)"
+    distance: 0
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC16-WT-SLOW-NOTICE"
+    title: "onboarding.wt.contract.lines counted wt's stderr slow-run notice as a second answer line"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "first graph run (MRC-16)"
+    fix: "f6371084"
+    earliest_catch: "not catchable at the ticket (external or environment): exposed by host load (one-minute load 10 to 43, DEF-MRC16-004)"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC16-001"
+    title: "onboard graph red: deploy-helm's computeq install imports a name opentelemetry-sdk 1.46 removed"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red; the nodes after onboard.completed skipped in every sweep"
+    area: "another repository's dependency bound"
+    introduced_by: "external"
+    introduced_pr: null
+    found_by: "first graph run (MRC-16)"
+    fix: "open"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-EPIC-005"
+    title: "*.global.home.untouched reads the operator's real ~/.claude, which a live agent session moves"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red three times: ticket-lifecycle (early-w3), onboarding (w6-2), ticket-lifecycle (MRC-18 final sweep)"
+    area: "a graph law that reads state outside the sandbox"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "REGRESS-early-w3-1-1, REGRESS-w6-2-6 and MRC-18 part 2 are one row here"
+    found_by: "regression agent"
+    fix: "open (rerun)"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC16-004"
+    title: "several graph nodes are sensitive to host load"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "first graph run (MRC-16)"
+    fix: "open"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    duplicate_of: "MRC16-WT-SLOW-NOTICE"
+    counted: false
+    skill_change: "UNDECIDED"
+  - id: "MRC17-G1"
+    title: "a pruned tree kept its install record (the tree-records MRC-17 added for cache apply)"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: test-graph
+    effect: "faithful"
+    area: "regression in MRC-17's own tier-1 fix 9206e9fe"
+    introduced_by: "MRC-17"
+    introduced_pr: 498
+    found_by: "graphs run by MRC-17 on its own fixes"
+    fix: "1c38677c"
+    earliest_catch: "caught at the ticket (artifact-dag, run by the ticket)"
+    distance: 0
+    built_on: "not established"
+    pinned_by: "artifact-dag"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC17-G2"
+    title: "home clone refused a copy when the shared store stands inside the source home: the derived file's mention of the runner store read as a leak"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: test-graph
+    effect: "faithful"
+    area: "regression in MRC-17's own narrowing of the verify exemption (afbf379f, REVIEW-ua6s9qh9-1)"
+    introduced_by: "MRC-17"
+    introduced_pr: 498
+    found_by: "graphs run by MRC-17 on its own fixes"
+    fix: "ae1f7f9e"
+    earliest_catch: "caught at the ticket (mono-repo, run by the ticket)"
+    distance: 0
+    built_on: "third fix on one seam: DEF-MRC14-004 -> REVIEW-ua6s9qh9-1 -> this"
+    pinned_by: "mono.repo.worktree.home"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC18-001"
+    title: "a toolchain download has no timeout; a stalled connection held `repo provision` for the node's 900 s, twice"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: test-graph
+    effect: "faithful"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "the downloader's 'pm: downloading' line dates from fbac388b (2026-04-22)"
+    found_by: "final sweep (MRC-18)"
+    fix: "open"
+    earliest_catch: "not catchable at the ticket (external or environment) (intermittent network; no fixture)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no stack of the stalled process was captured"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC17-VOLUME-FULL"
+    title: "a mono-repo run in MRC-17 lost its verdict: the host volume filled after fifteen nodes had passed"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: test-graph
+    effect: "no verdict; the sweep ledger could not be written"
+    introduced_by: "external"
+    introduced_pr: null
+    found_by: "graphs run by MRC-17 on its own fixes"
+    fix: "none (rerun)"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "REGRESS-w6-2-E1"
+    title: "the regression agent claimed sync-settles passed; its reports say needs_full_run"
+    repo: skill-manager
+    kind: "process"
+    severity: "untrue record"
+    channel: operator-running-a-shipped-instrument
+    effect: "agent error, detected by skt"
+    area: "the regression subagent, not the product"
+    introduced_by: "regress-w6 (small model)"
+    introduced_pr: null
+    found_by: "regression agent"
+    fix: "none (skt printed it; the caller read the reports)"
+    earliest_catch: "caught at the ticket (skt's own check of the agent's claim)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-UNIT-REFUSAL-ORDER"
+    title: "shared-store refusal named the first offending file the directory walk reached; APFS and ext4 walk in different orders"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: the-suite
+    effect: "faithful on ext4; green on APFS"
+    area: "SharedToolTree.requireRelocatable and its unit case"
+    introduced_by: "MRC-9"
+    introduced_pr: 488
+    introduced_evidence: "git log -S requireRelocatable: c2cdb8ce (MRC-9). The failing line is in job logs of #488, #489, #490, #491, #497, #498"
+    found_by: "CI on Linux (epic PR)"
+    first_signal: "CI unit job on PR #488 itself: 1 failed (this case). The PR was merged 43 s after it was opened"
+    fix: "290c7a0 (MRC-18)"
+    earliest_catch: "the CI unit job on the ticket's own PR, read before merge (it was red there)"
+    distance: 8
+    built_on: "no; 8 merges on top, each with the job red"
+    pin_note: "the automated channel that caught it is the pin"
+    missed_by: "review xbkjpfvl"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-UNIT-T1"
+    title: "MonoRepoSyncPublishTest asked the bare remote for skill/T-1-acme; the branch pushed is skill/t-1-acme"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: the-suite
+    effect: "false red on a case-sensitive disk"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    introduced_evidence: "git log -S skill/T-1-acme: 9f8a4ad6 (MRC-12)"
+    found_by: "CI on Linux (epic PR)"
+    first_signal: "CI unit job on PR #489 itself: 3 failed (this, the next row, and the MRC-9 case). Merged 36 s after it was opened"
+    fix: "290c7a0 (MRC-18)"
+    earliest_catch: "the CI unit job on the ticket's own PR, read before merge (it was red there)"
+    distance: 7
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    missed_by: "review be7kuo4r"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-UNIT-T2"
+    title: "the same, skill/T-2-acme"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: the-suite
+    effect: "false red on a case-sensitive disk"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    found_by: "CI on Linux (epic PR)"
+    first_signal: "CI unit job on PR #489"
+    fix: "290c7a0 (MRC-18)"
+    earliest_catch: "the CI unit job on the ticket's own PR, read before merge (it was red there)"
+    distance: 7
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    missed_by: "review be7kuo4r"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-UNIT-T19"
+    title: "the same pattern copied into a new MRC-17 case, skill/T-19-acme"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: the-suite
+    effect: "false red on a case-sensitive disk"
+    introduced_by: "MRC-17"
+    introduced_pr: 498
+    found_by: "CI on Linux (epic PR)"
+    first_signal: "CI unit job on PR #498: 4 failed"
+    fix: "290c7a0 (MRC-18)"
+    earliest_catch: "the CI unit job on the ticket's own PR, read before merge (it was red there)"
+    distance: 0
+    built_on: "yes: MRC-17 copied the pattern from the two cases above, whose red on CI nobody had read"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-EPIC-001"
+    title: "every graph job of every PR failed at :validationPlanGraph: the pinned public test-graph SDK has no upper bound on opentelemetry"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: operator-doing-the-work
+    effect: "false red on every graph job of #479..#499; CI gave no graph verdict during the epic and no reason to read a red check"
+    area: "CI provisioning of the test-graph SDK"
+    introduced_by: "external"
+    introduced_pr: null
+    found_by: "epic agent (reading CI, running the tools)"
+    fix: "767a869c (MRC-18, bound added at provisioning); upstream open: DEF-MRC18-002"
+    earliest_catch: "reading CI on the first ticket PR and fixing the instrument before the second (it was recorded on PR #483 and fixed in the 19th merge)"
+    distance: null
+    built_on: "yes: 18 merges landed with every graph job red"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "proposed(test-graph, DEF-MRC18-002)"
+  - id: "CI-MAVEN-THROTTLE"
+    title: "unit job died resolving org.slf4j:slf4j-api from Maven Central before any test ran"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: the-suite
+    effect: "no unit verdict on two ticket PRs"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "job logs: '[jbang] [ERROR] Could not read artifact descriptor for org.slf4j:slf4j-api:jar:2.0.16'"
+    found_by: "CI on Linux (epic PR)"
+    first_signal: "unit job on PR #479 (53 s) and PR #481 (1m6s)"
+    fix: "none (later runs resolved)"
+    earliest_catch: "not catchable at the ticket (external or environment) (#461 class; the cache was cold on a new branch)"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-SKT-STATUS-NOT-RUN"
+    title: "mono.repo.skt.status failed NOT RUN on the runner: a runner has no project home, so no plugin to run skt from"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red; five build nodes planned after it never started"
+    area: "CI provisioning; MRC-17 made the absence a failure on purpose (943ebe1a)"
+    introduced_by: "MRC-17"
+    introduced_pr: 498
+    found_by: "CI on Linux (epic PR)"
+    fix: "78b6ef53 (#502)"
+    earliest_catch: "running the node once under the runner's environment (CI=true, a base branch the fixture lacks)"
+    distance: 1
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    missed_by: "review ua6s9qh9"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-MOON-BASE"
+    title: "mono.repo.build.first.home built nothing under CI=true: moon diffs against the PR's base branch, which the fixture repository does not hold"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "false red on a PR into an epic branch; green on a PR into main, by accident"
+    area: "MonoRepoBuildSupport, AgenticCacheMonoRepoBuild"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "git log -S whyUnreachable: ecfaf750 (MRC-13) wrote the support file"
+    found_by: "CI on Linux (epic PR)"
+    fix: "04cd4b49 (#502): MOON_BASE=HEAD"
+    earliest_catch: "running the node once under the runner's environment (CI=true, a base branch the fixture lacks)"
+    distance: 7
+    built_on: "not established"
+    pin_note: "the graphs now set MOON_BASE themselves, so they do not show what an operator gets building on a CI runner (PR #502, 'What CI still does not verify')"
+    missed_by: "review hkhc5v67"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-NODE-ORDER"
+    title: "mono.repo.skt.status was registered ahead of the build nodes, so its failure hid theirs"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "false red"
+    channel: test-graph
+    effect: "skipped coverage: one red hid a second"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    found_by: "CI on Linux (epic PR)"
+    fix: "04cd4b49 (#502): registered last"
+    earliest_catch: "running the node once under the runner's environment (CI=true, a base branch the fixture lacks)"
+    distance: 5
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "CI-LINT-TITLE"
+    title: "Lint PR title fails on every ticket PR: an 'MRC-n:' title has no release type"
+    repo: skill-manager
+    kind: "process"
+    severity: "cosmetic"
+    channel: operator-running-a-shipped-instrument
+    effect: "a second standing red check on every PR"
+    introduced_by: "MRC-0 (epic agent)"
+    introduced_pr: null
+    found_by: "close-out rehearsal"
+    fix: "not changed for ticket PRs; #499 retitled"
+    earliest_catch: "the first ticket PR"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "GOAL-UV-TOOLS-PROBE-ORDER"
+    title: "agentic.cache.shared.uv.npm probed the second home's bytes after running the tool, and the first home's before: the reading compared unlike things"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "untrue record"
+    channel: operator-running-own-instrument
+    effect: "wrong measurement: 25,563 private bytes reported (195% MORE than private); like for like it is 4,314 against 8,653"
+    area: "graph node written and never run"
+    introduced_by: "MRC-9"
+    introduced_pr: 488
+    introduced_evidence: "git log -S cost_probed_before_any_tool_run: 943ebe1a. Node added by MRC-9 (#488). Who asked for the follow-up is not in the record"
+    found_by: "follow-up investigation"
+    fix: "943ebe1a (MRC-17)"
+    earliest_catch: "running the ticket's own new graph node once, read against a private install as a control"
+    distance: 6
+    built_on: "yes: MRC-16's reading, MRC-15's goal verdict, DEF-MRC15-001 and the PR body all carried the figure"
+    pinned_by: "agentic.cache.shared.uv.npm: cost_probed_before_any_tool_run"
+    missed_by: "review xbkjpfvl"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC15-004a"
+    title: "deferred/MRC-14.yaml was not valid YAML (a summary starting with a backtick)"
+    repo: skill-manager
+    kind: "process"
+    severity: "untrue record"
+    channel: the-suite
+    effect: "the model's test suite red on the epic tip; the ledger unreadable by any parser"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    found_by: "evaluation (MRC-15)"
+    first_signal: "CI unit job on PR #492 itself: FAIL results/epic-monorepo-cache/deferred/MRC-14.yaml, exit in 11 s, so no Java test ran on that PR"
+    fix: "112c2aa8, 8b85ef5a"
+    earliest_catch: "the CI unit job on the ticket's own PR, read before merge (it was red there)"
+    distance: 2
+    built_on: "yes: #494 and #495 merged with the same job red in 13 s, so three PRs had no CI unit run at all"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC15-004b"
+    title: "deferred/MRC-16.yaml was not valid YAML (same cause)"
+    repo: skill-manager
+    kind: "process"
+    severity: "untrue record"
+    channel: the-suite
+    effect: "as above"
+    introduced_by: "MRC-16"
+    introduced_pr: 494
+    found_by: "evaluation (MRC-15)"
+    first_signal: "CI unit job on PR #494 itself: 2 findings"
+    fix: "112c2aa8, 8b85ef5a"
+    earliest_catch: "the CI unit job on the ticket's own PR, read before merge (it was red there)"
+    distance: 1
+    built_on: "yes: MRC-16 repeated MRC-14's mistake one merge later; the check that names it was red and unread"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "BACKLOG-AS-COMMENTS"
+    title: "backlog.yaml says findings: [] and carries its five epic findings as comments"
+    repo: skill-manager
+    kind: "process"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "nothing that parses the file sees DEF-EPIC-001..005"
+    introduced_by: "MRC-0 (epic agent)"
+    introduced_pr: null
+    found_by: "evaluation (MRC-15)"
+    fix: "open"
+    earliest_catch: "validating the ledger when it is written"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "PR-BODY-CLAIMS"
+    title: "the epic PR's body said 2,050 cases 0 failed (a local run) while CI read 4 failed, and 'disk met' while uv-tools missed its proposed target; its goal table predated the model pass"
+    repo: skill-manager
+    kind: "process"
+    severity: "untrue record"
+    channel: operator-running-a-shipped-instrument
+    effect: "claims in the record that the instruments did not support"
+    area: "close-out agent escalations 4 and owner decisions G-cost, G-model"
+    introduced_by: "MRC-0 (epic agent)"
+    introduced_pr: null
+    found_by: "close-out rehearsal"
+    fix: "MRC-18 (290c7a0) and the body's later edits"
+    earliest_catch: "reading the PR's own checks before writing its validation section"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "NO-CLOSE-RECEIPTS"
+    title: "no specs/tickets/MRC-n workspace was scaffolded, so close_tickets.py finds 0 close receipts for 17 tickets"
+    repo: skill-manager
+    kind: "process"
+    severity: "untrue record"
+    channel: operator-running-a-shipped-instrument
+    effect: "the epic cannot be closed by the normal path"
+    introduced_by: "MRC-0 (epic agent)"
+    introduced_pr: null
+    found_by: "close-out rehearsal"
+    first_signal: "MRC-5-DF-03 (deferred, owner epic agent)"
+    fix: "open (owner decision)"
+    earliest_catch: "the first ticket: MRC-5-DF-03 said so on 2026-12-07"
+    distance: null
+    built_on: "yes: 16 more tickets were dispatched the same way"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "proposed(git-epic-workflow, refuse dispatch of a ticket with no spec workspace)"
+  - id: "LEDGER-NOT-WHERE-GATE-READS"
+    title: "deferred ledgers live under results/, the disposition gate reads specs/desired_program_model/deferred_findings.yaml"
+    repo: skill-manager
+    kind: "process"
+    severity: "vacuous green"
+    channel: operator-running-a-shipped-instrument
+    effect: "59 findings never evaluated by D1/D2/D3; the gate exits 1 only at finalization"
+    introduced_by: "MRC-0 (epic agent)"
+    introduced_pr: null
+    found_by: "close-out rehearsal"
+    fix: "open"
+    earliest_catch: "plan scaffolding"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "proposed(spec-double-2, disposition.py reads deferment_policy.backlog)"
+  - id: "DEF-MRC1-001"
+    title: "MC_program_promotion.cfg gives TLC no verdict in 1,800 s"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "vacuous green"
+    channel: tlc
+    effect: "a declared-pass configuration that had never finished"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "also DEF-EPIC-002 and DEF-MRC15-003"
+    found_by: "ticket's own tests or live walk"
+    fix: "model pass (#497): PromotionBound"
+    earliest_catch: "caught at the ticket (MRC-1's own TLC run); acted on 16 merges later"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC2-001"
+    title: "TLC throws ArrayIndexOutOfBoundsException on GitHistoryInternal_probe_reach.cfg under -continue"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: tlc
+    effect: "exit 255 instead of a clean completion"
+    introduced_by: "external"
+    introduced_pr: null
+    found_by: "ticket's own tests or live walk"
+    fix: "open"
+    earliest_catch: "caught at the ticket"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC-5-DF-01"
+    title: "home clone wrote lazy_artifacts into every copy, so the home layer always decided five classes and the project layer never did"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    area: "interaction: the cloner's unconditional write predates the epic; MRC-5's layered resolver made it wrong"
+    introduced_by: "MRC-5"
+    introduced_pr: 484
+    found_by: "ticket's own tests or live walk"
+    found_note: "fixed by a later ticket, 2 merges on"
+    fix: "MRC-8 (#485)"
+    earliest_catch: "caught at the ticket (MRC-5's own reading of a cloned home)"
+    distance: 0
+    built_on: "yes: MRC-7 wrote a graph node that removed the key by hand (MRC-7-DF-04); the workaround was deleted when MRC-8 merged first"
+    pin_note: "not pinned by name in the record"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC-5-DF-02"
+    title: "the tier default of lazy_artifacts was not a description layer; two readers ignored the description"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-5"
+    introduced_pr: 484
+    found_by: "ticket's own tests or live walk"
+    found_note: "fixed across two later tickets"
+    fix: "MRC-8 (#485), residue MRC-11 (#491)"
+    earliest_catch: "caught at the ticket"
+    distance: 0
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC-8-DF-01"
+    title: "cache describe reported pm lazy beside a populated pm/"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-8"
+    introduced_pr: 485
+    found_by: "ticket's own tests or live walk"
+    found_note: "fixed 6 merges on"
+    fix: "MRC-11 (#491)"
+    earliest_catch: "caught at the ticket"
+    distance: 0
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC-8-DF-02"
+    title: "nothing recorded that a class was shaped as a link, so a link stayed 'declared' by coincidence"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-8"
+    introduced_pr: 485
+    found_by: "ticket's own tests or live walk"
+    fix: "MRC-11 (#491): cache/applied-shape.json"
+    earliest_catch: "caught at the ticket"
+    distance: 0
+    built_on: "its fix is the file that turned two existing nodes red (REGRESS-w6-2-8, -2-9)"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC-9-DF-03"
+    title: "the shared store copied a text file over 8 MiB without reading it"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-7"
+    introduced_pr: 486
+    introduced_evidence: "git log -S REANCHOR_FILE_LIMIT: 2b804179 (MRC-7)"
+    found_by: "a later ticket"
+    found_note: "found by MRC-9, 2 merges on; fixed by MRC-11; found again by the review of #486"
+    fix: "MRC-11 (#491)"
+    earliest_catch: "independent review of the ticket's merge, run at the merge"
+    distance: 2
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC-9-DF-02"
+    title: "a uv tool built into the store gets uv's long-path entry script"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-9"
+    introduced_pr: 488
+    found_by: "ticket's own tests or live walk"
+    fix: "open"
+    earliest_catch: "caught at the ticket"
+    distance: 0
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC12-002"
+    title: "the primary clone's 'a home links to it' refusal sees only homes the child-home registry can reach"
+    repo: skill-manager
+    kind: "product"
+    severity: "data loss"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-12"
+    introduced_pr: 489
+    found_by: "ticket's own tests or live walk"
+    found_note: "recorded at the ticket, fixed 7 merges on"
+    fix: "666b92cd (MRC-17), after the review found it again as REVIEW-be7kuo4r-5"
+    earliest_catch: "caught at the ticket: the ticket recorded it and left it"
+    distance: 0
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC16-003"
+    title: "home repair does not examine a mono-repo member's projection ledger"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    found_by: "a later ticket"
+    found_note: "found by MRC-16, 6 merges on, while fixing its siblings"
+    fix: "afbf379f (MRC-17), after the review found it again as REVIEW-gxejvsc8-1"
+    earliest_catch: "a graph for the touched area, run at the ticket"
+    distance: 6
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC10-001"
+    title: "two members with one bare name projected to one agent directory; the later install replaced the earlier link silently"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: the-suite
+    effect: "faithful"
+    introduced_by: "MRC-10"
+    introduced_pr: 487
+    found_by: "ticket's own tests or live walk"
+    fix: "fixed in the ticket"
+    earliest_catch: "caught at the ticket"
+    distance: 0
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC6-001"
+    title: "install github:owner/repo#ref put the fragment into the clone URL"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: the-suite
+    effect: "faithful"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "the ledger says Coord.parse 'has always read' the fragment; not traced further"
+    found_by: "ticket's own tests or live walk"
+    fix: "fixed in the ticket (MRC-6)"
+    earliest_catch: "caught at the ticket"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC14-004"
+    title: "home verify walks cache/, so a child's derived file naming its parent's clone failed the clone"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    found_by: "ticket's own tests or live walk"
+    fix: "fixed in the ticket (a670034d); the fix was too broad (REVIEW-ua6s9qh9-1)"
+    earliest_catch: "caught at the ticket (the ticket's one live walk)"
+    distance: 0
+    built_on: "yes: two more fixes followed on the same seam"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "MRC14-WALK-2"
+    title: "after `repo provision` the derived file still said the runner was not provisioned"
+    repo: skill-manager
+    kind: "product"
+    severity: "untrue record"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "MRC-14"
+    introduced_pr: 492
+    found_by: "ticket's own tests or live walk"
+    fix: "fixed in the ticket"
+    earliest_catch: "caught at the ticket (the same live walk)"
+    distance: 0
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC3-002"
+    title: "`skill-manager install` into a scratch home starts a gateway nothing stops; it outlives the graph run"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "wrong result"
+    channel: test-graph
+    effect: "faithful"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "ticket's own tests or live walk"
+    fix: "fixed for agentic-cache; open for other graphs"
+    earliest_catch: "caught at the ticket (MRC-3 ran its graph)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC3-003"
+    title: "the goal's metric, a df -k delta, cannot be read on the host volume while other graphs run"
+    repo: skill-manager
+    kind: "instrument or environment"
+    severity: "untrue record"
+    channel: test-graph
+    effect: "faithful"
+    introduced_by: "MRC-0 (epic agent)"
+    introduced_pr: null
+    found_by: "ticket's own tests or live walk"
+    fix: "mitigated: dedicated volume"
+    earliest_catch: "caught at the ticket (MRC-3 ran its graph three times)"
+    distance: null
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-MRC3-001"
+    title: "build.gradle.kts opened with a stale graph count"
+    repo: skill-manager
+    kind: "test or graph-node"
+    severity: "cosmetic"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "ticket's own tests or live walk"
+    fix: "fixed in the ticket"
+    earliest_catch: "caught at the ticket"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "DEF-EPIC-003-ASIDE"
+    title: "home clone logged 'could not re-anchor ... BindingSource PROJECT: not one of [...]' for two ledgers"
+    repo: skill-manager
+    kind: "product"
+    severity: "wrong result"
+    channel: test-graph
+    effect: "faithful"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    introduced_evidence: "backlog.yaml DEF-EPIC-003 'aside'; nobody traced it"
+    found_by: "regression agent"
+    fix: "open, uninvestigated"
+    earliest_catch: "not established"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: false
+    skill_change: "UNDECIDED"
+  - id: "MRC-4-DF-04"
+    title: "both hook scripts read the session id from $CLAUDE_SESSION_ID, which the agent does not set; every log line said session=unknown and the dedup was keyed on it"
+    repo: tla-spec-dev-plugin
+    kind: "product"
+    severity: "wrong result"
+    channel: operator-doing-the-work
+    effect: "faithful"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "ticket's own tests or live walk"
+    fix: "plugin PR #305 (4282c989)"
+    earliest_catch: "caught at the ticket (MRC-4 read the hook log)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "PLUGIN-SKT-MOON-CWD"
+    title: "skt moon did not keep the working directory for moon's ~ scope"
+    repo: tla-spec-dev-plugin
+    kind: "product"
+    severity: "wrong result"
+    channel: the-suite
+    effect: "faithful"
+    introduced_by: "MRC-13"
+    introduced_pr: 490
+    introduced_evidence: "second commit of the ticket's own plugin PR"
+    found_by: "ticket's own tests or live walk"
+    fix: "plugin c19af70e, inside PR #307"
+    earliest_catch: "caught at the ticket"
+    distance: 0
+    built_on: "not established"
+    pin_note: "the automated channel that caught it is the pin"
+    counted: true
+    skill_change: "UNDECIDED"
+  - id: "SKT-TICKET-LIST-EPIC"
+    title: "`skt ticket list --epic monorepo-cache` excludes all 20 worktrees as not part of the epic"
+    repo: tla-spec-dev-plugin
+    kind: "product"
+    severity: "wrong result"
+    channel: operator-running-a-shipped-instrument
+    effect: "the epic sweep would remove nothing"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "close-out rehearsal"
+    fix: "open"
+    earliest_catch: "not catchable at the ticket (external or environment) (first met at finalization)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "proposed(skt, match worktrees by the plan's worktree and feature_branch fields)"
+  - id: "SKT-CLOSEOUT-DRAFT-ISSUE"
+    title: "a new close-out draft starts with issue set while the plan does not merge, so the first rehearsal is BLOCKED"
+    repo: tla-spec-dev-plugin
+    kind: "product"
+    severity: "false red"
+    channel: operator-running-a-shipped-instrument
+    effect: "faithful"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "close-out rehearsal"
+    fix: "open"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "proposed(skt, default issue to null when merge is false)"
+  - id: "SKT-REVIEW-LARGE-DIFF"
+    title: "`skt agent run review` on the whole-epic diff (9.4 MB by the epic agent's account) failed before a session opened"
+    repo: tla-spec-dev-plugin
+    kind: "instrument or environment"
+    severity: "false red"
+    channel: operator-running-a-shipped-instrument
+    effect: "attempt wcaw08_d: outcome failed, 9 ms, 'error sending request ... harness-greeting'"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "epic agent (reading CI, running the tools)"
+    fix: "worked around: nine per-merge reviews"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "proposed(skt, review per merge; refuse or chunk a diff over the limit by name)"
+  - id: "SKT-REGRESS-STOPS"
+    title: "the regression agent stops every graph at its first escalation"
+    repo: tla-spec-dev-plugin
+    kind: "instrument or environment"
+    severity: "vacuous green"
+    channel: operator-running-a-shipped-instrument
+    effect: "w6 attempt 1: 97 s, one graph run, eight graphs not_run"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "regression agent"
+    fix: "worked around by an instruction on attempt 2"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: no assertion was added"
+    counted: true
+    skill_change: "proposed(skt, an escalation on one graph does not stop the others)"
+  - id: "SKT-REGRESS-INTRODUCED-BY"
+    title: "the regression agent's introduced_by was null on 11 of its 14 rows and its origin wrong on one"
+    repo: tla-spec-dev-plugin
+    kind: "instrument or environment"
+    severity: "untrue record"
+    channel: independent-review
+    effect: "attribution had to be redone by hand (this record)"
+    introduced_by: "pre-existing on main"
+    introduced_pr: null
+    found_by: "close-out rehearsal"
+    fix: "open"
+    earliest_catch: "not catchable at the ticket (external or environment)"
+    distance: null
+    built_on: "not established"
+    pin_note: "not pinned: open"
+    counted: true
+    skill_change: "proposed(skt, regress_cases.md NO GO cases: a new node file is its ticket's; a fix in the node means origin instrument)"
+
+# Model drift: places a ticket's PR said its code differs from the desired model. A separate class from
+# code defects; the 100 rows are in ../goals/GOAL-model-is-current/README.md and their dispositions in
+# ../model-pass/README.md (modelled 44, already true 26, superseded 8, not modelled 22).
+model_drift:
+  - {ticket: "MRC-2", pr: 479, rows: 16, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-1", pr: 480, rows: 10, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-4", pr: 481, rows: 4, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-3", pr: 482, rows: 0, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-6", pr: 483, rows: 4, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-5", pr: 484, rows: 9, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-8", pr: 485, rows: 6, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-7", pr: 486, rows: 10, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-10", pr: 487, rows: 10, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-9", pr: 488, rows: 5, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-12", pr: 489, rows: 5, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-13", pr: 490, rows: 6, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-11", pr: 491, rows: 10, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-14", pr: 492, rows: 5, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+  - {ticket: "MRC-16", pr: 494, rows: 0, found_by: "the ticket's own PR body", collected_by: "evaluation (MRC-15)", fix: "model pass (#497)"}
+
+blind:
+  - case: "the unit suite on macOS (2,050 cases)"
+    passes: true
+    could_not_have_caught: "a case that depends on directory-walk order or on a case-insensitive disk; four did"
+    why: "one platform, one filesystem"
+    skill_change: "applied(290c7a0)"
+  - case: "24 graph nodes compiled with jbang build and never executed"
+    passes: true
+    could_not_have_caught: "anything: a compiled node asserts nothing until it runs"
+    why: "validation.when: step"
+    skill_change: "UNDECIDED"
+  - case: "mono.repo.build.* and agentic.cache.mono.repo.build before 943ebe1a"
+    passes: true
+    could_not_have_caught: "a provisioning failure that prints a network-looking string"
+    why: "a skip branch that returned pass"
+    skill_change: "applied(943ebe1a)"
+  - case: "mono.repo.skt.status before 943ebe1a"
+    passes: true
+    could_not_have_caught: "a change to the hooks when the plugin is absent"
+    why: "checks initialised true"
+    skill_change: "applied(943ebe1a)"
+  - case: "agentic.cache.description.layers"
+    passes: true
+    could_not_have_caught: "a mono-repo layer that does not decide (DEF-MRC16-002)"
+    why: "5 of 6 layers exercised"
+    skill_change: "UNDECIDED"
+  - case: "cache report on Linux (MRC-11-DF-03)"
+    passes: true
+    could_not_have_caught: "any private-byte regression on the CI runner"
+    why: "getattrlist is macOS only; Linux reports not measured"
+    skill_change: "UNDECIDED"
+  - case: "CI graph jobs, PR #479 to #499"
+    passes: true
+    could_not_have_caught: "every graph defect: each job died at :validationPlanGraph"
+    why: "DEF-EPIC-001"
+    skill_change: "applied(767a869c)"
+  - case: "the independent review"
+    passes: true
+    could_not_have_caught: "anything in PRs #479 to #484, #495, #497, #498, #501 and #502, and anything in the plugin's five PRs: none was reviewed"
+    why: "nine merges were given to the reviewer; the record does not say why the first six were not"
+    skill_change: "UNDECIDED"
+  - case: "78 REVIEW-*-G* gap rows"
+    passes: true
+    could_not_have_caught: "UNDECIDED: none was verified one by one (close-out decision D-BLIND)"
+    why: "not enumerated"
+    skill_change: "UNDECIDED"
+  - case: "the graphs that set MOON_BASE=HEAD after #502"
+    passes: true
+    could_not_have_caught: "what an operator gets building an installed mono-repo on a CI runner"
+    why: "the fixture is not the tested repository"
+    skill_change: "UNDECIDED"

@@ -44,6 +44,8 @@ public final class UnitsLockWriter {
             if (u.origin() != null) sb.append("origin = ").append(quote(u.origin())).append('\n');
             if (u.ref() != null) sb.append("ref = ").append(quote(u.ref())).append('\n');
             if (u.resolvedSha() != null) sb.append("resolved_sha = ").append(quote(u.resolvedSha())).append('\n');
+            if (u.repository() != null) sb.append("repository = ").append(quote(u.repository())).append('\n');
+            if (u.subpath() != null) sb.append("subpath = ").append(quote(u.subpath())).append('\n');
         }
         return sb.toString();
     }

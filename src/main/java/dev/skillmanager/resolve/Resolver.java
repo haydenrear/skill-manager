@@ -65,7 +65,14 @@ public final class Resolver {
                     || s.startsWith("ssh://")
                     || s.startsWith("git@")
                     || s.endsWith(".git");
-            if (direct) return s.contains("#") ? s : s + "#" + version;
+            if (direct) {
+                // `#:subpath` carries no ref; the ref goes in front of it.
+                int fragment = s.indexOf('#');
+                if (fragment < 0) return s + "#" + version;
+                return s.startsWith(":", fragment + 1)
+                        ? s.substring(0, fragment + 1) + version + s.substring(fragment + 1)
+                        : s;
+            }
             return s.contains("@") ? s : s + "@" + version;
         }
 
@@ -200,6 +207,19 @@ public final class Resolver {
             // The plugin probe must come first so plugins with contained
             // skills under skills/<name>/ don't get descended into and
             // installed as standalone skill units (ticket-15 fix).
+            // A mono-repo root is not a unit (MRC-10). It is installed as a
+            // repository, by `install <coord>`, which gives the home ONE
+            // checkout and a record per member; resolving it as a unit would
+            // have to pick one member, and nothing here may pick.
+            if (dev.skillmanager.model.MonoRepoParser.looksLikeMonoRepo(fetched.dir())) {
+                Fs.deleteRecursive(staging);
+                failures.add(new ResolveFailure(coord, p.version, p.requestedBy, new IOException(
+                        "'" + coord + "' is a mono-repo ("
+                                + dev.skillmanager.model.MonoRepoParser.FILENAME
+                                + "), not a unit: install it with `skill-manager install " + coord
+                                + "` and name a member as <repo>/<unit>")));
+                continue;
+            }
             dev.skillmanager.model.AgentUnit unit;
             if (dev.skillmanager.model.PluginParser.looksLikePlugin(fetched.dir())) {
                 unit = dev.skillmanager.model.PluginParser.load(fetched.dir());
@@ -248,7 +268,7 @@ public final class Resolver {
                     childSource = resolvedPath.toString();
                     childVersion = null;
                 } else if (ref.isDirectGit()) {
-                    childSource = "git+" + ref.gitUrl();
+                    childSource = ref.gitSource();
                     childVersion = ref.gitRef();
                 } else if (ref.isRegistry()) {
                     childSource = ref.name();
@@ -352,14 +372,24 @@ public final class Resolver {
             }
             normalizedSource = registryName;
         } else {
+            // `#[ref][:subpath]` (MRC-6). The subpath is part of WHAT is being
+            // resolved, so it stays in the key: two units of one repository at
+            // one ref are two resolutions, and dropping it would mark the
+            // second as already visited.
+            String subpath = null;
             int fragment = normalizedSource.lastIndexOf('#');
             if (fragment >= 0) {
-                if (normalizedVersion == null) {
-                    normalizedVersion = normalizedSource.substring(fragment + 1).trim();
+                String tail = normalizedSource.substring(fragment + 1).trim();
+                int colon = tail.indexOf(':');
+                String ref = colon < 0 ? tail : tail.substring(0, colon).trim();
+                if (colon >= 0) {
+                    subpath = dev.skillmanager.model.Coord.normalizeSubpath(tail.substring(colon + 1));
                 }
+                if (normalizedVersion == null && !ref.isEmpty()) normalizedVersion = ref;
                 normalizedSource = normalizedSource.substring(0, fragment);
             }
             normalizedSource = canonicalDirectSource(normalizedSource);
+            if (subpath != null) normalizedSource = normalizedSource + "#:" + subpath;
         }
         return new CoordKey(normalizedSource, normalizedVersion);
     }

@@ -302,7 +302,7 @@ public final class HarnessInstantiator {
                     new Projection(bindingId, source,
                             claudeConfigDir.resolve("plugins").resolve(nk.name()),
                             ProjectionKind.SYMLINK, null));
-            case DOC, HARNESS -> throw new IllegalStateException(
+            case DOC, HARNESS, REPO -> throw new IllegalStateException(
                     "projectionsFor not defined for " + nk.kind());
         };
     }

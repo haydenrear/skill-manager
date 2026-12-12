@@ -1,0 +1,137 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/store/MonoRepoCustody.java, generatedIgnored() (called from authoredIgnored()): `p.endsWith(\"/\" + dir) || p.contains(\"/\" + dir + \"/\")` for each dir in `declared`",
+      "finding": "A cache directory the repository's manifest declares (`[[cache.dir]]`) is matched at any depth, not only at the checkout root. A declared `cache` therefore marks every ignored file under any directory named `cache` as 'generated output'. Such files are then excluded from the custody check, so `repo release`, `repo release --dry-run`, close-out, and a worktree or clone removal do not refuse, and the file is deleted without `--force` and without being named. Path: manifest declares `cache` at the root; checkout has an ignored, hand-written `services/cache/.env`; `skill-manager repo release <repo>` removes the worktree or clone and the `.env` with it. The doc (`docs/mono-repo.md`, close-out section) says only 'every cache directory the repository's own manifest declares', which is the root-relative directory, not every same-named directory. The same over-broad match applies to the built-in `Rederivable.isDerived` any-segment rule, but that one is a documented design choice; the manifest-declared one is not."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/source/GitOps.java, ignoredPaths(): `if (r.exit != 0) return List.of();`; used by src/main/java/dev/skillmanager/store/MonoRepoCustody.java, authoredIgnored()",
+      "finding": "A failed `git status --ignored` is reported as 'no ignored files'. The docstring says 'Empty when git cannot say', which is the same 'cannot say reads as nothing to lose' pattern this ticket fixes for unreadable checkouts (pr-489 #1). `unreadableCheckout()` only tests `GitOps.isGitRepo` (the `.git` exists), so a checkout with a present but broken index, or any other `git status` failure, passes custody with an empty `ignored` list. `releaseRefusal` then allows removal, and `release` deletes the checkout, including ignored authored files such as `.env` and local config. Path: corrupt `.git/index` in a worktree or clone with an ignored `.env`; `repo release` (no `--force`) proceeds. A `git status` failure should make the custody check refuse, not return an empty list."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "Not traced: whether `GitOps.changedPaths` (used by the existing dirty check) has the same fail-open behaviour on a non-zero git exit. If it does, the finding above is a symptom of a wider pattern.",
+    "Not verified: whether `moon query tasks` infers tasks from non-`moon.yml` inputs such as `package.json` scripts. If it does, `BuildRunner.targetsKey` (which hashes only `.moon/**/*.yml` and `moon.yml`, plus the commit and runner version) can keep a stale target list after those inputs change, so `repo show` and `artifacts` would list targets that no longer exist, or omit new ones. No test covers an inferred task, so this cannot be confirmed from the diff.",
+    "Not traced: MonoRepoPublisher's retry behaviour. The claim that a second `repo publish` pushes the kept commit without a second commit is asserted by a test, but the publisher source was not read, so the test was not checked against the code.",
+    "Not traced: whether `HomeCloner.reanchorLedgers` now throwing mid-clone leaves a partial destination that the caller cleans up, or leaves in place with no marker. The diff says only that the copy is 'incomplete'.",
+    "Not traced: the new `RemoveUnitFromStore` refusal for mono-repos. If an install compensation, an uninstall program, or a member unit's removal reaches that effect, it now returns FAILED. The test checks only that the checkout survives, not the exit code or how the program reports the failure.",
+    "Not traced: whether `GitOps.isGitRepo` returns true for a linked worktree, whose `.git` is a file. If it does not, `unreadableCheckout` would refuse every worktree. The worktree tests suggest it does, but the function was not read.",
+    "InstallerRegistry deferral: the new `DEFER_PROPERTY` system property overrides the `DEFER_ENV` environment variable whenever it is set, including to an empty string. Only tests set it, so this is a test-hygiene risk rather than a user-facing defect; not exercised.",
+    "Test and graph evidence: the unit tests and graph verdicts cited in the MRC-17 README were not re-run. Their results are not used as evidence here. `results/` evidence files were excluded as instructed.",
+    "Coverage gap for the first finding: no test puts a declared cache directory at one depth and an authored ignored file at another. The existing 'ignored file' test uses only root-level `local/`, `.env` and generated `node_modules/`, `target/` and `__pycache__/`, so it cannot observe the over-broad match.",
+    "Coverage gap for the second finding: no test makes `git status` fail inside a checkout that has `.git` and an ignored authored file.",
+    "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided and were not reviewed."
+  ],
+  "base": "5b65cd49bc071ca5f5a5cc25cf8e3cad95aea437",
+  "head": "e3410fc1e06ac67768825cdd060e750af4652744",
+  "attempt": "attempt-m3eb9ez2",
+  "executionId": "01a261fb-a691-7273-bdfd-70325c02294a",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261fb-a691-7273-bdfd-70325c02294a",
+    "outcome": "succeeded",
+    "durationMillis": 131640,
+    "tokens": 395741,
+    "cost_usd": 0.3358716
+  },
+  "rows": [
+    {
+      "id": "REVIEW-m3eb9ez2-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/MonoRepoCustody.java, generatedIgnored() (called from authoredIgnored()): `p.endsWith(\"/\" + dir) || p.contains(\"/\" + dir + \"/\")` for each dir in `declared`",
+      "observed": "A cache directory the repository's manifest declares (`[[cache.dir]]`) is matched at any depth, not only at the checkout root. A declared `cache` therefore marks every ignored file under any directory named `cache` as 'generated output'. Such files are then excluded from the custody check, so `repo release`, `repo release --dry-run`, close-out, and a worktree or clone removal do not refuse, and the file is deleted without `--force` and without being named. Path: manifest declares `cache` at the root; checkout has an ignored, hand-written `services/cache/.env`; `skill-manager repo release <repo>` removes the worktree or clone and the `.env` with it. The doc (`docs/mono-repo.md`, close-out section) says only 'every cache directory the repository's own manifest declares', which is the root-relative directory, not every same-named directory. The same over-broad match applies to the built-in `Rederivable.isDerived` any-segment rule, but that one is a documented design choice; the manifest-declared one is not."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/source/GitOps.java, ignoredPaths(): `if (r.exit != 0) return List.of();`; used by src/main/java/dev/skillmanager/store/MonoRepoCustody.java, authoredIgnored()",
+      "observed": "A failed `git status --ignored` is reported as 'no ignored files'. The docstring says 'Empty when git cannot say', which is the same 'cannot say reads as nothing to lose' pattern this ticket fixes for unreadable checkouts (pr-489 #1). `unreadableCheckout()` only tests `GitOps.isGitRepo` (the `.git` exists), so a checkout with a present but broken index, or any other `git status` failure, passes custody with an empty `ignored` list. `releaseRefusal` then allows removal, and `release` deletes the checkout, including ignored authored files such as `.env` and local config. Path: corrupt `.git/index` in a worktree or clone with an ignored `.env`; `repo release` (no `--force`) proceeds. A `git status` failure should make the custody check refuse, not return an empty list."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Not traced: whether `GitOps.changedPaths` (used by the existing dirty check) has the same fail-open behaviour on a non-zero git exit. If it does, the finding above is a symptom of a wider pattern.",
+      "observed": "Not traced: whether `GitOps.changedPaths` (used by the existing dirty check) has the same fail-open behaviour on a non-zero git exit. If it does, the finding above is a symptom of a wider pattern."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Not verified: whether `moon query tasks` infers tasks from non-`moon.yml` inputs such as `package.json` scripts. If it does, `BuildRunner.targetsKey` (which hashes only `.moon/**/*.yml` and `moon.yml`, plus the commit and runner version) can keep a stale target list after those inputs change, so `repo show` and `artifacts` would list targets that no longer exist, or omit new ones. No test covers an inferred task, so this cannot be confirmed from the diff.",
+      "observed": "Not verified: whether `moon query tasks` infers tasks from non-`moon.yml` inputs such as `package.json` scripts. If it does, `BuildRunner.targetsKey` (which hashes only `.moon/**/*.yml` and `moon.yml`, plus the commit and runner version) can keep a stale target list after those inputs change, so `repo show` and `artifacts` would list targets that no longer exist, or omit new ones. No test covers an inferred task, so this cannot be confirmed from the diff."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Not traced: MonoRepoPublisher's retry behaviour. The claim that a second `repo publish` pushes the kept commit without a second commit is asserted by a test, but the publisher source was not read, so the test was not checked against the code.",
+      "observed": "Not traced: MonoRepoPublisher's retry behaviour. The claim that a second `repo publish` pushes the kept commit without a second commit is asserted by a test, but the publisher source was not read, so the test was not checked against the code."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Not traced: whether `HomeCloner.reanchorLedgers` now throwing mid-clone leaves a partial destination that the caller cleans up, or leaves in place with no marker. The diff says only that the copy is 'incomplete'.",
+      "observed": "Not traced: whether `HomeCloner.reanchorLedgers` now throwing mid-clone leaves a partial destination that the caller cleans up, or leaves in place with no marker. The diff says only that the copy is 'incomplete'."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Not traced: the new `RemoveUnitFromStore` refusal for mono-repos. If an install compensation, an uninstall program, or a member unit's removal reaches that effect, it now returns FAILED. The test checks only that the checkout survives, not the exit code or how the program reports the failure.",
+      "observed": "Not traced: the new `RemoveUnitFromStore` refusal for mono-repos. If an install compensation, an uninstall program, or a member unit's removal reaches that effect, it now returns FAILED. The test checks only that the checkout survives, not the exit code or how the program reports the failure."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Not traced: whether `GitOps.isGitRepo` returns true for a linked worktree, whose `.git` is a file. If it does not, `unreadableCheckout` would refuse every worktree. The worktree tests suggest it does, but the function was not read.",
+      "observed": "Not traced: whether `GitOps.isGitRepo` returns true for a linked worktree, whose `.git` is a file. If it does not, `unreadableCheckout` would refuse every worktree. The worktree tests suggest it does, but the function was not read."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "InstallerRegistry deferral: the new `DEFER_PROPERTY` system property overrides the `DEFER_ENV` environment variable whenever it is set, including to an empty string. Only tests set it, so this is a test-hygiene risk rather than a user-facing defect; not exercised.",
+      "observed": "InstallerRegistry deferral: the new `DEFER_PROPERTY` system property overrides the `DEFER_ENV` environment variable whenever it is set, including to an empty string. Only tests set it, so this is a test-hygiene risk rather than a user-facing defect; not exercised."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Test and graph evidence: the unit tests and graph verdicts cited in the MRC-17 README were not re-run. Their results are not used as evidence here. `results/` evidence files were excluded as instructed.",
+      "observed": "Test and graph evidence: the unit tests and graph verdicts cited in the MRC-17 README were not re-run. Their results are not used as evidence here. `results/` evidence files were excluded as instructed."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Coverage gap for the first finding: no test puts a declared cache directory at one depth and an authored ignored file at another. The existing 'ignored file' test uses only root-level `local/`, `.env` and generated `node_modules/`, `target/` and `__pycache__/`, so it cannot observe the over-broad match.",
+      "observed": "Coverage gap for the first finding: no test puts a declared cache directory at one depth and an authored ignored file at another. The existing 'ignored file' test uses only root-level `local/`, `.env` and generated `node_modules/`, `target/` and `__pycache__/`, so it cannot observe the over-broad match."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G10",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Coverage gap for the second finding: no test makes `git status` fail inside a checkout that has `.git` and an ignored authored file.",
+      "observed": "Coverage gap for the second finding: no test makes `git status` fail inside a checkout that has `.git` and an ignored authored file."
+    },
+    {
+      "id": "REVIEW-m3eb9ez2-G11",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided and were not reviewed.",
+      "observed": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided and were not reviewed."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-m3eb9ez2/.meta-harness/evidence/01a261fb-a691-7273-bdfd-70325c02294a",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-m3eb9ez2/review.json"
+}

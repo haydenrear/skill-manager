@@ -1,0 +1,37 @@
+.........F.                                                              [100%]
+=================================== FAILURES ===================================
+___ test_every_hand_authored_yaml_parses_and_the_manifests_are_shaped_right ____
+
+    @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not on PATH")
+    def test_every_hand_authored_yaml_parses_and_the_manifests_are_shaped_right() -> None:
+        """Run the real check, exactly as CI runs it.
+    
+        A subprocess rather than an import: the checker declares its own PyYAML
+        dependency inline (PEP 723) and `uv run` supplies it, so this suite stays
+        dependency-free and the thing under test is the same invocation the
+        workflow performs, not a reimplementation of it.
+        """
+        proc = subprocess.run(
+            ["uv", "run", str(CHECKER), "--quiet"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+>       assert proc.returncode == 0, (
+            "hand-authored YAML in this repository does not parse, or a spec "
+            f"manifest is malformed:\n{proc.stderr}\n{proc.stdout}"
+        )
+E       AssertionError: hand-authored YAML in this repository does not parse, or a spec manifest is malformed:
+E         Installed 1 package in 3ms
+E         FAIL  results/epic-monorepo-cache/deferred/MRC-14.yaml: is not valid YAML — nothing that reads this file as YAML can read it: while scanning for the next token found character '`' that cannot start any token in "<unicode string>", line 56, column 14: summary: `home verify` walks cache/ altho ... ^
+E         FAIL  results/epic-monorepo-cache/deferred/MRC-16.yaml: is not valid YAML — nothing that reads this file as YAML can read it: while scanning for the next token found character '`' that cannot start any token in "<unicode string>", line 47, column 14: summary: `home repair` does not examine a ... ^
+E         
+E         
+E         checked 76 YAML file(s) under <worktree> (3 spec manifest(s)); 2 finding(s)
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['uv', 'run', '<worktree>/.github/scripts/check_ya...t cannot start any token in "<unicode string>", line 47, column 14: summary: `home repair` does not examine a ... ^\n').returncode
+
+specs/program_model/tests/test_spec_manifests_parse.py:52: AssertionError
+=========================== short test summary info ============================
+FAILED specs/program_model/tests/test_spec_manifests_parse.py::test_every_hand_authored_yaml_parses_and_the_manifests_are_shaped_right
+1 failed, 10 passed in 1.13s
+exit=1

@@ -1,0 +1,124 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/cli/installer/InstallerRegistry.java, hunk @@ -226,6 +226,17 @@ (deferral return at ~L235-238) versus the pin-moved check at ~L247-251 and the refusal at ~L290-296",
+      "finding": "The MRC-8 deferral returns InstallOutcome.SKIPPED before pinMovedSince(dep, store, lock) is evaluated. The existing pin-moved guard exists so that a moved pin the backend did not reinstall is refused rather than recorded, because the caller would otherwise write the NEW pin into cli-lock.toml over the OLD binary. A non-forced install with SKILL_MANAGER_DEFER_CACHE_CLASSES naming the class skips that guard entirely, so a moved pin returns normally. Path: bootstrap-home.sh sets the variable around the projection sync of a new home; if a clone carries the parent's cli-lock rows, a unit whose declared pin moved would have its row advanced while bin/cli still holds the old artifact. I have not confirmed that cli-lock rows are carried by home clone, so this depends on that being true."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/store/HomeCloner.java, copyTree visitFile hunk (\"A class tree that is itself a LINK in the source ... CONTINUE\")",
+      "finding": "Any symbolic link at a class-tree path in the source is now dropped silently, whether or not the source's cache description declares it. Before this change an undeclared link there was copied and surfaced as a FOREIGN_HOME or SYMLINK_TARGET leak that failed the clone. Now the copy reports clean and records nothing about the dropped link. The diff's own description says undeclared links are still reported as before, which this path contradicts."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/commands/HomeCommand.java, creationChoice(), profile branch (builtinProfile(name) != null sets use = name)",
+      "finding": "A built-in profile such as cheap is recorded as [cache.creation] use = \"cheap\" without the hasParent check that the --cache link branch applies. When the destination is the operator root, CacheResolver.forNewHome omits parentHome, so every link falls through and the clone places no links, yet the recorded choice says cheap. This is inconsistent with cache set, which refuses cheap in a home with no parent. Reachable with `home clone --to <operator root> --cache-profile cheap`."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "The graph node agentic.cache.clone.profile and the changed agentic.cache.description.layers and agentic.cache.reading.recorded were compiled but not run, so no graph observes the clone shapes, the refusal, or the disk-cost comparison on a real CLI.",
+    "No unit test covers the deferral path together with the pin-moved refusal, so the bypass in the first finding is unobserved.",
+    "No test covers the source-side undeclared class link that is now dropped silently; the existing 'a link into a THIRD home fails the clone' case covers non-class links only.",
+    "Declared links are absolute paths into the parent. Moving or renaming the parent home leaves the child with dangling links. The docs say the parent must outlive the child, but no test or verifier detects a moved parent.",
+    "CacheGuard.refusal returns null (proceed) when the cache description cannot be read, so a NONE or LINK class with no link on disk is written without refusal. The comment says this keeps installs inside the home, which holds only for writes that stay in the home; no test covers the unreadable-description branch.",
+    "The new CliRefusedException kinds CACHE_CLASS_LINKED and CACHE_CLASS_NONE are not exercised by any exit-code or --json contract test that I could find in the diff.",
+    "Concurrency: placeLinks and the description write run outside any home lock, and no test covers a concurrent install into a home that is being cloned or re-shaped.",
+    "Tests and evidence in results/ and docs were excluded from this review as instructed, and the eight tracked symlinks under specs/evals/harness/.evalhome were not provided, so nothing under them was checked."
+  ],
+  "base": "5ccbb70a85d43047bf89126bf43ac9b7313f984b",
+  "head": "6aca96315d5092d964e8af8b5816a8eb4adb4bd9",
+  "attempt": "attempt-5af03vkn",
+  "executionId": "01a25348-e87d-78e1-a3cf-36a9e0e33d64",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a25348-e87d-78e1-a3cf-36a9e0e33d64",
+    "outcome": "succeeded",
+    "durationMillis": 66143,
+    "tokens": 736381,
+    "cost_usd": 0.406764
+  },
+  "rows": [
+    {
+      "id": "REVIEW-5af03vkn-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/cli/installer/InstallerRegistry.java, hunk @@ -226,6 +226,17 @@ (deferral return at ~L235-238) versus the pin-moved check at ~L247-251 and the refusal at ~L290-296",
+      "observed": "The MRC-8 deferral returns InstallOutcome.SKIPPED before pinMovedSince(dep, store, lock) is evaluated. The existing pin-moved guard exists so that a moved pin the backend did not reinstall is refused rather than recorded, because the caller would otherwise write the NEW pin into cli-lock.toml over the OLD binary. A non-forced install with SKILL_MANAGER_DEFER_CACHE_CLASSES naming the class skips that guard entirely, so a moved pin returns normally. Path: bootstrap-home.sh sets the variable around the projection sync of a new home; if a clone carries the parent's cli-lock rows, a unit whose declared pin moved would have its row advanced while bin/cli still holds the old artifact. I have not confirmed that cli-lock rows are carried by home clone, so this depends on that being true."
+    },
+    {
+      "id": "REVIEW-5af03vkn-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/HomeCloner.java, copyTree visitFile hunk (\"A class tree that is itself a LINK in the source ... CONTINUE\")",
+      "observed": "Any symbolic link at a class-tree path in the source is now dropped silently, whether or not the source's cache description declares it. Before this change an undeclared link there was copied and surfaced as a FOREIGN_HOME or SYMLINK_TARGET leak that failed the clone. Now the copy reports clean and records nothing about the dropped link. The diff's own description says undeclared links are still reported as before, which this path contradicts."
+    },
+    {
+      "id": "REVIEW-5af03vkn-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/commands/HomeCommand.java, creationChoice(), profile branch (builtinProfile(name) != null sets use = name)",
+      "observed": "A built-in profile such as cheap is recorded as [cache.creation] use = \"cheap\" without the hasParent check that the --cache link branch applies. When the destination is the operator root, CacheResolver.forNewHome omits parentHome, so every link falls through and the clone places no links, yet the recorded choice says cheap. This is inconsistent with cache set, which refuses cheap in a home with no parent. Reachable with `home clone --to <operator root> --cache-profile cheap`."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The graph node agentic.cache.clone.profile and the changed agentic.cache.description.layers and agentic.cache.reading.recorded were compiled but not run, so no graph observes the clone shapes, the refusal, or the disk-cost comparison on a real CLI.",
+      "observed": "The graph node agentic.cache.clone.profile and the changed agentic.cache.description.layers and agentic.cache.reading.recorded were compiled but not run, so no graph observes the clone shapes, the refusal, or the disk-cost comparison on a real CLI."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No unit test covers the deferral path together with the pin-moved refusal, so the bypass in the first finding is unobserved.",
+      "observed": "No unit test covers the deferral path together with the pin-moved refusal, so the bypass in the first finding is unobserved."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers the source-side undeclared class link that is now dropped silently; the existing 'a link into a THIRD home fails the clone' case covers non-class links only.",
+      "observed": "No test covers the source-side undeclared class link that is now dropped silently; the existing 'a link into a THIRD home fails the clone' case covers non-class links only."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Declared links are absolute paths into the parent. Moving or renaming the parent home leaves the child with dangling links. The docs say the parent must outlive the child, but no test or verifier detects a moved parent.",
+      "observed": "Declared links are absolute paths into the parent. Moving or renaming the parent home leaves the child with dangling links. The docs say the parent must outlive the child, but no test or verifier detects a moved parent."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "CacheGuard.refusal returns null (proceed) when the cache description cannot be read, so a NONE or LINK class with no link on disk is written without refusal. The comment says this keeps installs inside the home, which holds only for writes that stay in the home; no test covers the unreadable-description branch.",
+      "observed": "CacheGuard.refusal returns null (proceed) when the cache description cannot be read, so a NONE or LINK class with no link on disk is written without refusal. The comment says this keeps installs inside the home, which holds only for writes that stay in the home; no test covers the unreadable-description branch."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The new CliRefusedException kinds CACHE_CLASS_LINKED and CACHE_CLASS_NONE are not exercised by any exit-code or --json contract test that I could find in the diff.",
+      "observed": "The new CliRefusedException kinds CACHE_CLASS_LINKED and CACHE_CLASS_NONE are not exercised by any exit-code or --json contract test that I could find in the diff."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Concurrency: placeLinks and the description write run outside any home lock, and no test covers a concurrent install into a home that is being cloned or re-shaped.",
+      "observed": "Concurrency: placeLinks and the description write run outside any home lock, and no test covers a concurrent install into a home that is being cloned or re-shaped."
+    },
+    {
+      "id": "REVIEW-5af03vkn-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Tests and evidence in results/ and docs were excluded from this review as instructed, and the eight tracked symlinks under specs/evals/harness/.evalhome were not provided, so nothing under them was checked.",
+      "observed": "Tests and evidence in results/ and docs were excluded from this review as instructed, and the eight tracked symlinks under specs/evals/harness/.evalhome were not provided, so nothing under them was checked."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-5af03vkn/.meta-harness/evidence/01a25348-e87d-78e1-a3cf-36a9e0e33d64",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-5af03vkn/review.json"
+}

@@ -48,6 +48,9 @@ model:
   decomposition: single_module_monolith
   module_files:
     - SkillManager.tla
+    # MRC-27 (#516): a slice module beside the monolith, independent of it.
+    # Its configurations are the slice_models rows at the end of this file.
+    - WorktreeEngine.tla
 
 status:
   workflow: accepted
@@ -435,6 +438,34 @@ validation:
     - specs/.history/issue-91-force-scripts-cli-dep-cleanup/closed-snapshot/
     - specs/.history/gemini-target-parity/closed-snapshot/
     - specs/.history/project-and-child-home-workflow/closed-snapshot/
+
+# ---------------------------------------------------------------------------
+# Slice modules declared in this accepted directory, one row per .cfg, in the
+# vocabulary of ../desired_program_model/spec_manifest.yaml and
+# scripts/model_currency.py (pass | regression-fails:<Name> |
+# probe-N-violations). `bash run_tlc.sh <Module>` runs every row of a module
+# and judges it against its expectation.
+#
+# WorktreeEngine (MRC-27, #516; epic monorepo-cache #463, GOAL-no-silent-loss).
+# The worktree engine `wta`: one repo store, per-home ref namespaces,
+# worktrees (registered / moved / deleted / locked), reflogs, stashes,
+# install records and operator files; the operations add, remove, move,
+# prune, adopt, sync, publish, release, close-out. NoSilentLoss is the
+# property. Each _regression_<path> configuration flips one design switch
+# back to what shipped and reproduces one of the six MAN3 data-loss paths
+# (results/epic-monorepo-cache/manual-acceptance-3/); _regression flips all
+# six. Measurements: results/epic-monorepo-cache/tickets/MRC-27/.
+# ---------------------------------------------------------------------------
+slice_models:
+  - {module: WorktreeEngine, cfg: WorktreeEngine.cfg,                           expectation: pass}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_reach.cfg,               expectation: "probe-8-violations:ProbeTheStoreIsNeverRemoved"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression.cfg,                expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_skipref.cfg,        expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_siblingprune.cfg,   expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_absentrecord.cfg,   expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headbaseline.cfg,   expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unitsscope.cfg,     expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headreflog.cfg,     expectation: "regression-fails:NoSilentLoss"}
 
 notes:
   direction: >-

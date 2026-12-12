@@ -1,0 +1,5 @@
+commit: a42aa286 (feature/mrc-28-wta-pbt)
+at: 2026-12-12T06:30:34Z
+$ uv run --project wta pytest wta/tests -q
+22 passed, 7 skipped in 7.34s
+(the 7 skipped are the baseline-marked tests: test_baseline + six MRC-27 trace replays; WTA_PBT unset)

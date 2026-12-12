@@ -371,6 +371,73 @@ public final class InstallUseCase {
     }
 
     /**
+     * The install program for units that are ALREADY IN PLACE and already
+     * recorded: the members of a mono-repo, which live inside the repository's
+     * one checkout (MRC-10, #473).
+     *
+     * <p>{@link #buildProgramForStagedGraph} minus the two effects that would
+     * be wrong here. {@code CommitUnitsToStore} copies a staged tree over the
+     * unit directory, and the executor first moves the directory it is about
+     * to overwrite aside; a member's unit directory is its path inside the
+     * checkout, so either would take a directory out of the repository.
+     * {@code RecordSourceProvenance} reads a unit directory's own git state,
+     * and a member has none: its record is stated from the repository.
+     *
+     * <p>What is left is everything a member shares with any other unit: the
+     * dependency plan and its policy gate, the tool, CLI and MCP installs, the
+     * agent projections, the plugin marketplace and the lock.
+     *
+     * @param graph the members as resolved units, each with a null staged
+     *              directory and a unit whose {@code sourcePath} is its
+     *              directory in the checkout
+     */
+    public static StagedProgram<Report> buildProgramForPlacedUnits(SkillStore store,
+                                                                   GatewayConfig gw,
+                                                                   ResolvedGraph graph,
+                                                                   boolean yes,
+                                                                   boolean withGateway,
+                                                                   boolean bindDefault,
+                                                                   boolean forceScripts) {
+        String operationId = "install-placed-" + UUID.randomUUID();
+
+        List<SkillEffect> stage1Effects = new ArrayList<>(
+                ResolveContextUseCase.preflight(gw, withGateway));
+        stage1Effects.add(new SkillEffect.SnapshotMcpDeps());
+        stage1Effects.add(new SkillEffect.BuildInstallPlan(graph, forceScripts, List.of(), withGateway));
+        stage1Effects.add(new SkillEffect.CheckInstallPolicyGate(yes));
+        stage1Effects.add(new SkillEffect.RecordAuditPlan("install"));
+        stage1Effects.add(new SkillEffect.PrintInstalledSummary(graph));
+        stage1Effects.add(new SkillEffect.RunInstallPlan(gw));
+
+        Program<?> stage1 = new Program<>(operationId + "-stage1", stage1Effects, receipts -> null);
+
+        java.util.function.Function<EffectContext, Program<?>> stage2Builder = ctx -> {
+            List<dev.skillmanager.model.AgentUnit> tailUnits = graph.units();
+            List<SkillEffect> stage2Effects = new ArrayList<>();
+            if (bindDefault) {
+                // MRC-21 (#504), MAN-4. The members of a mono-repo are placed
+                // units: nothing else projects them. With no gateway
+                // (`project resolve --skip-gateway`) the projection used to be
+                // skipped with the gateway's agent-config write, so the
+                // repository was recorded and its members reached no agent
+                // until a later `sync`. A null gateway projects and writes no
+                // MCP entry.
+                stage2Effects.add(new SkillEffect.SyncAgents(tailUnits, withGateway ? gw : null));
+            }
+            if (bindDefault) {
+                stage2Effects.add(SkillEffect.RefreshHarnessPlugins.reinstallAll(pluginNames(tailUnits)));
+            }
+            if (withGateway) {
+                stage2Effects.add(new SkillEffect.UnregisterMcpOrphans(gw));
+            }
+            stage2Effects.add(buildLockUpdate(store, graph));
+            return new Program<>(operationId + "-stage2", stage2Effects, receipts -> null);
+        };
+
+        return new StagedProgram<>(operationId, stage1, stage2Builder, InstallUseCase::decode);
+    }
+
+    /**
      * Compute the post-install lock by upserting one {@link dev.skillmanager.lock.LockedUnit}
      * per resolved unit on top of the current lock. The resolved-sha
      * comes from the resolver's {@code Resolved} record; for non-git

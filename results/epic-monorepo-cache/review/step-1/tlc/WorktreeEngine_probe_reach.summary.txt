@@ -1,0 +1,3 @@
+violated invariants (8): ProbeNeverRefusesCorrupt, ProbeNeverRefusesFile, ProbeNeverRefusesMoved, ProbeNeverRefusesReflogOnly, ProbeNeverRefusesSyncAhead, ProbeNeverRefusesUnique, ProbeNeverRefusesUnreadable, ProbeTheStoreIsNeverRemoved
+distinct states: 2359
+(full -continue output, ~4 MB, not committed; rerun: RUN_TLC_LOG_DIR=<dir> bash specs/program_model/run_tlc.sh WorktreeEngine)

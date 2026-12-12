@@ -6,6 +6,11 @@
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.showThreadName=false
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.showDateTime=false
 //JAVA_OPTIONS -Dorg.slf4j.simpleLogger.levelInBrackets=true
+// DiskProbe (cache report) calls getattrlist(2) through java.lang.foreign.
+//JAVA_OPTIONS --enable-native-access=ALL-UNNAMED
+// MRC-25: the real-home guard (dev.skillmanager.agent.RealHomeGuard) is armed
+// for the whole run; Tests also arms it for every other runner.
+//JAVA_OPTIONS -Dskill-manager.test.home-guard=on
 
 // Mirror SkillManager.java's deps so the test sources compile against the
 // same classpath as production. Keep the two lists in sync.
@@ -148,6 +153,12 @@ public class RunTests {
 
         int failures = 0;
 
+        // MRC-25 (#513): the real-home guard trips, and the harness leaves it nothing to trip on.
+        failures += dev.skillmanager.agent.RealHomeGuardTest.run();
+
+        // MRC-26 (#515): the generated worktree-engine case enum is the catalog.
+        failures += dev.skillmanager.wta.WtaCaseTest.run();
+
         failures += PluginParserTest.run();
         failures += PluginParserDriftWarnsTest.run();
         failures += EffectiveDepUnionTest.run();
@@ -223,9 +234,12 @@ public class RunTests {
         failures += ProjectToRootPromotionTest.run();
         failures += dev.skillmanager.project.RootSyncStaleManifestTest.run();
         failures += dev.skillmanager._lib.test.SourcesAreGreppableTest.run();
+        // MRC-22 (#507): no tracked symlink leaves the repository.
+        failures += dev.skillmanager._lib.test.TrackedSymlinksStayInsideTest.run();
         failures += PluginMarketplaceTest.run();
         failures += HarnessPluginCliTest.run();
         failures += dev.skillmanager.project.MarketplaceRegistrationsTest.run();
+        failures += dev.skillmanager.project.PluginEnablementsTest.run();
         failures += HomeRefreshPluginsTest.run();
         failures += RefreshHarnessPluginsTest.run();
         failures += MarkdownImportValidatorTest.run();
@@ -262,6 +276,7 @@ public class RunTests {
         failures += dev.skillmanager.store.FetcherGitCloneTest.run();
         failures += dev.skillmanager.store.HomePathsTest.run();
         failures += dev.skillmanager.store.HomeCloneTest.run();
+        failures += dev.skillmanager.store.PathMentionTest.run();
         failures += dev.skillmanager.commands.HomeVerifyReportTest.run();
         // HIS-21 (#253): the four diagnostics that reported something that was
         // not so. DEF-102 lives in the execution strategy; DEF-105 and DEF-106
@@ -270,6 +285,14 @@ public class RunTests {
         // beside the repair half it had to stop disagreeing with.
         failures += dev.skillmanager.cli.HelpIsTextOnlyTest.run();
         failures += dev.skillmanager.commands.HomeReportsMarkWhatTheyInventTest.run();
+        // MRC-5 (#468): the cache description, its resolver and the cache commands.
+        failures += dev.skillmanager.policy.CacheDescriptionTest.run();
+        failures += dev.skillmanager.policy.CacheResolverTest.run();
+        failures += dev.skillmanager.commands.CacheCommandTest.run();
+        failures += dev.skillmanager.policy.CacheApplyReportTest.run();
+        failures += dev.skillmanager.store.SharedStoreTest.run();
+        failures += dev.skillmanager.cli.installer.SkillScriptSharedStoreTest.run();
+        failures += dev.skillmanager.cli.installer.SharedUvNpmStoreTest.run();
         failures += HomeVerifyDiagnosticTextTest.run();
         failures += dev.skillmanager.commands.HomeUnresolvedGateTest.run();
         failures += dev.skillmanager.store.ChildHomeShimIsolationTest.run();
@@ -279,6 +302,19 @@ public class RunTests {
         failures += dev.skillmanager.store.CloneReanchorsEveryAliasTest.run();
         failures += dev.skillmanager.project.SyncReportsDriftOnceTest.run();
         failures += dev.skillmanager.store.ProvenanceRecordExemptionTest.run();
+        failures += dev.skillmanager.source.SubpathInstallTest.run();
+        // MRC-10 (#473): the mono-repo manifest, install, the one locator, both layouts, `repo show`.
+        failures += dev.skillmanager.monorepo.MonoRepoManifestTest.run();
+        failures += dev.skillmanager.monorepo.MonoRepoInstallTest.run();
+        // MRC-21 (#504): the repos cache class reads the same everywhere, and
+        // the remedy a linked checkout's refusal prints gives it a checkout.
+        failures += dev.skillmanager.monorepo.MonoRepoCacheClassTest.run();
+        // MRC-13 (#476): [build], the pinned runner, its store per cache mode, target artifacts, the run log.
+        failures += dev.skillmanager.monorepo.MonoRepoBuildTest.run();
+        failures += dev.skillmanager.monorepo.MonoRepoSyncPublishTest.run();
+        failures += dev.skillmanager.monorepo.MonoRepoDerivedDataTest.run();
+        // MRC-22 (#507): custody never deletes git work that exists nowhere else.
+        failures += dev.skillmanager.monorepo.MonoRepoCustodyKeepsGitWorkTest.run();
         failures += dev.skillmanager.cli.installer.CliShimPrunerTest.run();
         // HIS-9 (#226): the write-confinement guard, its two DEF-007 delete
         // call sites, and the producer boundary.
@@ -312,10 +348,14 @@ public class RunTests {
         failures += dev.skillmanager.store.HomeSyncPartialFailureTest.run();
         failures += dev.skillmanager.store.HomeSyncRecordVersionTest.run();
         failures += dev.skillmanager.store.HomeCloseOutTenseTest.run();
+        // MRC-8 (#471): home clone shapes each cache class as the description says.
+        failures += dev.skillmanager.store.CloneCacheProfileTest.run();
         failures += dev.skillmanager.store.HomeSyncMergeTest.run();
         failures += dev.skillmanager.store.HomeSyncGitUnitTest.run();
         failures += dev.skillmanager.store.HomeCloseOutPublishedRefsTest.run();
         failures += dev.skillmanager.store.HomeCloseOutCleanCommitTest.run();
+        failures += dev.skillmanager.store.HomeCloseOutCacheTreeTest.run();
+        failures += dev.skillmanager.effects.SubpathSyncStrandedWorkTest.run();
         failures += dev.skillmanager.store.HomeCloseOutDamagedUnitTest.run();
         failures += dev.skillmanager.store.HomeSyncUnitFilterTest.run();
         failures += dev.skillmanager.store.HomeSyncStaleBaselineTest.run();

@@ -1,0 +1,42 @@
+== install
+  ADDED    gemini (<S>/agent/.gemini/settings.json)  → http://127.0.0.1:51717/mcp
+agent MCP configs: ADDED 3, UPDATED 0 → http://127.0.0.1:51717/mcp
+ACTION_REQUIRED: restart Claude / Codex for the virtual-mcp-gateway entry to take effect — without a restart the agent will not see any MCP tools.
+  log: <TMP>
+== derived file after install
+total 24
+drwxr-xr-x@ 3 user  group     96 Dec  7 16:05 .
+drwxr-xr-x@ 3 user  group     96 Dec  7 16:05 ..
+-rw-------@ 1 user  group  10337 Dec  7 16:05 hello-mono-repo.json
+== provision root
+✓ installed npm:@moonrepo/cli@2.6.8 into <S>/root/.skill-manager/npm/hello-mono-repo
+✓ placed the runner's store at <S>/shared-store/moon-store/hello-mono-repo-f28b09574d4c (linked from <S>/root/.skill-manager/repos/hello-mono-repo/.moon/cache)
+runner  moon@2.6.8  <S>/root/.skill-manager/npm/hello-mono-repo/lib/node_modules/@moonrepo/cli/node_modules/@moonrepo/core-macos-arm64/moon
+store   shared  <S>/shared-store/moon-store/hello-mono-repo-f28b09574d4c
+rc=0
+== home clone
+✓ cloned home to <S>/project-a/.skill-manager — checked: nothing in it resolves back to <S>/root/.skill-manager EXCEPT the 1 mono-repo checkout(s) it holds as a git worktree of, or a link to, that home's clone (hello-mono-repo (worktree)); no LINK in it reaches another Skill Manager home and no script under bin/cli or bin/mcp NAMES one; no record or link in it names another home's agent directories (.claude, .codex, .gemini); no binding, child-home record or registration in it claims a path outside this home. NOT checked: mentions inside unit content, and anything reached by a path this copy does not record — toolchains, caches, anything else on this machine.
+  gateway:     attached to http://127.0.0.1:51717 (the source home owns it; pass --own-gateway to claim it instead)
+  drift:       baselined against this copy's own content (2 unit(s)); a clone is not drifted
+  log: <TMP>
+== child derived
+total 24
+drwxr-xr-x@ 3 user  group     96 Dec  7 16:05 .
+drwxr-xr-x@ 4 user  group    128 Dec  7 16:05 ..
+-rw-------@ 1 user  group  10136 Dec  7 16:05 hello-mono-repo.json
+== provision child
+✓ installed npm:@moonrepo/cli@2.6.8 into <S>/project-a/.skill-manager/npm/hello-mono-repo
+runner  moon@2.6.8  <S>/project-a/.skill-manager/npm/hello-mono-repo/lib/node_modules/@moonrepo/cli/node_modules/@moonrepo/core-macos-arm64/moon
+store   shared  <S>/shared-store/moon-store/hello-mono-repo-f28b09574d4c
+== child repo show derived
+{
+ "path": "<S>/project-a/.skill-manager/cache/mono-repos/hello-mono-repo.json",
+ "exists": true,
+ "commit": "bc08c89ed22c2603605c6b171d3ebbdb46075ae2",
+ "generated_at": "2026-12-07T21:05:49.012568Z",
+ "current": true,
+ "reason": null,
+ "regenerate": "skill-manager repo derive hello-mono-repo --home <S>/project-a/.skill-manager"
+}
+problems []
+agent ["build: skt moon run cli:build   check: skt moon run workflows:smoke", "publish source + units as ONE commit: skill-manager repo publish hello-mono-repo --ticket <id>"]

@@ -1,0 +1,667 @@
+module: SkillManager
+package: desired_program_cases
+
+# ---------------------------------------------------------------------------
+# What this manifest is
+#
+# The FULL manifest of the desired program model for the monorepo-cache epic
+# (#463), written by MRC-1 (#464). `scaffold workflow` replaces this file with
+# a workflow-shaped stub; that stub is not this model's manifest
+# (ticket_plan.yaml planning_rules.manifest_rule). Before any close, compare
+# this file with the intended content, not with the stub.
+#
+# It declares EVERY module and EVERY TLC configuration in this directory:
+#
+#   model.module_files   every *.tla
+#   catalog_model        the configurations of the catalog module, SkillManager.tla
+#   slice_models         the configurations of every slice module
+#
+# One row per .cfg: module, cfg, expectation. scripts/model_currency.py reads
+# these rows, discovers the *.tla and *.cfg files on disk, and counts a file
+# that exists and is not declared here against GOAL-model-is-current clause
+# (a) or (d). The accepted manifest named 1 of 10 modules and 0 of 99
+# configurations at the epic base because nothing counted the rest.
+#
+#   pass                        TLC finishes with no error. Also what a GUARD or
+#                               negative-result configuration must keep doing.
+#   regression-fails:<Name>     a policy constant is flipped back to a shipped
+#                               defect; TLC must violate <Name>.
+#   finding-fails:<Name>        the healthy model against a stronger reading it
+#                               does not satisfy; TLC must violate <Name>.
+#   probe-N-violations[:<Name>] reach probe against the healthy model; run with
+#                               `-continue`, exactly N distinct invariants are
+#                               violated (<Name> among them).
+#
+# Adding a module or a configuration means adding its row in the same change.
+# ---------------------------------------------------------------------------
+
+model:
+  tla: SkillManager.tla
+  cfg: MC.cfg
+  promotion_cfg: MC_program_promotion.cfg
+  decomposition: catalog_module_plus_slice_modules
+  module_files:
+    - ClaimantRefreshExternal.tla
+    - ClaimantRefreshInternal.tla
+    - CliPinInternal.tla
+    - Core.tla
+    - External.tla
+    - GitHistoryInternal.tla
+    - HomeIntegrityInternal.tla
+    - HomeVerdictsInternal.tla
+    - Internal.tla
+    - MonoRepoBuildInternal.tla
+    - MonoRepoInternal.tla
+    - MonoRepoSyncInternal.tla
+    - SkillManager.tla
+
+status:
+  workflow: ticket
+  initial_ticket: MRC-1
+  initial_ticket_title: "mono-repo units, agentic cache and a current program model"
+  ticket_plan: ticket_plan.yaml
+  relation_to_program_model: desired_successor_of_accepted_program_model
+  relation_to_current: target_state_for_specs_current_to_converge_to
+  updated: "2026-12-07"
+  summary:
+    desired_model_scaffolded: true
+    ticket_plan_scaffolded: true
+    current_model_scaffolded: true
+    generated_cases: pending
+    adapters: declared
+  done:
+    - "MRC-1: registry actions and variables removed from SkillManager.tla (#427)."
+    - "MRC-1: command catalog covers every visible command path in src/."
+    - "MRC-1: every module and configuration declared with its expectation."
+  pending:
+    - Update specs/current as each ticket lands.
+    - Promote converged desired/current model back into specs/program_model.
+    - Register the cache and plugin-enablement slice modules when they land.
+
+# Per-program complexity and case budgets: advisory thresholds read by
+# analyze complexity (which warns with facts and never blocks). Scaffold
+# defaults, not yet tuned for this program.
+budgets:
+  tlc_seconds: 120
+  max_distinct_states: 50000
+  max_state_space_bound: 1000000
+  max_internal_cases_per_component: 200
+  max_external_cases_per_action: 50
+  kill_rate_floor: 0.8
+  max_component_variables: 6
+  max_component_actions: 8
+  max_symmetric_instances: 2
+  source: defaults
+  rationale: {}
+
+source_model:
+  program_model_manifest: ../program_model/spec_manifest.yaml
+  module: SkillManager.tla
+  ticket_tlc_config: MC.cfg
+  promotion_tlc_config: MC_program_promotion.cfg
+  adapter_mapping: case_adapters.toml
+  production_adapters: production_adapters.py
+  ticket_plan: ticket_plan.yaml
+  baseline_package: skillmanager_program_cases
+
+source_surfaces:
+  specification:
+    - ClaimantRefreshExternal.tla
+    - ClaimantRefreshInternal.tla
+    - CliPinInternal.tla
+    - Core.tla
+    - External.tla
+    - GitHistoryInternal.tla
+    - HomeIntegrityInternal.tla
+    - HomeVerdictsInternal.tla
+    - Internal.tla
+    - MonoRepoBuildInternal.tla
+    - MonoRepoInternal.tla
+    - MonoRepoSyncInternal.tla
+    - SkillManager.tla
+  cli_sources:
+    - src/main/java/dev/skillmanager/cli/SkillManagerCli.java
+    - src/main/java/dev/skillmanager/cli/CliMetadata.java
+    - src/main/java/dev/skillmanager/commands
+  # Empty since OUN-6: both surfaces ExpectedSkillDocCoverage abstracts live in
+  # other repositories, and a source surface has to be a path in THIS one.
+  skill_docs: []
+
+# Whole-program state of the catalog module: the 34 names in SkillManager.tla's
+# VARIABLES block; `vars` is their tuple. The accepted model has 38. MRC-1
+# removed the four only the registry server used (#427):
+# cli_registry_url_configured, server_versions, server_packages and
+# server_authenticated_users. server_registry_units became
+# source_resolvable_units, the set of units whose own source coordinate is
+# reachable, which install and sync still read.
+state_variables:
+  - cli_store_units
+  - cli_doc_repos
+  - cli_harness_templates
+  - cli_harness_instances
+  - cli_installed_records
+  - cli_lock_units
+  - cli_agent_projections
+  - cli_bindings
+  - cli_projection_rows
+  - cli_managed_copies
+  - cli_import_directives
+  - cli_projection_conflicts
+  - cli_tool_records
+  - cli_cli_lock
+  - cli_skill_scripts_run
+  - cli_errors
+  - cli_gateway_url_configured
+  - cli_gateway_mcp_snapshot
+  - effect_status
+  - effect_continuation
+  - program_halted
+  - always_after_ran
+  - rollback_journal
+  - gateway_catalog
+  - gateway_dynamic_servers
+  - gateway_global_deployments
+  - gateway_session_deployments
+  - gateway_tools
+  - gateway_disclosures
+  - gateway_errors
+  - gateway_last_init
+  - source_resolvable_units
+  - project_model
+  - result
+
+# Constant catalog operators. These are definitions, not state: Init seeds the
+# corresponding project_model fields from them (ProjectModelInit) and the
+# coverage invariants assert the seeded fields still equal them. Line numbers
+# are deliberately not recorded; every one in the accepted manifest had drifted.
+catalogs:
+  CliRootCommand:
+    kind: constant_operator
+    description: the root command path, "skill-manager".
+  CliTopLevelCommands:
+    kind: constant_operator
+    description: every modeled top-level command; the exact scope of root help.
+  CliSubcommands:
+    kind: constant_operator
+    description: every modeled subcommand path.
+  CliCommandCatalog:
+    kind: constant_operator
+    definition: "{CliRootCommand} \\cup CliTopLevelCommands \\cup CliSubcommands"
+    seeds:
+      - project_model.cli_command_catalog
+      - project_model.cli_command_help_topics
+    description: >-
+      canonical CLI command and subcommand path catalog, including the root
+      command. Every catalog entry must have dedicated contextual help.
+  CliCommandAliases:
+    kind: constant_operator
+    seeds:
+      - project_model.cli_command_aliases
+    description: user-facing aliases that resolve to canonical command paths.
+  CliWorkflowCatalog:
+    kind: constant_operator
+    seeds:
+      - project_model.cli_workflow_catalog
+      - project_model.cli_agent_context_topics
+    description: >-
+      the canonical workflow ids covered by CLI help, bundled skill docs, and
+      agent context.
+  CliWorkflowCommandLinks:
+    kind: constant_operator
+    seeds:
+      - project_model.cli_workflow_command_links
+    description: >-
+      link from each workflow to at least one CLI command path that starts or
+      inspects it; the link targets must be a subset of CliCommandCatalog.
+  ExpectedSkillDocCoverage:
+    kind: constant_operator
+    seeds:
+      - project_model.cli_skill_doc_topics
+    description: bundled skill documentation coverage required per workflow.
+
+state_fields:
+  project_model.cli_command_catalog:
+    type: set[CommandPath]
+    seeded_from: CliCommandCatalog
+    description: canonical CLI command and subcommand path catalog, including the root command.
+  project_model.cli_command_aliases:
+    type: set[tuple[Alias, CommandPath]]
+    seeded_from: CliCommandAliases
+    description: user-facing aliases that resolve to canonical command paths.
+  project_model.cli_workflow_catalog:
+    type: set[WorkflowId]
+    seeded_from: CliWorkflowCatalog
+    description: canonical workflow ids covered by CLI help, agent context, and bundled skills.
+  project_model.cli_workflow_command_links:
+    type: set[tuple[WorkflowId, CommandPath]]
+    seeded_from: CliWorkflowCommandLinks
+    description: link from each workflow to at least one CLI command path that starts or inspects it.
+  project_model.cli_root_help_topics:
+    type: set[CommandPath]
+    seeded_from: CliTopLevelCommands
+    description: root help topics; deliberately limited to top-level commands for progressive disclosure.
+  project_model.cli_command_help_topics:
+    type: set[CommandPath]
+    seeded_from: CliCommandCatalog
+    description: command paths with dedicated contextual help.
+  project_model.cli_skill_doc_topics:
+    type: set[tuple[SkillDocSurface, WorkflowId]]
+    seeded_from: ExpectedSkillDocCoverage
+    description: bundled skill documentation coverage by workflow.
+  project_model.cli_agent_context_topics:
+    type: set[WorkflowId]
+    seeded_from: CliWorkflowCatalog
+    description: workflows that can emit agent-facing context while the CLI is being used.
+
+# The fifteen disjuncts of CliDisclosureNext. Each carries an @command /
+# @result / @port annotation in the module and has exactly one row in
+# case_adapters.toml. Six are MRC-1's: one help transition per command family
+# the catalog gained.
+actions:
+  RenderProgressiveRootHelp:
+    port: SkillManagerCli.render_progressive_root_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: root CLI help renders the top-level command catalog only.
+  RenderInstallCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: representative install command help transition.
+  RenderSyncCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: representative sync command help transition.
+  RenderProjectProfilesListHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: representative nested command help transition.
+  RenderArtifactsCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: artifacts family help transition (MRC-1).
+  RenderBuildCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: build command help transition (MRC-1).
+  RenderExecCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: exec command help transition (MRC-1).
+  RenderHomeCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: home family help transition (MRC-1).
+  RenderSandboxCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: sandbox family help transition (MRC-1).
+  RenderCacheCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: cache family help transition (MRC-5).
+  RenderRepoCommandHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: repo family help transition (MRC-10).
+  RenderGatewayAttachDetachHelp:
+    port: SkillManagerCli.render_command_help
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+    description: gateway attach and gateway detach help transition (MRC-1).
+  ExposeInstallLocalUnitWorkflowDocs:
+    port: SkillManagerCli.expose_skill_workflow_docs
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliSkillDocsAdapter
+    description: representative install workflow documentation transition.
+  ExposeSkillScriptsWorkflowDocs:
+    port: SkillManagerCli.expose_skill_workflow_docs
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliSkillDocsAdapter
+    description: representative skill-script workflow documentation transition.
+  ExposeProjectEnvWorkflowDocs:
+    port: SkillManagerCli.expose_skill_workflow_docs
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliSkillDocsAdapter
+    description: representative project-env workflow documentation transition.
+  EmitSyncOneUnitAgentContext:
+    port: SkillManagerCli.emit_agent_workflow_context
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliAgentContextAdapter
+    description: representative sync workflow agent-context transition.
+  EmitProjectEnvAgentContext:
+    port: SkillManagerCli.emit_agent_workflow_context
+    result: CliDisclosureResult
+    adapter: specs.program_model.production_adapters:CliAgentContextAdapter
+    description: representative project-env workflow agent-context transition.
+
+# The one catalog-module action MRC-1 added outside CliDisclosureNext. It
+# stands where ServerAuthenticate, ServerPublishTarball, ServerSearch and
+# ConfigureRegistry stood, is reached only under MC_program_promotion.cfg, and
+# has no case adapter: MC.cfg generates no case for it.
+environment_actions:
+  ExposeUnitSource:
+    port: UnitSource.expose
+    result: SourceResult
+    description: a unit's own source coordinate (git or directory) becomes reachable.
+
+# The eight invariants MC.cfg checks under SPECIFICATION CliDisclosureSpec.
+invariants:
+  - CliCommandCatalogCoversAllCommands
+  - CliRootHelpStaysProgressive
+  - CliCommandHelpCoversCatalog
+  - CliWorkflowCatalogCoversDesiredWorkflows
+  - CliWorkflowsReferenceCatalogCommands
+  - CliSkillDocsCoverWorkflowCatalog
+  - CliAgentContextCoversWorkflowCatalog
+  - ResolverVisitsEachCoordAtMostOnce
+
+# The whole-program promotion config checks 54 invariants. They are not
+# re-listed here: MC_program_promotion.cfg is the single source of that list.
+# MRC-1 removed ServerVersionsHaveRegistryUnit and ServerPackagesHaveVersion
+# with the variables they read.
+promotion_invariants:
+  config: MC_program_promotion.cfg
+  specification: Spec
+  count: 54
+  # Not a superset of `invariants`: the promotion config omits
+  # ResolverVisitsEachCoordAtMostOnce (added to MC.cfg by 8783cb8 only).
+  omits:
+    - ResolverVisitsEachCoordAtMostOnce
+
+ports:
+  SkillManagerCli.render_progressive_root_help:
+    kind: cli_help
+    adapter_status: implemented
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+  SkillManagerCli.render_command_help:
+    kind: cli_help
+    adapter_status: implemented
+    adapter: specs.program_model.production_adapters:CliHelpAdapter
+  SkillManagerCli.expose_skill_workflow_docs:
+    kind: docs
+    adapter_status: implemented
+    adapter: specs.program_model.production_adapters:CliSkillDocsAdapter
+  SkillManagerCli.emit_agent_workflow_context:
+    kind: cli_context
+    adapter_status: implemented
+    adapter: specs.program_model.production_adapters:CliAgentContextAdapter
+
+  UnitSource.expose:
+    kind: environment
+    adapter_status: none
+    note: no generated case; see environment_actions.
+
+adapters: case_adapters.toml
+
+case_codegen:
+  style: explicit_transition_cases
+  generation_status: planned
+  # Not regenerated by MRC-1. The accepted model's last recorded generation was
+  # 9 transition cases from 1 state; this model has 15 disjuncts, so 15 are
+  # expected (TLC: 16 states generated, 1 distinct, under MC.cfg).
+  expected_cases: 15
+  reachable_states: 1
+
+# ---------------------------------------------------------------------------
+# Configurations of the catalog module.
+#
+# MC_program_promotion.cfg is declared `pass-bounded:PromotionBound` (MRC-24:
+# a bounded pass meets only a declaration naming its bound) and MEASURED as one since the
+# epic agent's model pass (MRC-0, DEF-EPIC-002): under CONSTRAINT
+# PromotionBound it finishes with 98,315 distinct states (3,292,643 generated)
+# in about two minutes on one worker, no violation, the same 54 invariants and
+# the same constants. Unbounded, TLC gave no verdict in 1800 s (1,626,416
+# distinct states, no violation among them). PromotionBound in SkillManager.tla
+# says what the bound leaves unexplored. The accepted model's copy is
+# unbounded still.
+# ---------------------------------------------------------------------------
+catalog_model:
+  - {module: SkillManager, cfg: MC.cfg,                   expectation: pass}
+  - {module: SkillManager, cfg: MC_program_promotion.cfg, expectation: "pass-bounded:PromotionBound"}
+
+# ---------------------------------------------------------------------------
+# Configurations of the slice modules. Core, Internal and External are the
+# child-home materialization decomposition; the others are bounded policy
+# slices beside SkillManager.tla, each described in README.md.
+# ---------------------------------------------------------------------------
+slice_models:
+  - {module: ClaimantRefreshExternal, cfg: ClaimantRefreshExternal.cfg,            expectation: pass}
+  - {module: ClaimantRefreshExternal, cfg: ClaimantRefreshExternal_regression.cfg, expectation: "regression-fails:SuccessfulNamedSyncHasOneSelectedRevision"}
+
+  - {module: ClaimantRefreshInternal, cfg: ClaimantRefreshInternal.cfg,            expectation: pass}
+  - {module: ClaimantRefreshInternal, cfg: ClaimantRefreshInternal_regression.cfg, expectation: "regression-fails:AutomaticClaimantRefreshDoesNotPullTrunk"}
+
+  - {module: CliPinInternal, cfg: CliPinInternal.cfg,                       expectation: pass}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_presence.cfg,   expectation: "regression-fails:NoSilentlyKeptPin"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_skiprecord.cfg, expectation: "regression-fails:NoSilentlyKeptPin"}
+
+  - {module: External, cfg: External.cfg,                                      expectation: pass}
+  - {module: External, cfg: External_home.cfg,                                 expectation: pass}
+  - {module: External, cfg: External_regression_abslink.cfg,                   expectation: "regression-fails:WritesThroughOneHomeReachNoOtherHome"}
+  - {module: External, cfg: External_regression_absstate.cfg,                  expectation: "regression-fails:AHomeIsAPureFunctionOfItsRoot"}
+  - {module: External, cfg: External_regression_blindadoption.cfg,             expectation: "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"}
+  - {module: External, cfg: External_regression_childrefresh.cfg,              expectation: "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"}
+  - {module: External, cfg: External_regression_ffprovenance.cfg,              expectation: "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"}
+  - {module: External, cfg: External_regression_headonlygit.cfg,               expectation: "regression-fails:CommittedWorkIsNeverDestroyed"}
+  - {module: External, cfg: External_regression_mergebase.cfg,                 expectation: "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"}
+  - {module: External, cfg: External_regression_nomergekind.cfg,               expectation: "regression-fails:AReconciliationOnlyWritesAgainstABaselineBothHomesPassedThrough"}
+  - {module: External, cfg: External_regression_nopm.cfg,                      expectation: "regression-fails:AHomeMissingItsToolchainsStillHasItsPackageManagers"}
+  - {module: External, cfg: External_regression_overwrite.cfg,                 expectation: "regression-fails:AgentEditedChildUnitsAreNeverDestroyed"}
+  - {module: External, cfg: External_regression_partialconflict.cfg,           expectation: "regression-fails:AConflictedUnitIsNeverPartiallyWritten"}
+  - {module: External, cfg: External_regression_prefersource.cfg,              expectation: "regression-fails:AReconciliationOnlyWritesPathsTheDestinationDidNotMove"}
+  - {module: External, cfg: External_regression_rawdigest.cfg,                 expectation: "regression-fails:UnmodifiedChildUnitsConvergeOnTheirSource"}
+  - {module: External, cfg: External_regression_recordsourcetree.cfg,          expectation: "regression-fails:ARecordClaimsNoBaselineTheDestinationNeverStoodOn"}
+  - {module: External, cfg: External_regression_rewritecontent.cfg,            expectation: "regression-fails:AuthoredContentIsNeverRewritten"}
+  - {module: External, cfg: External_regression_rewritecontent_reportonly.cfg, expectation: pass}
+  - {module: External, cfg: External_regression_sharedtoolchain.cfg,           expectation: "regression-fails:NoOwnedSurfaceNamesAnotherHome"}
+  - {module: External, cfg: External_regression_silentshims.cfg,               expectation: "regression-fails:EveryHomeMissingItsToolchainsSaysSo"}
+  - {module: External, cfg: External_regression_skipgit.cfg,                   expectation: "regression-fails:CommittedWorkIsNeverDestroyed"}
+  - {module: External, cfg: External_regression_symlink.cfg,                   expectation: "regression-fails:ChildHomeWritesNeverReachTheParentStore"}
+  - {module: External, cfg: External_regression_syncoverwrite.cfg,             expectation: "regression-fails:AReconciliationOnlyWritesPathsTheDestinationDidNotMove"}
+  - {module: External, cfg: External_regression_ungatedcloseout.cfg,           expectation: "regression-fails:NoHomeIsTornDownWhileItHoldsUniqueWork"}
+  - {module: External, cfg: External_regression_verbatimstate.cfg,             expectation: "regression-fails:SourceHomeIsByteIdenticalToItsCloneTimeSelf"}
+  - {module: External, cfg: External_regression_wholetreegit.cfg,              expectation: "regression-fails:GitBookkeepingIsNeverReportedAsWork"}
+  - {module: External, cfg: External_sync.cfg,                                 expectation: pass}
+  - {module: External, cfg: External_sync_git.cfg,                             expectation: pass}
+  - {module: External, cfg: External_sync_guard_conflict.cfg,                  expectation: pass}
+  - {module: External, cfg: External_sync_guard_ffprovenance.cfg,              expectation: pass}
+  - {module: External, cfg: External_sync_guard_headonlygit.cfg,               expectation: pass}
+  - {module: External, cfg: External_sync_guard_overwrite.cfg,                 expectation: pass}
+  - {module: External, cfg: External_sync_guard_skipgit.cfg,                   expectation: pass}
+  - {module: External, cfg: External_sync_guard_teardown.cfg,                  expectation: pass}
+  - {module: External, cfg: External_sync_merge.cfg,                           expectation: pass}
+  - {module: External, cfg: External_sync_roundtrip.cfg,                       expectation: "probe-1-violations:NoWorktreeEditEverReachesTheRootHome"}
+
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal.cfg,                         expectation: pass}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_probe_reach.cfg,             expectation: probe-4-violations}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_regression_allrefs.cfg,      expectation: "regression-fails:AnAncestorCopyWithNothingUnpublishedIsNeverBlocked"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_regression_anysourceref.cfg, expectation: "regression-fails:ASyncNeverMovesTheDestinationBackwards"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_regression_recorddigest.cfg, expectation: "regression-fails:AFetchAloneNeverHoldsACopyBack"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_regression_recordrewind.cfg, expectation: "regression-fails:ASyncNeverMovesTheDestinationBackwards"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_regression_syncremedy.cfg,   expectation: "regression-fails:NoRemedySyncsTowardANewerDestination"}
+
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal.cfg,                                      expectation: pass}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_guard_repairingobserver.cfg,              expectation: pass}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_probe_disposalreach.cfg,                  expectation: "probe-1-violations:NoRefreshedTreeEverHadAForeignRecord"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_probe_reach.cfg,                          expectation: "probe-1-violations:NoHomeReachesEveryStateTheseInvariantsAreAbout"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_blindobserver.cfg,             expectation: "regression-fails:ADamagedHomeIsNeverReportedClean"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_collapsedgateadmits.cfg,       expectation: "regression-fails:AnUnacknowledgedGateStillRefusesALaunch"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_everythingdisposable.cfg,      expectation: "regression-fails:ADivergentTreeIsNeverSilentlyReplaced"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_foreignprojection.cfg,         expectation: "regression-fails:ProjectionSourceIsDecidable"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_gaterefires.cfg,               expectation: "regression-fails:OneGateIsSurfacedInFullAtMostOnce"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_halfboundhome.cfg,             expectation: "regression-fails:AHomesTwoAxesNameOneHome"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_narrowprojection.cfg,          expectation: "regression-fails:ProjectionResolvesInsideThisHome"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_recordvetoesidenticaltree.cfg, expectation: "regression-fails:AnIdenticalTreeIsDisposableWhateverItsRecordNames"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_repairingobserver.cfg,         expectation: "regression-fails:AnObservationNeverRepairsWhatItObserved"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_selfcertifyingdescent.cfg,     expectation: "regression-fails:SanctionIsRederivedFromTheParentsOwnStore"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_selfrepend.cfg,                expectation: "regression-fails:AckWritesFallInsideItsBaseline"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_silentdrift.cfg,               expectation: "regression-fails:RecordDescribesItsStoreOrSaysWhy"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_staleack.cfg,                  expectation: "regression-fails:AckIsNotStaleOnArrival"}
+  - {module: HomeIntegrityInternal, cfg: HomeIntegrityInternal_regression_staleerror.cfg,                expectation: "regression-fails:ARecordedErrorIsAFunctionOfTheLiveTree"}
+
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal.cfg,                                  expectation: pass}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_finding_outrightpath.cfg,             expectation: "finding-fails:AnyWriteIntoAnotherHomeIsRefused"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_finding_prunedresidue.cfg,            expectation: "finding-fails:NoProjectionRowOutlivesItsLink"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_probe_reach.cfg,                      expectation: probe-6-violations}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_aliasspelling.cfg,         expectation: "regression-fails:EveryPlantedFactIsFoundByRepair"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_blinddetectors.cfg,        expectation: "regression-fails:EveryPlantedFactIsFoundByRepair"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_foreignfixhalfrewrite.cfg, expectation: "regression-fails:ARepairedShimNamesNoHome"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_hashonly.cfg,              expectation: "regression-fails:ASyncedRecordAgreesWithItsCheckout"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_launcherfollow.cfg,        expectation: "regression-fails:AGeneratedLauncherIsWrittenIntoItsOwnHome"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_leaverows.cfg,             expectation: "regression-fails:RowsProvenAbsentAtRemovalAreReaped"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_noexemption.cfg,           expectation: "regression-fails:VerifyPassesWhenRepairCountsNothing"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_nomarketplacerepair.cfg,   expectation: "regression-fails:AfterRepairAndSyncNothingForeignIsEnabled"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_norestore.cfg,             expectation: "regression-fails:ALinkTheInstallerDidNotReplaceIsPutBack"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_nostatcheck.cfg,           expectation: "regression-fails:AWriteThroughADetachedLinkIsRefused"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_reapunconditionally.cfg,   expectation: "regression-fails:ALinkStillOnDiskKeepsItsRow"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_rebuildfromindex.cfg,      expectation: "regression-fails:PruneStaysPruned"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_rewritegateddetector.cfg,  expectation: "regression-fails:AShimSpellingItsOwnHomeIsReported"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_substring.cfg,             expectation: "regression-fails:ASyncRegistersUnderItsOwnIdentity"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_tokenmeansdone.cfg,        expectation: "regression-fails:AFreshlyWrittenShimNamesNoHome"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_trustedmanifest.cfg,       expectation: "regression-fails:ASyncRegistersUnderItsOwnIdentity"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_unstamped.cfg,             expectation: "regression-fails:AVerdictNamesTheBuildThatProducedIt"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_verifyownwalk.cfg,         expectation: "regression-fails:VerifyFailsOnEveryCountedRepairFinding"}
+  - {module: HomeVerdictsInternal, cfg: HomeVerdictsInternal_regression_writethrough.cfg,          expectation: "regression-fails:AnOwnEntryWriteStaysInItsHome"}
+
+  - {module: Internal, cfg: Internal.cfg,                         expectation: pass}
+  - {module: Internal, cfg: Internal_clone.cfg,                   expectation: pass}
+  - {module: Internal, cfg: Internal_regression_nonatomic.cfg,    expectation: "regression-fails:InFlightMaterializationLeavesTheChildUnitIntact"}
+  - {module: Internal, cfg: Internal_regression_overwrite.cfg,    expectation: "regression-fails:AgentEditsSurviveMaterialization"}
+  - {module: Internal, cfg: Internal_regression_partialclone.cfg, expectation: "regression-fails:NoUnfinishedDestinationSurvivesAFailedClone"}
+  - {module: Internal, cfg: Internal_regression_unreanchored.cfg, expectation: "regression-fails:EveryOwnedSurfaceIsReanchoredBeforeAHomeIsHandedOver"}
+
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal.cfg,                             expectation: pass}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_link.cfg,                        expectation: pass}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_none.cfg,                        expectation: pass}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_private.cfg,                     expectation: pass}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_concurrent.cfg,            expectation: "probe-1-violations:ProbeTwoCheckoutsNeverBuildOneKeyAtOnce"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_ownhash.cfg,          expectation: "regression-fails:FreshnessIsTheRunnersAnswer"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_percheckoutstore.cfg, expectation: "regression-fails:CheckoutsOfOneRepositoryShareTheRunnerStore"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-13 as built.
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_clone.cfg,                         expectation: pass}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_freshness.cfg,               expectation: "probe-1-violations:ProbeAPassedTargetIsAlwaysFresh"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_probe_none.cfg,                    expectation: "probe-1-violations:ProbeACheckoutUnderNoneNeverBuilds"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_linkwrites.cfg,         expectation: "regression-fails:ALinkedStoreIsNeverWrittenByTheLinkingCheckout"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_nonecaches.cfg,         expectation: "regression-fails:ModeNoneCachesNothing"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_provisiononinstall.cfg, expectation: "regression-fails:ProvisioningIsExplicit"}
+  - {module: MonoRepoBuildInternal, cfg: MonoRepoBuildInternal_regression_worktreesonly.cfg,      expectation: "regression-fails:CheckoutsOfOneRepositoryShareTheRunnerStore"}
+
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal.cfg,                        expectation: pass}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_addshook.cfg,    expectation: "regression-fails:InstallingAMonoRepoAddsNoHook"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_derivedonce.cfg, expectation: "regression-fails:DerivedDataIsNeverStale"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_firstmatch.cfg,  expectation: "regression-fails:ABareNameResolvesOnlyWhenUnambiguous"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_localdir.cfg,    expectation: "regression-fails:ASubpathInstallKeepsItsGitIdentity"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_memberpin.cfg,   expectation: "regression-fails:NoMemberIsApartFromItsRepository"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_recursive.cfg,   expectation: "regression-fails:MembershipIsExactlyTheListedSet"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-10, MRC-14
+  # and MRC-16 as built (the flat-name rule; derived data after an outside move).
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_outside.cfg,                  expectation: pass}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_probe_reach.cfg,              expectation: "probe-2-violations:ProbeDerivedDataIsCurrentEvenAfterAnOutsideMove"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_lastinstalled.cfg, expectation: "regression-fails:ALaterInstallNeverTakesAFlatName"}
+  - {module: MonoRepoInternal, cfg: MonoRepoInternal_regression_trustsfile.cfg,    expectation: "regression-fails:ADerivedFileReportedCurrentIsCurrent"}
+
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal.cfg,                             expectation: pass}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_projectisrepo.cfg,               expectation: pass}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_percommit.cfg,        expectation: "regression-fails:APublishIsExactlyOneCommit"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_removeprimary.cfg,    expectation: "regression-fails:ThePrimaryCloneOutlivesItsWorktrees"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_unmergedcloseout.cfg, expectation: "regression-fails:CloseOutNeverStrandsBranchCommits"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-10 and MRC-12 as built.
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_probe_reach.cfg,                 expectation: "probe-1-violations:ProbeAPushedBranchNeverBlocksCloseOut"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_baresyncmoves.cfg,    expectation: "regression-fails:ABareSyncNeverMovesTheProjectsOwnCheckout"}
+  - {module: MonoRepoSyncInternal, cfg: MonoRepoSyncInternal_regression_installintoroot.cfg,  expectation: "regression-fails:AChildHomeInstallNeverWritesTheRootHome"}
+  # Added by the epic agent 2026-12-07: MRC-2's configurations and the cache
+  # and plugin-enablement slice modules.
+  - {module: CacheInternal, cfg: CacheInternal.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_chain.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_full.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_layers.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_regression_ignorehomelayer.cfg, expectation: "regression-fails:EffectiveModeIsTheMostSpecificLayerSet"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_inplacestore.cfg, expectation: "regression-fails:StoreEntryIsNeverModifiedInPlace"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_prunereferenced.cfg, expectation: "regression-fails:PruneRemovesOnlyUnreferencedEntries"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_undeclaredshare.cfg, expectation: "regression-fails:NoTreeNamesAnotherHomeUnlessDeclaredLink"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink.cfg, expectation: "regression-fails:AWriteAttemptOnALinkIsRefused"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_writethroughlink_reach.cfg, expectation: "regression-fails:NoHomeWritesAnotherHomesTree"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): the cache slice
+  # brought to what MRC-7, MRC-8, MRC-9 and MRC-11 built.
+  - {module: CacheInternal, cfg: CacheInternal_apply.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_proof.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_store.cfg, expectation: pass}
+  - {module: CacheInternal, cfg: CacheInternal_probe_mixedclass.cfg, expectation: "probe-1-violations:ProbeNoClassIsPartMaterializedPartOwned"}
+  - {module: CacheInternal, cfg: CacheInternal_probe_reach.cfg, expectation: "probe-2-violations:ProbeNoEntryADeadReferenceNamesIsReclaimed"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_applyrepos.cfg, expectation: "regression-fails:ApplyNeverReshapesAnUnmovableClass"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_dryrunfromdescription.cfg, expectation: "regression-fails:ADryRunIsTheRealRunsPlan"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_inplaceapply.cfg, expectation: "regression-fails:AnInterruptedApplyLeavesTheOldShapeOrTheNew"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_prunereferenced_refs.cfg, expectation: "regression-fails:AStoreEntryIsNotReclaimedWhileReferenced"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_shapenotstored.cfg, expectation: "regression-fails:ApplyingTwiceChangesNothing"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_shapenotstored_link.cfg, expectation: "regression-fails:ALinkIsPresentOnlyIfDeclared"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_sharepm.cfg, expectation: "regression-fails:OnlyStoreClassesAreSharedThroughTheStore"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_unproventree.cfg, expectation: "regression-fails:ApplyNeverDeletesUniqueContent"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_unrelocatableplaced.cfg, expectation: "regression-fails:ASharedClassHoldsItsEntryOrATreeOfItsOwn"}
+  - {module: CacheInternal, cfg: CacheInternal_regression_fullwithcheap.cfg, expectation: "regression-fails:NothingBeyondTodaysBehaviour"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal.cfg, expectation: pass}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_probe_reach.cfg, expectation: "probe-7-violations"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_bytewalk.cfg, expectation: "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_exclusionignored.cfg, expectation: "regression-fails:AnExcludedPathIsAbsentAfterInstall"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_indexascopied.cfg, expectation: "regression-fails:AClonedCheckoutIsNotRehashedByACheck"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_pairbytes.cfg, expectation: "regression-fails:ACleanPairAtOneCommitIsDecidedWithoutReadingEitherTree"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_scriptbytes.cfg, expectation: "regression-fails:CommittedUnchangedScriptsAreJudgedWithoutReadingThem"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_sparseneverclean.cfg, expectation: "regression-fails:ACleanCheckoutIsIdentifiedWithoutReadingItsFiles"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_wholehomecli.cfg, expectation: "regression-fails:ASyncOfOneUnitRunsNoOtherUnitsInstaller"}
+  - {module: CheapChecksInternal, cfg: CheapChecksInternal_regression_wholehomeprojection.cfg, expectation: "regression-fails:ASyncOfOneUnitReprojectsNoOtherPlugin"}
+  - {module: CliPinInternal, cfg: CliPinInternal_probe_shared.cfg, expectation: "probe-4-violations"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedexitzero.cfg, expectation: "regression-fails:ARefusalExitsNonZero"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedfloor.cfg, expectation: "regression-fails:AUnitThatDidNotMoveItsPinIsNeverRefused"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedsinglepath.cfg, expectation: "regression-fails:ABumpNeverStrandsALiveClaimant"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedstalerequester.cfg, expectation: "regression-fails:AStaleRequesterNeverBlocksABump"}
+  - {module: CliPinInternal, cfg: CliPinInternal_regression_sharedunreadable.cfg, expectation: "regression-fails:AnUnreadableManifestIsNotAStaleRequester"}
+  - {module: CliPinInternal, cfg: CliPinInternal_shared.cfg, expectation: pass}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_finding_publishdryrun.cfg, expectation: "finding-fails:ADryRunPromisesOnlyWhatAPublishWouldCommit"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_finding_publishtrackedbytecode.cfg, expectation: "finding-fails:APublishLeavesNoTrackedFileDiverged"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_probe_publish.cfg, expectation: "probe-3-violations"}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_publish.cfg, expectation: pass}
+  - {module: GitHistoryInternal, cfg: GitHistoryInternal_regression_publishaddall.cfg, expectation: "regression-fails:GeneratedBytecodeIsNeverPublished"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal.cfg, expectation: pass}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_additive.cfg, expectation: "regression-fails:OneHookRegistrationPerRefreshedSession"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_rootskt.cfg, expectation: "regression-fails:HookReportsTheHomeOwningTheWorkingDirectory"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_stalekept.cfg, expectation: "regression-fails:NoEnablementNamesAnUnlistedPluginAfterPrune"}
+  # Added by the epic agent's model pass (MRC-0, 2026-12-07): MRC-4 as built.
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_finding_subdirectory.cfg, expectation: "finding-fails:OneHookRegistrationInASubdirectoryToo"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_everycopyprints.cfg, expectation: "regression-fails:ASessionPrintsAtMostOneStatus"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_pruneforeign.cfg, expectation: "regression-fails:APruneRemovesOnlyItsOwnMarketplacesEnablements"}
+  - {module: PluginEnablementInternal, cfg: PluginEnablementInternal_regression_replace.cfg, expectation: "regression-fails:ALessSpecificEnablementIsOverriddenNotRemoved"}
+
+validation:
+  harness: python3 scripts/model_currency.py --model-dir specs/desired_program_model
+  cheap_signal: python3 scripts/model_currency.py --counts --model-dir specs/desired_program_model
+  tlc:
+    - command: bash run_tlc.sh SkillManager.tla MC.cfg
+      cwd: specs/desired_program_model
+      status: passed
+      result: no invariant violations
+      states_generated: 16
+      distinct_states: 1
+      tlc_version: "2.19"
+      measured: "2026-12-07"
+  evidence: results/epic-monorepo-cache/tickets/MRC-1/
+
+notes:
+  direction: >-
+    This manifest records the target whole-program model. Promotion must
+    reconcile the accepted manifest with it; copying a scaffold stub or a
+    ticket-local manifest over either is what produced upstream issue #164.
+  known_gap: >-
+    spec-double-compiler's scripts/extract_spec_manifest.py requires top-level
+    `state`, `commands` and `results` keys. This repository's manifests use the
+    `state_fields`/`actions`/`invariants` vocabulary instead and fail that
+    validator identically. Reconciling the two vocabularies is a
+    repo-and-skill-wide change, outside MRC-1.

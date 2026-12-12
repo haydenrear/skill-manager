@@ -46,6 +46,98 @@ public final class SkillProjectParser {
         return null;
     }
 
+    /**
+     * The {@code [cache]} table of {@code projectDir}'s project manifest
+     * (MRC-5, #468); empty when there is no manifest or no table. Read apart
+     * from {@link #load}, so a project without the table loads exactly as it did.
+     */
+    public static dev.skillmanager.policy.CacheDescription cacheDescription(Path projectDir)
+            throws IOException {
+        Path manifest = findManifest(projectDir);
+        return manifest == null
+                ? dev.skillmanager.policy.CacheDescription.EMPTY
+                : dev.skillmanager.policy.CacheDescription.read(manifest);
+    }
+
+    /**
+     * A mono-repo a project declares (MRC-12, #475; DEF-MRC10-002).
+     *
+     * @param alias    the table key, or the coordinate itself for the array form
+     * @param source   the coordinate {@code install} would be given
+     * @param revision the commit or ref the WHOLE repository is held at, or
+     *                 null to follow its trunk. A member is never pinned
+     *                 apart from its repository, so there is no per-member
+     *                 revision to declare.
+     * @param install  false to declare it without installing it
+     */
+    public record ProjectRepoRef(String alias, String source, String revision, boolean install) {}
+
+    /**
+     * The mono-repos {@code projectDir}'s manifest declares, in the two
+     * shapes every unit section takes:
+     *
+     * <pre>
+     * repos = ["github:owner/mono"]            # coordinates
+     *
+     * [repos.mono]                             # or a keyed table
+     * source = "github:owner/mono"
+     * revision = "&lt;sha, tag or branch&gt;"        # optional: pins the whole repository
+     * install = true                           # optional
+     * </pre>
+     *
+     * <p>Read apart from {@link #load}, as {@link #cacheDescription} is, so a
+     * project without the section loads exactly as it did. A project whose
+     * own checkout holds {@code skill-manager-repo.toml} does not declare
+     * itself here: {@code project resolve} sees that without being told.
+     */
+    public static List<ProjectRepoRef> repos(Path projectDir) throws IOException {
+        Path manifest = findManifest(projectDir);
+        return manifest == null ? List.of() : reposOf(manifest);
+    }
+
+    /** {@link #repos} for a manifest named directly. */
+    public static List<ProjectRepoRef> reposOf(Path manifestPath) throws IOException {
+        if (manifestPath == null || !Files.isRegularFile(manifestPath)) return List.of();
+        TomlParseResult toml = Toml.parse(manifestPath);
+        if (toml.hasErrors()) return List.of();   // load() reports a manifest that does not parse
+        Object raw = toml.get("repos");
+        if (raw == null) {
+            TomlTable project = toml.getTable("project");
+            if (project != null) raw = project.get("repos");
+        }
+        List<ProjectRepoRef> out = new ArrayList<>();
+        if (raw instanceof TomlArray array) {
+            for (int i = 0; i < array.size(); i++) {
+                String source;
+                try {
+                    source = array.getString(i);
+                } catch (org.tomlj.TomlInvalidTypeException wrongShape) {
+                    throw new IOException("Unsupported `repos` shape in " + manifestPath + ": repos["
+                            + i + "] is a table, and a `repos` array holds coordinate strings. "
+                            + "Write either `repos = [\"github:owner/repo\"]` or a keyed table "
+                            + "`[repos.<alias>]` with `source = \"...\"`.", wrongShape);
+                }
+                if (source == null || source.isBlank()) continue;
+                out.add(new ProjectRepoRef(source.strip(), source.strip(), null, true));
+            }
+        } else if (raw instanceof TomlTable table) {
+            for (String alias : table.keySet()) {
+                TomlTable dep = table.getTable(alias);
+                if (dep == null) continue;
+                String source = firstNonBlank(dep.getString("source"), dep.getString("coord"));
+                if (source == null || source.isBlank()) {
+                    throw new IOException("Missing source for project repos." + alias + " in "
+                            + manifestPath);
+                }
+                String revision = dep.getString("revision");
+                out.add(new ProjectRepoRef(alias, source.strip(),
+                        revision == null || revision.isBlank() ? null : revision.strip(),
+                        !Boolean.FALSE.equals(dep.getBoolean("install"))));
+            }
+        }
+        return out;
+    }
+
     public static SkillProject load(Path projectDir) throws IOException {
         return loadManifest(requireManifest(projectDir), projectDir);
     }

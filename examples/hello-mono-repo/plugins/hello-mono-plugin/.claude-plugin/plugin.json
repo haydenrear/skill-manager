@@ -1,0 +1,5 @@
+{
+  "name": "hello-mono-plugin",
+  "version": "0.1.0",
+  "description": "Example plugin that is a member of the hello-mono-repo mono-repo, with one contained skill."
+}

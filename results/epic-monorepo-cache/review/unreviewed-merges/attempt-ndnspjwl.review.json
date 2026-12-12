@@ -1,0 +1,74 @@
+{
+  "status": "incomplete",
+  "findings": [],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "Every file in the diff is under results/epic-monorepo-cache/ (evidence, deferred-findings YAML, and docs). The review focus says to ignore those, so the diff changes no source, test-graph node, CI, cache, mono-repo, derived-data, or session-hook code. None of the listed risk areas (data loss, tree deletion, cross-home writes, stranded commits, lock rows) can be checked against this diff, and no behavioral defect is claimed.",
+    "The working directory has no version-control metadata, so the base and head commits (c48df673 and a7bc5de6) cannot be confirmed in the tree. The evidence's claim that the tree is at c48df673 is unverified.",
+    "The graph and test results cited in the evidence (mono-repo, agentic-cache twice, session-hooks, the default sweep, RunTests, and the model-currency and pytest runs) were not re-run. Their verdicts rest on the self-reported sweep ledgers in the diff.",
+    "GOAL-worktree-home-costs-less/run-2/reading.json records \"dirty\": true, so run 2 was measured on an uncommitted tree. Its provenance is weaker than run 1's, and the evidence does not show that the uncommitted changes were irrelevant to the measured behavior.",
+    "DEF-MRC15-004 attributes the red model test to invalid YAML in deferred/MRC-14.yaml and MRC-16.yaml. Those files are other tickets' evidence and were not parsed here, so that attribution is unverified.",
+    "Eight tracked symlinks under specs/evals/harness/.evalhome were not supplied to the reviewer. Any behavior that depends on them is outside this review."
+  ],
+  "base": "c48df6735f052b66b00e8f4079f3ee768687d253",
+  "head": "a7bc5de60eaa0b8643724f1c836a79c0c2824d6c",
+  "attempt": "attempt-ndnspjwl",
+  "executionId": "01a261fa-14df-7e53-a202-1f55dbc7d4fa",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261fa-14df-7e53-a202-1f55dbc7d4fa",
+    "outcome": "succeeded",
+    "durationMillis": 15681,
+    "tokens": 269977,
+    "cost_usd": 0.3826635
+  },
+  "rows": [
+    {
+      "id": "REVIEW-ndnspjwl-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Every file in the diff is under results/epic-monorepo-cache/ (evidence, deferred-findings YAML, and docs). The review focus says to ignore those, so the diff changes no source, test-graph node, CI, cache, mono-repo, derived-data, or session-hook code. None of the listed risk areas (data loss, tree deletion, cross-home writes, stranded commits, lock rows) can be checked against this diff, and no behavioral defect is claimed.",
+      "observed": "Every file in the diff is under results/epic-monorepo-cache/ (evidence, deferred-findings YAML, and docs). The review focus says to ignore those, so the diff changes no source, test-graph node, CI, cache, mono-repo, derived-data, or session-hook code. None of the listed risk areas (data loss, tree deletion, cross-home writes, stranded commits, lock rows) can be checked against this diff, and no behavioral defect is claimed."
+    },
+    {
+      "id": "REVIEW-ndnspjwl-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The working directory has no version-control metadata, so the base and head commits (c48df673 and a7bc5de6) cannot be confirmed in the tree. The evidence's claim that the tree is at c48df673 is unverified.",
+      "observed": "The working directory has no version-control metadata, so the base and head commits (c48df673 and a7bc5de6) cannot be confirmed in the tree. The evidence's claim that the tree is at c48df673 is unverified."
+    },
+    {
+      "id": "REVIEW-ndnspjwl-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The graph and test results cited in the evidence (mono-repo, agentic-cache twice, session-hooks, the default sweep, RunTests, and the model-currency and pytest runs) were not re-run. Their verdicts rest on the self-reported sweep ledgers in the diff.",
+      "observed": "The graph and test results cited in the evidence (mono-repo, agentic-cache twice, session-hooks, the default sweep, RunTests, and the model-currency and pytest runs) were not re-run. Their verdicts rest on the self-reported sweep ledgers in the diff."
+    },
+    {
+      "id": "REVIEW-ndnspjwl-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "GOAL-worktree-home-costs-less/run-2/reading.json records \"dirty\": true, so run 2 was measured on an uncommitted tree. Its provenance is weaker than run 1's, and the evidence does not show that the uncommitted changes were irrelevant to the measured behavior.",
+      "observed": "GOAL-worktree-home-costs-less/run-2/reading.json records \"dirty\": true, so run 2 was measured on an uncommitted tree. Its provenance is weaker than run 1's, and the evidence does not show that the uncommitted changes were irrelevant to the measured behavior."
+    },
+    {
+      "id": "REVIEW-ndnspjwl-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "DEF-MRC15-004 attributes the red model test to invalid YAML in deferred/MRC-14.yaml and MRC-16.yaml. Those files are other tickets' evidence and were not parsed here, so that attribution is unverified.",
+      "observed": "DEF-MRC15-004 attributes the red model test to invalid YAML in deferred/MRC-14.yaml and MRC-16.yaml. Those files are other tickets' evidence and were not parsed here, so that attribution is unverified."
+    },
+    {
+      "id": "REVIEW-ndnspjwl-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Eight tracked symlinks under specs/evals/harness/.evalhome were not supplied to the reviewer. Any behavior that depends on them is outside this review.",
+      "observed": "Eight tracked symlinks under specs/evals/harness/.evalhome were not supplied to the reviewer. Any behavior that depends on them is outside this review."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-ndnspjwl/.meta-harness/evidence/01a261fa-14df-7e53-a202-1f55dbc7d4fa",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-ndnspjwl/review.json"
+}

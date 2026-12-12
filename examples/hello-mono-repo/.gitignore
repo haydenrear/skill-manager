@@ -1,0 +1,6 @@
+# The runner keeps its state and, by default, its output store here.
+.moon/cache/
+.moon/docker/
+# Built output of cli:build.
+cli/build/
+__pycache__/
