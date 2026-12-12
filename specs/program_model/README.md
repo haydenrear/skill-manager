@@ -176,8 +176,8 @@ shipped and lost work:
 
 | configuration | expectation | what it shows |
 | --- | --- | --- |
-| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded. Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
-| `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits. The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
+| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 663,522 states, 270 s (was 552,997 states, 197 s before the model debt). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
+| `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits: 12,088,943 states, 5,574 s (93 min, 1 worker). The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
 | `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All seven switches as shipped. |
 | `WorktreeEngine_regression_<path>.cfg` | `regression-fails:NoSilentLoss` | One switch as shipped; the counterexample is that path. |
 | `WorktreeEngine_probe_reach.cfg` | `probe-14-violations` | Run with `-continue`, one home. The engine reaches every refusal, removes a store, refuses missing, uncommitted, stash and `fix` losses, and is interrupted and resumes. |

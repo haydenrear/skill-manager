@@ -1,0 +1,35 @@
+# Summary of WorktreeEngine_probe_reach.out (6149095 bytes, not committed)
+Running breadth-first search Model-Checking with fp 100 and seed -7226375789900602775 with 1 worker on 10 cores with 16384MB heap and 64MB offheap memory [pid: 41102] (Mac OS X 27.2.1 aarch64, Oracle Corporation 21 x86_64, MSBDiskFPSet, DiskStateQueue).
+16528 states generated, 2913 distinct states found, 0 states left on queue.
+Finished in 02s at (2026-12-12 15:06:41)
+## violations per invariant (TLC names the first invariant a state violates)
+  23 Invariant ProbeNeverInterrupted is violated
+  99 Invariant ProbeNeverRefusesCorrupt is violated
+ 122 Invariant ProbeNeverRefusesFile is violated
+ 115 Invariant ProbeNeverRefusesMissing is violated
+  93 Invariant ProbeNeverRefusesMoved is violated
+ 133 Invariant ProbeNeverRefusesOwnBranch is violated
+   8 Invariant ProbeNeverRefusesReflogOnly is violated
+   8 Invariant ProbeNeverRefusesStash is violated
+  91 Invariant ProbeNeverRefusesSyncAhead is violated
+  52 Invariant ProbeNeverRefusesUncommitted is violated
+ 314 Invariant ProbeNeverRefusesUnique is violated
+  91 Invariant ProbeNeverRefusesUnreadable is violated
+  19 Invariant ProbeNeverResumes is violated
+  38 Invariant ProbeTheStoreIsNeverRemoved is violated
+## shortest-found trace per invariant (actions)
+
+ProbeTheStoreIsNeverRemoved: Initial WtaAdd WtaRelease
+ProbeNeverInterrupted: Initial WtaAdd WtaReleaseInterrupted
+ProbeNeverRefusesFile: Initial UserDropFile WtaCloseOut
+ProbeNeverResumes: Initial WtaAdd WtaReleaseInterrupted WtaResume
+ProbeNeverRefusesSyncAhead: Initial WtaAdd UserCommit WtaSyncPin
+ProbeNeverRefusesUnique: Initial WtaAdd UserCommit WtaRelease
+ProbeNeverRefusesOwnBranch: Initial WtaAdd UserCommitOwnBranch WtaRelease
+ProbeNeverRefusesUncommitted: Initial WtaAdd UserEdit WtaRemove
+ProbeNeverRefusesUnreadable: Initial WtaAdd UserCorruptRef WtaRelease
+ProbeNeverRefusesCorrupt: Initial WtaAdd UserCorruptRecord WtaRemove
+ProbeNeverRefusesMoved: Initial WtaAdd WtaMove WtaRemove
+ProbeNeverRefusesMissing: Initial WtaAdd WtaMove WtaPruneAll
+ProbeNeverRefusesReflogOnly: Initial WtaAdd UserCommitSide UserResetSide WtaRelease
+ProbeNeverRefusesStash: Initial WtaAdd UserEdit UserStash WtaRelease

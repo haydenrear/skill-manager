@@ -466,7 +466,7 @@ validation:
 # ---------------------------------------------------------------------------
 slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine.cfg,                           expectation: pass}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_budget4.cfg,                   expectation: "pass", slow: "UserBudget 4; RUN_TLC_SLOW=1; SLOWTIME"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_budget4.cfg,                   expectation: "pass", slow: "UserBudget 4; RUN_TLC_SLOW=1; 12,088,943 states, 5574 s (1 worker, 2026-12-12)"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_probe_reach.cfg,               expectation: "probe-14-violations:ProbeNeverResumes"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_probe_twohome.cfg,             expectation: "probe-2-violations:ProbePruneNeverSucceeds"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression.cfg,                expectation: "regression-fails:NoSilentLoss"}
