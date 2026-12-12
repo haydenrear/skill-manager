@@ -96,33 +96,72 @@ shared-CLI cases rather than by TLC. Closed as spec ticket 404-cli-version-pin
 `WorktreeEngine.tla` models `wta`, the one engine that adds, removes, moves,
 prunes, adopts and releases checkouts (epic monorepo-cache, #463). It is
 independent of `SkillManager.tla`: one repository's store, the homes holding a
-worktree of it, each home's ref namespace `refs/heads/home/<h>/{main,side}`,
-branch reflogs, per-worktree HEAD (possibly detached) and HEAD reflog, stashes,
-locks, install records (readable or corrupt), unreadable refs, and operator
-files inside the checkout or elsewhere in the home. Engine operations: `WtaAdd`,
-`WtaRemove`, `WtaPrune`, `WtaAdopt`, `WtaSyncPlain`, `WtaSyncPin`, `WtaPublish`,
-`WtaRelease`, `WtaCloseOut`. `WtaMove` is a user's `mv`, outside the engine, like
-the other bounded environment steps (commit, detach, stash, reset, reflog
-expiry, corrupting a ref or a record, dropping a file, deleting a checkout,
-locking).
+worktree of it, each home's ref namespace `refs/heads/home/<h>/{main,side}`, a
+branch outside every namespace (`fix`, an agent's own `git switch -c fix`),
+branch reflogs, per-worktree HEAD (possibly detached) and HEAD reflog, ONE
+store-wide stash (`refs/stash` is a shared ref), locks, install records
+(readable or corrupt), unreadable refs, tracked-but-uncommitted edits in a
+checkout, and operator files inside the checkout or elsewhere in the home.
+Engine operations: `WtaAdd`, `WtaRemove`, `WtaPruneAll` (store-wide prune),
+`WtaPrune(h)` (prune one registration the agent decided is gone), `WtaAdopt`,
+`WtaSyncPlain`, `WtaSyncPin`, `WtaPublish`, `WtaRelease`,
+`WtaReleaseInterrupted`, `WtaResume`, `WtaCloseOut`. `WtaMove` is a user's `mv`
+of a home, outside the engine, like the other bounded environment steps
+(commit, detach, commit on `fix`, edit, stash, reset, reflog expiry, corrupting
+a ref or a record, dropping a file, deleting a checkout, locking).
 
 `NoSilentLoss`: a successful engine step leaves every commit reachable that was
-(from a ref, stash, worktree HEAD, published commit, or a reflog) and every
-operator file on disk, and moves no named commit to reflog-only; otherwise it
-refuses, changes nothing, and names a case (`EveryRefusalNamesACase`). Case ids
-are `wta/catalog/cases.yaml` ids (`CatalogCases`, reconciled at the step-1
-review); the one exception, `WTA-NOT-INSTALLED` (`UncatalogedCases`), is reached
-only under the shipped `RecordRead = "ABSENT"` reading. A lost commit names
-`WTA-WORK-STASH`, `-DETACHED-COMMITS` or `-UNPUSHED-BRANCH` by what held it; a
-lost file names `WTA-WORK-UNTRACKED-FILE` inside a checkout and
-`WTA-HOME-OPERATOR-FILE` elsewhere. The engine's own `WtaPrune` is always
-checked, so `_regression_siblingprune` fails only through a sibling remove's
-prune (`WithSiblingPrune`), which is MAN3-2.
+(from a ref, the stash, a worktree HEAD, a published commit, or a reflog), every
+operator file and every uncommitted edit on disk, and moves no named commit to
+reflog-only; otherwise it refuses, changes nothing, and names a case
+(`EveryRefusalNamesACase`). Case ids are `wta/catalog/cases.yaml` ids
+(`CatalogCases`); the one exception, `WTA-NOT-INSTALLED` (`UncatalogedCases`),
+is reached only under the shipped `RecordRead = "ABSENT"` reading. A lost commit
+names `WTA-WORK-STASH`, `-DETACHED-COMMITS` or `-UNPUSHED-BRANCH` by what held
+it; a lost file names `WTA-WORK-UNTRACKED-FILE` inside a checkout and
+`WTA-HOME-OPERATOR-FILE` elsewhere; a lost edit `WTA-WORK-UNCOMMITTED`. The
+engine's own prune is always checked, so `_regression_siblingprune` fails only
+through a sibling remove's prune (`WithSiblingPrune`), which is MAN3-2.
 
-Six switches select the design; the first value is the engine, the second what
-shipped and lost work in the third manual pass:
+Model debt paid after the step-1 review
+(`results/epic-monorepo-cache/review/step-1/review.md` §3 A2-A7):
 
-| switch | engine | shipped | MAN3 path | configuration |
+- **A2, branches outside the namespace.** `UserCommitOwnBranch` commits on
+  `fix`. Release and close-out that would remove the store refuse with
+  `WTA-WORK-UNPUSHED-BRANCH`; remove and a release that keeps the store leave
+  `fix` alone. `BranchScope = "NAMESPACE"` is the shipped reading.
+- **A4, no moved-vs-gone oracle.** The engine reads checkouts through
+  `SeenFromStore` (moved and deleted are both `missing`) and `SeenFromHome`
+  (run in a home moved with `mv`, it finds the checkout whose `.git` points
+  back: `WTA-WT-MOVED`; a deleted checkout is still `missing`). Remove, release
+  and close-out of a missing registration, and the store-wide prune, refuse
+  with `WTA-WT-MISSING`. `WtaPrune(h)` is the catalog's remedy, "decide": it
+  forgets that one registration, still checked against its HEAD and HEAD
+  reflog. A moved checkout it forgets is orphaned (stranded, not lost).
+  The truth `wt` is kept for the loss judgement only.
+- **A3, interrupted release.** Release is two steps: worktree, namespace and
+  record, then the store. `WtaReleaseInterrupted` stops after step 1 and
+  leaves a journal. Every later engine run first resumes it (`WtaResume`,
+  warning `WTA-OP-INTERRUPTED`). The resume re-judges step 2 in the state it
+  finds and rolls it back (keeps the store) if step 2 is unsafe.
+  `OperationsAreAtomic`, the catalog's invariant, is checked in two halves:
+  - the invariant: a pending journal names exactly the step-1 state;
+  - the action property `ResumeComesFirst`: the next engine step resumes.
+  A resumed step is an `ok` step, so `NoSilentLoss` covers it.
+- **A3, uncommitted work.** `dirty` per checkout (`UserEdit`; `UserCommit`
+  takes it, `UserStash` turns it into a stash commit). Remove, release and
+  close-out refuse with `WTA-WORK-UNCOMMITTED`, and so does a pinned sync.
+- **A7, store-wide stash.** `stash` is a store variable. A release that keeps
+  the store keeps it; removing the store with entries refuses
+  `WTA-WORK-STASH`.
+- **A6, probes and bounds.** `_probe_twohome` shows remove and the named prune
+  succeed with two homes. `_probe_reach` reaches every new case. `_budget4`
+  runs the engine at four user steps.
+
+Seven switches select the design; the first value is the engine, the second what
+shipped and lost work:
+
+| switch | engine | shipped | lost-work path | configuration |
 | --- | --- | --- | --- | --- |
 | `RefRead` | `STRICT` | `SKIP` | MAN3-1 unreadable ref skipped | `_regression_skipref` |
 | `PruneGuard` | `CHECKED` | `BLIND` | MAN3-2 prune forgets a moved worktree | `_regression_siblingprune` |
@@ -130,22 +169,29 @@ shipped and lost work in the third manual pass:
 | `SyncBaseline` | `PUBLISHED` | `HEAD` | MAN3-4 plain sync records unpushed HEAD | `_regression_headbaseline` |
 | `CloseOutScope` | `HOME` | `UNITS` | MAN3-5 operator files outside close-out | `_regression_unitsscope` |
 | `ReflogScope` | `ALL` | `HEAD` | MAN3-6 non-HEAD reflog ignored | `_regression_headreflog` |
+| `BranchScope` | `ALL` | `NAMESPACE` | MRC-28 uninstall loses a non-namespace branch | `_regression_ownbranch` |
 
-- `WorktreeEngine.cfg`: the engine; no error. Two homes (symmetric), at most
-  three user steps and three fresh commits per behaviour, engine steps
-  unbounded.
-- `WorktreeEngine_regression.cfg`: all six switches as shipped; MUST FAIL
-  `NoSilentLoss`.
-- `WorktreeEngine_regression_<path>.cfg`: one switch as shipped; MUST FAIL
-  `NoSilentLoss`, and the counterexample is that MAN3 path.
-- `WorktreeEngine_probe_reach.cfg`: run with `-continue`; MUST report 8
-  violations. The engine reaches each refusal and removes a store, so it is not
-  safe by refusing everything.
+`TrackOp` (default `FALSE`) records the operation's name in `last`, for
+`_probe_twohome` only.
 
-`bash run_tlc.sh WorktreeEngine` runs all nine and judges each against its row
-in `spec_manifest.yaml`. Counterexamples, state counts and times:
-`results/epic-monorepo-cache/tickets/MRC-27/`. No case adapters yet: the
-property harness over real git is MRC-28.
+| configuration | expectation | what it shows |
+| --- | --- | --- |
+| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded. Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
+| `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits. The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
+| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All seven switches as shipped. |
+| `WorktreeEngine_regression_<path>.cfg` | `regression-fails:NoSilentLoss` | One switch as shipped; the counterexample is that path. |
+| `WorktreeEngine_probe_reach.cfg` | `probe-14-violations` | Run with `-continue`, one home. The engine reaches every refusal, removes a store, refuses missing, uncommitted, stash and `fix` losses, and is interrupted and resumes. |
+| `WorktreeEngine_probe_twohome.cfg` | `probe-2-violations` | Run with `-continue`, two homes. `WtaRemove` and `WtaPrune(h)` each return ok. |
+
+`bash run_tlc.sh WorktreeEngine` runs every row and judges each against its
+expectation in `spec_manifest.yaml`. Add `RUN_TLC_SLOW=1` to include
+`_budget4`. Counterexamples, state counts and times:
+- MRC-27: `results/epic-monorepo-cache/tickets/MRC-27/`;
+- after the model debt:
+  `results/epic-monorepo-cache/review/step-1/model-debt/`.
+
+Case adapters over real git are MRC-28's property harness
+(`results/epic-monorepo-cache/baseline/wta-pbt/`).
 
 Workflow history is append-only under `../.history/desired-ticket-workflow/`.
 The closed progressive-disclosure workflow snapshot is recorded at
