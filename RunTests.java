@@ -156,6 +156,9 @@ public class RunTests {
         // MRC-25 (#513): the real-home guard trips, and the harness leaves it nothing to trip on.
         failures += dev.skillmanager.agent.RealHomeGuardTest.run();
 
+        // MRC-26 (#515): the generated worktree-engine case enum is the catalog.
+        failures += dev.skillmanager.wta.WtaCaseTest.run();
+
         failures += PluginParserTest.run();
         failures += PluginParserDriftWarnsTest.run();
         failures += EffectiveDepUnionTest.run();
