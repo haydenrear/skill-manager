@@ -91,6 +91,56 @@ share is a reported conflict, not a reinstall), pinned by `CliPinTest`'s
 shared-CLI cases rather than by TLC. Closed as spec ticket 404-cli-version-pin
 (`../.history/desired-ticket-workflow/closed-snapshot-404-cli-version-pin/`).
 
+## Worktree engine (MRC-27, #516)
+
+`WorktreeEngine.tla` models `wta`, the one engine that adds, removes, moves,
+prunes, adopts and releases checkouts (epic monorepo-cache, #463). It is
+independent of `SkillManager.tla`: one repository's store, the homes holding a
+worktree of it, each home's ref namespace `refs/heads/home/<h>/{main,side}`,
+branch reflogs, per-worktree HEAD (possibly detached) and HEAD reflog, stashes,
+locks, install records (readable or corrupt), unreadable refs, and operator
+files inside the checkout or elsewhere in the home. Engine operations: `WtaAdd`,
+`WtaRemove`, `WtaPrune`, `WtaAdopt`, `WtaSyncPlain`, `WtaSyncPin`, `WtaPublish`,
+`WtaRelease`, `WtaCloseOut`. `WtaMove` is a user's `mv`, outside the engine, like
+the other bounded environment steps (commit, detach, stash, reset, reflog
+expiry, corrupting a ref or a record, dropping a file, deleting a checkout,
+locking).
+
+`NoSilentLoss`: a successful engine step leaves every commit reachable that was
+(from a ref, stash, worktree HEAD, published commit, or a reflog) and every
+operator file on disk, and moves no named commit to reflog-only; otherwise it
+refuses, changes nothing, and names a case (`EveryRefusalNamesACase`). Case ids
+are descriptive `WTA-*` names pending reconciliation with
+`wta/catalog/cases.yaml` (MRC-26, #515).
+
+Six switches select the design; the first value is the engine, the second what
+shipped and lost work in the third manual pass:
+
+| switch | engine | shipped | MAN3 path | configuration |
+| --- | --- | --- | --- | --- |
+| `RefRead` | `STRICT` | `SKIP` | MAN3-1 unreadable ref skipped | `_regression_skipref` |
+| `PruneGuard` | `CHECKED` | `BLIND` | MAN3-2 prune forgets a moved worktree | `_regression_siblingprune` |
+| `RecordRead` | `STRICT` | `ABSENT` | MAN3-3 corrupt record read as absent | `_regression_absentrecord` |
+| `SyncBaseline` | `PUBLISHED` | `HEAD` | MAN3-4 plain sync records unpushed HEAD | `_regression_headbaseline` |
+| `CloseOutScope` | `HOME` | `UNITS` | MAN3-5 operator files outside close-out | `_regression_unitsscope` |
+| `ReflogScope` | `ALL` | `HEAD` | MAN3-6 non-HEAD reflog ignored | `_regression_headreflog` |
+
+- `WorktreeEngine.cfg`: the engine; no error. Two homes (symmetric), at most
+  three user steps and three fresh commits per behaviour, engine steps
+  unbounded.
+- `WorktreeEngine_regression.cfg`: all six switches as shipped; MUST FAIL
+  `NoSilentLoss`.
+- `WorktreeEngine_regression_<path>.cfg`: one switch as shipped; MUST FAIL
+  `NoSilentLoss`, and the counterexample is that MAN3 path.
+- `WorktreeEngine_probe_reach.cfg`: run with `-continue`; MUST report 8
+  violations. The engine reaches each refusal and removes a store, so it is not
+  safe by refusing everything.
+
+`bash run_tlc.sh WorktreeEngine` runs all nine and judges each against its row
+in `spec_manifest.yaml`. Counterexamples, state counts and times:
+`results/epic-monorepo-cache/tickets/MRC-27/`. No case adapters yet: the
+property harness over real git is MRC-28.
+
 Workflow history is append-only under `../.history/desired-ticket-workflow/`.
 The closed progressive-disclosure workflow snapshot is recorded at
 `../.history/desired-ticket-workflow/closed-snapshot/`.
