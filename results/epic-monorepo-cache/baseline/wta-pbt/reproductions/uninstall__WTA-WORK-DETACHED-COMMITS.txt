@@ -1,0 +1,11 @@
+# uninstall loses work as WTA-WORK-DETACHED-COMMITS
+# seed 8; shrunk; topology private
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology private: homes root (root), p1 (private); focus root
+truncate installed/hello-mono-repo.json to 40 bytes in home root
+truncate installed/hello-mono-repo.json to 40 bytes in home root
+PRODUCT sync pbt-skill in root -> exit 0
+detach HEAD and commit detached-1 in proj/.skill-manager/repos/hello-mono-repo [exit 0]
+detach HEAD and commit detached-2 in proj/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit 7e1d04e89149 (gone) as WTA-WORK-DETACHED-COMMITS

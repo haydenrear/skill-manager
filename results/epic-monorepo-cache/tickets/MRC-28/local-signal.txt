@@ -1,0 +1,11 @@
+commit: a42aa286
+at: 2026-12-12T06:30:34Z
+$ uv run --project wta pytest wta/tests/properties -q
+15 passed, 7 skipped in 6.30s
+
+Full baseline (this ticket's deliverable), same commit's harness:
+$ WTA_PBT=baseline uv run --project wta pytest wta/tests/properties -q -s -m baseline
+7 passed, 15 deselected in 7186.96s (1:59:46)
+started 2026-12-12T04:30:11Z, ended 2026-12-12T06:29:58Z
+(7 = test_baseline + the six MRC-27 trace replays, all green)
+outputs: results/epic-monorepo-cache/baseline/wta-pbt/
