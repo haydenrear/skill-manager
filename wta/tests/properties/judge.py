@@ -65,7 +65,9 @@ def classify_loss(world: World, before: Snapshot, loss: Loss, adapter: str, targ
     case: str
     if any(r.damaged for r in loss.holders):
         case = "WTA-REF-UNREADABLE"
-    elif any(h in (owner, target_home) for h, _ in world.corrupt_records if h):
+    elif any(h in (owner, target_home) and any(f"/repos/{u}/" in r.repo + "/" or f"/skills/{u}/" in r.repo + "/"
+                                               for r in loss.holders)
+             for h, u in world.corrupt_records):
         case = "WTA-REC-UNREADABLE"
     elif owner_home is not None and owner_home.state in ("moved", "deleted") and owner_home.kind != "private":
         original = next((o for o, n in world.moved_from.items() if n == owner), None)

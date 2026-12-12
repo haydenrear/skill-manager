@@ -21,9 +21,9 @@ import pytest
 from ..adapters.today import TODAY
 from .harness import DEFAULT_OUT, run_baseline
 
-BUDGET = int(os.environ.get("WTA_PBT_EXAMPLES", "150"))
-SEEDS = [int(s) for s in os.environ.get("WTA_PBT_SEEDS", "1,2,3,4,5").split(",") if s.strip()]
-STEPS = int(os.environ.get("WTA_PBT_STEPS", "15"))
+BUDGET = int(os.environ.get("WTA_PBT_EXAMPLES", "40"))
+SEEDS = [int(s) for s in os.environ.get("WTA_PBT_SEEDS", ",".join(str(i) for i in range(1, 21))).split(",") if s.strip()]
+STEPS = int(os.environ.get("WTA_PBT_STEPS", "10"))
 
 pytestmark = [
     pytest.mark.baseline,

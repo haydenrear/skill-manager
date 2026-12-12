@@ -83,6 +83,7 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             self.world: World | None = None
             self.example: ExampleRecord | None = None
             self.richest = 0
+            self.focus: set[str] = {"root"}
 
         def teardown(self) -> None:
             # Steer generation toward examples whose product operations meet many trigger
@@ -91,34 +92,63 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
 
         # ------------------------------------------------------------ setup
 
-        @initialize(topo=st.sampled_from(sorted(TOPOLOGIES)))
-        def setup(self, topo: str) -> None:
+        @initialize(rnd=st.randoms(use_true_random=True))
+        def setup(self, rnd: Any) -> None:
+            # Every argument below -- topology, focus, checkout, home, branch, mode -- is drawn
+            # from ONE uniform Random per example. Hypothesis chooses the rules (with its
+            # swarm-style rule subsets) and the seed; drawing the arguments through
+            # sampled_from instead leaned every example toward the first item of each list
+            # (measured: 63 of 80 examples focused the root home), and the deep paths need
+            # the other homes.
+            self.rnd = rnd
+            topo = rnd.choice(sorted(TOPOLOGIES))
             self.world = session.fixtures.restore(topo)
+            # Focus: each example works on one or two homes of its topology -- every
+            # operator action and every product operation targets them -- so short chains in
+            # one place are likely. It restricts WHERE rules act, never which rules run.
+            names = list(self.world.homes)
+            self.focus = set(rnd.sample(names, k=min(len(names), rnd.choice([1, 2]))))
             self.example = ExampleRecord(topo)
             session.recorder.examples.append(self.example)
             homes = ", ".join(f"{h.name} ({h.kind})" for h in self.world.homes.values())
-            self._step(f"start from topology {topo}: homes {homes}")
+            self._step(f"start from topology {topo}: homes {homes}; focus {', '.join(sorted(self.focus))}")
 
         def _step(self, line: str) -> None:
             self.world.note(line)
             self.example.steps.append(line)
 
-        def _checkout(self, data: Any) -> Any:
-            cs = self.world.checkouts()
-            return data.draw(st.sampled_from(cs), label="checkout")
+        def _scope(self, items: list, home_of, *, strict: bool = False) -> list:
+            """The items that belong to a focus home (all of them if none does, unless strict)."""
+            scoped = [it for it in items if home_of(it) in self.focus]
+            return scoped if scoped or strict else items
 
-        def _child(self, data: Any, *, present_only: bool = True) -> Any:
+        def _targets(self, ad: Adapter) -> list:
+            if self.world is None:
+                return []
+            return self._scope(ad.targets(self.world), lambda t: _target_home(ad.name, t), strict=True)
+
+        def _pick(self, items: list) -> Any:
+            return self.rnd.choice(items)
+
+        def _checkout(self) -> Any:
+            return self._pick(self._scope(self.world.checkouts(), lambda c: self.world.home_of(c) or "root"))
+
+        def _home(self) -> Any:
+            return self._pick(self._scope(self.world.present_homes(), lambda h: h.name))
+
+        def _child(self, *, present_only: bool = True) -> Any:
             hs = [h for h in self.world.child_homes() if not present_only or h.state == "present"]
-            return data.draw(st.sampled_from(hs), label="home") if hs else None
+            return self._pick(self._scope(hs, lambda h: h.name)) if hs else None
 
         # ------------------------------------------------------------ operator
-        # Hypothesis orders rules by (argument count, name) and leans on the first ones
-        # when it generates simply; product rules are named do_* so they sort first.
+        # Hypothesis orders rules by (argument count, name) and leans on the first ones;
+        # the operator's rules (fs_*, git_*) sort before the product's (product_*), so a
+        # simple example builds state before it runs commands on it.
 
-        @rule(data=st.data())
-        def git_commit(self, data: Any) -> None:
-            c = self._checkout(data)
-            how = data.draw(st.sampled_from(["on HEAD", "on a side branch", "on a detached HEAD"]), label="how")
+        @rule()
+        def git_commit(self) -> None:
+            c = self._checkout()
+            how = self._pick(["on HEAD", "on a side branch", "on a detached HEAD"])
             if how == "on HEAD":
                 self._step(self.world.commit(c))
             elif how == "on a side branch":
@@ -126,72 +156,66 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             else:
                 self._step(self.world.detach_commit(c))
 
-        @rule(data=st.data())
-        def git_stash(self, data: Any) -> None:
-            self._step(self.world.stash(self._checkout(data)))
+        @rule()
+        def git_stash(self) -> None:
+            self._step(self.world.stash(self._checkout()))
 
-        @rule(data=st.data())
-        def fs_operator_file(self, data: Any) -> None:
-            kind = data.draw(st.sampled_from(["untracked file in a checkout", "uncommitted edit",
-                                              "file in a home"]), label="kind")
+        @rule()
+        def fs_operator_file(self) -> None:
+            kind = self._pick(["untracked file in a checkout", "uncommitted edit", "file in a home"])
             if kind == "file in a home":
-                h = data.draw(st.sampled_from(self.world.present_homes()), label="home")
-                where = data.draw(st.sampled_from(["NOTES.md", "bin/cli/mytool"]), label="where")
-                self._step(self.world.drop_home_file(h, where))
+                self._step(self.world.drop_home_file(self._home(), self._pick(["NOTES.md", "bin/cli/mytool"])))
             elif kind == "uncommitted edit":
-                self._step(self.world.edit(self._checkout(data)))
+                self._step(self.world.edit(self._checkout()))
             else:
-                self._step(self.world.untracked(self._checkout(data)))
+                self._step(self.world.untracked(self._checkout()))
 
         @precondition(lambda self: self.world is not None and bool(self.world.side_targets()))
-        @rule(data=st.data())
-        def git_reset_side_branch(self, data: Any) -> None:
-            c, b = data.draw(st.sampled_from(self.world.side_targets()), label="side")
+        @rule()
+        def git_reset_side_branch(self) -> None:
+            c, b = self._pick(self.world.side_targets())
             self._step(self.world.reset_side(c, b))
 
-        @precondition(lambda self: self.world is not None)
-        @rule(data=st.data())
-        def git_worktree_prune(self, data: Any) -> None:
-            c = data.draw(st.sampled_from(self.world.primaries()), label="primary")
-            self._step(self.world.prune(c))
+        @rule()
+        def git_worktree_prune(self) -> None:
+            self._step(self.world.prune(self._pick(self.world.primaries())))
 
-        @rule(which=st.sampled_from([SKILL, MONO]))
-        def upstream_publishes(self, which: str) -> None:
-            self._step(self.world.upstream_commit(which))
+        @rule()
+        def git_upstream_publishes(self) -> None:
+            self._step(self.world.upstream_commit(self._pick([SKILL, MONO])))
 
-        @rule(data=st.data(), scope=st.sampled_from(["HEAD", "all"]))
-        def git_expire_reflog(self, data: Any, scope: str) -> None:
-            self._step(self.world.expire_reflog(self._checkout(data), scope))
+        @rule()
+        def git_expire_reflog(self) -> None:
+            self._step(self.world.expire_reflog(self._checkout(), self._pick(["HEAD", "all"])))
 
         @precondition(lambda self: self.world is not None and bool(self.world.side_targets()))
-        @rule(data=st.data(), mode=st.sampled_from(["chmod", "garbage"]))
-        def git_corrupt_ref(self, data: Any, mode: str) -> None:
-            c, b = data.draw(st.sampled_from(self.world.side_targets()), label="side")
-            self._step(self.world.corrupt_ref(c, b, mode))
+        @rule()
+        def git_corrupt_ref(self) -> None:
+            c, b = self._pick(self.world.side_targets())
+            self._step(self.world.corrupt_ref(c, b, self._pick(["chmod", "garbage"])))
             self.world.sides[str(c)].remove(b)
 
-        @rule(data=st.data(), unit=st.sampled_from(list(UNITS)))
-        def fs_corrupt_record(self, data: Any, unit: str) -> None:
-            h = data.draw(st.sampled_from(self.world.present_homes()), label="home")
-            self._step(self.world.corrupt_record(h, unit))
+        @rule()
+        def fs_corrupt_record(self) -> None:
+            self._step(self.world.corrupt_record(self._home(), self._pick(list(UNITS))))
 
         @precondition(lambda self: self.world is not None and bool(self.world.child_homes()))
-        @rule(data=st.data(), how=st.sampled_from(["move", "delete"]))
-        def fs_move_or_delete_home(self, data: Any, how: str) -> None:
-            if how == "move":
-                h = self._child(data)
+        @rule()
+        def fs_move_or_delete_home(self) -> None:
+            if self._pick(["move", "delete"]) == "move":
+                h = self._child()
                 if h is None:
                     self._step("move home: every child home has already moved")
                     return
                 self._step(self.world.move_home(h))
             else:
-                self._step(self.world.delete_home(self._child(data, present_only=False)))
+                self._step(self.world.delete_home(self._child(present_only=False)))
 
         # ------------------------------------------------------------ product
 
-        def _product(self, adapter: Adapter, data: Any) -> None:
+        def _product(self, adapter: Adapter) -> None:
             w = self.world
-            target = data.draw(st.sampled_from(adapter.targets(w)), label=adapter.name)
+            target = self._pick(self._targets(adapter))
             th = _target_home(adapter.name, target)
             before = snapshot(w)
             trig = triggers(w, before, adapter.name)
@@ -234,13 +258,13 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
 
         for _ad in adapters:
             def _make(ad: Adapter):
-                @precondition(lambda self, ad=ad: self.world is not None and bool(ad.targets(self.world)))
-                @rule(data=st.data())
-                def op(self, data: Any) -> None:
-                    self._product(ad, data)
-                op.__name__ = "do_" + ad.name.replace("-", "_")
+                @precondition(lambda self, ad=ad: bool(self._targets(ad)))
+                @rule()
+                def op(self) -> None:
+                    self._product(ad)
+                op.__name__ = "product_" + ad.name.replace("-", "_")
                 return op
-            locals()["do_" + _ad.name.replace("-", "_")] = _make(_ad)
+            locals()["product_" + _ad.name.replace("-", "_")] = _make(_ad)
         del _ad
 
     return WtaMachine

@@ -85,7 +85,7 @@ class Session:
 
 def _settings(examples: int, steps: int, shrink: bool) -> settings:
     return settings(max_examples=examples, stateful_step_count=steps, deadline=None, database=None,
-                    phases=[Phase.generate, Phase.target, Phase.shrink] if shrink else [Phase.generate, Phase.target],
+                    phases=[Phase.generate, Phase.shrink] if shrink else [Phase.generate],
                     suppress_health_check=list(HealthCheck), print_blob=False,
                     report_multiple_bugs=False, verbosity=Verbosity.quiet)
 
@@ -225,8 +225,10 @@ def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
 
 def scrub(text: str, scratch: str) -> str:
     """Machine-specific paths out of committed evidence."""
+    import re
     for p in {scratch, scratch.replace("/private/var/", "/var/")}:
         text = text.replace(p, "<scratch>")
+    text = re.sub(r"(/private)?/var/folders/\S*?/wta-pbt-[A-Za-z0-9_]*", "<scratch>", text)
     return text.replace(str(REPO), "<worktree>")
 
 
@@ -236,7 +238,10 @@ def write_report(report: dict, out: Path) -> None:
     (out / "baseline.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
     (out / "README.md").write_text(render_markdown(report))
     repro = out / "reproductions"
-    repro.mkdir(exist_ok=True)
+    if repro.is_dir():
+        import shutil
+        shutil.rmtree(repro)
+    repro.mkdir()
     for e in report["reproductions"]:
         steps = e.get("shrunk_steps") or e.get("unshrunk_steps") or []
         kind = "shrunk" if e.get("shrunk_steps") else "unshrunk (shrink did not replay)"

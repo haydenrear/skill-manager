@@ -57,6 +57,7 @@ TABLE: tuple[Row, ...] = (
     Row("P02", "*", r"not a home|is not a Skill Manager home|does not exist", None, "precondition: no home there"),
     Row("P03", "close-out", r"removed-upstream|not in the source home", None, "close-out: unit absent from the destination (not a worktree case)"),
     Row("P06", "close-out", r"would-update|a sync fast-forwards it", None, "close-out: the destination is behind the source copy (not a worktree case)"),
+    Row("P07", "*", r"would-create|would-merge|not in the destination home", None, "close-out: a unit differs from the destination home (not a worktree case)"),
     Row("P05", "skt-sweep", r"nothing to sweep", None, "precondition: no ticket worktree to sweep"),
     Row("P04", "*", r"would be lost if it were removed now", None, "close-out: summary line (the per-item lines carry the case)"),
 )
