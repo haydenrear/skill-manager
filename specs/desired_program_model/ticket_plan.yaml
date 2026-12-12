@@ -100,10 +100,22 @@
 # are recorded below as merged (they were dispatched under revision 7 without a
 # plan entry; added here, nothing renumbered).
 #
+# REVISION 9 (step-1 review, 2026-12-12; results/epic-monorepo-cache/review/step-1/review.md).
+# The owner answered the gate:
+#   - GOAL-moon-cache-savings target: <= 10% wall time and <= 50% disk of the
+#     no-moon warm baseline (Q1).
+#   - New ticket MRC-41 fixes the property harness (attribution by cause, the
+#     JVM home hole, CI) and re-baselines today's commands; it promotes before
+#     MRC-30 so the engine is judged by a faithful instrument (Q2).
+#   - MRC-34 adds a git-backed unit to the agentic-cache fixture as a separate
+#     home row and re-baselines it before its own change (Q3).
+#   - Catalog overlaps go to MRC-30 (Q4, recommended, not contested).
+# Nothing dispatched is renumbered; MRC-30..40 shift promotion_order by one.
+#
 # Step: four boundaries, each one review over the whole step (owner: "batch
 # the fixes, then review"). Inside a step tickets run repository_unit only.
 version: 1
-schedule_revision: 8
+schedule_revision: 9
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -111,7 +123,7 @@ base: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
 repository: haydenrear/skill-manager
 epic_issue: https://github.com/haydenrear/skill-manager/issues/463
 ticket_prefix: MRC
-updated: "2026-12-11"
+updated: "2026-12-12"
 
 purpose: >
   Every home, project, unit and worktree carries a cache description an agent
@@ -532,10 +544,10 @@ epic_goals:
     metric: "wall time and df delta of build+test of tla-spec-dev and of wta in a fresh worktree home: cold, then warm in a second home"
     harness: "MRC-29's measurement script, rerun on the integrated tip"
     baseline:
-      value: "unmeasured; MRC-29 measures it without moon"
-      measured_at: "c415deaacbf2381ca8843f62b750b3b120b4c2ea"
-      evidence: results/epic-monorepo-cache/baseline/README.md
-    target: "PROPOSED, set with the owner at the step-1 review from MRC-29's numbers"
+      value: "without moon, tla-spec-dev build+test per fresh home: cold 30.4-32.0 min / ~805 MiB df delta; warm (tool caches filled) 29.4-31.0 min / ~104 MiB (2 repeats; wall noise ~5%). wta unmeasured (absent at base)."
+      measured_at: "99d03634 (plugin 9d523995)"
+      evidence: results/epic-monorepo-cache/baseline/moon/README.md
+    target: "on the same pinned plugin commit as the baseline: (a) re-running the unchanged suite in a home whose moon cache is filled takes <= 10% of the no-moon warm wall time (<= ~3 min); (b) a second home sharing that cache takes <= 10% of that wall time and <= 50% of the no-moon warm df delta (<= ~52 MiB). Owner, step-1 review 2026-12-12."
     evaluation_ticket: MRC-40
     evidence_root: results/epic-monorepo-cache/goals/GOAL-moon-cache-savings
 
@@ -1887,7 +1899,7 @@ tickets:
     schedule_revision: 8
     wave: 15
     depends_on: ["MRC-26"]
-    blocks: ["MRC-30", "MRC-40"]
+    blocks: ["MRC-30", "MRC-40", "MRC-41"]
     promotion_order: 27
     promotion_predecessor: MRC-27
     feature_branch: feature/mrc-28-wta-pbt
@@ -1964,8 +1976,8 @@ tickets:
     wave: 16
     depends_on: ["MRC-26", "MRC-27", "MRC-28"]
     blocks: ["MRC-31", "MRC-32", "MRC-33", "MRC-40"]
-    promotion_order: 29
-    promotion_predecessor: MRC-29
+    promotion_order: 30
+    promotion_predecessor: MRC-41
     feature_branch: feature/mrc-30-wta-core
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-30
     objective: >
@@ -1977,7 +1989,14 @@ tickets:
       either success or a catalog case with its remedy. Nothing it does to the
       shared store runs before every registered worktree, moved ones included,
       has been checked. The MRC-28 harness gains the engine adapter and runs
-      green at the agreed example budget.
+      green at the agreed example budget. REVISION 9: also resolves the catalog
+      overlaps the step-1 review found (REF-UNREADABLE/GIT-QUERY-FAILED,
+      WT-MISSING/PRUNE-SIBLING-KEPT, SYNC-PIN/WORK-DETACHED/WORK-UNPUSHED) and
+      adds a catalog case for an unknown unit or checkout (the model's
+      WTA-NOT-INSTALLED). Its engine adapter lives in a new file under
+      wta/tests/properties/adapters/ and uses the adapter interface unchanged;
+      it does not edit MRC-41's oracle, judge or sandbox, and rebases onto
+      MRC-41 before promotion.
     slice: >
       Lives at wta/ in this repository (a uv project), shipped with
       skill-manager and pinned to its version, so a home needs no plugin to use
@@ -1994,6 +2013,48 @@ tickets:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "0 violations on the engine adapter", local_signal: "uv run --project wta pytest wta/tests/properties -q"}
       - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "every engine outcome is a catalog case; 0 uncataloged exceptions in harness runs", local_signal: "uv run --project wta pytest wta/tests -q -k catalog"}
 
+  - id: MRC-41
+    github_issue: TBD
+    title: "The property harness attributes each loss to its cause and cannot reach a real home"
+    status: planned
+    role: implementation
+    schedule_revision: 9
+    wave: 16
+    depends_on: ["MRC-28"]
+    blocks: ["MRC-40"]
+    promotion_order: 29
+    promotion_predecessor: MRC-29
+    feature_branch: feature/mrc-41-harness-attribution
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-41
+    objective: >
+      Step-1 review findings H1-H7 (results/epic-monorepo-cache/review/step-1/review.md §3).
+      (1) A loss is tagged by its cause: the holder of the lost commit or file
+      in the repo the command acted on, and the mechanism of the operation
+      (e.g. MAN3-3 only when the record that was read is the corrupt one;
+      MAN3-4 only when a plain sync recorded an unpushed baseline), never by
+      co-present state. (2) The child JVM gets -Duser.home=<scratch> and
+      the product's RealHomeGuard armed; jbang build/info run in the scratch
+      environment; check_root rejects a scratch root inside any home. (3) The
+      oracle judges "named" per repository, not pooled by SHA; close-out green
+      is read from its verdict text. (4) Triggers are tied to the repo and
+      registration involved; examples.jsonl stores holders; examples that ran
+      no product operation are not counted against the budget. (5) A CI job
+      runs `uv run --project wta pytest wta/tests -q` and gen_catalog.py
+      --check. (6) Rule weighting or target() reaches MAN3-1, -2 and -6 by
+      generation; then today's commands are re-baselined at the same budget
+      and the old baseline is kept beside it.
+    slice: "The instrument only. No product code; the adapter interface MRC-30 extends is unchanged."
+    desired_actions: []
+    implementation_scope: ["wta/tests/properties/judge.py", "wta/tests/properties/oracle.py", "wta/tests/properties/sandbox.py", "wta/tests/properties/today.py", "wta/tests/properties/machine.py", ".github/workflows/ci.yml", "results/epic-monorepo-cache/baseline/wta-pbt"]
+    conflict_keys: {production: ["wta/harness"], tla: [], adapters: ["adapters/today"], test_graph: [], workflow: ["ci/wta"]}
+    validation:
+      when: step
+      repository_unit: "uv run --project wta pytest wta/tests -q"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-41/
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: enabling, expected_effect: "per-case attribution MRC-40 can compare; MAN3-1..6 found by generation", local_signal: "WTA_PBT=baseline uv run --project wta pytest wta/tests/properties -q -m baseline"}
+
   # ------------------------------------------- step 2, wave 17: wire it in
   - id: MRC-31
     github_issue: https://github.com/haydenrear/skill-manager/issues/520
@@ -2004,7 +2065,7 @@ tickets:
     wave: 17
     depends_on: ["MRC-30"]
     blocks: ["MRC-34", "MRC-40"]
-    promotion_order: 30
+    promotion_order: 31
     promotion_predecessor: MRC-30
     feature_branch: feature/mrc-31-wta-adopt
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-31
@@ -2030,7 +2091,7 @@ tickets:
     wave: 17
     depends_on: ["MRC-30"]
     blocks: ["MRC-34", "MRC-40"]
-    promotion_order: 31
+    promotion_order: 32
     promotion_predecessor: MRC-31
     feature_branch: feature/mrc-32-wta-effects
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-32
@@ -2058,7 +2119,7 @@ tickets:
     wave: 17
     depends_on: ["MRC-30"]
     blocks: ["MRC-35", "MRC-40"]
-    promotion_order: 32
+    promotion_order: 33
     promotion_predecessor: MRC-32
     feature_branch: feature/mrc-33-skt-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-33
@@ -2086,7 +2147,7 @@ tickets:
     wave: 18
     depends_on: ["MRC-31", "MRC-32"]
     blocks: ["MRC-36", "MRC-40"]
-    promotion_order: 33
+    promotion_order: 34
     promotion_predecessor: MRC-33
     feature_branch: feature/mrc-34-units-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-34
@@ -2097,10 +2158,16 @@ tickets:
       is wta release; sync is fetch and checkout through wta, and the recorded
       baseline is the store's published ref, never a local HEAD (MAN3-4);
       publish pushes the home's branch. Existing homes are adopted on first use.
+      REVISION 9 (owner, step-1 Q3): FIRST, on today's tip and before its own
+      change, adds a git-backed unit to the agentic-cache fixture as a
+      separate home row (earlier rows unchanged), makes unitsRow resolve each
+      .git file's gitdir and count only worktrees of the parent's store, and
+      measures private bytes without the 4 KiB floor; records that reading as
+      the GOAL-child-home-shares-units baseline; then reads it again after.
     slice: "Removes the copy path for git units and LiveInterpreter.removeFromStore's own delete."
     desired_actions: []
     implementation_scope: ["store/Fetcher", "effects/LiveInterpreter", "lifecycle/UnitSupersession", "effects/SyncGitHandler", "effects/SyncGitPin", "source/GitOps"]
-    conflict_keys: {production: ["store/units"], tla: [], adapters: [], test_graph: [], workflow: []}
+    conflict_keys: {production: ["store/units"], tla: [], adapters: [], test_graph: ["agentic-cache/units-row"], workflow: []}
     validation: {when: step, repository_unit: "jbang RunTests.java && uv run --project wta pytest wta/tests -q", graphs: ["smoke", "plugin-smoke", "onboard", "home-integrity"], evidence_root: results/epic-monorepo-cache/tickets/MRC-34/}
     goals:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "uninstall/sync adapters: 0 violations", local_signal: "uv run --project wta pytest wta/tests/properties -q -k 'uninstall or sync'"}
@@ -2115,7 +2182,7 @@ tickets:
     wave: 18
     depends_on: ["MRC-33"]
     blocks: ["MRC-38", "MRC-39", "MRC-40"]
-    promotion_order: 34
+    promotion_order: 35
     promotion_predecessor: MRC-34
     feature_branch: feature/mrc-35-skt-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-35
@@ -2141,7 +2208,7 @@ tickets:
     wave: 19
     depends_on: ["MRC-34"]
     blocks: ["MRC-37", "MRC-40"]
-    promotion_order: 35
+    promotion_order: 36
     promotion_predecessor: MRC-35
     feature_branch: feature/mrc-36-monorepo-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-36
@@ -2168,7 +2235,7 @@ tickets:
     wave: 20
     depends_on: ["MRC-36"]
     blocks: ["MRC-38", "MRC-40"]
-    promotion_order: 36
+    promotion_order: 37
     promotion_predecessor: MRC-36
     feature_branch: feature/mrc-37-child-homes-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-37
@@ -2197,7 +2264,7 @@ tickets:
     wave: 21
     depends_on: ["MRC-37", "MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 37
+    promotion_order: 38
     promotion_predecessor: MRC-37
     feature_branch: feature/mrc-38-tsd-moon
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-38
@@ -2207,13 +2274,16 @@ tickets:
       moon tasks for each skill's tests and builds; wta gets a moon project
       too. Installing tla-spec-dev gives one wta-managed checkout; skt status
       names the targets. REVERSES the kickoff non-goal (owner 2026-12-11).
+      REVISION 9: extends MRC-29's measurement script with a moon arm that
+      isolates ~/.moon and ~/.proto per run, pins the plugin commit (both arms
+      on the same commit), adds a wta step, and reads the goal's (a) and (b).
     slice: "Plugin repository plus wta/moon.yml here. The plugin stays installable as a plugin by anyone not using mono-repos."
     desired_actions: []
     implementation_scope: ["plugin: skill-manager-repo.toml", "plugin: .moon/", "plugin: skills/*/moon.yml", "wta/moon.yml"]
     conflict_keys: {production: ["plugin/mono-repo"], tla: [], adapters: [], test_graph: [], workflow: []}
     validation: {when: step, repository_unit: "plugin: skt moon run :test", graphs: ["mono-repo"], evidence_root: results/epic-monorepo-cache/tickets/MRC-38/}
     goals:
-      - {goal: GOAL-moon-cache-savings, contribution: direct, expected_effect: "warm build/test in a second worktree home well below the MRC-29 baseline", local_signal: "skt moon run :test (twice, second run cached)"}
+      - {goal: GOAL-moon-cache-savings, contribution: direct, expected_effect: "(a) cached rerun <= 10% wall; (b) second home <= 10% wall and <= 50% df of the no-moon warm baseline", local_signal: "skt moon run :test (twice, second run cached)"}
 
   - id: MRC-39
     github_issue: https://github.com/haydenrear/skill-manager/issues/528
@@ -2225,7 +2295,7 @@ tickets:
     wave: 21
     depends_on: ["MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 38
+    promotion_order: 39
     promotion_predecessor: MRC-38
     feature_branch: feature/mrc-39-wta-evals
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-39
@@ -2253,9 +2323,9 @@ tickets:
     owns_goals: ["GOAL-no-silent-loss", "GOAL-errors-are-cataloged-effects", "GOAL-child-home-shares-units", "GOAL-evals-pass", "GOAL-moon-cache-savings"]
     schedule_revision: 8
     wave: 22
-    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39"]
+    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39", "MRC-41"]
     blocks: []
-    promotion_order: 39
+    promotion_order: 40
     promotion_predecessor: MRC-39
     feature_branch: feature/mrc-40-evaluate-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-40
