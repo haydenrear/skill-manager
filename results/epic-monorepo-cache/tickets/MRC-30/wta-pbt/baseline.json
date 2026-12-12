@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "budget": {
     "examples_per_seed": 40,
     "seeds": [
@@ -19,76 +19,82 @@
       "wta-close-out"
     ]
   },
-  "examples_run": 250,
-  "seconds": 425.0,
+  "examples_run": 209,
+  "examples_discarded": 8,
+  "seconds": 814.7,
   "per_seed": [
     {
       "seed": 1,
-      "examples": 45,
-      "seconds": 124.4,
+      "examples": 41,
+      "discarded": 0,
+      "seconds": 173.5,
       "ops": {
-        "wta-add": 20,
-        "wta-prune": 27,
-        "wta-remove": 23,
-        "wta-release": 25,
-        "wta-close-out": 11,
-        "wta-move-detect": 14
+        "wta-move-detect": 51,
+        "wta-close-out": 37,
+        "wta-remove": 37,
+        "wta-release": 12,
+        "wta-add": 11,
+        "wta-prune": 43
       },
       "violations": 0
     },
     {
       "seed": 2,
-      "examples": 56,
-      "seconds": 84.7,
+      "examples": 41,
+      "discarded": 2,
+      "seconds": 169.8,
       "ops": {
-        "wta-add": 16,
-        "wta-move-detect": 8,
-        "wta-release": 32,
-        "wta-remove": 2,
-        "wta-close-out": 14,
-        "wta-prune": 19
+        "wta-move-detect": 30,
+        "wta-release": 76,
+        "wta-remove": 54,
+        "wta-add": 29,
+        "wta-prune": 8,
+        "wta-close-out": 37
       },
       "violations": 0
     },
     {
       "seed": 3,
-      "examples": 50,
-      "seconds": 72.1,
+      "examples": 40,
+      "discarded": 3,
+      "seconds": 141.9,
       "ops": {
-        "wta-release": 21,
+        "wta-move-detect": 19,
+        "wta-release": 63,
+        "wta-remove": 68,
+        "wta-close-out": 5,
         "wta-add": 8,
-        "wta-remove": 32,
-        "wta-close-out": 4,
-        "wta-prune": 8,
-        "wta-move-detect": 16
+        "wta-prune": 3
       },
       "violations": 0
     },
     {
       "seed": 4,
-      "examples": 49,
-      "seconds": 70.3,
+      "examples": 42,
+      "discarded": 1,
+      "seconds": 157.6,
       "ops": {
-        "wta-release": 6,
-        "wta-close-out": 9,
-        "wta-add": 18,
-        "wta-move-detect": 12,
-        "wta-remove": 16,
-        "wta-prune": 16
+        "wta-move-detect": 43,
+        "wta-add": 14,
+        "wta-release": 25,
+        "wta-remove": 23,
+        "wta-prune": 66,
+        "wta-close-out": 16
       },
       "violations": 0
     },
     {
       "seed": 5,
-      "examples": 50,
-      "seconds": 66.6,
+      "examples": 45,
+      "discarded": 2,
+      "seconds": 169.5,
       "ops": {
-        "wta-add": 8,
-        "wta-prune": 19,
-        "wta-close-out": 9,
-        "wta-move-detect": 8,
-        "wta-remove": 18,
-        "wta-release": 15
+        "wta-move-detect": 49,
+        "wta-prune": 10,
+        "wta-release": 52,
+        "wta-remove": 61,
+        "wta-close-out": 7,
+        "wta-add": 31
       },
       "violations": 0
     }
@@ -97,9 +103,10 @@
     {
       "adapter": "wta-add",
       "operation": "add",
-      "ops": 70,
+      "ops": 93,
       "refusals": 0,
       "violations": 0,
+      "violations_in_scope": 0,
       "violating_ops": 0,
       "by_case": {},
       "refusal_tags": {}
@@ -107,57 +114,69 @@
     {
       "adapter": "wta-remove",
       "operation": "remove",
-      "ops": 91,
-      "refusals": 53,
+      "ops": 243,
+      "refusals": 166,
       "violations": 0,
+      "violations_in_scope": 0,
       "violating_ops": 0,
       "by_case": {},
       "refusal_tags": {
-        "WTA-NOT-INSTALLED": 9,
-        "WTA-STORE-HAS-DEPENDENTS": 16,
-        "WTA-WORK-DETACHED-COMMITS": 2,
-        "WTA-WORK-IGNORED-FILE": 5,
-        "WTA-WORK-STASH": 6,
-        "WTA-WORK-UNCOMMITTED": 2,
-        "WTA-WORK-UNPUSHED-BRANCH": 11,
-        "WTA-WT-MISSING": 3,
-        "WTA-WT-MOVED": 1
+        "WTA-REF-UNREADABLE": 17,
+        "WTA-STORE-HAS-DEPENDENTS": 41,
+        "WTA-WORK-DETACHED-COMMITS": 4,
+        "WTA-WORK-IGNORED-FILE": 1,
+        "WTA-WORK-REFLOG-ONLY": 56,
+        "WTA-WORK-STASH": 21,
+        "WTA-WORK-UNCOMMITTED": 5,
+        "WTA-WORK-UNPUSHED-BRANCH": 73,
+        "WTA-WORK-UNTRACKED-FILE": 21,
+        "WTA-WT-MOVED": 3
       }
     },
     {
       "adapter": "wta-release",
       "operation": "release",
-      "ops": 99,
-      "refusals": 41,
+      "ops": 228,
+      "refusals": 177,
       "violations": 0,
+      "violations_in_scope": 0,
       "violating_ops": 0,
       "by_case": {},
       "refusal_tags": {
-        "WTA-STORE-HAS-DEPENDENTS": 14,
-        "WTA-WORK-IGNORED-FILE": 24,
-        "WTA-WORK-STASH": 1,
-        "WTA-WT-MISSING": 1,
-        "WTA-WT-MOVED": 1
+        "WTA-NOT-INSTALLED": 3,
+        "WTA-REF-UNREADABLE": 29,
+        "WTA-STORE-HAS-DEPENDENTS": 67,
+        "WTA-WORK-DETACHED-COMMITS": 3,
+        "WTA-WORK-IGNORED-FILE": 15,
+        "WTA-WORK-REFLOG-ONLY": 23,
+        "WTA-WORK-STASH": 19,
+        "WTA-WORK-UNPUSHED-BRANCH": 28,
+        "WTA-WORK-UNTRACKED-FILE": 17,
+        "WTA-WT-MISSING": 5,
+        "WTA-WT-MOVED": 4
       }
     },
     {
       "adapter": "wta-prune",
       "operation": "prune",
-      "ops": 89,
-      "refusals": 13,
+      "ops": 130,
+      "refusals": 28,
       "violations": 0,
+      "violations_in_scope": 0,
       "violating_ops": 0,
       "by_case": {},
       "refusal_tags": {
-        "WTA-NOT-INSTALLED": 13
+        "WTA-NOT-INSTALLED": 5,
+        "WTA-WT-MISSING": 23
       }
     },
     {
       "adapter": "wta-move-detect",
       "operation": "move",
-      "ops": 58,
+      "ops": 192,
       "refusals": 0,
       "violations": 0,
+      "violations_in_scope": 0,
       "violating_ops": 0,
       "by_case": {},
       "refusal_tags": {}
@@ -165,18 +184,22 @@
     {
       "adapter": "wta-close-out",
       "operation": "close-out",
-      "ops": 47,
-      "refusals": 18,
+      "ops": 102,
+      "refusals": 81,
       "violations": 0,
+      "violations_in_scope": 0,
       "violating_ops": 0,
       "by_case": {},
       "refusal_tags": {
-        "WTA-HOME-OPERATOR-FILE": 3,
-        "WTA-HOME-TREE-EDITED": 4,
-        "WTA-WORK-DETACHED-COMMITS": 2,
-        "WTA-WORK-STASH": 5,
-        "WTA-WORK-UNCOMMITTED": 3,
-        "WTA-WORK-UNPUSHED-BRANCH": 3
+        "WTA-HOME-OPERATOR-FILE": 26,
+        "WTA-HOME-TREE-EDITED": 19,
+        "WTA-REF-UNREADABLE": 3,
+        "WTA-WORK-DETACHED-COMMITS": 3,
+        "WTA-WORK-REFLOG-ONLY": 3,
+        "WTA-WORK-STASH": 19,
+        "WTA-WORK-UNCOMMITTED": 29,
+        "WTA-WORK-UNPUSHED-BRANCH": 8,
+        "WTA-WORK-UNTRACKED-FILE": 39
       }
     }
   ],
@@ -233,395 +256,447 @@
   "coverage": [
     {
       "case": "WTA-REF-UNREADABLE",
-      "triggered": 2,
-      "refused_with": 0,
+      "triggered": 155,
+      "refused_with": 49,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-UNPUSHED-BRANCH",
-      "triggered": 161,
-      "refused_with": 14,
+      "triggered": 335,
+      "refused_with": 109,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-STASH",
-      "triggered": 136,
-      "refused_with": 12,
+      "triggered": 87,
+      "refused_with": 59,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-REFLOG-ONLY",
-      "triggered": 0,
-      "refused_with": 0,
+      "triggered": 186,
+      "refused_with": 82,
       "lost_under": 0,
-      "reached": false
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-DETACHED-COMMITS",
-      "triggered": 297,
-      "refused_with": 4,
+      "triggered": 106,
+      "refused_with": 10,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-UNCOMMITTED",
-      "triggered": 29,
-      "refused_with": 5,
+      "triggered": 98,
+      "refused_with": 34,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-UNTRACKED-FILE",
-      "triggered": 13,
-      "refused_with": 0,
+      "triggered": 109,
+      "refused_with": 77,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-IGNORED-FILE",
       "triggered": 0,
-      "refused_with": 29,
+      "refused_with": 16,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-HIDDEN-BY-INDEX-FLAG",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WORK-NESTED-REPO",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-SUBMODULE",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-REPO-UNREADABLE",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-GIT-QUERY-FAILED",
-      "triggered": 2,
+      "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": true
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-GIT-TOO-OLD",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-MOVED",
-      "triggered": 5,
-      "refused_with": 2,
+      "triggered": 103,
+      "refused_with": 7,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-MISSING",
-      "triggered": 14,
-      "refused_with": 4,
+      "triggered": 188,
+      "refused_with": 28,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-PRUNE-SIBLING-KEPT",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-ORPHANED",
-      "triggered": 5,
+      "triggered": 4,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": true
+      "reached": false,
+      "trigger_only": true
     },
     {
       "case": "WTA-WT-LOCKED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-RELATIVE-GITDIR",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-BRANCH-CHECKED-OUT",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-PER-WORKTREE-CONFIG",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-WT-SPARSE",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-STORE-HAS-DEPENDENTS",
       "triggered": 0,
-      "refused_with": 30,
+      "refused_with": 108,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-STORE-BUSY",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-REC-UNREADABLE",
-      "triggered": 80,
+      "triggered": 150,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": true
+      "reached": false,
+      "trigger_only": true
     },
     {
       "case": "WTA-REC-BASELINE-UNPUBLISHED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-REC-HOLDING-DISAGREES",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-OP-INTERRUPTED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-GIT-OP-IN-PROGRESS",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-OP-STEP-FAILED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-SYNC-NEEDS-MERGE",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-SYNC-PIN-DISCARDS-COMMITS",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-SYNC-MANIFEST-REFUSED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-PUBLISH-PATHS-NOT-STAGED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-PUBLISH-STRAY-PATHS",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-PUBLISH-PUSH-REJECTED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-OPERATOR-CHECKOUT",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-LINK-READ-ONLY",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-PARENT-GONE",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-HOME-OPERATOR-FILE",
-      "triggered": 33,
-      "refused_with": 3,
+      "triggered": 70,
+      "refused_with": 26,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-HOME-TREE-EDITED",
       "triggered": 0,
-      "refused_with": 4,
+      "refused_with": 19,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-NAME-AMBIGUOUS",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-PATH-ESCAPES-CHECKOUT",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-PATH-SIBLING-PREFIX",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-CHECKOUT-PATH-OCCUPIED",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-ADOPT-FULL-CLONE",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-ADOPT-COPIED-UNIT",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-ADOPT-NO-PROVENANCE",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-ADOPT-COMMIT-UNKNOWN",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     },
     {
       "case": "WTA-NOT-INSTALLED",
       "triggered": 0,
-      "refused_with": 22,
+      "refused_with": 8,
       "lost_under": 0,
-      "reached": true
+      "reached": true,
+      "trigger_only": false
     },
     {
       "case": "WTA-USAGE-INVALID",
       "triggered": 0,
       "refused_with": 0,
       "lost_under": 0,
-      "reached": false
+      "reached": false,
+      "trigger_only": false
     }
   ],
   "refusal_samples": {
-    "wta-close-out ENGINE": "WTA-WORK-UNCOMMITTED",
-    "wta-prune ENGINE": "WTA-NOT-INSTALLED",
+    "wta-close-out ENGINE": "WTA-HOME-TREE-EDITED",
+    "wta-prune ENGINE": "WTA-WT-MISSING | WTA-WT-MISSING",
     "wta-release ENGINE": "WTA-STORE-HAS-DEPENDENTS",
-    "wta-remove ENGINE": "WTA-NOT-INSTALLED"
+    "wta-remove ENGINE": "WTA-STORE-HAS-DEPENDENTS"
   },
   "unmapped_refusals": [],
   "reproductions": [],
-  "scratch": "/private<scratch>",
+  "scratch": "<scratch>",
   "fixture_build": [
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
-    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/proj-T-1/.skill-manager  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
-    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/w1/.skill-manager  [exit 0]",
-    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/p1/.skill-manager --cache repos=private  [exit 0]",
-    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/proj-T-1/.skill-manager  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
-    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/w1/.skill-manager  [exit 0]",
-    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/w2/.skill-manager  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
-    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
-    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/p1/.skill-manager --cache repos=private  [exit 0]"
+    "$ skill-manager install git+file://<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from <scratch>/w/proj/.skill-manager --to <scratch>/w/homes/w1/.skill-manager  [exit 0]",
+    "$ skill-manager home clone --from <scratch>/w/proj/.skill-manager --to <scratch>/w/homes/w2/.skill-manager  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from <scratch>/w/proj/.skill-manager --to <scratch>/w/homes/w1/.skill-manager  [exit 0]",
+    "$ skill-manager home clone --from <scratch>/w/proj/.skill-manager --to <scratch>/w/homes/p1/.skill-manager --cache repos=private  [exit 0]",
+    "$ skill-manager home clone --from <scratch>/w/proj/.skill-manager --to <scratch>/w/proj-T-1/.skill-manager  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from <scratch>/w/proj/.skill-manager --to <scratch>/w/homes/p1/.skill-manager --cache repos=private  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from <scratch>/w/proj/.skill-manager --to <scratch>/w/proj-T-1/.skill-manager  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file://<scratch>/w/remotes/skill.git --yes  [exit 0]"
   ]
 }

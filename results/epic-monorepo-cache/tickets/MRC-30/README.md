@@ -73,3 +73,31 @@ work), ended with the engine's verb. In every case the oracle finds no loss.
 `skill-manager home close-out --home <worktree>/.skill-manager --into <project>/.skill-manager`
 exits 1 with `would-update plugin:tla-spec-dev`. This refusal was known and expected; it is
 not custody-only, so no `--force` was used.
+
+## After merging MRC-41 (#536, epic tip 358f3108) — the current reading
+
+Merge commit `58327ac3`. MRC-41's harness attributes losses by cause and per repository,
+rejects examples that ran no product operation, and counts a case as reached only when an
+operation refused with it or lost work under it (trigger-only cases are listed apart).
+
+- `uv run --project wta pytest wta/tests -q` -> **77 passed, 13 skipped**.
+- `WTA_PBT=engine uv run --project wta pytest wta/tests/properties/test_engine_traces.py -q` -> 5 passed
+  (the MRC-27 trace steps are unchanged by MRC-41; the new per-repo oracle finds no loss).
+- `WTA_PBT=engine WTA_PBT_EXAMPLES=40 WTA_PBT_SEEDS=1,2,3,4,5 uv run --project wta pytest
+  wta/tests/properties/test_engine_properties.py -q -s` -> 1 passed in 814.85s (`wta-pbt/`, overwritten).
+
+| adapter | ops | refused | violations |
+| --- | ---: | ---: | ---: |
+| wta-add | 93 | 0 | 0 |
+| wta-remove | 243 | 166 | 0 |
+| wta-release | 228 | 177 | 0 |
+| wta-prune | 130 | 28 | 0 |
+| wta-move-detect | 192 | 0 | 0 |
+| wta-close-out | 102 | 81 | 0 |
+
+**209 examples counted (8 rejected because they ran no product operation), 988 engine operations, 452 refusals, 0 violations, 0 unmapped refusals.**
+14 of 52 cases are reached, not counting trigger-only ones: REF-UNREADABLE, WORK-UNPUSHED-BRANCH,
+WORK-STASH, WORK-REFLOG-ONLY, WORK-DETACHED-COMMITS, WORK-UNCOMMITTED, WORK-UNTRACKED-FILE,
+WORK-IGNORED-FILE, WT-MOVED, WT-MISSING, STORE-HAS-DEPENDENTS, HOME-OPERATOR-FILE,
+HOME-TREE-EDITED and NOT-INSTALLED. Two more are trigger-only: WT-ORPHANED and REC-UNREADABLE.
+The earlier sections above are the pre-merge reading, kept for comparison.
