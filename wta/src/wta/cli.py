@@ -7,6 +7,7 @@
     wta prune       --store S [--gone P ...]
     wta move-detect --store S [--search DIR ...] [--repair]
     wta close-out   --home DIR [--manifest M] [--home-id H] [--check]
+    wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--record F | --source U --commit C]
     wta manifest    --root DIR [--out FILE]
 
 The exit code is the outcome's: 0 ok (warnings included), 20 refused, 21 error.
@@ -21,7 +22,7 @@ import sys
 import traceback
 from typing import Any
 
-from wta import git, ops
+from wta import adopt, git, ops
 from wta.cases import WtaCase
 from wta.outcome import Report, Stop, refuse
 
@@ -84,6 +85,19 @@ def _parser() -> _Parser:
     s.add_argument("--home-id")
     s.add_argument("--check", action="store_true")
 
+    s = sub.add_parser("adopt", help="take an existing clone, or a copied unit with provenance, into the store as "
+                       "a worktree at the same path")
+    s.add_argument("dir", help="the clone or copied unit directory")
+    s.add_argument("--store")
+    s.add_argument("--store-root")
+    s.add_argument("--url", help="the source repository (default: the clone's origin, or the provenance's source)")
+    s.add_argument("--home-id", required=True)
+    s.add_argument("--branch", default="main", help="a copied unit's branch name in the home's namespace")
+    s.add_argument("--home", help="the home directory, recorded for close-out")
+    s.add_argument("--record", help="a copied unit's provenance: an installed record (origin + gitHash)")
+    s.add_argument("--source", help="a copied unit's source repository URL")
+    s.add_argument("--commit", help="the commit a copied unit was installed at")
+
     s = sub.add_parser("manifest", help="digest every file under a directory (what a build wrote)")
     s.add_argument("--root", required=True)
     s.add_argument("--out")
@@ -99,6 +113,7 @@ VERBS = {
     "move-detect": ops.do_move_detect,
     "close-out": ops.do_close_out,
     "manifest": ops.do_manifest,
+    "adopt": adopt.do_adopt,
 }
 
 

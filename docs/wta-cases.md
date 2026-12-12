@@ -41,7 +41,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `OperatorCheckoutUntouched` | The engine never commits onto, merges into or moves a checkout the operator works in directly (the project checkout) unless told to name it. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (52 cases)
+## Index (54 cases)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -95,6 +95,8 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-ADOPT-COPIED-UNIT`](#wta-adopt-copied-unit) | adopted | data-loss | a copied unit directory was adopted as a worktree at its recorded commit |
 | [`WTA-ADOPT-NO-PROVENANCE`](#wta-adopt-no-provenance) | refusal | refuses-valid-use | a directory to adopt has no git and no record of where it came from |
 | [`WTA-ADOPT-COMMIT-UNKNOWN`](#wta-adopt-commit-unknown) | refusal | data-loss | the commit a copied unit records cannot be fetched |
+| [`WTA-ADOPT-REMOTE-MISMATCH`](#wta-adopt-remote-mismatch) | refusal | untrue-record | the clone (or provenance) names a different source repository than the store |
+| [`WTA-ADOPT-CANNOT-CARRY`](#wta-adopt-cannot-carry) | refusal | data-loss | the clone holds git state that adopt cannot carry into a worktree |
 | [`WTA-NOT-INSTALLED`](#wta-not-installed) | refusal | confusing | the named home, checkout or store is not one the engine knows |
 | [`WTA-USAGE-INVALID`](#wta-usage-invalid) | refusal | refuses-valid-use | the command line is not one the engine accepts |
 
@@ -107,7 +109,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** A loose ref or HEAD exists but git cannot read it: `chmod 000 .git/refs/heads/<b>`, or the file holds `not-a-sha`. `git for-each-ref` prints 'warning: ignoring broken ref' and exits 0; `git rev-parse HEAD` fails.
 - **Effect:** Refuse. The ref's commits are counted as possibly held nowhere else; nothing is removed, pruned or released. `show` prints 'cannot say' for the ref, never '(detached)' or 'no branches'.
 - **Remedy:** Make the ref readable again (`chmod u+r <checkout>/.git/refs/heads/<b>`), or inspect it (`git -C <checkout> fsck`) and, only if you decide its commits are not wanted, delete it with `git -C <checkout> update-ref -d <ref>`. Then re-run.
-- **Operations:** `add`, `remove`, `prune`, `sync`, `release`, `close-out`, `show`
+- **Operations:** `add`, `remove`, `prune`, `sync`, `release`, `close-out`, `show`, `adopt`
 - **Seeded by:** `MAN3-1`, `MAN3-15`, `git:unreadable-ref`
 
 ### WTA-WORK-UNPUSHED-BRANCH
@@ -337,7 +339,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** Removing the store (primary clone) while `git worktree list` shows any worktree besides the main one -- present, moved or missing -- or while any home links to the store or borrows its objects (`objects/info/alternates`), whether or not a registry can reach that home.
 - **Effect:** Refuse; the dependents are named. Dependents are read from the store itself (registrations, records written into the store), not from a registry of homes.
 - **Remedy:** Release each named dependent from its own home (`skill-manager repo release <repo> --home <home>`), or repair a moved one (WTA-WT-MOVED); then re-run.
-- **Operations:** `remove`, `release`, `close-out`
+- **Operations:** `remove`, `release`, `close-out`, `adopt`
 - **Seeded by:** `MAN2-3`, `MAN3-2`, `DEF-MRC12-002`, `REVIEW-be7kuo4r-5`
 
 ### WTA-STORE-BUSY
@@ -397,7 +399,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** The worktree's git dir holds MERGE_HEAD, rebase-merge/, rebase-apply/, CHERRY_PICK_HEAD, REVERT_HEAD or BISECT_LOG.
 - **Effect:** Refuse; the in-progress operation is named. The engine never aborts it.
 - **Remedy:** Finish it (`git -C <checkout> rebase --continue`, `merge --continue`, ...) or abort it yourself (`git -C <checkout> rebase --abort`, `merge --abort`, `bisect reset`), then re-run.
-- **Operations:** `remove`, `move`, `sync`, `publish`, `release`, `close-out`
+- **Operations:** `remove`, `move`, `sync`, `publish`, `release`, `close-out`, `adopt`
 - **Seeded by:** `git:interrupted-operation`
 
 ### WTA-OP-STEP-FAILED
@@ -600,6 +602,26 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Operations:** `adopt`
 - **Seeded by:** `design:worktree_engine`
 
+### WTA-ADOPT-REMOTE-MISMATCH
+
+**the clone (or provenance) names a different source repository than the store** — `refusal` (exit 20), severity `untrue-record`, invariant `RecordsTellTheTruth`.
+
+- **Trigger:** `wta adopt <dir>` where the clone's origin URL (or the provenance's source, or `--url`) differs, after normalising `git+`, `file://`, a trailing `/` and `.git`, from the store's recorded URL (`wta/store.json`, else its `remote.origin.url`).
+- **Effect:** Refuse; nothing is fetched, written or moved. One store holds one source repository, so another repository's branches are never filed under it.
+- **Remedy:** Adopt into the store for the clone's own URL (`wta adopt <checkout> --store-root <dir> --home-id <id>` derives it), or, if the clone really is of this store's repository, point its origin there (`git -C <checkout> remote set-url origin <url>`). Then re-run.
+- **Operations:** `adopt`
+- **Seeded by:** `design:worktree_engine`
+
+### WTA-ADOPT-CANNOT-CARRY
+
+**the clone holds git state that adopt cannot carry into a worktree** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
+
+- **Trigger:** `wta adopt <dir>` on a clone whose git dir holds something a linked worktree of the store cannot hold as it is: absorbed submodule git dirs (`.git/modules/`), shallow history the store cannot complete, borrowed objects (`objects/info/alternates`), or a directory that is the store's own checkout, a worktree of a different repository, or a second directory claiming a registration whose recorded directory still exists.
+- **Effect:** Refuse before anything is fetched or moved; the state is named. Removing the clone's git dir would strand or drop it.
+- **Remedy:** Resolve the named state by hand (`git -C <checkout> submodule deinit` after pushing submodule work, `git -C <checkout> fetch --unshallow`, `git -C <checkout> repack -a -d` then delete `objects/info/alternates`), or keep this directory as an independent clone. Then re-run.
+- **Operations:** `adopt`
+- **Seeded by:** `design:worktree_engine`
+
 ### WTA-NOT-INSTALLED
 
 **the named home, checkout or store is not one the engine knows** — `refusal` (exit 20), severity `confusing`, invariant `CannotSayRefuses`.
@@ -607,7 +629,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** The command names a home id, checkout path or store for which every read succeeded and found nothing: no registration, no engine record, no ref in the home's namespace, and no git checkout at the path. An unreadable record is WTA-REC-UNREADABLE, an unreadable checkout WTA-REPO-UNREADABLE or WTA-WT-ORPHANED; absence is said only when it is proven.
 - **Effect:** Refuse; nothing changes. The names the engine does know for that store are listed.
 - **Remedy:** Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists.
-- **Operations:** `add`, `remove`, `move`, `prune`, `sync`, `publish`, `release`, `close-out`, `show`
+- **Operations:** `add`, `remove`, `move`, `prune`, `sync`, `publish`, `release`, `close-out`, `show`, `adopt`
 - **Seeded by:** `design:worktree_engine`
 
 ### WTA-USAGE-INVALID

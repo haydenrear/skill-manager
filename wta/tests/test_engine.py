@@ -81,7 +81,7 @@ class W:
 
 #: the catalog operation (cases.yaml `operations:`) each verb performs
 OPERATION = {"list": "show", "manifest": "show", "add": "add", "remove": "remove", "release": "release",
-             "prune": "prune", "move-detect": "move", "close-out": "close-out"}
+             "prune": "prune", "move-detect": "move", "close-out": "close-out", "adopt": "adopt"}
 EMITTED: set[tuple[str, str]] = set()
 
 

@@ -24,7 +24,7 @@ public enum WtaCase {
             "A loose ref or HEAD exists but git cannot read it: `chmod 000 .git/refs/heads/<b>`, or the file holds `not-a-sha`. `git for-each-ref` prints 'warning: ignoring broken ref' and exits 0; `git rev-parse HEAD` fails.",
             "Refuse. The ref's commits are counted as possibly held nowhere else; nothing is removed, pruned or released. `show` prints 'cannot say' for the ref, never '(detached)' or 'no branches'.",
             "Make the ref readable again (`chmod u+r <checkout>/.git/refs/heads/<b>`), or inspect it (`git -C <checkout> fsck`) and, only if you decide its commits are not wanted, delete it with `git -C <checkout> update-ref -d <ref>`. Then re-run.",
-            List.of("add", "remove", "prune", "sync", "release", "close-out", "show")),
+            List.of("add", "remove", "prune", "sync", "release", "close-out", "show", "adopt")),
     WORK_UNPUSHED_BRANCH(
             "WTA-WORK-UNPUSHED-BRANCH",
             CaseClass.REFUSAL,
@@ -254,7 +254,7 @@ public enum WtaCase {
             "Removing the store (primary clone) while `git worktree list` shows any worktree besides the main one -- present, moved or missing -- or while any home links to the store or borrows its objects (`objects/info/alternates`), whether or not a registry can reach that home.",
             "Refuse; the dependents are named. Dependents are read from the store itself (registrations, records written into the store), not from a registry of homes.",
             "Release each named dependent from its own home (`skill-manager repo release <repo> --home <home>`), or repair a moved one (WTA-WT-MOVED); then re-run.",
-            List.of("remove", "release", "close-out")),
+            List.of("remove", "release", "close-out", "adopt")),
     STORE_BUSY(
             "WTA-STORE-BUSY",
             CaseClass.ERROR,
@@ -314,7 +314,7 @@ public enum WtaCase {
             "The worktree's git dir holds MERGE_HEAD, rebase-merge/, rebase-apply/, CHERRY_PICK_HEAD, REVERT_HEAD or BISECT_LOG.",
             "Refuse; the in-progress operation is named. The engine never aborts it.",
             "Finish it (`git -C <checkout> rebase --continue`, `merge --continue`, ...) or abort it yourself (`git -C <checkout> rebase --abort`, `merge --abort`, `bisect reset`), then re-run.",
-            List.of("remove", "move", "sync", "publish", "release", "close-out")),
+            List.of("remove", "move", "sync", "publish", "release", "close-out", "adopt")),
     OP_STEP_FAILED(
             "WTA-OP-STEP-FAILED",
             CaseClass.ERROR,
@@ -515,6 +515,26 @@ public enum WtaCase {
             "Refuse; the directory stays as it is.",
             "Name a commit the remote has that the copy derives from, or push the missing commit from wherever it exists, then re-run.",
             List.of("adopt")),
+    ADOPT_REMOTE_MISMATCH(
+            "WTA-ADOPT-REMOTE-MISMATCH",
+            CaseClass.REFUSAL,
+            Severity.UNTRUE_RECORD,
+            "RecordsTellTheTruth",
+            "the clone (or provenance) names a different source repository than the store",
+            "`wta adopt <dir>` where the clone's origin URL (or the provenance's source, or `--url`) differs, after normalising `git+`, `file://`, a trailing `/` and `.git`, from the store's recorded URL (`wta/store.json`, else its `remote.origin.url`).",
+            "Refuse; nothing is fetched, written or moved. One store holds one source repository, so another repository's branches are never filed under it.",
+            "Adopt into the store for the clone's own URL (`wta adopt <checkout> --store-root <dir> --home-id <id>` derives it), or, if the clone really is of this store's repository, point its origin there (`git -C <checkout> remote set-url origin <url>`). Then re-run.",
+            List.of("adopt")),
+    ADOPT_CANNOT_CARRY(
+            "WTA-ADOPT-CANNOT-CARRY",
+            CaseClass.REFUSAL,
+            Severity.DATA_LOSS,
+            "NoSilentLoss",
+            "the clone holds git state that adopt cannot carry into a worktree",
+            "`wta adopt <dir>` on a clone whose git dir holds something a linked worktree of the store cannot hold as it is: absorbed submodule git dirs (`.git/modules/`), shallow history the store cannot complete, borrowed objects (`objects/info/alternates`), or a directory that is the store's own checkout, a worktree of a different repository, or a second directory claiming a registration whose recorded directory still exists.",
+            "Refuse before anything is fetched or moved; the state is named. Removing the clone's git dir would strand or drop it.",
+            "Resolve the named state by hand (`git -C <checkout> submodule deinit` after pushing submodule work, `git -C <checkout> fetch --unshallow`, `git -C <checkout> repack -a -d` then delete `objects/info/alternates`), or keep this directory as an independent clone. Then re-run.",
+            List.of("adopt")),
     NOT_INSTALLED(
             "WTA-NOT-INSTALLED",
             CaseClass.REFUSAL,
@@ -524,7 +544,7 @@ public enum WtaCase {
             "The command names a home id, checkout path or store for which every read succeeded and found nothing: no registration, no engine record, no ref in the home's namespace, and no git checkout at the path. An unreadable record is WTA-REC-UNREADABLE, an unreadable checkout WTA-REPO-UNREADABLE or WTA-WT-ORPHANED; absence is said only when it is proven.",
             "Refuse; nothing changes. The names the engine does know for that store are listed.",
             "Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists.",
-            List.of("add", "remove", "move", "prune", "sync", "publish", "release", "close-out", "show")),
+            List.of("add", "remove", "move", "prune", "sync", "publish", "release", "close-out", "show", "adopt")),
     USAGE_INVALID(
             "WTA-USAGE-INVALID",
             CaseClass.REFUSAL,
