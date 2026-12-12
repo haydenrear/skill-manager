@@ -1801,7 +1801,8 @@ tickets:
   - id: MRC-26
     github_issue: https://github.com/haydenrear/skill-manager/issues/515
     title: "Every worktree and checkout edge case has a name: one catalog, generated into Python, Java and the agent docs"
-    status: planned
+    status: merged
+    merged: "46196586 (PR #530)"
     role: implementation
     schedule_revision: 8
     wave: 14
@@ -1843,7 +1844,8 @@ tickets:
   - id: MRC-27
     github_issue: https://github.com/haydenrear/skill-manager/issues/516
     title: "The worktree engine has its own TLA+ model, and TLC finds the six data-loss paths in the design that allowed them"
-    status: planned
+    status: merged
+    merged: "17e0aa3b (PR #531)"
     role: implementation
     schedule_revision: 8
     wave: 14
@@ -1879,7 +1881,8 @@ tickets:
   - id: MRC-28
     github_issue: https://github.com/haydenrear/skill-manager/issues/517
     title: "A property-based harness over real git measures how often today's commands lose work"
-    status: planned
+    status: merged
+    merged: "3365bea1 (PR #533)"
     role: implementation
     schedule_revision: 8
     wave: 15
@@ -1920,7 +1923,8 @@ tickets:
   - id: MRC-29
     github_issue: https://github.com/haydenrear/skill-manager/issues/518
     title: "Baselines for the new goals: unit bytes per child home, tla-spec-dev build cost without moon, and the eval arms"
-    status: planned
+    status: merged
+    merged: "4861d3e2 (PR #532)"
     role: implementation
     schedule_revision: 8
     wave: 15

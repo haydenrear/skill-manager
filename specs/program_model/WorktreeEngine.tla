@@ -43,8 +43,8 @@
 (*   ReflogScope   ALL     | HEAD     MAN3-6 a non-HEAD branch's reflog is *)
 (*                                    not read                             *)
 (*                                                                         *)
-(* Case names are the WTA-* ids the catalog (MRC-26, #515) is writing; see *)
-(* Cases below and README.md for the ones still to be reconciled.          *)
+(* Case names are ids from wta/catalog/cases.yaml (MRC-26, #515), except  *)
+(* the one id in UncatalogedCases below; see README.md.                    *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
@@ -82,17 +82,25 @@ WtStates == {"none", "here", "moved", "gone"}
   \* gone : a user deleted the directory
 NoHome   == "-"
 
-\* Every refusal an engine operation can give. Descriptive WTA-* ids,
-\* pending reconciliation with wta/catalog/cases.yaml (MRC-26).
-Cases == { "WTA-WT-LOCKED",        \* the worktree is locked
-           "WTA-WT-MOVED",         \* a registered checkout is not where git says
-           "WTA-REF-UNREADABLE",   \* a ref the operation would drop cannot be read
-           "WTA-RECORD-CORRUPT",   \* an install record cannot be parsed
-           "WTA-NOT-INSTALLED",    \* no record (or one read as absent)
-           "WTA-UNIQUE-COMMIT",    \* a commit only this would destroy or orphan
-           "WTA-REFLOG-ONLY",      \* a commit held only by a reflog
-           "WTA-OPERATOR-FILE",    \* an untracked operator file
-           "WTA-SYNC-AHEAD" }      \* HEAD carries commits past the baseline
+\* Every refusal an engine operation can give: ids from wta/catalog/cases.yaml
+\* (reconciled at the step-1 review, 2026-12-12), plus UncatalogedCases.
+CatalogCases ==
+         { "WTA-WT-LOCKED",                 \* the worktree is locked
+           "WTA-WT-MOVED",                  \* a registered checkout is not where git says
+           "WTA-REF-UNREADABLE",            \* a ref the operation would drop cannot be read
+           "WTA-REC-UNREADABLE",            \* an install record cannot be parsed
+           "WTA-WORK-STASH",                \* a stash entry only this would drop
+           "WTA-WORK-DETACHED-COMMITS",     \* a detached HEAD's commits only this would drop
+           "WTA-WORK-UNPUSHED-BRANCH",      \* a branch's commits only this would drop
+           "WTA-WORK-REFLOG-ONLY",          \* a commit held only by a reflog
+           "WTA-WORK-UNTRACKED-FILE",       \* an untracked file inside a checkout
+           "WTA-HOME-OPERATOR-FILE",        \* a file elsewhere in the home
+           "WTA-SYNC-PIN-DISCARDS-COMMITS" }  \* HEAD carries commits past the baseline
+\* Reached only under RecordRead = "ABSENT" (the shipped MAN3-3 reading):
+\* today's code refusing "not installed" over a corrupt record. The catalog
+\* has no "unknown unit" refusal yet; MRC-30 adds one or this id goes.
+UncatalogedCases == { "WTA-NOT-INSTALLED" }
+Cases == CatalogCases \cup UncatalogedCases
 
 HomeState ==
   [ live: BOOLEAN,                       \* the home directory exists
@@ -182,10 +190,20 @@ PerceivedLoss(T) ==
 
 IsEmpty(l) == l.commits = {} /\ l.files = {}
 
+PTreeFilesNow == UNION {IF Sees(hs[g]) THEN TreeFiles(hs[g]) ELSE {} : g \in Homes}
+PStashHeld    == AncOf(UNION {IF Sees(hs[g]) THEN hs[g].stash ELSE {} : g \in Homes})
+PDetachedHeld == AncOf(UNION {IF Sees(hs[g]) /\ hs[g].reg THEN {hs[g].detached} ELSE {}
+                              : g \in Homes})
+
+\* The catalog case a perceived loss names. A commit held several ways names
+\* the first that applies: stash, then detached HEAD, then a branch.
 CaseFor(l) ==
-  IF l.files # {} THEN "WTA-OPERATOR-FILE"
-  ELSE IF l.commits \cap PNamed = {} THEN "WTA-REFLOG-ONLY"
-  ELSE "WTA-UNIQUE-COMMIT"
+  IF l.files \cap PTreeFilesNow # {} THEN "WTA-WORK-UNTRACKED-FILE"
+  ELSE IF l.files # {} THEN "WTA-HOME-OPERATOR-FILE"
+  ELSE IF l.commits \cap PNamed = {} THEN "WTA-WORK-REFLOG-ONLY"
+  ELSE IF l.commits \cap PNamed \cap PStashHeld # {} THEN "WTA-WORK-STASH"
+  ELSE IF l.commits \cap PNamed \cap PDetachedHeld # {} THEN "WTA-WORK-DETACHED-COMMITS"
+  ELSE "WTA-WORK-UNPUSHED-BRANCH"
 
 \* "Cannot say": a read the step depends on failed. STRICT refuses;
 \* SKIP / ABSENT carry on as if the thing were not there.
@@ -197,7 +215,7 @@ CannotSay(T) ==
   ELSE IF /\ RecordRead = "STRICT"
           /\ \E g \in Homes : hs[g].rec = "corrupt"
                               /\ (T.hs[g] # hs[g] \/ T.store # store)
-  THEN "WTA-RECORD-CORRUPT"
+  THEN "WTA-REC-UNREADABLE"
   ELSE ""
 
 -----------------------------------------------------------------------------
@@ -269,7 +287,7 @@ Head(x) == IF x.detached # NoCommit THEN x.detached ELSE x.ref["main"]
 WtaAdd(h) ==
   LET x == hs[h] IN
   /\ x.live /\ x.wt \in {"none", "gone"} /\ ~x.reg
-  /\ IF x.rec = "corrupt" THEN Refuse("WTA-RECORD-CORRUPT")   \* MRC-25 R2
+  /\ IF x.rec = "corrupt" THEN Refuse("WTA-REC-UNREADABLE")   \* MRC-25 R2
      ELSE LET y == [x EXCEPT !.wt = "here", !.reg = TRUE, !.locked = FALSE,
                      !.ref = [x.ref EXCEPT !["main"] =
                                 IF @ = NoCommit \/ ~store THEN TipB ELSE @],
@@ -295,8 +313,10 @@ WtaRemove(h) ==
 WtaPrune ==
   /\ store /\ Stale(hs) # {}
   /\ LET T == [hs |-> PruneStale(hs), store |-> store] IN
-     IF PruneGuard = "BLIND" THEN Apply(T)                       \* MAN3-2
-     ELSE IF \E g \in Stale(hs) : hs[g].wt = "moved"
+     \* The engine's prune is always checked. MAN3-2 is the BLIND prune a
+     \* sibling remove ran (WithSiblingPrune), so _regression_siblingprune
+     \* can only fail through that path (step-1 review, 2026-12-12).
+     IF \E g \in Stale(hs) : hs[g].wt = "moved"
           THEN Refuse("WTA-WT-MOVED")
           ELSE Gated(T, T)
 
@@ -313,7 +333,7 @@ WtaSyncPlain(h) ==
   /\ store /\ x.live /\ x.wt = "here" /\ x.reg /\ x.rec # "none"
   /\ x.detached = NoCommit /\ "main" \notin x.bad
   /\ IF x.rec = "corrupt"
-     THEN Refuse(IF RecordRead = "STRICT" THEN "WTA-RECORD-CORRUPT"
+     THEN Refuse(IF RecordRead = "STRICT" THEN "WTA-REC-UNREADABLE"
                  ELSE "WTA-NOT-INSTALLED")
      ELSE LET hd == x.ref["main"]
               nb == IF SyncBaseline = "HEAD" \/ hd \in Published
@@ -330,9 +350,9 @@ WtaSyncPin(h) ==
   /\ x.detached = NoCommit /\ "main" \notin x.bad
   /\ x.ref["main"] # PinA
   /\ IF x.rec = "corrupt"
-     THEN Refuse(IF RecordRead = "STRICT" THEN "WTA-RECORD-CORRUPT"
+     THEN Refuse(IF RecordRead = "STRICT" THEN "WTA-REC-UNREADABLE"
                  ELSE "WTA-NOT-INSTALLED")
-     ELSE IF x.ref["main"] \notin Anc(x.base) THEN Refuse("WTA-SYNC-AHEAD")
+     ELSE IF x.ref["main"] \notin Anc(x.base) THEN Refuse("WTA-SYNC-PIN-DISCARDS-COMMITS")
      ELSE LET hd == x.ref["main"]
               y  == [x EXCEPT !.ref = [x.ref EXCEPT !["main"] = PinA],
                               !.rlog = @ \cup {hd}, !.hlog = @ \cup {hd},
@@ -556,11 +576,12 @@ TheBaselineIsPublished ==
 \* release that removes the store, and is not safe by doing nothing.
 ProbeNeverRefusesMoved       == ~(last.outcome = "refused" /\ last.case = "WTA-WT-MOVED")
 ProbeNeverRefusesUnreadable  == ~(last.outcome = "refused" /\ last.case = "WTA-REF-UNREADABLE")
-ProbeNeverRefusesCorrupt     == ~(last.outcome = "refused" /\ last.case = "WTA-RECORD-CORRUPT")
-ProbeNeverRefusesSyncAhead   == ~(last.outcome = "refused" /\ last.case = "WTA-SYNC-AHEAD")
-ProbeNeverRefusesFile        == ~(last.outcome = "refused" /\ last.case = "WTA-OPERATOR-FILE")
-ProbeNeverRefusesReflogOnly  == ~(last.outcome = "refused" /\ last.case = "WTA-REFLOG-ONLY")
-ProbeNeverRefusesUnique      == ~(last.outcome = "refused" /\ last.case = "WTA-UNIQUE-COMMIT")
+ProbeNeverRefusesCorrupt     == ~(last.outcome = "refused" /\ last.case = "WTA-REC-UNREADABLE")
+ProbeNeverRefusesSyncAhead   == ~(last.outcome = "refused" /\ last.case = "WTA-SYNC-PIN-DISCARDS-COMMITS")
+ProbeNeverRefusesFile        == ~(last.outcome = "refused" /\ last.case \in {"WTA-HOME-OPERATOR-FILE", "WTA-WORK-UNTRACKED-FILE"})
+ProbeNeverRefusesReflogOnly  == ~(last.outcome = "refused" /\ last.case = "WTA-WORK-REFLOG-ONLY")
+ProbeNeverRefusesUnique      == ~(last.outcome = "refused" /\ last.case \in
+                                   {"WTA-WORK-STASH", "WTA-WORK-DETACHED-COMMITS", "WTA-WORK-UNPUSHED-BRANCH"})
 ProbeTheStoreIsNeverRemoved  == store
 
 =============================================================================

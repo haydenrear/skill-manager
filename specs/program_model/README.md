@@ -110,8 +110,14 @@ locking).
 (from a ref, stash, worktree HEAD, published commit, or a reflog) and every
 operator file on disk, and moves no named commit to reflog-only; otherwise it
 refuses, changes nothing, and names a case (`EveryRefusalNamesACase`). Case ids
-are descriptive `WTA-*` names pending reconciliation with
-`wta/catalog/cases.yaml` (MRC-26, #515).
+are `wta/catalog/cases.yaml` ids (`CatalogCases`, reconciled at the step-1
+review); the one exception, `WTA-NOT-INSTALLED` (`UncatalogedCases`), is reached
+only under the shipped `RecordRead = "ABSENT"` reading. A lost commit names
+`WTA-WORK-STASH`, `-DETACHED-COMMITS` or `-UNPUSHED-BRANCH` by what held it; a
+lost file names `WTA-WORK-UNTRACKED-FILE` inside a checkout and
+`WTA-HOME-OPERATOR-FILE` elsewhere. The engine's own `WtaPrune` is always
+checked, so `_regression_siblingprune` fails only through a sibling remove's
+prune (`WithSiblingPrune`), which is MAN3-2.
 
 Six switches select the design; the first value is the engine, the second what
 shipped and lost work in the third manual pass:

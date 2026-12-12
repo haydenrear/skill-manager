@@ -1,0 +1,11 @@
+AS DECLARED      WorktreeEngine.cfg declared=pass got=pass distinct_states=552997 seconds=197
+AS DECLARED      WorktreeEngine_probe_reach.cfg declared=probe-8-violations:ProbeTheStoreIsNeverRemoved got=violation (ProbeNeverRefusesCorrupt,ProbeNeverRefusesFile,ProbeNeverRefusesMoved,ProbeNeverRefusesReflogOnly,ProbeNeverRefusesSyncAhead,ProbeNeverRefusesUnique,ProbeNeverRefusesUnreadable,ProbeTheStoreIsNeverRemoved) distinct_states=2359 seconds=2
+AS DECLARED      WorktreeEngine_regression_absentrecord.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=2412 seconds=1
+AS DECLARED      WorktreeEngine_regression_headbaseline.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=714 seconds=1
+AS DECLARED      WorktreeEngine_regression_headreflog.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=1092 seconds=2
+AS DECLARED      WorktreeEngine_regression_siblingprune.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=3817 seconds=1
+AS DECLARED      WorktreeEngine_regression_skipref.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=6352 seconds=1
+AS DECLARED      WorktreeEngine_regression_unitsscope.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=26 seconds=1
+AS DECLARED      WorktreeEngine_regression.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=26 seconds=1
+configurations run: 9; TLC logs: /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/results/epic-monorepo-cache/review/step-1/tlc
+exit 0
