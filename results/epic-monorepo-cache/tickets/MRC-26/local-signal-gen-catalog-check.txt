@@ -1,0 +1,2 @@
+gen_catalog: 50 cases; 3 generated files current
+exit=0
