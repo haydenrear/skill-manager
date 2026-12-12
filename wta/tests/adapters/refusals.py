@@ -72,8 +72,24 @@ class Tag:
     label: str
 
 
+#: The engine (MRC-30) names its case: a reason that is exactly a catalog id is that case,
+#: and needs no row. An id the catalog does not hold stays UNMAPPED -- a finding.
+ENGINE_REASON = re.compile(r"^WTA-[A-Z0-9]+(?:-[A-Z0-9]+)+$")
+
+
+def _engine_tags(reasons: list[str]) -> list[Tag] | None:
+    if not reasons or not all(ENGINE_REASON.match(r) for r in reasons):
+        return None
+    from wta.cases import WtaCase
+    known = {c.id for c in WtaCase}
+    return [Tag("ENGINE", r, r) for r in dict.fromkeys(reasons) if r in known]
+
+
 def classify(adapter: str, reasons: list[str], output: str) -> list[Tag]:
     """Every row that matches the refusal. Empty means UNMAPPED."""
+    engine = _engine_tags(reasons)
+    if engine is not None:
+        return engine
     texts = reasons or [output]
     tags: list[Tag] = []
     for row, rx in _COMPILED:

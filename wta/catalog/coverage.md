@@ -65,7 +65,7 @@ Source: `results/epic-monorepo-cache/manual-acceptance-3/findings.yaml` (17 find
 
 | finding | title | maps to |
 | --- | --- | --- |
-| `MAN3-1` | a loose ref git cannot read is skipped silently; uninstall deletes the primary with the only copy of that b... | `WTA-REF-UNREADABLE`, `WTA-GIT-QUERY-FAILED` |
+| `MAN3-1` | a loose ref git cannot read is skipped silently; uninstall deletes the primary with the only copy of that b... | `WTA-REF-UNREADABLE` |
 | `MAN3-2` | repo release of one worktree home prunes a moved sibling worktree; the primary is then removed with the mov... | `WTA-WT-MOVED`, `WTA-WT-MISSING`, `WTA-PRUNE-SIBLING-KEPT`, `WTA-WT-ORPHANED`, `WTA-STORE-HAS-DEPENDENTS` |
 | `MAN3-3` | with an unparsable mono-repo record, home close-out is green over a private clone holding an unpushed commit | `WTA-REC-UNREADABLE` |
 | `MAN3-4` | a plain sync records an unpushed authored commit as the baseline; the next pinned sync discards it | `WTA-SYNC-PIN-DISCARDS-COMMITS`, `WTA-REC-BASELINE-UNPUBLISHED` |
@@ -221,3 +221,18 @@ Source: `results/epic-monorepo-cache/attribution/attribution.yaml` (105 findings
 
 Cases seeded only by the engine's design (`definitions.worktree_engine`, MRC-31 adopt) carry `design:worktree_engine`: `WTA-ADOPT-COPIED-UNIT`, `WTA-ADOPT-NO-PROVENANCE`, `WTA-ADOPT-COMMIT-UNKNOWN` (and, beside its finding, `WTA-ADOPT-FULL-CLONE`).
 
+
+MRC-30 (revision 9) added three more under `design:worktree_engine`:
+
+- `WTA-NOT-INSTALLED` -- an unknown home, checkout or store, said only once every read succeeded (the
+  model's id of the same name, until then uncatalogued in `WorktreeEngine.UncatalogedCases`);
+- `WTA-USAGE-INVALID` -- a command line the engine does not accept, so that outcome is a case too;
+- `WTA-GIT-QUERY-FAILED` now carries `design:worktree_engine` instead of `MAN3-1`. MAN3-1 is an
+  unreadable ref, which is `WTA-REF-UNREADABLE` alone; the overlap the step-1 review found (H7) is
+  resolved by giving every unreadable ref to REF-UNREADABLE and every other failed git query to
+  GIT-QUERY-FAILED.
+
+The review's two other overlaps are resolved in the cases' own text: `WTA-WT-MISSING` is the refusal
+about the registration an operation targets and `WTA-PRUNE-SIBLING-KEPT` the warning about the ones
+it does not; `WTA-SYNC-PIN-DISCARDS-COMMITS` is sync's one case for commits HEAD carries, and
+`WTA-WORK-UNPUSHED-BRANCH` / `WTA-WORK-DETACHED-COMMITS` belong to the removal operations.

@@ -1,4 +1,5 @@
-"""wta: the worktree engine. The engine lands in MRC-30; the case catalog is in wta.cases."""
+"""wta: the worktree engine (MRC-30). The verbs are in wta.ops, the command line in wta.cli,
+the case catalog in wta.cases (generated from wta/catalog/cases.yaml)."""
 
 from wta.cases import CaseClass, Severity, WtaCase
 
