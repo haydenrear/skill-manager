@@ -16,7 +16,8 @@ favour the operator's ingredients of the deep paths -- a side branch, a detached
 reflog expiry, a damaged ref, a moved home; the operator keeps working in the checkout it
 last touched with probability ``STICKY`` and prefers mono-repo checkouts; and a product
 operation's target is drawn weighted by the trigger states in what it acts on
-(``HAZARD_GAIN``), since an operation over a scope with no operator work cannot lose any.
+(``HAZARD_GAIN``, ``SILENT``), since an operation over a scope with no operator work cannot
+lose any and one whose scope shows visible work mostly refuses.
 No sequence is written down: which actions, in which order, on which home is still drawn.
 The weights were set with an abstract Monte-Carlo of this policy before the run; the run
 itself is the measurement.
@@ -39,6 +40,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hypothesis import reject
+from hypothesis.control import current_build_context
 from hypothesis import strategies as st
 from hypothesis import target as htarget
 from hypothesis.stateful import RuleBasedStateMachine, initialize, rule
@@ -60,7 +62,7 @@ class Violation(AssertionError):
 WEIGHTS: dict[str, float] = {
     "git_commit_head": 1,
     "git_commit_side_branch": 6,
-    "git_commit_detached": 4,
+    "git_commit_detached": 3,
     "git_stash": 1,
     "fs_operator_file": 1.5,
     "git_reset_side_branch": 5,
@@ -73,14 +75,25 @@ WEIGHTS: dict[str, float] = {
 }
 PRODUCT_WEIGHT = 3.0
 #: probability the operator acts again in the checkout it last touched
-STICKY = 0.85
+STICKY = 0.75
 #: a mono-repo checkout weighs this much against any other when the operator picks one (the
 #: custody checks the MAN3 paths defeat are the mono-repo's)
 MONO_CHECKOUT_WEIGHT = 3.0
-#: a product target weighs 1 + HAZARD_GAIN x (trigger states in what it acts on): an
-#: operation over a scope that holds no operator work cannot lose any, so the budget is
-#: spent where there is work to lose
-HAZARD_GAIN = 3.0
+#: A product target weighs EMPTY_WEIGHT + HAZARD_GAIN x silent + (1 if any visible), counting
+#: the trigger states in what it acts on. "Silent" states are the ones the catalog says a reader can
+#: miss (a ref git skips, a reflog-only commit, a stale or orphaned registration, an
+#: unparsable record, a file in a home, an unpublished baseline); "visible" ones (a branch,
+#: a stash, a detached HEAD, an edit) make today's commands refuse. An operation over a scope
+#: with no operator work cannot lose any, and one whose scope shows visible work mostly
+#: refuses (measured: MRC-41's first tuning run, 3 seeds, piled visible work onto every
+#: deep path and found none of MAN3-1, -2, -6), so the budget leans to where work could be
+#: lost unseen. (A second tuning run divided by the visible count and so favoured EMPTY
+#: scopes: 416 of 562 operations were syncs over nothing.)
+HAZARD_GAIN = 6.0
+EMPTY_WEIGHT = 0.2
+SILENT = frozenset({"WTA-REF-UNREADABLE", "WTA-WORK-REFLOG-ONLY", "WTA-WT-MOVED", "WTA-WT-MISSING",
+                    "WTA-WT-ORPHANED", "WTA-REC-UNREADABLE", "WTA-HOME-OPERATOR-FILE",
+                    "WTA-REC-BASELINE-UNPUBLISHED"})
 #: topology -> weight (the ones with sibling worktree homes carry the shared-store paths)
 TOPOLOGY_WEIGHTS = {"solo": 1, "private": 2, "worktrees": 3, "ticket": 1, "mixed": 2}
 
@@ -139,12 +152,18 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
         def teardown(self) -> None:
             # Steer generation toward examples whose product operations meet many trigger
             # states at once (one observation per example, as target() requires).
-            htarget(float(self.richest), label="most trigger states at one product operation")
+            # target(): the most SILENT trigger states one product operation met (a state the
+            # catalog says a reader can miss); Phase.target hill-climbs it within the budget.
+            htarget(float(self.richest), label="most silent trigger states at one product operation")
             if self.example is None:
                 return
             if not self.example.ops:
                 session.recorder.discarded += 1
-                reject()  # measured nothing: not counted against the budget
+                # Not while Hypothesis is already stopping this example (an overrun during a
+                # targeted mutation freezes it; a second conclusion would raise Frozen).
+                if not current_build_context().data.frozen:
+                    reject()  # measured nothing: not counted against the budget
+                return
             session.recorder.examples.append(self.example)
 
         # ------------------------------------------------------------ setup
@@ -218,20 +237,23 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                 if name == "fs_move_or_delete_home" and not w.child_homes():
                     continue
                 table.append((name, weight, getattr(self, name)))
+            # Each product operation on each target is its own entry, weighted by the work in
+            # what it acts on: in a world with no operator work yet, operations are rare and
+            # the operator builds state; once there is work, they follow it.
             offered = [(ad, self._targets(ad)) for ad in adapters]
             offered = [(ad, ts) for ad, ts in offered if ts]
-            if offered:
-                table.append(("product", PRODUCT_WEIGHT * len(offered), None))
+            snap = snapshot(w) if offered else None
+            for ad, ts in offered:
+                for t in ts:
+                    tr = triggers(w, snap, ad.name, _target_home(ad.name, t), target_unit(ad.name, t.args))
+                    weight = PRODUCT_WEIGHT * (EMPTY_WEIGHT + HAZARD_GAIN * len(tr & SILENT)
+                                               + (1.0 if tr - SILENT else 0.0)) / len(ts)
+                    table.append(("product", weight, (ad, t)))
             name, _, chosen = rnd.choices(table, weights=[t[1] for t in table])[0]
             if name != "product":
                 chosen()
                 return
-            # Which operation, on which target: weighted by the work in what it acts on.
-            snap = snapshot(w)
-            cands = [(ad, t, len(triggers(w, snap, ad.name, _target_home(ad.name, t),
-                                          target_unit(ad.name, t.args))), len(ts))
-                     for ad, ts in offered for t in ts]
-            ad, t, _, _ = rnd.choices(cands, weights=[(1 + HAZARD_GAIN * h) / n for _, _, h, n in cands])[0]
+            ad, t = chosen
             self._product(ad, t, snap)
 
         # ------------------------------------------------------------ operator
@@ -295,7 +317,7 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             th = _target_home(adapter.name, target)
             unit = target_unit(adapter.name, target.args)
             trig = triggers(w, before, adapter.name, th, unit)
-            self.richest = max(self.richest, len(trig))
+            self.richest = max(self.richest, len(trig & SILENT) + 0.1 * len(trig))
             kinds = dict(w.file_kind)
             out = adapter.run(w, target)
             after = snapshot(w)

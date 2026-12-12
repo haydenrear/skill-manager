@@ -43,6 +43,14 @@ def is_green_verdict(exit_code: int, output: str) -> bool:
     return exit_code == 0 and GREEN_VERDICT.search(output) is not None
 
 
+def _has(h: Any, unit: str) -> bool:
+    """The home still has ``unit``: its record (readable or not) or its checkout. MRC-41: an
+    operation on a unit the home no longer has only ever answers "not installed here"; MRC-28
+    spent a large share of its repo-release and uninstall budget on that answer."""
+    rel = f"repos/{MONO}" if unit == MONO else f"skills/{unit}"
+    return (h.path / "installed" / f"{unit}.json").exists() or (h.path / rel).exists()
+
+
 def _refusal_lines(text: str) -> list[str]:
     return [ln for ln in _lines(text) if ln.startswith(("✗", "!", "error", "Error"))] or _lines(text)[-5:]
 
@@ -55,7 +63,8 @@ class Uninstall(Adapter):
         out = []
         for h in world.present_homes():
             for unit in (MONO, SKILL):
-                out.append(Target(f"uninstall {unit} in {h.name}", (h.name, unit)))
+                if _has(h, unit):
+                    out.append(Target(f"uninstall {unit} in {h.name}", (h.name, unit)))
         return out
 
     def run(self, world: Any, target: Target) -> Outcome:
@@ -71,7 +80,7 @@ class RepoRelease(Adapter):
     operation = "release"
 
     def targets(self, world: Any) -> list[Target]:
-        return [Target(f"repo release {MONO} in {h.name}", (h.name,)) for h in world.child_homes()]
+        return [Target(f"repo release {MONO} in {h.name}", (h.name,)) for h in world.child_homes() if _has(h, MONO)]
 
     def run(self, world: Any, target: Target) -> Outcome:
         h = world.homes[target.args[0]]
@@ -114,7 +123,7 @@ class Sync(Adapter):
 
     def targets(self, world: Any) -> list[Target]:
         return [Target(f"sync {unit} in {h.name}", (h.name, unit))
-                for h in world.present_homes() for unit in (SKILL, MONO)]
+                for h in world.present_homes() for unit in (SKILL, MONO) if _has(h, unit)]
 
     def run(self, world: Any, target: Target) -> Outcome:
         hname, unit = target.args
@@ -130,7 +139,7 @@ class SyncTo(Adapter):
 
     def targets(self, world: Any) -> list[Target]:
         return [Target(f"sync {SKILL} --to {pin} in {h.name}", (h.name, pin))
-                for h in world.present_homes() for pin in ("A", "B")]
+                for h in world.present_homes() for pin in ("A", "B") if _has(h, SKILL)]
 
     def run(self, world: Any, target: Target) -> Outcome:
         hname, pin = target.args

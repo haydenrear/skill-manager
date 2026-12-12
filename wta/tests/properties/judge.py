@@ -158,7 +158,7 @@ def classify_loss(world: World, before: Snapshot, loss: Loss, adapter: str, targ
         return JudgedLoss("file", world.rel(loss.item), loss.became, case, man3, [kind])
 
     holders = loss.holders
-    labels = [f"{r.kind}:{world.rel(r.name) if r.kind == 'reflog' else r.name}"
+    labels = [f"{r.kind}:{world.rel(r.name) if ':' in r.name else r.name}"
               f"{' (damaged)' if r.damaged else ''}{' (detached)' if r.detached else ''}"
               f"{' @' + world.rel(r.worktree) if r.kind == 'head' and r.worktree else ''}" for r in holders]
     owner = world.made_in.get(loss.item)

@@ -16,6 +16,8 @@ so it runs with the baseline:
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 from collections.abc import Callable
 from typing import Any
 
@@ -81,6 +83,8 @@ def fixtures():
     sb = Sandbox.create()
     yield Fixtures(sb)
     sb.close()
+    subprocess.run(["chmod", "-R", "u+rwX", str(sb.root)], capture_output=True)
+    shutil.rmtree(sb.root, ignore_errors=True)
 
 
 @pytest.mark.parametrize("man3", sorted(TRACES))
