@@ -11,8 +11,10 @@ interface (`wta/tests/adapters/base.py`); MRC-28 measures today's commands
 | `world.py` | topologies (fixtures built once, restored per example) and the operator's git/filesystem actions |
 | `oracle.py` | reachability before/after an operation (MRC-27's definition: named -> reflog-only is LOST) |
 | `judge.py` | each loss -> a catalog case and, where it is one, the MAN3 path; trigger states for coverage |
-| `machine.py` | the rules: operator actions plus one `do_<adapter>` rule per adapter |
+| `machine.py` | the rules: operator actions plus one `product_<adapter>` rule per adapter; arguments drawn from one uniform `Random` per example |
 | `harness.py` | explore at the budget, shrink each (adapter, case) class, write the report |
+| `test_baseline.py` | the baseline run (marked `baseline`, skipped unless `WTA_PBT` is set); ~2 h at the defaults |
+| `test_mrc27_traces.py` | sensitivity check: MRC-27's six traces spelled in the machine's vocabulary must be judged as their MAN3 path (not counted as found) |
 | `../adapters/refusals.py` | THE table from today's refusal text to case ids |
 
 ## Commands

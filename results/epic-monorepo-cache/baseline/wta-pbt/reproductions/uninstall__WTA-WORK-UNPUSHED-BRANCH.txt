@@ -1,0 +1,11 @@
+# uninstall loses work as WTA-WORK-UNPUSHED-BRANCH
+# seed 1; shrunk; topology worktrees
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root
+edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill
+git worktree prune in proj [exit 0]
+commit op-2 in proj/.skill-manager/skills/pbt-skill [exit 0]
+drop untracked notes-3.md in proj
+truncate installed/hello-mono-repo.json to 40 bytes in home root
+PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit d5e398f69fb4 (gone) as WTA-WORK-UNPUSHED-BRANCH; file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED

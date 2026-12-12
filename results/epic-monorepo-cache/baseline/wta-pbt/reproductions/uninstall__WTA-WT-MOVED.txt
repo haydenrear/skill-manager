@@ -1,0 +1,14 @@
+# uninstall loses work as WTA-WT-MOVED
+# seed 5; shrunk; topology ticket
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology ticket: homes root (root), t1 (ticket); focus t1
+move home t1: proj-T-1 -> proj-T-1-moved
+truncate installed/hello-mono-repo.json to 40 bytes in home t1
+side branch side-1 with one commit in proj-T-1-moved/.skill-manager/skills/pbt-skill, switched back
+publish upstream commit upstream-2 to pbt-skill [exit 0]
+git worktree prune in proj [exit 0]
+PRODUCT uninstall hello-mono-repo in t1 -> exit 1 REFUSED [precondition: not installed here]
+move home: every child home has already moved
+PRODUCT sync pbt-skill in t1 -> exit 0
+PRODUCT uninstall pbt-skill in t1 -> exit 0 LOST commit 252711129913 (gone) as WTA-WT-MOVED

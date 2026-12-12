@@ -1,0 +1,9 @@
+# skt-sweep loses work as WTA-HOME-OPERATOR-FILE (MAN3-5)
+# seed 14; shrunk; topology mixed
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus t1
+PRODUCT repo release hello-mono-repo in t1 -> exit 0
+PRODUCT sync pbt-skill --to B in t1 -> exit 0
+drop operator file bin/cli/mytool in home t1
+PRODUCT skt ticket sweep --target main --yes -> exit 0 LOST file proj-T-1/.skill-manager/bin/cli/mytool (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5
