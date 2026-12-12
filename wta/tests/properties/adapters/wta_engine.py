@@ -11,9 +11,11 @@ worktree, and every pbt-skill (and a private home's mono-repo) is a clone of its
                      wta remove --store S --worktree R     (a moved or deleted home's recorded path)
     wta-release      as wta-remove, with `release`
     wta-prune        wta prune --store S                   (nothing named gone)
-                     wta prune --store S --gone R ...      (the deleted homes' registrations: true)
+                     wta prune --store S --gone R ...      (the deleted homes' registrations: true;
+                                                            offered once a home of S is deleted)
                      wta prune --store S --gone R ...      (EVERY stale registration, moved ones
-                                                            too: the operator is wrong)
+                                                            too: the operator is wrong; offered
+                                                            once a home of S has moved)
     wta-move-detect  wta move-detect --store S --search <world> --repair
     wta-close-out    wta close-out --home H --manifest M, M = the files the fixture build wrote
                      (the home as restored from its template); on a green verdict the engine
@@ -150,9 +152,12 @@ class WtaPrune(Adapter):
             if rec is None or rec[0] not in stores:
                 continue
             key = rec[0]
+            peers = [g for g in world.homes.values() if (_recorded(world, g.name) or ("",))[0] == key]
             out.append(Target(f"wta prune --store {key} ({h.name})", (h.name, key, "none")))
-            out.append(Target(f"wta prune --store {key} --gone <deleted homes> ({h.name})", (h.name, key, "deleted")))
-            out.append(Target(f"wta prune --store {key} --gone <every stale> ({h.name})", (h.name, key, "all")))
+            if any(g.state == "deleted" for g in peers):
+                out.append(Target(f"wta prune --store {key} --gone <deleted homes> ({h.name})", (h.name, key, "deleted")))
+            if any(g.state == "moved" for g in peers):
+                out.append(Target(f"wta prune --store {key} --gone <every stale> ({h.name})", (h.name, key, "all")))
         return out
 
     def run(self, world: Any, target: Target) -> Outcome:
@@ -166,8 +171,6 @@ class WtaPrune(Adapter):
                     continue
                 if (which == "deleted" and h.state == "deleted") or (which == "all" and h.state in ("moved", "deleted")):
                     gone += ["--gone", str(rec[1])]
-            if not gone:
-                gone = ["--gone", str(world.live / "nothing-is-gone")]
         p, doc = wta(world, "prune", "--store", str(store), *gone)
         return outcome(self.name, target, p, doc)
 
