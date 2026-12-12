@@ -82,6 +82,12 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             super().__init__()
             self.world: World | None = None
             self.example: ExampleRecord | None = None
+            self.richest = 0
+
+        def teardown(self) -> None:
+            # Steer generation toward examples whose product operations meet many trigger
+            # states at once (one observation per example, as target() requires).
+            htarget(float(self.richest), label="most trigger states at one product operation")
 
         # ------------------------------------------------------------ setup
 
@@ -189,8 +195,7 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             th = _target_home(adapter.name, target)
             before = snapshot(w)
             trig = triggers(w, before, adapter.name)
-            # Steer generation toward operations that meet many trigger states at once.
-            htarget(float(len(trig)), label="trigger states at a product operation")
+            self.richest = max(self.richest, len(trig))
             out = adapter.run(w, target)
             after = snapshot(w)
             # A product op that removed ANOTHER home's worktree registration (MAN3-2's prune).
