@@ -1970,7 +1970,8 @@ tickets:
   - id: MRC-30
     github_issue: https://github.com/haydenrear/skill-manager/issues/519
     title: "wta: the worktree engine CLI, green against its own property harness"
-    status: planned
+    status: merged
+    merged: "753c1088 (PR #535)"
     role: implementation
     schedule_revision: 8
     wave: 16
@@ -2016,7 +2017,8 @@ tickets:
   - id: MRC-41
     github_issue: https://github.com/haydenrear/skill-manager/issues/534
     title: "The property harness attributes each loss to its cause and cannot reach a real home"
-    status: planned
+    status: merged
+    merged: "358f3108 (PR #536)"
     role: implementation
     schedule_revision: 9
     wave: 16

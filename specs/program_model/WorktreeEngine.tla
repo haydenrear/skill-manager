@@ -64,8 +64,8 @@
 (*                                    refs/heads/home/ is not read before  *)
 (*                                    the last release removes the store   *)
 (*                                                                         *)
-(* Case names are ids from wta/catalog/cases.yaml (MRC-26, #515), except  *)
-(* the one id in UncatalogedCases below; see README.md.                    *)
+(* Case names are ids from wta/catalog/cases.yaml (MRC-26, #515; MRC-30   *)
+(* added WTA-NOT-INSTALLED); UncatalogedCases is empty.                    *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
@@ -128,11 +128,10 @@ CatalogCases ==
            "WTA-WORK-UNTRACKED-FILE",       \* an untracked file inside a checkout
            "WTA-HOME-OPERATOR-FILE",        \* a file elsewhere in the home
            "WTA-SYNC-PIN-DISCARDS-COMMITS", \* HEAD carries commits past the baseline
-           "WTA-OP-INTERRUPTED" }           \* (warning) an interrupted operation was resumed
-\* Reached only under RecordRead = "ABSENT" (the shipped MAN3-3 reading):
-\* today's code refusing "not installed" over a corrupt record. The catalog
-\* has no "unknown unit" refusal yet; MRC-30 adds one or this id goes.
-UncatalogedCases == { "WTA-NOT-INSTALLED" }
+           "WTA-OP-INTERRUPTED",            \* (warning) an interrupted operation was resumed
+           "WTA-NOT-INSTALLED" }            \* no record; under RecordRead = "ABSENT" also a corrupt one (MAN3-3)
+\* Ids the catalog lacks. Empty since MRC-30 (#535) catalogued WTA-NOT-INSTALLED.
+UncatalogedCases == {}
 Cases == CatalogCases \cup UncatalogedCases
 
 HomeState ==

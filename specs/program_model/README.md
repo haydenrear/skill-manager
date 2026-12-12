@@ -115,8 +115,9 @@ a ref or a record, dropping a file, deleting a checkout, locking).
 operator file and every uncommitted edit on disk, and moves no named commit to
 reflog-only; otherwise it refuses, changes nothing, and names a case
 (`EveryRefusalNamesACase`). Case ids are `wta/catalog/cases.yaml` ids
-(`CatalogCases`); the one exception, `WTA-NOT-INSTALLED` (`UncatalogedCases`),
-is reached only under the shipped `RecordRead = "ABSENT"` reading. A lost commit
+(`CatalogCases`; `UncatalogedCases` is empty since MRC-30 catalogued
+`WTA-NOT-INSTALLED`, which a corrupt record names only under the shipped
+`RecordRead = "ABSENT"` reading). A lost commit
 names `WTA-WORK-STASH`, `-DETACHED-COMMITS` or `-UNPUSHED-BRANCH` by what held
 it; a lost file names `WTA-WORK-UNTRACKED-FILE` inside a checkout and
 `WTA-HOME-OPERATOR-FILE` elsewhere; a lost edit `WTA-WORK-UNCOMMITTED`. The
