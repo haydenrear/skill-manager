@@ -1,21 +1,6 @@
-........................................................................ [  9%]
-........................................................................ [ 18%]
-................s........................ss............................. [ 27%]
-........................................................................ [ 36%]
-........................................................................ [ 45%]
-........................................................................ [ 54%]
-........................................................................ [ 63%]
-........................................................................ [ 72%]
-........................................................................ [ 81%]
-........................................................................ [ 90%]
-................................s......................................s [ 99%]
-ss                                                                       [100%]
 =========================== short test summary info ============================
 SKIPPED [1] skills/skt/tests/test_check.py:804: fixture does not materialize a store checkout
 SKIPPED [1] skills/skt/tests/test_cli.py:61: got empty parameter set for (command)
 SKIPPED [1] skills/skt/tests/test_cli.py:69: got empty parameter set for (command)
-SKIPPED [1] skills/skt/tests/test_wta.py:629: pending MRC-45: status runs close-out --check --offline
-SKIPPED [1] skills/skt/tests/test_wta_risks.py:381: pending MRC-45: the catalog has no `client:` section yet
-SKIPPED [1] skills/skt/tests/test_wta_risks.py:415: pending MRC-45: the engine has no `close-out --check --offline` yet
-SKIPPED [1] skills/skt/tests/test_wta_risks.py:460: pending MRC-45: the engine's `list` does not report a pending journal yet
-787 passed, 7 skipped in 444.49s (0:07:24)
+792 passed, 3 skipped in 423.69s (0:07:03)
+exit=0
