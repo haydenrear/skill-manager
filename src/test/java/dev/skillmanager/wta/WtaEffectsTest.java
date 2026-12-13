@@ -146,7 +146,7 @@ public final class WtaEffectsTest {
                     try (TestHarness h = TestHarness.create()) {
                         Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("prune", WtaCase.PRUNE_SIBLING_KEPT), 0);
                         WtaClient client = WtaClient.locate(n -> WtaClient.ENV_WTA.equals(n) ? fake.toString() : null,
-                                h.store().root(), null, null);
+                                h.store().root(), null);
                         WtaCaseHandlers handlers = WtaCaseHandlers.defaultHandlers().with(WtaCase.PRUNE_SIBLING_KEPT,
                                 (f, r, ctx) -> List.of(new ContextFact.AuditRecorded("kept " + f.subject())));
                         EffectReceipt r = WtaEffects.run(EFFECT, List.of("prune"), client, handlers, h.context());

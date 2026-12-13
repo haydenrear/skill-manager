@@ -34,11 +34,18 @@ import java.util.function.Function;
  *       explicit wta executable. Tests point this at a fake script; a harness at its own
  *       build.</li>
  *   <li>The bundled project at {@code $SKILL_MANAGER_INSTALL_DIR/wta} -- every launcher
- *       exports the install dir (see {@link dev.skillmanager.launch.RunningCli}).</li>
- *   <li>A skill-manager source checkout as the working directory ({@code SkillManager.java}
- *       and {@code wta/pyproject.toml} both present), as {@code GatewayRuntime} falls back
- *       for the gateway source.</li>
+ *       exports the install dir (see {@link dev.skillmanager.launch.RunningCli}): a source
+ *       checkout's {@code ./skill-manager} exports the checkout, a release's
+ *       {@code bin/skill-manager} exports {@code <stage>/share}.</li>
  * </ol>
+ *
+ * <p>There is deliberately <b>no working-directory fallback</b> (MRC-43, C7): a checkout
+ * that happens to be the cwd may be another skill-manager version, and its wta would judge
+ * this home with another catalog. No launcher, no wta -- said, not guessed.
+ *
+ * <p>A run that does not finish within its timeout is killed with <b>every process it
+ * started</b> (uv, the python under it, anything wta spawned), so no wta outlives the answer
+ * nobody is waiting for while it still holds the store lock.
  *
  * <p>A bundled project runs as {@code uv run --frozen --no-dev --quiet --project <wta> wta ...}
  * with the home's uv (bundled under {@code pm/}, else PATH). Its virtual environment lives in
@@ -67,20 +74,17 @@ public final class WtaClient {
 
     /** A client for this home, located from the real process environment. */
     public static WtaClient forStore(SkillStore store) throws WtaUnavailableException {
-        return locate(WtaClient::processEnv, store.root(),
-                Path.of(System.getProperty("user.dir")),
-                new PackageManagerRuntime(store).availablePath("uv"));
+        return locate(WtaClient::processEnv, store.root(), new PackageManagerRuntime(store).availablePath("uv"));
     }
 
     /**
      * The testable form: every ambient input is a parameter.
      *
-     * @param env     environment lookup ({@link #ENV_WTA}, {@link #ENV_INSTALL_DIR})
-     * @param home    the skill-manager home wta runs for (its venv lives there)
-     * @param userDir the working directory, for the source-checkout probe
-     * @param uv      the uv executable to run a bundled project with, or null if none
+     * @param env  environment lookup ({@link #ENV_WTA}, {@link #ENV_INSTALL_DIR})
+     * @param home the skill-manager home wta runs for (its venv lives there)
+     * @param uv   the uv executable to run a bundled project with, or null if none
      */
-    public static WtaClient locate(Function<String, String> env, Path home, Path userDir, String uv)
+    public static WtaClient locate(Function<String, String> env, Path home, String uv)
             throws WtaUnavailableException {
         List<String> probes = new ArrayList<>();
         String explicit = blankToNull(env.apply(ENV_WTA));
@@ -101,11 +105,6 @@ public final class WtaClient {
             projects.add(Path.of(install).resolve("wta"));
         } else {
             probes.add(ENV_INSTALL_DIR + ": unset");
-        }
-        if (userDir != null && Files.isRegularFile(userDir.resolve("SkillManager.java"))) {
-            projects.add(userDir.resolve("wta"));
-        } else if (userDir != null) {
-            probes.add(userDir + ": not a skill-manager source checkout");
         }
         for (Path project : projects) {
             if (!Files.isRegularFile(project.resolve("pyproject.toml"))) {
@@ -182,12 +181,13 @@ public final class WtaClient {
         int code;
         try {
             if (!proc.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                proc.destroyForcibly();
-                throw new WtaProtocolException("wta " + String.join(" ", args) + " did not finish within " + timeout);
+                destroyTree(proc);
+                throw new WtaProtocolException(WtaClientFailure.TIMEOUT, "wta " + String.join(" ", args)
+                        + " did not finish within " + timeout + " (" + describedAs + ")");
             }
             code = proc.exitValue();
         } catch (InterruptedException ie) {
-            proc.destroyForcibly();
+            destroyTree(proc);
             Thread.currentThread().interrupt();
             throw new IOException("interrupted waiting for wta", ie);
         }
@@ -197,7 +197,8 @@ public final class WtaClient {
             return WtaResult.decode(stdout, code);
         } catch (WtaProtocolException e) {
             String tail = stderr.isBlank() ? "" : " -- stderr: " + WtaResult.clip(stderr);
-            throw new WtaProtocolException(e.getMessage() + " (" + describedAs + ", exit " + code + ")" + tail, e);
+            throw new WtaProtocolException(e.failure(),
+                    e.getMessage() + " (" + describedAs + ", exit " + code + ")" + tail, e);
         }
     }
 
@@ -210,6 +211,19 @@ public final class WtaClient {
         WtaResult r = run(args);
         if (!r.ok()) throw new WtaCaseException(r);
         return r;
+    }
+
+    /**
+     * Kill {@code proc} and every process under it. The descendants are read BEFORE the
+     * parent dies -- once it is gone they are re-parented and no longer its descendants --
+     * and killed right after it; a second pass catches any it started meanwhile that are
+     * still attached.
+     */
+    static void destroyTree(Process proc) {
+        List<ProcessHandle> tree = proc.descendants().toList();
+        proc.destroyForcibly();
+        for (ProcessHandle h : tree) h.destroyForcibly();
+        for (ProcessHandle h : proc.descendants().toList()) h.destroyForcibly();
     }
 
     private static CompletableFuture<String> drain(InputStream in) {

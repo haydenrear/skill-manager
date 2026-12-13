@@ -429,6 +429,15 @@ public final class SkillManagerCli implements Runnable {
         if (wta != null) {
             return completeExecution(rootCommand(pr), pr, printWtaCaseFailure(wta));
         }
+        // MRC-43 (C6): wta gave no outcome (not found, timeout, crash, no JSON, a
+        // contradicting document): the named client case, its remedy, exit 21.
+        Throwable wtaFault = unwrapCause(ex, dev.skillmanager.wta.WtaProtocolException.class);
+        if (wtaFault == null) wtaFault = unwrapCause(ex, dev.skillmanager.wta.WtaUnavailableException.class);
+        if (wtaFault != null) {
+            dev.skillmanager.wta.WtaClientFailure f = dev.skillmanager.wta.WtaClientFailure.of(wtaFault);
+            for (String line : f.lines(wtaFault.getMessage())) Log.error("%s", line);
+            return completeExecution(rootCommand(pr), pr, f.exitCode());
+        }
         // Everything else, which is where the REFUSALS live. This used to
         // `throw ex` into picocli's default handler.
         return completeExecution(rootCommand(pr), pr, printFailure(ex, c, pr));
@@ -533,6 +542,10 @@ public final class SkillManagerCli implements Runnable {
         dev.skillmanager.wta.WtaCaseException wta =
                 unwrapCause(ex, dev.skillmanager.wta.WtaCaseException.class);
         if (wta != null) return "wta_" + wta.result().outcome().label();
+        if (unwrapCause(ex, dev.skillmanager.wta.WtaProtocolException.class) != null
+                || unwrapCause(ex, dev.skillmanager.wta.WtaUnavailableException.class) != null) {
+            return "wta_client_failure";
+        }
         return null;
     }
 
@@ -553,6 +566,13 @@ public final class SkillManagerCli implements Runnable {
                 String line = i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i);
                 if (f.stops()) Log.error("%s", line);
                 else Log.warn("%s", line);
+            }
+        }
+        // MRC-43 (C6): a case this build's catalog lacks is named with wta's own remedy.
+        for (dev.skillmanager.wta.WtaResult.UnknownCase u : r.unknownCases()) {
+            java.util.List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(u);
+            for (int i = 0; i < lines.size(); i++) {
+                Log.error("%s", i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i));
             }
         }
         if (Log.isJsonMode()) {

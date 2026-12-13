@@ -1,0 +1,7 @@
+# GOAL-errors-are-cataloged-effects, expected effect: "C1, C2, C6 repros carry case, remedy and exit code to the agent"
+# jbang RunTests.java -> Wta* suites (see repository-unit.txt): all green; WtaFaithfulTest 13/13 (13/13 red before the fix)
+# plugin: uv run --project skills/skt pytest skills/skt/tests/test_wta.py -q  (the plan's `pytest -k wta`)
+42 passed
+# Movement: C1 (KeyError) and C2 (error case shown as "none at risk") now render the case id and remedy in skt status;
+# C6: a failed RunWta exits 21 naming an SKM-WTA-* case with a remedy (was 0, no case); an unknown case id keeps the
+# known cases and their remedies (was: the whole document discarded). Moved as expected.

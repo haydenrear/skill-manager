@@ -1,0 +1,17 @@
+worktrees  10 at risk (wta) — explain any with: skt wta explain <case>
+  WTA-WORK-DETACHED-COMMITS HEAD of <scratch>/big/wts/t0 — 1 commit(s) held nowhere else, first 805a1690e78a
+    remedy: Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.
+  WTA-WORK-DETACHED-COMMITS HEAD of <scratch>/big/wts/t12 — 1 commit(s) held nowhere else, first e78fc952147a
+    remedy: Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.
+  WTA-WORK-DETACHED-COMMITS HEAD of <scratch>/big/wts/t15 — 1 commit(s) held nowhere else, first 4fc36684ac3c
+    remedy: Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.
+  WTA-WORK-DETACHED-COMMITS HEAD of <scratch>/big/wts/t18 — 1 commit(s) held nowhere else, first 8f20a33c7066
+    remedy: Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.
+  WTA-WORK-DETACHED-COMMITS HEAD of <scratch>/big/wts/t21 — 1 commit(s) held nowhere else, first 7be07abccccc
+    remedy: Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.
+  WTA-WORK-DETACHED-COMMITS HEAD of <scratch>/big/wts/t24 — 1 commit(s) held nowhere else, first 10346c7c4dd8
+    remedy: Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.
+  … +4 more (skt status --json for all)
+worktrees  wta could not answer: not answered within the status budget of 8s (SKT_STATUS_WTA_BUDGET): wta close-out <scratch>/big/project/.skill-manager
+plugins    none
+next       skt check — new-version and sync notifications

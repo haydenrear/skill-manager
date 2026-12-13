@@ -1,0 +1,14 @@
+  [FAIL] C6: a wta that prints no JSON (exit 0) is exit 21 with a named case, not 0: exit 21, never 0: expected <21> but was <0>
+  [FAIL] C6: a wta that crashes (exit 1, nothing on stdout) is exit 21 with a named case: exit 21, never 0: expected <21> but was <0>
+  [FAIL] C6: a traceback on stdout with exit 1 is a crash, still exit 21: exit 21, never 0: expected <21> but was <0>
+  [FAIL] C6: a document that contradicts the catalog is exit 21 with a named case: exit 21, never 0: expected <21> but was <0>
+  [FAIL] C6: no wta for the home is exit 21 with a named case, not 0: exit 21, never 0: expected <21> but was <0>
+  [FAIL] C6: a handler that fails on an ok outcome is exit 21, not 0: exit 21, never 0: expected <21> but was <0>
+  [FAIL] C6: an unknown case id keeps every known case and its remedy, and names the unknown: wta reported case WTA-FROM-A-NEWER-WTA, which is not in this skill-manager's catalog (wta/catalog/cases.yaml and WtaCase.java disagree with the engine)
+  [FAIL] C6: an ok document with an unknown case is not ok: exit 21, the unknown named: wta reported case WTA-NEWER-WARNING, which is not in this skill-manager's catalog (wta/catalog/cases.yaml and WtaCase.java disagree with the engine)
+  [FAIL] C6: the unknown case reaches the agent through the real client too: wta reported case WTA-NO-SUCH-CASE, which is not in this skill-manager's catalog (wta/catalog/cases.yaml and WtaCase.java disagree with the engine) (SKILL_MANAGER_WTA=/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-fake-1478085238352945544/wta, exit 20) -- stderr: fake wta on stderr
+  [FAIL] C7: a timeout kills wta's whole process tree, and is exit 21 with a named case: exit 21, never 0: expected <21> but was <0>
+  [FAIL] C7: the working directory is never a probe, even a skill-manager checkout: ran the working directory's wta: uv project /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-43/wta
+  [FAIL] C8: the lint catches variables, text blocks, factories, System.err, ParameterException: caught: checkout has unpushed work: expected <[]> to contain <checkout has unpushed work>
+  [FAIL] C8: a WtaCase reference exempts only its own literal: a sibling argument is not exempt: expected <[]> to contain <an unrelated free-text refusal>
+   → 0 passed, 13 failed
