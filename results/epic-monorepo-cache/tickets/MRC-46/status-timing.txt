@@ -1,0 +1,14 @@
+# DEF-MRC43-001 on MRC-45's engine (epic 6c4b187f merged), fixture: MRC-43/build_home.py <scratch> 60 30 50000
+# (60 git units without remotes, 30 project worktrees, 10 detached with work, 50,000 cache files), macOS, Python 3.12
+# time_status.py: risky_worktrees = every wta call one skt status makes; status_collect = the whole report
+{"label": "run1", "budget_s": 8.0, "risky_worktrees_s": 8.01, "status_collect_s": 8.2, "within_budget": true, "items": {"WTA-WORK-DETACHED-COMMITS": 10}, "error_cases": {"SKM-WTA-TIMEOUT": 1}, "error": "wta close-out <scratch>/fixture/project/.skill-manager not answered within the status budget of 8s (SKT_STATUS_WTA_BUDGET)"}
+{"label": "run2", "budget_s": 8.0, "risky_worktrees_s": 8.01, "status_collect_s": 8.2, "within_budget": true, "items": {"WTA-WORK-DETACHED-COMMITS": 10}, "error_cases": {"SKM-WTA-TIMEOUT": 1}, "error": "wta close-out <scratch>/fixture/project/.skill-manager not answered within the status budget of 8s (SKT_STATUS_WTA_BUDGET)"}
+{"label": "run3", "budget_s": 8.0, "risky_worktrees_s": 8.01, "status_collect_s": 8.22, "within_budget": true, "items": {"WTA-WORK-DETACHED-COMMITS": 10}, "error_cases": {"SKM-WTA-TIMEOUT": 1}, "error": "wta close-out <scratch>/fixture/project/.skill-manager not answered within the status budget of 8s (SKT_STATUS_WTA_BUDGET)"}
+{"label": "budget90", "budget_s": 90.0, "risky_worktrees_s": 29.47, "status_collect_s": 30.86, "within_budget": true, "items": {"WTA-WORK-DETACHED-COMMITS": 10, "WTA-HOME-OPERATOR-FILE": 1, "WTA-WORK-UNPUSHED-BRANCH": 60}, "error_cases": {}, "error": null}
+# raw engine, the home alone:
+close-out --check : real 29.48
+close-out --check --offline: real 29.40
+# Verdict: status stays inside its budget (8.01 s of 8 s, 3 of 3 runs) and never says none-at-risk;
+# but the home's own close-out --check --offline takes 29.4 s (29.5 s online: the cost is the walk, not the network),
+# so within the default budget the home's answer is SKM-WTA-TIMEOUT. With the budget at 90 s it answers in 29.5 s:
+# 60 WORK-UNPUSHED-BRANCH, 1 HOME-OPERATOR-FILE, 10 WORK-DETACHED-COMMITS. Filed as DEF-MRC46-003.

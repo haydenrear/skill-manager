@@ -163,8 +163,12 @@ selector's `touched` scope follows each graph's node files through jbang
 `//SOURCES`, so editing one graph's node runs that graph, editing a shared file
 (`EnvPrepared`, `SmEnv`) runs all of them, and a PR that edits no graph source
 runs no graph job and emits no `graphs-executed` artifact. A change to
-production code under `src/` selects nothing by itself. `unit-tests` and the
-`virtual-mcp-gateway` pytest job run on both events regardless.
+production code under `src/` selects nothing by itself. `unit-tests`, the
+`virtual-mcp-gateway` pytest job, `wta-tests` (the wta engine's pytest suite and
+`gen_catalog --check`) and `release-tarball-smoke` (builds the release tarball
+with `stage-release-tarball.sh`, installs it read-only into a scratch prefix and
+runs the bundled wta directly and through `skill-manager wta`, including with a
+decoy `PYTHONPATH` and `SKILL_MANAGER_WTA` set) run on both events regardless.
 
 **So run them locally** — for anything a PR does not touch, that is the only
 pre-merge graph signal:

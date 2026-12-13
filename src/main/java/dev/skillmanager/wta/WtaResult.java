@@ -149,7 +149,10 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
         }
         JsonNode root;
         try {
-            root = JSON.readTree(stdout.strip());
+            // Exactly one document: anything after it (a second document, a stray line some
+            // library printed) is not wta's answer (MRC-46, R2B-C9).
+            root = JSON.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readTree(stdout.strip());
         } catch (Exception e) {
             throw new WtaProtocolException(noDoc, "wta's stdout is not one JSON document: " + clip(stdout), e);
         }

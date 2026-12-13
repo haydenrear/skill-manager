@@ -1,0 +1,21 @@
+
+ALL PASSED
+exit=0
+== WtaClientRisksTest (12 cases)
+  [PASS] C6: the bundled engine's environment has no inherited PYTHON* or UV_*
+  [PASS] C6: a decoy wta package on PYTHONPATH does not answer for the real bundled engine
+  [PASS] C7: a release ignores SKILL_MANAGER_WTA whose catalog is not the bundled one, and says so
+  [PASS] C7: a release ignores an override whose catalog differs even at the same version
+  [PASS] C7: a release honours an override whose catalog is the bundled one
+  [PASS] C7: a source checkout (and no launcher at all) still honours the override
+  [PASS] C8: the child runs in the caller's working directory, not the home
+  [PASS] C8: the hidden `skill-manager wta` scaffolds no home
+  [PASS] C9: anything after the one JSON document is SKM-WTA-NOT-JSON
+  [PASS] C10: a client failure keeps its SKM-WTA id -- on the hidden command and under --json
+  [PASS] C10: found but no uv -- the remedy says to install uv
+  [PASS] C11: the client cases are the catalog's client: section (MRC-45)
+   → 12 passed, 0 failed
+== PluginParserTest (5 cases)
+  [PASS] loads plugin with only plugin.json
+  [PASS] loads plugin with sidecar toml plugin-level deps
+  [PASS] loads plugin with one contained skill

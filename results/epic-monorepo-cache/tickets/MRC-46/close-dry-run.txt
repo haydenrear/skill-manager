@@ -1,0 +1,4 @@
+error: close refused — `home close-out` exited 1: this worktree holds work that removing it would destroy.
+fix:   /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-46/.skill-manager/bin/cli/skill-manager home sync --from /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-46/.skill-manager --to /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+log:   /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-ShHLdR.log
+exit=4

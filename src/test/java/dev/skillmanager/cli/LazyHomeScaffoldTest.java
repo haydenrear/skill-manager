@@ -521,6 +521,11 @@ public final class LazyHomeScaffoldTest {
         // is classified WRITE by the INIT_GATED row, and asserting that it
         // scaffolds nothing would be asserting the opposite of its contract.
         m.put("home repair", new String[]{"home", "repair"});
+        // MRC-46 (R2B-C8). The hidden wta diagnostic: READ, and it never lays a
+        // venv into a path that is not a home. Probed with a verb; in this JVM
+        // no launcher exports SKILL_MANAGER_INSTALL_DIR, so it refuses
+        // SKM-WTA-UNAVAILABLE -- the floor -- and the decoy must stay empty.
+        m.put("wta", new String[]{"wta", "list"});
         return m;
     }
 
