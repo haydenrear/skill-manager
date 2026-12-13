@@ -1,0 +1,24 @@
+findings:
+  - id: DEF-MRC48-001
+    severity: low
+    kind: flaky-test
+    disposition: recorded
+    owner: epic agent (plugin skills/skt hooks -- outside MRC-48's conflict keys java/wta-client, plugin/skt-wta)
+    summary: "test_hooks.py::test_two_loads_started_together_report_once failed once on plugin 4e703ff7 and passed on every later run."
+    detail: >
+      Seen in the first baseline run of the plugin gate (`pytest skills/skt/tests -x`, HOME and XDG_* in a scratch
+      directory, other agents' test runs on the same host). Not reproduced in three later full runs; the test starts
+      two loads together, so it is timing-sensitive under load. Nothing MRC-48 changed is on its path.
+    reproduction: SKT_WTA=<worktree>/wta uv run --project skills/skt pytest skills/skt/tests/test_hooks.py -q -k two_loads (repeat under load)
+    action: Make the test wait on an event rather than wall time, or record it as known-flaky.
+  - id: DEF-MRC48-002
+    severity: low
+    kind: process
+    disposition: recorded
+    owner: epic agent
+    summary: "The issue asks the ticket agent to run `skill-manager home close-out --into <main checkout>/.skill-manager`; the dispatch's hard rules forbid running skill-manager against that home."
+    detail: >
+      MRC-48's dispatch says never to run wta, skt or skill-manager against the real project home. close-out only
+      reads, but it was not run; the PR body records it as not run, with this reason.
+    reproduction: compare issue #551 "Before stopping, run skill-manager home close-out ..." with the dispatch's hard rules
+    action: The epic agent runs it at wave close, or the assignment template drops it when the dispatch forbids it.
