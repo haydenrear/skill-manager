@@ -1,0 +1,11 @@
+# GOAL-no-silent-loss, expected effect: "status never prints none-at-risk over a refusal; a release runs only its bundled engine"
+# plugin feature/mrc-46 @ a715f544, SKT_WTA=SKT_REAL_WTA=<worktree>/wta (pre-MRC-45 engine)
+# uv run --project skills/skt pytest skills/skt/tests -q -k status
+73 passed, 2 skipped, 719 deselected
+# Movement, from the reproductions rather than the raw count:
+#  - status over each of the 10 refusal ids the allow-list dropped (C2) and the 3 "never ran" ids (C1):
+#    e574b17a printed "none at risk" for 13/13; now 0/13 (each is shown with its id and remedy).
+#  - client failures: e574b17a exit 22 / untyped strings for 6 kinds; now 6/6 typed SKM-WTA-*, exit 21.
+#  - release with decoy PYTHONPATH + SKILL_MANAGER_WTA: on 5066c2e0 the decoy answered (WtaClientRisksTest C6
+#    real-engine red: verb=DECOY); now the bundled engine answers and the smoke's decoy step passes.
+# Verdict: moved as expected. The real-engine half (C3 offline, C4 journal) awaits MRC-45.

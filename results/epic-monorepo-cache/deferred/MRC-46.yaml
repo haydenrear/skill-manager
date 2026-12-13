@@ -1,0 +1,31 @@
+findings:
+  - id: DEF-MRC46-001
+    severity: low
+    kind: documentation
+    disposition: recorded
+    owner: epic agent (wta/README.md -- outside MRC-46's implementation scope; wta/ is MRC-45's area)
+    summary: "wta/README.md 'Shipped with skill-manager' quotes the pre-MRC-46 client text and does not say a release ignores SKILL_MANAGER_WTA."
+    detail: >
+      It quotes `wta: could not run: wta printed nothing on stdout (exit 2) ...` as what skill-manager prints when
+      uv cannot find a Python; after MRC-46 that failure reaches the CLI handler and prints
+      `SKM-WTA-CRASHED: wta exited without its answer` with the same detail and remedy. It also describes
+      SKILL_MANAGER_WTA as an unconditional override; a release now ignores it unless the override's catalog is the
+      bundled one (R2B-C7), and the bundled engine runs with PYTHON*/UV_* cleared except UV_CACHE_DIR,
+      UV_PYTHON_INSTALL_DIR, UV_PYTHON_DOWNLOADS and UV_OFFLINE (R2B-C6).
+    reproduction: grep -n "could not run\|SKILL_MANAGER_WTA" wta/README.md
+    action: Update the two paragraphs when wta/ is next edited.
+  - id: DEF-MRC46-002
+    severity: low
+    kind: misreport
+    disposition: recorded
+    owner: epic agent (engine, wta/src/wta/custody.py -- MRC-45's conflict key wta/core)
+    summary: "close-out --check names an unpushed branch by its ref alone: subject `refs/heads/main`, remedy with an unfilled `<checkout>`, so skt status cannot say WHICH checkout holds the work."
+    detail: >
+      On the reviewer's repro1 (a unit clone at <home>/units/foo with one unpushed commit), `wta close-out --check
+      --home <home>` answers WTA-WORK-UNPUSHED-BRANCH with subject "refs/heads/main" and a remedy that still reads
+      `git -C <checkout> push <remote> <branch>`. skt status (MRC-46) now shows the case, but an agent with 60 unit
+      clones learns only that some checkout has an unpushed main. skt does not guess the path: it shows what wta says.
+    reproduction: >
+      bash results/epic-monorepo-cache/review/step-2b/repros/clients/repro1.sh <scratch>; PYTHONPATH=wta/src python3
+      -m wta close-out --check --home <scratch>/home  (HOME and GIT_CONFIG_GLOBAL pointed into <scratch>)
+    action: The engine fills <checkout> (and puts the checkout path in subject or detail) for every WORK-* case.

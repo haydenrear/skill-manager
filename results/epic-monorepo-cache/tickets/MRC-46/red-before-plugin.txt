@@ -1,0 +1,40 @@
+PASSED skills/skt/tests/test_wta_risks.py::test_filter_only_harmless_cases_of_an_ok_outcome_are_dropped[WTA-OP-INTERRUPTED-True]
+PASSED skills/skt/tests/test_wta_risks.py::test_filter_only_harmless_cases_of_an_ok_outcome_are_dropped[WTA-PATH-SIBLING-PREFIX-False]
+PASSED skills/skt/tests/test_wta_risks.py::test_filter_only_harmless_cases_of_an_ok_outcome_are_dropped[WTA-PUBLISH-STRAY-PATHS-False]
+PASSED skills/skt/tests/test_wta_risks.py::test_c4_a_pending_journal_named_by_list_is_shown
+SKIPPED [1] skills/skt/tests/test_wta_risks.py:381: pending MRC-45: the catalog has no `client:` section yet
+SKIPPED [1] skills/skt/tests/test_wta_risks.py:415: pending MRC-45: the engine has no `close-out --check --offline` yet
+SKIPPED [1] skills/skt/tests/test_wta_risks.py:460: pending MRC-45: the engine's `list` does not report a pending journal yet
+FAILED skills/skt/tests/test_wta_risks.py::test_c1_a_refusal_that_means_the_check_never_ran_is_not_none_at_risk[WTA-USAGE-INVALID]
+FAILED skills/skt/tests/test_wta_risks.py::test_c1_a_refusal_that_means_the_check_never_ran_is_not_none_at_risk[WTA-NOT-INSTALLED]
+FAILED skills/skt/tests/test_wta_risks.py::test_c1_a_refusal_that_means_the_check_never_ran_is_not_none_at_risk[WTA-NAME-AMBIGUOUS]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WORK-UNPUSHED-BRANCH]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WORK-REFLOG-ONLY]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WORK-STASH]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WORK-NESTED-REPO]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WT-SUBMODULE]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WORK-HIDDEN-BY-INDEX-FLAG]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-PATH-ESCAPES-CHECKOUT]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WORK-UNCOMMITTED]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-WORK-UNTRACKED-FILE]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_every_refusal_of_close_out_is_shown_with_its_remedy[WTA-HOME-OPERATOR-FILE]
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_reviewer_repro_an_unpushed_clone_is_at_risk
+FAILED skills/skt/tests/test_wta_risks.py::test_c2_no_allow_list_of_risky_ids_remains
+FAILED skills/skt/tests/test_wta_risks.py::test_filter_only_harmless_cases_of_an_ok_outcome_are_dropped[WTA-REC-HOLDING-DISAGREES-True]
+FAILED skills/skt/tests/test_wta_risks.py::test_filter_only_harmless_cases_of_an_ok_outcome_are_dropped[WTA-WT-RELATIVE-GITDIR-True]
+FAILED skills/skt/tests/test_wta_risks.py::test_filter_only_harmless_cases_of_an_ok_outcome_are_dropped[WTA-PRUNE-SIBLING-KEPT-True]
+FAILED skills/skt/tests/test_wta_risks.py::test_more_cases_than_the_text_shows_still_names_every_id
+FAILED skills/skt/tests/test_wta_risks.py::test_c3_status_runs_close_out_check_offline
+FAILED skills/skt/tests/test_wta_risks.py::test_c3_detached_worktree_checks_are_offline_too
+FAILED skills/skt/tests/test_wta_risks.py::test_c5_a_detached_worktree_shows_every_case_not_only_detached_commits
+FAILED skills/skt/tests/test_wta_risks.py::test_c5_entries_with_an_empty_subject_are_not_merged
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_no_wta_is_exit_21_skm_wta_unavailable
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_status_without_wta_names_the_client_case
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_a_wta_that_gives_no_outcome_is_a_typed_client_case[answer0-SKM-WTA-CRASHED]
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_a_wta_that_gives_no_outcome_is_a_typed_client_case[answer1-SKM-WTA-NOT-JSON]
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_a_wta_that_gives_no_outcome_is_a_typed_client_case[answer2-SKM-WTA-DISAGREES]
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_a_wta_that_gives_no_outcome_is_a_typed_client_case[answer3-SKM-WTA-NOT-JSON]
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_a_wta_that_gives_no_outcome_is_a_typed_client_case[answer4-SKM-WTA-DISAGREES]
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_a_timeout_is_skm_wta_timeout
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_an_unknown_case_names_skm_wta_unknown_case
+FAILED skills/skt/tests/test_wta_risks.py::test_c11_every_client_case_is_class_error_exit_21

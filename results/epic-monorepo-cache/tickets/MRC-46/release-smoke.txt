@@ -1,0 +1,16 @@
+ok - release-please bumps wta/pyproject.toml and wta/uv.lock; both at 0.30.0
+== smoke: <scratch>/dist/skill-manager-0.30.0.tar.gz (version 0.30.0)
+ok - tarball ships bin/, lib/, share/virtual-mcp-gateway and share/wta
+ok - share/wta is pinned to 0.30.0
+ok - share/wta is the checkout's engine (src/, pyproject.toml, uv.lock identical)
+ok - bundled wta --help (uv run --frozen --no-dev --project <prefix>/share/wta)
+ok - bundled wta list --store <empty bare repo>: outcome ok
+wta: uv project <scratch>/prefix/share/wta (venv <scratch>/sm-home/cache/wta/0.30.0/venv)
+ok - skill-manager wta list: WtaClient resolved $SKILL_MANAGER_INSTALL_DIR/wta, outcome ok
+ok - the venv is the home's: <home>/cache/wta/0.30.0/venv
+! wta: SKILL_MANAGER_WTA (or -Dskill-manager.wta)=<scratch>/decoy/bin/wta ignored: this release runs its bundled wta at <scratch>/prefix/share/wta; its catalog cannot be read (no wta project with src/wta/cases.py above it)
+wta: uv project <scratch>/prefix/share/wta (venv <scratch>/sm-home/cache/wta/0.30.0/venv)
+ok - decoy PYTHONPATH and SKILL_MANAGER_WTA: the bundled wta answered, and the ignored override was named
+ok - nothing written under <prefix>/share/wta
+== release tarball smoke: PASS (0.30.0, Darwin)
+exit=0
