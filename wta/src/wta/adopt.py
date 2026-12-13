@@ -694,7 +694,10 @@ def _existing_admin(st: Store, d: Path) -> Path | None:
 def _make_admin(st: Store, c: Store, d: Path, head: str, undo: _Undo) -> Path:
     stale = _existing_admin(st, d)
     if stale is not None:
-        shutil.rmtree(stale)  # an interrupted adopt's half-built registration: copies only
+        # ANY registration already recorded at this directory: an interrupted adopt's half-built
+        # one, or an earlier worktree whose directory was deleted and re-cloned. The judge phase
+        # (_judge_existing_registration, under the same lock) proved dropping it loses nothing.
+        shutil.rmtree(stale)
     admin = st.common / "worktrees" / _admin_id(st, d)
     admin.mkdir(parents=True)
     undo.add(f"remove {admin}", lambda: shutil.rmtree(admin, ignore_errors=True))
@@ -867,7 +870,7 @@ def _adopt_copied(args: Any, report: Report, d: Path, orphan: str | None = None)
                                                                      branch, sha]))
                 stale = _existing_admin(st, d)
                 if stale is not None and not (d / ".git").is_file():
-                    shutil.rmtree(stale)
+                    shutil.rmtree(stale)  # judged above (_judge_existing_registration), under this lock
                 admin = st.common / "worktrees" / _admin_id(st, d)
                 admin.mkdir(parents=True)
                 undo.add(f"remove {admin}", lambda: shutil.rmtree(admin, ignore_errors=True))
