@@ -1,0 +1,51 @@
+Summary of WorktreeEngine_probe_reach.out (8116076 bytes, TLC -continue; full output not kept, >1 MB).
+
+Violations reported per invariant (one per violating state):
+      36  ProbeNeverInterrupted
+     104  ProbeNeverRefusesCorrupt
+     125  ProbeNeverRefusesFile
+     124  ProbeNeverRefusesMissing
+      98  ProbeNeverRefusesMoved
+     144  ProbeNeverRefusesOwnBranch
+       8  ProbeNeverRefusesReflogOnly
+       8  ProbeNeverRefusesStash
+     101  ProbeNeverRefusesSyncAhead
+      55  ProbeNeverRefusesUncommitted
+     357  ProbeNeverRefusesUnique
+      96  ProbeNeverRefusesUnreadable
+      25  ProbeNeverResumes
+      54  ProbeTheStoreIsNeverRemoved
+
+Starting... (2026-12-12 20:17:28)
+23688 states generated, 5225 distinct states found, 0 states left on queue.
+Finished in 03s at (2026-12-12 20:17:31)
+
+First (shortest) trace per invariant: actions, then the final `last`:
+- ProbeTheStoreIsNeverRemoved: Initial -> WtaAdd -> WtaCloseOut
+    last = [ op |-> "", outcome |-> "ok", case |-> "", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesFile: Initial -> UserDropFile -> WtaCloseOut
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-HOME-OPERATOR-FILE", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverInterrupted: Initial -> WtaAdd -> WtaReleaseRead -> WtaReleaseActInterrupted
+    last = [ op |-> "", outcome |-> "ok", case |-> "", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesSyncAhead: Initial -> WtaAdd -> UserCommit -> WtaSyncPin
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-SYNC-PIN-DISCARDS-COMMITS", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesUnique: Initial -> WtaAdd -> UserCommit -> WtaReleaseRead
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-WORK-UNPUSHED-BRANCH", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesOwnBranch: Initial -> WtaAdd -> UserCommitOwnBranch -> WtaReleaseRead
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-WORK-UNPUSHED-BRANCH", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesUncommitted: Initial -> WtaAdd -> UserEdit -> WtaRemove
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-WORK-UNCOMMITTED", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesUnreadable: Initial -> WtaAdd -> UserCorruptRef -> WtaReleaseRead
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-REF-UNREADABLE", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesCorrupt: Initial -> WtaAdd -> UserCorruptRecord -> WtaRemove
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-REC-UNREADABLE", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesMoved: Initial -> WtaAdd -> WtaMove -> WtaRemove
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-WT-MOVED", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesMissing: Initial -> WtaAdd -> WtaMove -> WtaPruneAll
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-WT-MISSING", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverResumes: Initial -> WtaAdd -> WtaReleaseRead -> WtaReleaseActInterrupted -> WtaResume
+    last = [ op |-> "", outcome |-> "ok", case |-> "WTA-OP-INTERRUPTED", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesReflogOnly: Initial -> WtaAdd -> UserCommitSide -> UserResetSide -> WtaReleaseRead
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-WORK-REFLOG-ONLY", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesStash: Initial -> WtaAdd -> UserEdit -> UserStash -> WtaReleaseRead
+    last = [ op |-> "", outcome |-> "refused", case |-> "WTA-WORK-STASH", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]

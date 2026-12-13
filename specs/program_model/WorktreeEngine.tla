@@ -44,10 +44,16 @@
 (* (WtaResume, WTA-OP-INTERRUPTED), re-judging step 2 in the state it      *)
 (* finds, and rolls it back (keeps the store) if step 2 is no longer safe. *)
 (*                                                                         *)
-(* Seven design switches. The first value is the engine; the second is the *)
-(* design that shipped and lost work (MAN3, see                            *)
+(* Release is also split in time (step-2 review E2): a read step judges   *)
+(* the store and takes (or does not take) the store lock, and an act step  *)
+(* changes it. Between them other engine runs and user steps may          *)
+(* interleave (pend names the release in flight).                         *)
+(*                                                                         *)
+(* Eleven design switches. The first value is the engine; the second is    *)
+(* the design that shipped and lost work (MAN3, see                        *)
 (* results/epic-monorepo-cache/manual-acceptance-3/; for BranchScope,      *)
-(* MRC-28's results/epic-monorepo-cache/baseline/wta-pbt/):                *)
+(* MRC-28's results/epic-monorepo-cache/baseline/wta-pbt/; for the last    *)
+(* four, results/epic-monorepo-cache/review/step-2/review.md §3 E1-E4):    *)
 (*   PruneGuard    CHECKED | BLIND    MAN3-2 sibling prune forgets a moved *)
 (*                                    worktree's registration               *)
 (*   RefRead       STRICT  | SKIP     MAN3-1 for-each-ref skips a ref it   *)
@@ -63,6 +69,17 @@
 (*   BranchScope   ALL     | NAMESPACE  MRC-28 uninstall: a branch outside *)
 (*                                    refs/heads/home/ is not read before  *)
 (*                                    the last release removes the store   *)
+(*   LockScope     READ_AND_ACT | ACT_ONLY   E2 release judges a snapshot  *)
+(*                                    read before the lock; another home's *)
+(*                                    add + commit in the gap is lost      *)
+(*   PublishedBy   REMOTE  | TRACKING_REF    E4 a locally written          *)
+(*                                    refs/remotes ref counts as published *)
+(*   CloseOutJudges ALL_GITDIRS | REGISTERED E1 close-out deletes a git    *)
+(*                                    dir in the home it has no            *)
+(*                                    registration for, unjudged           *)
+(*   AdoptReplaces CHECKED | BLIND    E3 adopting a clone at a registered  *)
+(*                                    path drops that registration's HEAD  *)
+(*                                    and HEAD reflog unjudged             *)
 (*                                                                         *)
 (* Case names are ids from wta/catalog/cases.yaml (MRC-26, #515; MRC-30   *)
 (* added WTA-NOT-INSTALLED); UncatalogedCases is empty.                    *)
@@ -81,6 +98,10 @@ CONSTANTS
   CloseOutScope,  \* "HOME"    | "UNITS"
   ReflogScope,    \* "ALL"     | "HEAD"
   BranchScope,    \* "ALL"     | "NAMESPACE"
+  LockScope,      \* "READ_AND_ACT" | "ACT_ONLY"
+  PublishedBy,    \* "REMOTE"  | "TRACKING_REF"
+  CloseOutJudges, \* "ALL_GITDIRS" | "REGISTERED"
+  AdoptReplaces,  \* "CHECKED" | "BLIND"
   TrackOp         \* BOOLEAN: record the operation's name in `last` (probes
                   \* only; FALSE keeps it out of the state space)
 
@@ -91,6 +112,10 @@ ASSUME SyncBaseline \in {"PUBLISHED", "HEAD"}
 ASSUME CloseOutScope \in {"HOME", "UNITS"}
 ASSUME ReflogScope \in {"ALL", "HEAD"}
 ASSUME BranchScope \in {"ALL", "NAMESPACE"}
+ASSUME LockScope \in {"READ_AND_ACT", "ACT_ONLY"}
+ASSUME PublishedBy \in {"REMOTE", "TRACKING_REF"}
+ASSUME CloseOutJudges \in {"ALL_GITDIRS", "REGISTERED"}
+ASSUME AdoptReplaces \in {"CHECKED", "BLIND"}
 ASSUME TrackOp \in BOOLEAN
 ASSUME MaxCommit \in Nat /\ MaxCommit >= 2
 ASSUME UserBudget \in Nat
@@ -129,7 +154,10 @@ CatalogCases ==
            "WTA-HOME-OPERATOR-FILE",        \* a file elsewhere in the home
            "WTA-SYNC-PIN-DISCARDS-COMMITS", \* HEAD carries commits past the baseline
            "WTA-OP-INTERRUPTED",            \* (warning) an interrupted operation was resumed
-           "WTA-NOT-INSTALLED" }            \* no record; under RecordRead = "ABSENT" also a corrupt one (MAN3-3)
+           "WTA-NOT-INSTALLED",             \* no record; under RecordRead = "ABSENT" also a corrupt one (MAN3-3)
+           "WTA-STORE-BUSY",                \* (error) another engine run holds the store lock (E2)
+           "WTA-WORK-NESTED-REPO" }         \* a git dir in the home nothing registers (E1; the catalog
+                                            \* trigger says "inside the checkout": see README)
 \* Ids the catalog lacks. Empty since MRC-30 (#535) catalogued WTA-NOT-INSTALLED.
 UncatalogedCases == {}
 Cases == CatalogCases \cup UncatalogedCases
@@ -148,9 +176,15 @@ HomeState ==
     hlog: SUBSET Commits,                \* HEAD's reflog (per-worktree)
     dirty: BOOLEAN,                      \* tracked files modified in the checkout
     tfiles: SUBSET Files,                \* untracked, inside the checkout
-    hfiles: SUBSET Files ]               \* elsewhere in the home
+    hfiles: SUBSET Files,                \* elsewhere in the home
+    alien: BOOLEAN,                      \* E1: the home holds a checkout the store has no
+                                         \* registration for (a worktree moved in, a
+                                         \* --separate-git-dir clone), with work in it
+    clone: BOOLEAN ]                     \* E3: a full clone (own .git dir, re-cloned from
+                                         \* the remote) sits at the checkout's path
 
-NoLoss == [commits |-> {}, files |-> {}, work |-> {}]
+NoLoss == [commits |-> {}, files |-> {}, work |-> {}, alien |-> {}]
+NoPend == [home |-> NoHome, keep |-> FALSE]
 
 VARIABLES
   hs,       \* [Homes -> HomeState]
@@ -158,13 +192,18 @@ VARIABLES
   fix,      \* refs/heads/fix: a branch outside every home namespace
   stash,    \* refs/stash and its reflog: one per store, shared by worktrees
   journal,  \* NoHome, or the home whose release was interrupted after step 1
+  pend,     \* NoPend, or the release that has read and not yet acted (E2):
+            \* [home, keep]; keep is the read's answer "another home uses
+            \* the store". Under READ_AND_ACT it holds the store lock.
   remote,   \* commits published (tips; their ancestors are published too)
+  tracking, \* E4: commits named by a local refs/remotes/* ref in the store
   parent,   \* commit graph
   next,     \* next fresh commit id
   budget,   \* user steps left
   last      \* outcome of the last step: [outcome, case, lost, op]
 
-vars == <<hs, store, fix, stash, journal, remote, parent, next, budget, last>>
+vars == <<hs, store, fix, stash, journal, pend, remote, tracking, parent, next,
+          budget, last>>
 
 -----------------------------------------------------------------------------
 (* Reachability: the truth, which no check sees whole.                     *)
@@ -175,9 +214,11 @@ AncOf(S) == UNION {Anc(c) : c \in S}
 Published == AncOf(remote)
 
 \* A state the operations are judged in: the per-home part and the store.
-Now == [hs |-> hs, store |-> store, fix |-> fix, stash |-> stash]
+Now == [hs |-> hs, store |-> store, fix |-> fix, stash |-> stash,
+        tracking |-> tracking]
 \* The same store, homes changed.
-InStore(H) == [hs |-> H, store |-> store, fix |-> fix, stash |-> stash]
+InStore(H) == [hs |-> H, store |-> store, fix |-> fix, stash |-> stash,
+               tracking |-> tracking]
 
 NamedTips(x) == {x.ref[r] : r \in Refs}
                 \cup (IF x.reg THEN {x.detached} ELSE {})
@@ -187,19 +228,22 @@ HomeFiles(x) == IF x.live THEN x.hfiles ELSE {}
 
 NamedIn(S) == Published \cup
   (IF S.store THEN AncOf(UNION {NamedTips(S.hs[g]) : g \in Homes}
-                         \cup S.stash \cup {S.fix})
+                         \cup S.stash \cup {S.fix} \cup S.tracking)
    ELSE {})
 HeldIn(S)  == NamedIn(S) \cup
   (IF S.store THEN AncOf(UNION {LogTips(S.hs[g]) : g \in Homes}) ELSE {})
 FilesIn(S) == UNION {TreeFiles(S.hs[g]) \cup HomeFiles(S.hs[g]) : g \in Homes}
 \* Homes whose checkout holds uncommitted edits.
 DirtyIn(S) == {g \in Homes : S.hs[g].dirty /\ S.hs[g].wt \in {"here", "moved"}}
+\* Homes holding an unregistered checkout with work in it (E1).
+AlienIn(S) == {g \in Homes : S.hs[g].live /\ S.hs[g].alien}
 
 \* What a successful step from Now to T actually lost.
 TrueLoss(T) ==
   [commits |-> (HeldIn(Now) \ HeldIn(T)) \cup (NamedIn(Now) \ NamedIn(T)),
    files   |-> FilesIn(Now) \ FilesIn(T),
-   work    |-> DirtyIn(Now) \ DirtyIn(T)]
+   work    |-> DirtyIn(Now) \ DirtyIn(T),
+   alien   |-> AlienIn(Now) \ AlienIn(T)]
 
 -----------------------------------------------------------------------------
 (* Perception: what the safety check reads, under the design switches.     *)
@@ -223,8 +267,16 @@ PLogTips(x) ==
 PTree(x) == IF Sees(x) /\ SeenFromStore(x) = "here" THEN x.tfiles ELSE {}
 PFiles(x) ==
   PTree(x) \cup (IF CloseOutScope = "HOME" THEN HomeFiles(x) ELSE {})
-\* The store's own tips: the stash always; other branches under ALL.
-PStoreTips == stash \cup (IF BranchScope = "ALL" THEN {fix} ELSE {})
+\* The store's own tips: the stash and refs/remotes always (custody.py reads
+\* both); other branches under ALL.
+PStoreTips == stash \cup tracking \cup (IF BranchScope = "ALL" THEN {fix} ELSE {})
+\* E4: commits the check takes to survive the store because a local
+\* refs/remotes ref names them. The engine asks the remote (Published, which
+\* NamedIn(T) already keeps); the shipped custody.py took every refs/remotes
+\* ref as the remote's word.
+PSurvives == IF PublishedBy = "TRACKING_REF" THEN AncOf(tracking) ELSE {}
+\* E1: unregistered checkouts the close-out walk judges.
+PAlienNow == IF CloseOutJudges = "ALL_GITDIRS" THEN AlienIn(Now) ELSE {}
 
 PNamed == Published \cup
   (IF store THEN AncOf(UNION {PNamedTips(hs[g]) : g \in Homes} \cup PStoreTips)
@@ -237,11 +289,12 @@ PDirtyNow == {g \in Homes : Sees(hs[g]) /\ SeenFromStore(hs[g]) = "here"
 
 \* What the check believes a step to T would lose.
 PerceivedLoss(T) ==
-  [commits |-> (PHeld \ HeldIn(T)) \cup (PNamed \ NamedIn(T)),
+  [commits |-> ((PHeld \ HeldIn(T)) \cup (PNamed \ NamedIn(T))) \ PSurvives,
    files   |-> PFilesNow \ FilesIn(T),
-   work    |-> PDirtyNow \ DirtyIn(T)]
+   work    |-> PDirtyNow \ DirtyIn(T),
+   alien   |-> PAlienNow \ AlienIn(T)]
 
-IsEmpty(l) == l.commits = {} /\ l.files = {} /\ l.work = {}
+IsEmpty(l) == l.commits = {} /\ l.files = {} /\ l.work = {} /\ l.alien = {}
 
 PTreeFilesNow == UNION {PTree(hs[g]) : g \in Homes}
 PStashHeld    == IF store THEN AncOf(stash) ELSE {}
@@ -251,7 +304,8 @@ PDetachedHeld == AncOf(UNION {IF Sees(hs[g]) /\ hs[g].reg THEN {hs[g].detached} 
 \* The catalog case a perceived loss names. A commit held several ways names
 \* the first that applies: stash, then detached HEAD, then a branch.
 CaseFor(l) ==
-  IF l.files \cap PTreeFilesNow # {} THEN "WTA-WORK-UNTRACKED-FILE"
+  IF l.alien # {} THEN "WTA-WORK-NESTED-REPO"
+  ELSE IF l.files \cap PTreeFilesNow # {} THEN "WTA-WORK-UNTRACKED-FILE"
   ELSE IF l.work # {} THEN "WTA-WORK-UNCOMMITTED"
   ELSE IF l.files # {} THEN "WTA-HOME-OPERATOR-FILE"
   ELSE IF l.commits \cap PNamed = {} THEN "WTA-WORK-REFLOG-ONLY"
@@ -278,13 +332,17 @@ CannotSay(T) ==
 Outcome(o, c, l, op) ==
   [outcome |-> o, case |-> c, lost |-> l, op |-> IF TrackOp THEN op ELSE ""]
 
+\* The step macros leave pend to their caller: EngineNext keeps it for every
+\* operation but release's read and act, which set it themselves.
 Refuse(c, op) ==
   /\ last' = Outcome("refused", c, NoLoss, op)
-  /\ UNCHANGED <<hs, store, fix, stash, journal, remote, parent, next, budget>>
+  /\ UNCHANGED <<hs, store, fix, stash, journal, remote, tracking, parent, next,
+                 budget>>
 
 \* Move to T, leaving journal j; c is "" or a warning case.
 Goto(T, j, c, op) ==
   /\ hs' = T.hs /\ store' = T.store /\ fix' = T.fix /\ stash' = T.stash
+  /\ tracking' = T.tracking
   /\ journal' = j
   /\ last' = Outcome("ok", c, TrueLoss(T), op)
   /\ UNCHANGED <<remote, parent, next, budget>>
@@ -305,6 +363,14 @@ Gated(G, T, op) == GatedTo(G, T, NoHome, op)
 \* No interrupted operation is pending: an engine run with one pending
 \* resumes it first (WtaResume) and only then does what it was asked.
 Idle == journal = NoHome
+
+\* E2: an engine run in home h may start now. Under READ_AND_ACT a release
+\* in flight holds the store lock from its read to its act, so nothing else
+\* runs (WtaBusy). Under ACT_ONLY the shipped verbs take the lock only to
+\* act, so another home's run interleaves (h's own runs are not modelled
+\* in its own gap).
+Free(h) == pend = NoPend \/ (LockScope = "ACT_ONLY" /\ pend.home # h)
+FreeAll == pend = NoPend \/ LockScope = "ACT_ONLY"
 
 \* `git worktree prune`: drop every unlocked registration whose directory
 \* is not where git recorded it. Drops that worktree's HEAD and HEAD reflog.
@@ -332,9 +398,10 @@ Wiped(x) == [x EXCEPT !.reg = FALSE, !.locked = FALSE,
                       !.ref = [r \in Refs |-> NoCommit], !.bad = {},
                       !.rlog = {}, !.detached = NoCommit, !.hlog = {}]
 
-\* The store removed: every namespace, registration, branch and the stash.
+\* The store removed: every namespace, registration, branch, refs/remotes
+\* ref and the stash.
 StoreGone(H) == [hs |-> [g \in Homes |-> Wiped(H[g])], store |-> FALSE,
-                 fix |-> NoCommit, stash |-> {}]
+                 fix |-> NoCommit, stash |-> {}, tracking |-> {}]
 
 \* Release step 1: home h's worktree, namespace and record.
 ReleaseStep1(h) ==
@@ -370,8 +437,8 @@ ReleaseRefusal(x) ==
 \* @command wta add
 WtaAdd(h) ==
   LET x == hs[h] IN
-  /\ Idle
-  /\ x.live /\ SeenFromHome(x) \in {"none", "missing"} /\ ~x.reg
+  /\ Idle /\ Free(h) /\ UNCHANGED pend
+  /\ x.live /\ SeenFromHome(x) \in {"none", "missing"} /\ ~x.reg /\ ~x.clone
   /\ IF x.rec = "corrupt" THEN Refuse("WTA-REC-UNREADABLE", "add")   \* MRC-25 R2
      ELSE LET y == [x EXCEPT !.wt = "here", !.reg = TRUE, !.locked = FALSE,
                      !.ref = [x.ref EXCEPT !["main"] =
@@ -380,13 +447,13 @@ WtaAdd(h) ==
                      !.dirty = FALSE, !.rec = "ok",
                      !.base = IF x.rec = "none" THEN TipB ELSE x.base]
               T == [hs |-> [hs EXCEPT ![h] = y], store |-> TRUE,
-                    fix |-> fix, stash |-> stash]
+                    fix |-> fix, stash |-> stash, tracking |-> tracking]
           IN Gated(T, T, "add")
 
 \* @command wta remove  (the checkout only; the namespace stays)
 WtaRemove(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ store /\ x.live /\ x.reg /\ x.wt # "none"
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ store /\ x.live /\ x.reg /\ x.wt # "none"
   /\ IF ReleaseRefusal(x) # "" THEN Refuse(ReleaseRefusal(x), "remove")
      ELSE LET y == [x EXCEPT !.wt = "none", !.reg = FALSE,
                              !.detached = NoCommit, !.hlog = {}, !.tfiles = {},
@@ -398,7 +465,7 @@ WtaRemove(h) ==
 \* A missing registration may be a moved checkout or a deleted one, and its
 \* HEAD may be the only name of a commit: refuse (WTA-WT-MISSING).
 WtaPruneAll ==
-  /\ Idle /\ store /\ Stale(hs) # {}
+  /\ Idle /\ FreeAll /\ UNCHANGED pend /\ store /\ Stale(hs) # {}
   /\ Refuse("WTA-WT-MISSING", "prune")
 
 \* @command wta prune <home>  (the agent decided it is gone for good, the
@@ -408,7 +475,7 @@ WtaPruneAll ==
 \* stranded-work, recoverable with WtaAdopt), not lost.
 WtaPrune(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ store /\ x.reg /\ SeenFromStore(x) = "missing"
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ store /\ x.reg /\ SeenFromStore(x) = "missing"
   /\ IF x.locked THEN Refuse("WTA-WT-LOCKED", "prune")
      ELSE LET T == InStore([hs EXCEPT ![h] = [x EXCEPT !.reg = FALSE,
                                      !.detached = NoCommit, !.hlog = {}]])
@@ -417,13 +484,33 @@ WtaPrune(h) ==
 \* @command wta adopt  (git worktree repair, run from the moved home)
 WtaAdopt(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ store /\ x.live /\ SeenFromHome(x) = "moved" /\ x.ref["main"] # NoCommit
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ store /\ x.live /\ SeenFromHome(x) = "moved" /\ x.ref["main"] # NoCommit
   /\ Apply(InStore([hs EXCEPT ![h].wt = "here", ![h].reg = TRUE]), "adopt")
+
+\* @command wta adopt <clone>  (E3) -- a full clone sits at the path of h's
+\* registration, whose directory was deleted: the user re-cloned there.
+\* Adopt turns the clone into a worktree of the store and writes a fresh
+\* registration for that path (adopt.py _make_admin), so the old one's
+\* detached HEAD, HEAD reflog and lock go. The clone was made from the
+\* remote, so it carries nothing of its own; the namespace refs stay (the
+\* clone's HEAD is at or behind them). CHECKED judges the registration it
+\* replaces as remove would; BLIND (shipped, adopt.py:668-670) drops it.
+WtaAdoptClone(h) ==
+  LET x == hs[h]
+      y == [x EXCEPT !.wt = "here", !.reg = TRUE, !.clone = FALSE,
+                     !.locked = FALSE, !.detached = NoCommit, !.hlog = {},
+                     !.ref = [x.ref EXCEPT !["main"] = IF @ = NoCommit THEN TipB ELSE @]]
+      T == InStore([hs EXCEPT ![h] = y])
+  IN
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ store /\ x.live /\ x.clone /\ x.wt = "gone"
+  /\ IF AdoptReplaces = "BLIND" THEN Apply(T, "adopt")
+     ELSE IF x.reg /\ x.locked THEN Refuse("WTA-WT-LOCKED", "adopt")
+     ELSE Gated(T, T, "adopt")
 
 \* @command wta sync  (plain: nothing new upstream, "already current")
 WtaSyncPlain(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ store /\ x.live /\ x.wt = "here" /\ x.reg /\ x.rec # "none"
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ store /\ x.live /\ x.wt = "here" /\ x.reg /\ x.rec # "none"
   /\ x.detached = NoCommit /\ "main" \notin x.bad
   /\ IF x.rec = "corrupt"
      THEN Refuse(IF RecordRead = "STRICT" THEN "WTA-REC-UNREADABLE"
@@ -439,7 +526,7 @@ WtaSyncPlain(h) ==
 \* carry nothing past it. What differs is what the baseline can be.
 WtaSyncPin(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ store /\ x.live /\ x.wt = "here" /\ x.reg /\ x.rec # "none"
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ store /\ x.live /\ x.wt = "here" /\ x.reg /\ x.rec # "none"
   /\ x.detached = NoCommit /\ "main" \notin x.bad
   /\ x.ref["main"] # PinA
   /\ IF x.rec = "corrupt"
@@ -456,29 +543,68 @@ WtaSyncPin(h) ==
 \* @command wta publish  (push the home's branch)
 WtaPublish(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ store /\ x.live /\ x.ref["main"] # NoCommit /\ "main" \notin x.bad
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ store /\ x.live /\ x.ref["main"] # NoCommit /\ "main" \notin x.bad
   /\ x.ref["main"] \notin Published
   /\ remote' = remote \cup {x.ref["main"]}
   /\ hs' = IF x.rec = "ok" THEN [hs EXCEPT ![h].base = x.ref["main"]] ELSE hs
   /\ last' = Outcome("ok", "", NoLoss, "publish")
-  /\ UNCHANGED <<store, fix, stash, journal, parent, next, budget>>
+  /\ UNCHANGED <<store, fix, stash, journal, tracking, parent, next, budget>>
 
 \* @command wta release  (uninstall / repo release)
-\* Judged whole; applied whole, or (WtaReleaseInterrupted) step 1 only.
-WtaRelease(h) ==
-  LET x == hs[h] IN
-  /\ Idle /\ store /\ x.live /\ x.rec # "none"
-  /\ IF ReleaseRefusal(x) # "" THEN Refuse(ReleaseRefusal(x), "release")
-     ELSE LET G == ReleasePost(h) IN Gated(G, WithSiblingPrune(G), "release")
+\* E2: a read step and an act step. The read judges the whole release in
+\* the state it reads (refusing there changes nothing) and records whether
+\* another home uses the store. Then the act, applied whole or
+\* (WtaReleaseActInterrupted) step 1 only.
+WtaReleaseRead(h) ==
+  LET x == hs[h]
+      G == ReleasePost(h)
+  IN
+  /\ Idle /\ pend = NoPend /\ store /\ x.live /\ x.rec # "none"
+  /\ IF ReleaseRefusal(x) # "" THEN Refuse(ReleaseRefusal(x), "release") /\ UNCHANGED pend
+     ELSE IF CannotSay(G) # "" THEN Refuse(CannotSay(G), "release") /\ UNCHANGED pend
+     ELSE IF ~IsEmpty(PerceivedLoss(G))
+          THEN Refuse(CaseFor(PerceivedLoss(G)), "release") /\ UNCHANGED pend
+     ELSE /\ pend' = [home |-> h, keep |-> KeepsStore(h)]
+          /\ last' = Outcome("read", "", NoLoss, "release")
+          /\ UNCHANGED <<hs, store, fix, stash, journal, remote, tracking,
+                         parent, next, budget>>
 
-\* The same release, killed after step 1 when there is a step 2: worktree,
-\* namespace and record gone, store kept, journal written.
-WtaReleaseInterrupted(h) ==
+\* What the act does in the state it finds. READ_AND_ACT: the lock was held
+\* since the read and the act judges again under it (user git steps do not
+\* take wta's lock). ACT_ONLY (shipped, ops.py:431->434): it acts on the
+\* read's answers -- the snapshot load() took before store_lock -- without
+\* looking again. Either way git's own `worktree remove` still refuses a
+\* checkout that moved or vanished meanwhile (ReleaseRefusal).
+ActPlan(h) ==
+  IF pend.keep THEN InStore(ReleaseStep1(h)) ELSE StoreGone(ReleaseStep1(h))
+
+WtaReleaseAct(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ store /\ x.live /\ x.rec # "none"
-  /\ ReleaseRefusal(x) = "" /\ ~KeepsStore(h)
-  /\ GatedTo(ReleasePost(h), WithSiblingPrune(InStore(ReleaseStep1(h))), h,
-             "release")
+  /\ pend.home = h /\ Idle /\ store
+  /\ pend' = NoPend
+  /\ IF ReleaseRefusal(x) # "" THEN Refuse(ReleaseRefusal(x), "release-act")
+     ELSE IF LockScope = "READ_AND_ACT"
+     THEN LET G == ReleasePost(h) IN Gated(G, WithSiblingPrune(G), "release-act")
+     ELSE Apply(WithSiblingPrune(ActPlan(h)), "release-act")
+
+\* The same act, killed after step 1 when there is a step 2: worktree,
+\* namespace and record gone, store kept, journal written.
+WtaReleaseActInterrupted(h) ==
+  LET x == hs[h] IN
+  /\ pend.home = h /\ Idle /\ store /\ ReleaseRefusal(x) = ""
+  /\ pend' = NoPend
+  /\ IF LockScope = "READ_AND_ACT"
+     THEN /\ ~KeepsStore(h)
+          /\ GatedTo(ReleasePost(h), WithSiblingPrune(InStore(ReleaseStep1(h))), h,
+                     "release-act")
+     ELSE /\ ~pend.keep
+          /\ Goto(WithSiblingPrune(InStore(ReleaseStep1(h))), h, "", "release-act")
+
+\* E2, READ_AND_ACT: any engine run while a release holds the lock stops
+\* with STORE-BUSY and changes nothing.
+WtaBusy ==
+  /\ pend # NoPend /\ LockScope = "READ_AND_ACT" /\ UNCHANGED pend
+  /\ Refuse("WTA-STORE-BUSY", "busy")
 
 \* The next engine run, whatever it was asked, first resumes the journal:
 \* step 2 is finished only if it is still safe in the state found now
@@ -488,7 +614,7 @@ WtaReleaseInterrupted(h) ==
 \* put work in a store no home is registered in, so finishing blindly
 \* would pass too; the engine re-judges anyway, as the catalog says.
 WtaResume ==
-  /\ journal # NoHome
+  /\ journal # NoHome /\ UNCHANGED pend
   /\ LET G      == StoreGone(hs)
          finish == /\ ~\E g \in Homes : Uses(hs[g])
                    /\ CannotSay(G) = ""
@@ -498,17 +624,19 @@ WtaResume ==
 \* @command wta close-out  (prove the home holds nothing unique, delete it)
 WtaCloseOut(h) ==
   LET x == hs[h] IN
-  /\ Idle /\ x.live
+  /\ Idle /\ Free(h) /\ UNCHANGED pend /\ x.live
   /\ IF WtRefusal(x) # "" THEN Refuse(WtRefusal(x), "close-out")
      ELSE IF x.rec = "none" \/ (x.rec = "corrupt" /\ RecordRead = "ABSENT")
      THEN \* No repository is seen in this home: delete the directory only.
           LET y == [x EXCEPT !.live = FALSE, !.hfiles = {}, !.tfiles = {},
                              !.rec = "none", !.dirty = FALSE,
+                             !.alien = FALSE, !.clone = FALSE,
                              !.wt = IF x.wt = "none" THEN "none" ELSE "gone"]
               T == InStore([hs EXCEPT ![h] = y])
           IN Gated(T, T, "close-out")
      ELSE LET R == ReleasePost(h)
-              G == [R EXCEPT !.hs[h].live = FALSE, !.hs[h].hfiles = {}]
+              G == [R EXCEPT !.hs[h].live = FALSE, !.hs[h].hfiles = {},
+                             !.hs[h].alien = FALSE, !.hs[h].clone = FALSE]
           IN Gated(G, WithSiblingPrune(G), "close-out")
 
 -----------------------------------------------------------------------------
@@ -520,7 +648,7 @@ UserStep(H) ==
   /\ budget' = budget - 1
   /\ hs' = H
   /\ last' = Outcome("user", "", NoLoss, "user")
-  /\ UNCHANGED journal
+  /\ UNCHANGED <<journal, pend>>
 
 Fresh == next
 CanCommit(x) == store /\ x.live /\ x.reg /\ x.wt \in {"here", "moved"}
@@ -543,7 +671,7 @@ UserCommit(h) ==
         ELSE [x EXCEPT !.ref = [x.ref EXCEPT !["main"] = Fresh],
                        !.rlog = @ \cup {Fresh}, !.hlog = @ \cup {Fresh},
                        !.dirty = FALSE]])
-  /\ UNCHANGED <<store, fix, stash, remote>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote>>
 
 \* git checkout --detach && git commit
 UserCommitDetached(h) ==
@@ -551,7 +679,7 @@ UserCommitDetached(h) ==
   /\ CanCommit(x) /\ x.detached = NoCommit
   /\ NewCommit(Head(x))
   /\ UserStep([hs EXCEPT ![h].detached = Fresh, ![h].hlog = @ \cup {Fresh}])
-  /\ UNCHANGED <<store, fix, stash, remote>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote>>
 
 \* a commit onto the side branch without touching HEAD (plumbing, or
 \* another worktree): only side's reflog records it
@@ -561,7 +689,7 @@ UserCommitSide(h) ==
   /\ NewCommit(x.ref["main"])
   /\ UserStep([hs EXCEPT ![h].ref = [x.ref EXCEPT !["side"] = Fresh],
                          ![h].rlog = @ \cup {Fresh}])
-  /\ UNCHANGED <<store, fix, stash, remote>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote>>
 
 \* A2: `git switch -c fix && git commit && git switch -` in h's checkout (or
 \* `git switch fix` when another checkout made it): a branch outside every
@@ -573,21 +701,21 @@ UserCommitOwnBranch(h) ==
   /\ NewCommit(IF fix # NoCommit THEN fix ELSE Head(x))
   /\ fix' = Fresh
   /\ UserStep([hs EXCEPT ![h].hlog = @ \cup {Fresh}])
-  /\ UNCHANGED <<store, stash, remote>>
+  /\ UNCHANGED <<store, tracking, stash, remote>>
 
 \* git branch -f side side~1
 UserResetSide(h) ==
   LET x == hs[h] IN
   /\ store /\ x.ref["side"] # NoCommit /\ "side" \notin x.bad
   /\ UserStep([hs EXCEPT ![h].ref = [x.ref EXCEPT !["side"] = parent[x.ref["side"]]]])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 \* edit a tracked file and leave it uncommitted
 UserEdit(h) ==
   LET x == hs[h] IN
   /\ x.wt \in {"here", "moved"} /\ ~x.dirty
   /\ UserStep([hs EXCEPT ![h].dirty = TRUE])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 \* git stash: the edits become a stash commit on the store's one refs/stash
 UserStash(h) ==
@@ -596,27 +724,27 @@ UserStash(h) ==
   /\ NewCommit(Head(x))
   /\ stash' = stash \cup {Fresh}
   /\ UserStep([hs EXCEPT ![h].dirty = FALSE])
-  /\ UNCHANGED <<store, fix, remote>>
+  /\ UNCHANGED <<store, tracking, fix, remote>>
 
 \* reflogs expire (gc.reflogExpire)
 UserExpireReflogs(h) ==
   LET x == hs[h] IN
   /\ store /\ (x.rlog # {} \/ x.hlog # {})
   /\ UserStep([hs EXCEPT ![h].rlog = {}, ![h].hlog = {}])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 \* chmod 000 .git/refs/heads/home/<h>/<r>, or garbage in the file
 UserCorruptRef(h, r) ==
   LET x == hs[h] IN
   /\ store /\ x.ref[r] # NoCommit /\ r \notin x.bad
   /\ UserStep([hs EXCEPT ![h].bad = @ \cup {r}])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 \* truncate installed/<repo>.json
 UserCorruptRecord(h) ==
   /\ hs[h].rec = "ok"
   /\ UserStep([hs EXCEPT ![h].rec = "corrupt"])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 UserDropFile(h, f, where) ==
   LET x == hs[h] IN
@@ -626,25 +754,52 @@ UserDropFile(h, f, where) ==
           /\ UserStep([hs EXCEPT ![h].tfiles = @ \cup {f}])
      ELSE /\ x.live
           /\ UserStep([hs EXCEPT ![h].hfiles = @ \cup {f}])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 \* @command (user) mv <home> <elsewhere> -- outside the engine
 WtaMove(h) ==
   /\ hs[h].wt = "here"
   /\ UserStep([hs EXCEPT ![h].wt = "moved"])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 \* rm -rf <checkout>
 UserDeleteCheckout(h) ==
   /\ hs[h].wt \in {"here", "moved"}
   /\ UserStep([hs EXCEPT ![h].wt = "gone", ![h].tfiles = {}, ![h].dirty = FALSE])
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+
+\* E4: `git update-ref refs/remotes/origin/wip HEAD` (or any local write of a
+\* remote-tracking ref) on a commit the remote does not have.
+UserWriteTrackingRef(h) ==
+  LET x == hs[h] IN
+  /\ store
+  /\ \E c \in NamedTips(x) \ ({NoCommit} \cup Published \cup tracking) :
+       tracking' = tracking \cup {c}
+  /\ UserStep(hs)
   /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+
+\* E1: `mv outside/wt <home>/wt` (a worktree registered at another path), or
+\* `git clone --separate-git-dir`, into the home, and work left in it
+\* (an untracked file, an edit). The store has no registration for it here.
+UserMoveInCheckout(h) ==
+  /\ hs[h].live /\ ~hs[h].alien
+  /\ UserStep([hs EXCEPT ![h].alien = TRUE])
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+
+\* E3: `git clone <url> <checkout>` where h's deleted checkout was: a full
+\* clone at a registered path. (Only at a path still registered: a clone at
+\* an unregistered path is plain adopt, which has no registration to drop.)
+UserReclone(h) ==
+  LET x == hs[h] IN
+  /\ x.live /\ x.wt = "gone" /\ x.reg /\ ~x.clone
+  /\ UserStep([hs EXCEPT ![h].clone = TRUE])
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 \* git worktree lock
 UserLock(h) ==
   /\ hs[h].reg /\ ~hs[h].locked
   /\ UserStep([hs EXCEPT ![h].locked = TRUE])
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
 
 -----------------------------------------------------------------------------
 
@@ -654,12 +809,14 @@ Init ==
               reg |-> FALSE, locked |-> FALSE,
               ref |-> [r \in Refs |-> NoCommit], bad |-> {}, rlog |-> {},
               detached |-> NoCommit, hlog |-> {}, dirty |-> FALSE,
-              tfiles |-> {}, hfiles |-> {}]]
+              tfiles |-> {}, hfiles |-> {}, alien |-> FALSE, clone |-> FALSE]]
   /\ store = TRUE
   /\ fix = NoCommit
   /\ stash = {}
   /\ journal = NoHome
+  /\ pend = NoPend
   /\ remote = {TipB}
+  /\ tracking = {}
   /\ parent = [c \in Commits |-> IF c = TipB THEN PinA ELSE NoCommit]
   /\ next = 3
   /\ budget = UserBudget
@@ -668,10 +825,13 @@ Init ==
 EngineNext ==
   \/ \E h \in Homes :
        \/ WtaAdd(h) \/ WtaRemove(h) \/ WtaPrune(h) \/ WtaAdopt(h)
+       \/ WtaAdoptClone(h)
        \/ WtaSyncPlain(h) \/ WtaSyncPin(h) \/ WtaPublish(h)
-       \/ WtaRelease(h) \/ WtaReleaseInterrupted(h) \/ WtaCloseOut(h)
+       \/ WtaReleaseRead(h) \/ WtaReleaseAct(h) \/ WtaReleaseActInterrupted(h)
+       \/ WtaCloseOut(h)
   \/ WtaPruneAll
   \/ WtaResume
+  \/ WtaBusy
 
 UserNext ==
   \E h \in Homes :
@@ -682,6 +842,7 @@ UserNext ==
     \/ UserCorruptRecord(h)
     \/ \E f \in Files, w \in {"tree", "home"} : UserDropFile(h, f, w)
     \/ WtaMove(h) \/ UserDeleteCheckout(h) \/ UserLock(h)
+    \/ UserWriteTrackingRef(h) \/ UserMoveInCheckout(h) \/ UserReclone(h)
 
 Next == EngineNext \/ UserNext
 
@@ -699,11 +860,13 @@ TypeOK ==
   /\ fix \in CommitOrNone
   /\ stash \subseteq Commits
   /\ journal \in Homes \cup {NoHome}
+  /\ pend \in {NoPend} \cup [home: Homes, keep: BOOLEAN]
   /\ remote \subseteq Commits
+  /\ tracking \subseteq Commits
   /\ parent \in [Commits -> CommitOrNone]
   /\ next \in 3..(MaxCommit + 1)
   /\ budget \in 0..UserBudget
-  /\ last.outcome \in {"init", "ok", "refused", "user"}
+  /\ last.outcome \in {"init", "ok", "refused", "user", "read"}
 
 \* @invariant -- the property this module exists for. A resumed operation
 \* (WtaResume) is an "ok" step too: finishing an interrupted release must
@@ -764,5 +927,26 @@ ProbeNeverResumes            == last.case # "WTA-OP-INTERRUPTED"
 \* TrackOp = TRUE).
 ProbeRemoveNeverSucceeds     == ~(last.outcome = "ok" /\ last.op = "remove")
 ProbePruneNeverSucceeds      == ~(last.outcome = "ok" /\ last.op = "prune")
+\* The hazards the step-2 model debt added (review E1-E4). Act and adopt
+\* need TrackOp = TRUE.
+\* E2: another run meets the held lock; the act, judging again under it,
+\* refuses what the read let through (a commit made in the gap).
+ProbeNeverBusy               == ~Refused("WTA-STORE-BUSY")
+ProbeActNeverRefusesLoss     == ~(last.outcome = "refused" /\ last.op = "release-act"
+                                  /\ last.case \in {"WTA-WORK-STASH", "WTA-WORK-DETACHED-COMMITS",
+                                                    "WTA-WORK-UNPUSHED-BRANCH", "WTA-WORK-REFLOG-ONLY",
+                                                    "WTA-WORK-UNCOMMITTED", "WTA-WORK-UNTRACKED-FILE",
+                                                    "WTA-HOME-OPERATOR-FILE"})
+\* E4: an unpushed-branch refusal while every namespace ref is published
+\* and fix is unset: the commit it protects is named only by a local
+\* refs/remotes ref.
+ProbeNeverRefusesTracked     == ~(Refused("WTA-WORK-UNPUSHED-BRANCH") /\ fix = NoCommit
+                                  /\ tracking \ Published # {}
+                                  /\ \A g \in Homes : \A r \in Refs :
+                                       hs[g].ref[r] \in Published \cup {NoCommit})
+\* E1: close-out refuses an unregistered checkout in the home.
+ProbeNeverRefusesNestedRepo  == ~Refused("WTA-WORK-NESTED-REPO")
+\* E3: adopt of a clone refuses to drop the registration it would replace.
+ProbeAdoptNeverRefuses       == ~(last.outcome = "refused" /\ last.op = "adopt")
 
 =============================================================================

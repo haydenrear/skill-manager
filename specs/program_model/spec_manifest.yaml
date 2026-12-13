@@ -452,9 +452,10 @@ validation:
 # install records and operator files; the operations add, remove, move,
 # prune, adopt, sync, publish, release, close-out. NoSilentLoss is the
 # property. Each _regression_<path> configuration flips one design switch
-# back to what shipped and reproduces one of the six MAN3 data-loss paths
-# (results/epic-monorepo-cache/manual-acceptance-3/); _regression flips all
-# six. Measurements: results/epic-monorepo-cache/tickets/MRC-27/.
+# back to what shipped and reproduces one data-loss path (the six MAN3 paths,
+# results/epic-monorepo-cache/manual-acceptance-3/, then BranchScope and the
+# step-2 four below); _regression flips all eleven. Measurements:
+# results/epic-monorepo-cache/tickets/MRC-27/.
 # Model debt (step-1 review A2-A7; results/epic-monorepo-cache/review/step-1/
 # model-debt/) added: a branch outside the namespace and the seventh switch,
 # BranchScope (_regression_ownbranch, MRC-28's uninstall loss); no moved-vs-
@@ -463,10 +464,18 @@ validation:
 # ResumeComesFirst); uncommitted edits (WTA-WORK-UNCOMMITTED); one
 # store-wide stash; _probe_twohome (remove and prune succeed); _budget4,
 # whose `slow:` key makes run_tlc.sh skip it unless RUN_TLC_SLOW=1.
+# Step-2 model debt (review E1-E4; results/epic-monorepo-cache/review/step-2/
+# model-debt/) added four switches, each with its _regression_<path>: LockScope
+# (release split into read and act, another run or a user step in between,
+# WTA-STORE-BUSY; _regression_lockafterread), PublishedBy (local refs/remotes
+# refs versus the remote; _regression_trackingref), CloseOutJudges (an
+# unregistered checkout in the home; _regression_unregistered), AdoptReplaces
+# (adopt of a clone over an existing registration; _regression_adoptreplace);
+# and _probe_debt, which reaches each new refusal.
 # ---------------------------------------------------------------------------
 slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine.cfg,                           expectation: pass}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_budget4.cfg,                   expectation: "pass", slow: "UserBudget 4; RUN_TLC_SLOW=1; 12,088,943 states, 5574 s (1 worker, 2026-12-12)"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_budget4.cfg,                   expectation: "pass", slow: "UserBudget 4; RUN_TLC_SLOW=1; 12,088,943 states, 5574 s (1 worker, 2026-12-12, before the step-2 debt; not re-run)"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_probe_reach.cfg,               expectation: "probe-14-violations:ProbeNeverResumes"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_probe_twohome.cfg,             expectation: "probe-2-violations:ProbePruneNeverSucceeds"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression.cfg,                expectation: "regression-fails:NoSilentLoss"}
@@ -477,6 +486,11 @@ slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unitsscope.cfg,     expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headreflog.cfg,     expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_ownbranch.cfg,      expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_debt.cfg,                expectation: "probe-5-violations:ProbeAdoptNeverRefuses"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_lockafterread.cfg,  expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_trackingref.cfg,    expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unregistered.cfg,   expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_adoptreplace.cfg,   expectation: "regression-fails:NoSilentLoss"}
 
 notes:
   direction: >-
