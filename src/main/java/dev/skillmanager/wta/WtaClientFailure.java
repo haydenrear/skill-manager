@@ -9,8 +9,8 @@ import java.util.List;
  * printed something that is not its document, answered a document that contradicts this
  * build's catalog, or reported a case this build's catalog does not have.
  *
- * <p>These are not engine cases (the engine never got to say anything), so they are not in
- * {@code wta/catalog/cases.yaml}; they are skill-manager's own, named with an
+ * <p>These are not engine cases (the engine never got to say anything): they are the
+ * catalog's {@code client:} section ({@link WtaCase.ClientCase}, MRC-45/MRC-46), named with an
  * {@code SKM-WTA-} id so an agent can tell them from a {@code WTA-} case and grep for them.
  * Every one is class error: exit {@link WtaCase.CaseClass#ERROR}'s code (21), carried on the
  * receipt as a {@code HaltWithExitCode}, so a failed RunWta never exits 0.
@@ -21,49 +21,37 @@ import java.util.List;
  */
 public enum WtaClientFailure {
 
-    UNAVAILABLE("SKM-WTA-UNAVAILABLE",
-            "no wta could be found or started for this home",
-            "Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set "
-                    + "SKILL_MANAGER_WTA to a wta executable. Then re-run."),
-    TIMEOUT("SKM-WTA-TIMEOUT",
-            "wta did not answer in time; it and every process it started were killed",
-            "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see "
-                    + "where it stops. wta may have stopped mid-operation: its next run names that "
-                    + "(WTA-OP-INTERRUPTED) before it changes anything."),
-    CRASHED("SKM-WTA-CRASHED",
-            "wta exited without its answer",
-            "Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta "
-                    + "defect, report it with that output."),
-    NOT_JSON("SKM-WTA-NOT-JSON",
-            "wta exited 0 but its stdout is not its JSON document",
-            "Something other than wta answered, or wrote to wta's stdout. Check which wta runs "
-                    + "(`skt wta --where`, SKILL_MANAGER_WTA), then re-run."),
-    DISAGREES("SKM-WTA-DISAGREES",
-            "wta's answer contradicts this skill-manager's catalog (schema, class, outcome or exit code)",
-            "wta and skill-manager are from different builds. Re-pin the home's CLI "
-                    + "(`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled "
-                    + "wta is the one that runs, then re-run."),
-    UNKNOWN_CASE("SKM-WTA-UNKNOWN-CASE",
-            "wta reported a case this skill-manager's catalog does not have",
-            "wta is newer than this skill-manager. Act on the case's own remedy (wta's, shown with it), "
-                    + "then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.");
+    // MRC-46 (R2B-C11, DEF-MRC43-002): the text is the catalog's -- wta/catalog/cases.yaml
+    // `client:`, generated as WtaCase.ClientCase -- so skt and this client name the same
+    // failure with the same id, title, remedy and exit code.
+    UNAVAILABLE(WtaCase.ClientCase.UNAVAILABLE),
+    TIMEOUT(WtaCase.ClientCase.TIMEOUT),
+    CRASHED(WtaCase.ClientCase.CRASHED),
+    NOT_JSON(WtaCase.ClientCase.NOT_JSON),
+    DISAGREES(WtaCase.ClientCase.DISAGREES),
+    UNKNOWN_CASE(WtaCase.ClientCase.UNKNOWN_CASE);
 
+    private final WtaCase.ClientCase clientCase;
     private final String id;
     private final String title;
     private final String remedy;
 
-    WtaClientFailure(String id, String title, String remedy) {
-        this.id = id;
-        this.title = title;
-        this.remedy = remedy;
+    WtaClientFailure(WtaCase.ClientCase clientCase) {
+        this.clientCase = clientCase;
+        this.id = clientCase.id();
+        this.title = clientCase.title();
+        this.remedy = clientCase.remedy();
     }
+
+    /** The catalog's client case this failure is. */
+    public WtaCase.ClientCase clientCase() { return clientCase; }
 
     public String id() { return id; }
     public String title() { return title; }
     public String remedy() { return remedy; }
 
-    /** Always the catalog's error code (21): the operation could not complete. */
-    public int exitCode() { return WtaCase.CaseClass.ERROR.exitCode(); }
+    /** The catalog's code for every client case (21): the operation could not complete. */
+    public int exitCode() { return clientCase.exitCode(); }
 
     /** The lines an agent reads: id and explanation, the evidence, the remedy. */
     public List<String> lines(String detail) {

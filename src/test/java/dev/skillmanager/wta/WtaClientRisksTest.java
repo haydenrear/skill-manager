@@ -37,8 +37,8 @@ import static dev.skillmanager._lib.test.Tests.assertTrue;
  *       command scaffolds no home.</li>
  *   <li>R2B-C9: anything after the one JSON document is SKM-WTA-NOT-JSON.</li>
  *   <li>R2B-C10: {@code --json} keeps the SKM-WTA id; a missing uv says to install uv.</li>
- *   <li>R2B-C11: the client cases are the catalog's {@code client:} section (MRC-45) -- skipped
- *       until that section exists.</li>
+ *   <li>R2B-C11: the client cases are the catalog's {@code client:} section (MRC-45,
+ *       {@link WtaCase.ClientCase}).</li>
  * </ul>
  */
 public final class WtaClientRisksTest {
@@ -257,16 +257,19 @@ public final class WtaClientRisksTest {
 
                 .test("C11: the client cases are the catalog's client: section (MRC-45)", () -> {
                     Set<String> catalog = catalogClientIds();
-                    if (catalog == null) {
-                        System.out.println("    SKIP: pending MRC-45 -- wta/catalog/cases.yaml has no client: section");
-                        return;
-                    }
+                    assertTrue(catalog != null, "wta/catalog/cases.yaml has a client: section (MRC-45)");
                     Set<String> java = new TreeSet<>();
                     for (WtaClientFailure f : WtaClientFailure.values()) {
                         java.add(f.id());
                         assertEquals(21, f.exitCode(), f.id() + " exit 21");
                     }
                     assertEquals(catalog, java, "the same six ids as the catalog");
+                    Set<String> generated = new TreeSet<>();
+                    for (WtaCase.ClientCase cc : WtaCase.ClientCase.values()) generated.add(cc.id());
+                    assertEquals(generated, java, "every generated client case has a client failure");
+                    for (WtaClientFailure f : WtaClientFailure.values()) {
+                        assertEquals(f.clientCase().remedy(), f.remedy(), f.id() + ": the catalog's remedy");
+                    }
                 })
 
                 .runAll();

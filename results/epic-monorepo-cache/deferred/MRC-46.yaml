@@ -17,7 +17,7 @@ findings:
   - id: DEF-MRC46-002
     severity: low
     kind: misreport
-    disposition: recorded
+    disposition: resolved by MRC-45 (verified after merging 6c4b187f -- subject is "refs/heads/main in <checkout>", remedy filled)
     owner: epic agent (engine, wta/src/wta/custody.py -- MRC-45's conflict key wta/core)
     summary: "close-out --check names an unpushed branch by its ref alone: subject `refs/heads/main`, remedy with an unfilled `<checkout>`, so skt status cannot say WHICH checkout holds the work."
     detail: >
@@ -29,3 +29,16 @@ findings:
       bash results/epic-monorepo-cache/review/step-2b/repros/clients/repro1.sh <scratch>; PYTHONPATH=wta/src python3
       -m wta close-out --check --home <scratch>/home  (HOME and GIT_CONFIG_GLOBAL pointed into <scratch>)
     action: The engine fills <checkout> (and puts the checkout path in subject or detail) for every WORK-* case.
+  - id: DEF-MRC46-003
+    severity: medium
+    kind: performance
+    disposition: recorded (carries DEF-MRC43-001 forward)
+    owner: epic agent (engine, wta/core)
+    summary: "--offline does not make the home's close-out --check fit a session-start budget: 29.4 s on the 60-unit fixture (29.5 s online)."
+    detail: >
+      skt status stays inside its 8 s budget (8.01 s, 3/3 runs) and reports the home's close-out as SKM-WTA-TIMEOUT
+      rather than "none at risk"; the project's list and the 10 detached-worktree checks answer within it. The cost is the
+      walk (50,000 cache files plus per-checkout custody), not the network. With SKT_STATUS_WTA_BUDGET=90 it answers
+      in 29.5 s with 60 WORK-UNPUSHED-BRANCH, 1 HOME-OPERATOR-FILE and 10 WORK-DETACHED-COMMITS.
+    reproduction: results/epic-monorepo-cache/tickets/MRC-46/status-timing.txt (time_status.py over MRC-43/build_home.py <scratch> 60 30 50000)
+    action: Engine owner decides on a cheaper check mode for status (skip cache/ custody, or a cached verdict).
