@@ -6,6 +6,9 @@
 #   docs/wta-cases.md                                     (the agent-facing reference)
 # Never edit those by hand; `gen_catalog.py --check` fails when any is stale.
 #
+# The `client:` section at the end (MRC-45) holds the SKM-WTA-* cases a wta CLIENT meets when
+# the engine never answered; both clients take their ids, exit code and remedies from it.
+#
 # ADDING A CASE: append one entry under `cases:`, then run
 #   uv run --project wta python wta/tools/gen_catalog.py
 # The generator lints the entry (id shape, known class/severity/invariant/operation,
@@ -72,6 +75,8 @@ operations:
   release: "drop a home's hold on a repository (worktree, namespace refs, records)"
   close-out: "decide whether a whole home can be removed"
   show: "report on a checkout (read only)"
+  trash: "list, restore or empty the engine's trash (MRC-45)"
+  journal: "show or abandon an interrupted operation's journal (MRC-45)"
 
 cases:
   # ------------------------------------------------------------------ refs and reachability
@@ -216,7 +221,7 @@ cases:
     invariant: CannotSayRefuses
     effect: "Refuse. The command, its exit code and its stderr are named; its stdout is not used as an answer."
     remedy: "Run the named git command yourself in <checkout>, fix what it reports (`git fsck`, `git config --unset <key>`, `rm <checkout>/.git/index && git reset` for a corrupt index after checking for staged work), then re-run."
-    operations: [add, remove, prune, adopt, sync, publish, release, close-out, show]
+    operations: [add, remove, prune, adopt, sync, publish, release, close-out, show, trash]
     seeded_by: ["design:worktree_engine"]
 
   - id: WTA-GIT-TOO-OLD
@@ -361,7 +366,7 @@ cases:
     invariant: OperationsAreAtomic
     effect: "Stop before changing anything; name the lock and, for the engine's own lock, the process holding it. A lock is never deleted on the engine's initiative."
     remedy: "Wait and re-run. If no git or wta process is running (`ps -ax | grep -E 'git|wta'`), the lock is stale: delete the named lock file yourself, then re-run."
-    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out]
+    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, trash, journal]
     seeded_by: ["git:concurrent-writer"]
 
   # ------------------------------------------------------------------ records
@@ -373,7 +378,7 @@ cases:
     invariant: CannotSayRefuses
     effect: "Refuse. An unreadable record is never taken for an absent one: listing shows it as unreadable, removal and close-out refuse."
     remedy: "Restore the record from its backup or the parent home, or re-create it (`skill-manager home repair --home <home> --fix`), then re-run."
-    operations: [add, remove, prune, adopt, sync, release, close-out, show]
+    operations: [add, remove, prune, adopt, sync, release, close-out, show, trash, journal]
     seeded_by: [MAN3-3, "git:corrupt-record"]
 
   - id: WTA-REC-BASELINE-UNPUBLISHED
@@ -407,7 +412,7 @@ cases:
     invariant: OperationsAreAtomic
     effect: "Before anything else, finish the journaled operation if every remaining step is safe, else roll it back; report which, and remove its stage directories."
     remedy: "Nothing; re-run the command you meant to run. If the journal itself is unreadable the engine refuses with WTA-REC-UNREADABLE."
-    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out]
+    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, journal]
     seeded_by: [MAN-12, "git:interrupted-operation"]
 
   - id: WTA-GIT-OP-IN-PROGRESS
@@ -429,8 +434,43 @@ cases:
     invariant: OperationsAreAtomic
     effect: "Roll back the completed steps in reverse (remove a worktree it created only if it holds nothing, restore refs and records); records change only inside the operation and only once its effect is in place. Name the step that failed."
     remedy: "Fix what the failed step names, then re-run the same command."
-    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, show]
+    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, show, trash]
     seeded_by: [REVIEW-8iw2_xqs-3, REVIEW-be7kuo4r-3, REVIEW-be7kuo4r-6]
+
+  # ------------------------------------------------------------------ judge, then act on the same state (MRC-45)
+  - id: WTA-CHANGED-DURING-OP
+    class: refusal
+    severity: data-loss
+    title: "something changed what the engine judged before it acted; nothing was deleted"
+    trigger: "Between the engine's judgement and its act (it may wait on a remote for seconds), a writer that does not take wta's lock -- git, an editor, a build, an agent -- moved a ref or HEAD, wrote a reflog or the index, changed a file in a checkout or home, or added or removed a git directory in a home."
+    invariant: NoSilentLoss
+    effect: "Every destructive act is compare-and-swap: under the store lock, immediately before acting, the engine re-reads a fingerprint of what it judged (every ref and HEAD it drops, the reflogs, each registration, the index and files of every checkout it deletes, the home's tree and its git dirs) and compares it with the one taken before judging. Any difference refuses with the paths that changed; nothing is deleted. A ref is deleted only with its judged old value (`update-ref -d <ref> <old>`)."
+    remedy: "Let the other writer finish (or stop it), then re-run the same command: it is judged again from scratch and the new work is counted."
+    operations: [remove, release, prune, close-out, move]
+    seeded_by: ["design:step2b-review"]
+
+  # ------------------------------------------------------------------ the trash (MRC-45)
+  - id: WTA-TRASH-CROSS-DEVICE
+    class: refusal
+    severity: data-loss
+    title: "moving what the operation deletes into the trash would cross filesystems"
+    trigger: "A directory remove, release, prune or close-out would delete lies on a different device from its trash root (`<store-root>/trash` for a bare store, `<git-dir>/wta/trash` for a non-bare one, or the `--trash-root` given), so a rename cannot move it there."
+    invariant: OperationsAreAtomic
+    effect: "Refuse before anything changes. The engine never copies-then-deletes into the trash: a copy is not atomic, and an interrupted one would leave neither the original nor a whole copy."
+    remedy: "Re-run with `--trash-root <dir>` on the same filesystem as what is deleted (named in the detail)."
+    operations: [remove, release, prune, close-out, adopt]
+    seeded_by: ["design:step2b-review"]
+
+  - id: WTA-TRASH-RESTORE-BLOCKED
+    class: refusal
+    severity: data-loss
+    title: "a trashed item cannot be restored: its original place is taken"
+    trigger: "`wta trash restore <op-id>`: a directory's original path exists again, a ref's original name now holds another commit, or the store the item belongs to is gone."
+    invariant: NoSilentLoss
+    effect: "Refuse before restoring anything; every blocked item is named. The trash entry is kept whole."
+    remedy: "Move aside what now occupies the named path (or restore the store first: `wta trash list --root <trash-root>`), then re-run `wta trash restore <op-id>`."
+    operations: [trash]
+    seeded_by: ["design:step2b-review"]
 
   # ------------------------------------------------------------------ sync
   - id: WTA-SYNC-NEEDS-MERGE
@@ -678,7 +718,7 @@ cases:
     invariant: CannotSayRefuses
     effect: "Refuse; nothing changes. The names the engine does know for that store are listed."
     remedy: "Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists."
-    operations: [add, remove, move, prune, sync, publish, release, close-out, show, adopt]
+    operations: [add, remove, move, prune, sync, publish, release, close-out, show, adopt, trash, journal]
     seeded_by: ["design:worktree_engine"]
 
   - id: WTA-USAGE-INVALID
@@ -689,5 +729,44 @@ cases:
     invariant: RemediesRun
     effect: "Refuse before reading or changing anything; the argument at fault is named."
     remedy: "Run `wta <verb> --help` and correct the argument named. Then re-run."
-    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, show]
+    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, show, trash, journal]
     seeded_by: ["design:worktree_engine"]
+
+# ------------------------------------------------------------------ the CLIENTS' cases (MRC-45, DEF-MRC43-002)
+#
+# A wta CLIENT (skill-manager's Java WtaClient, skt's wta.py) calls the engine as a subprocess.
+# These are the ways that call can fail WITHOUT the engine answering with an outcome above.
+# They are not engine cases (the engine never got to say anything), so their ids are SKM-WTA-*,
+# never WTA-*. Every one is class `error` (exit 21): the operation could not complete.
+# gen_catalog emits them as ClientCase in wta/src/wta/cases.py and as WtaCase.ClientCase in
+# WtaCase.java, so both clients use the same ids, exit code and remedies.
+#
+# Fields: id (SKM-WTA-<NAME>), title, trigger, remedy -- each one line.
+
+client:
+  class: error
+  cases:
+    - id: SKM-WTA-UNAVAILABLE
+      title: "no wta could be found or started for this home"
+      trigger: "The client cannot locate the engine it ships (no launcher-exported install dir, no bundled share/wta, no uv to build its environment), or the process cannot be started."
+      remedy: "Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable; install uv if the detail says it is missing. Then re-run."
+    - id: SKM-WTA-TIMEOUT
+      title: "wta did not answer in time; it and every process it started were killed"
+      trigger: "The engine ran longer than the client's budget for this verb (a slow remote, a huge home)."
+      remedy: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
+    - id: SKM-WTA-CRASHED
+      title: "wta exited without its answer"
+      trigger: "The engine exited non-zero with no JSON document on stdout (an interpreter error, a missing dependency, a signal)."
+      remedy: "Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output."
+    - id: SKM-WTA-NOT-JSON
+      title: "wta's stdout is not exactly one JSON document"
+      trigger: "The engine exited but its stdout does not parse as one JSON document, or carries anything after it."
+      remedy: "Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, SKILL_MANAGER_WTA), then re-run."
+    - id: SKM-WTA-DISAGREES
+      title: "wta's answer contradicts this client's catalog (schema, class, outcome or exit code)"
+      trigger: "The document's schema is not 1, a case's class or the outcome disagrees with this catalog, or the process exit code is not the outcome's."
+      remedy: "wta and the client are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled wta is the one that runs, then re-run."
+    - id: SKM-WTA-UNKNOWN-CASE
+      title: "wta reported a case this client's catalog does not have"
+      trigger: "A case id in the engine's answer is not in the client's generated catalog (the engine is newer than the client)."
+      remedy: "wta is newer than this client. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match."

@@ -175,3 +175,31 @@ def test_every_slice_git_edge_seeds_a_case(catalog):
     edges = {s.removeprefix("git:") for c in catalog.cases for s in c.seeded_by if s.startswith("git:")}
     assert sorted(SLICE_GIT_EDGES - edges) == []
     assert sorted(edges - SLICE_GIT_EDGES) == [], "a git edge outside the slice's list (add it to SLICE_GIT_EDGES)"
+
+
+# ---------------------------------------------------------------------- MRC-45: the client section
+
+CLIENT_IDS = ["SKM-WTA-UNAVAILABLE", "SKM-WTA-TIMEOUT", "SKM-WTA-CRASHED", "SKM-WTA-NOT-JSON",
+              "SKM-WTA-DISAGREES", "SKM-WTA-UNKNOWN-CASE"]
+
+
+def test_the_client_section_names_the_six_client_cases_with_exit_21(catalog):
+    """DEF-MRC43-002 / R2B-C11: both clients take their failure ids and exit code from cases.yaml."""
+    from wta.cases import ClientCase
+    assert [c.id for c in catalog.client_cases] == CLIENT_IDS
+    assert [c.id for c in ClientCase] == CLIENT_IDS
+    for c in ClientCase:
+        assert c.exit_code == 21 == CaseClass.ERROR.exit_code
+        assert c.title and c.remedy
+        assert ClientCase.by_id(c.id) is c
+    java = gen_catalog.JAVA_OUT.read_text(encoding="utf-8")
+    for cid in CLIENT_IDS:
+        assert f'"{cid}"' in java, cid
+    assert "public enum ClientCase" in java
+    doc = gen_catalog.DOC_OUT.read_text(encoding="utf-8")
+    assert "## Client cases" in doc and all(f"### {cid}" in doc for cid in CLIENT_IDS)
+
+
+def test_mrc45_cases_are_in_the_catalog():
+    for cid in ("WTA-CHANGED-DURING-OP", "WTA-TRASH-CROSS-DEVICE", "WTA-TRASH-RESTORE-BLOCKED"):
+        assert WtaCase.by_id(cid).case_class is CaseClass.REFUSAL

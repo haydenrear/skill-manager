@@ -81,7 +81,8 @@ class W:
 
 #: the catalog operation (cases.yaml `operations:`) each verb performs
 OPERATION = {"list": "show", "manifest": "show", "add": "add", "remove": "remove", "release": "release",
-             "prune": "prune", "move-detect": "move", "close-out": "close-out", "adopt": "adopt"}
+             "prune": "prune", "move-detect": "move", "close-out": "close-out", "adopt": "adopt",
+             "trash": "trash", "journal": "journal"}
 EMITTED: set[tuple[str, str]] = set()
 
 
@@ -569,18 +570,16 @@ def test_the_refusal_table_takes_the_engines_case_ids_as_they_are() -> None:
 
 
 def test_a_failed_step_clears_its_journal(w: W, monkeypatch: pytest.MonkeyPatch) -> None:
-    from wta import ops
+    # MRC-45: remove no longer runs `git worktree remove`; its step is the move into the trash.
+    from wta import trash
     w.add("h1")
     w.add("h2")
-    real = ops._step
 
-    def failing(args, cwd, what, rollback=None):
-        if "worktree" in args and "remove" in args:
-            from wta.outcome import refuse
-            raise refuse(WtaCase.OP_STEP_FAILED, what, "simulated")
-        return real(args, cwd, what, rollback)
+    def failing(self, src, what):
+        from wta.outcome import refuse
+        raise refuse(WtaCase.OP_STEP_FAILED, f"move {src} into the trash", "simulated")
 
-    monkeypatch.setattr(ops, "_step", failing)
+    monkeypatch.setattr(trash.Trash, "move_dir", failing)
     doc = run(["remove", "--checkout", str(w.checkout("h1"))])
     assert doc["outcome"] == "error" and doc["exit_code"] == 21 and ids(doc) == ["WTA-OP-STEP-FAILED"]
     assert not (w.store / "wta" / "journal.json").exists()

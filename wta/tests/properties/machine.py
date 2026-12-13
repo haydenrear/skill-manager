@@ -37,6 +37,7 @@ Two modes:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from hypothesis import reject
@@ -48,7 +49,7 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, rule
 from ..adapters.base import Adapter
 from ..adapters.refusals import classify
 from .judge import classify_loss, target_unit, triggers
-from .oracle import lost, snapshot
+from .oracle import Loss, lost, recoverable, returned, snapshot
 from .world import MONO, SKILL, TOPOLOGIES, UNITS, World
 
 
@@ -78,7 +79,15 @@ WEIGHTS: dict[str, float] = {
     "fs_reclone_checkout": 2,
     "git_local_tracking_ref": 3,
     "fs_copy_unit": 1.5,
+    # MRC-45: the step-2b review's classes as operator ingredients (the non-wta writer and the
+    # two store creators are adapters: wta-cas, wta-create-race)
+    "git_local_remote": 2,
+    "git_gitlink_nested": 1.5,
+    "fs_stray_swap_dir": 1,
+    "fs_stale_journal": 0.5,
 }
+#: MRC-45: how often a trash entry holding no otherwise-lost work is restored anyway
+RESTORE_SOMETIMES = 1 / 3
 PRODUCT_WEIGHT = 3.0
 #: probability the operator acts again in the checkout it last touched
 STICKY = 0.75
@@ -116,6 +125,11 @@ class OpRecord:
     triggered: list[str]
     followed_by: str = ""
     sample: str = ""
+    #: MRC-45: losses only the trash held (not violations), and whether `wta trash restore`
+    #: returned every one of them
+    recovered: int = 0
+    restore_checked: bool = False
+    restore_returned: bool = True
 
 
 @dataclass
@@ -338,6 +352,52 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
         def fs_copy_unit(self) -> None:
             self._step(self.world.copy_unit(self._home()))
 
+        # ------------------------------------------------------------ MRC-45 operator
+
+        def git_local_remote(self) -> None:
+            self._step(self.world.local_remote(self._checkout(), self._pick(["store", "checkout", "home", "file"])))
+
+        def git_gitlink_nested(self) -> None:
+            self._step(self.world.gitlink_nested(self._checkout()))
+
+        def fs_stray_swap_dir(self) -> None:
+            self._step(self.world.stray_swap_dir(self._checkout()))
+
+        def fs_stale_journal(self) -> None:
+            w = self.world
+            c = self._checkout()
+            gd = w.common_dir(c)
+            if gd is None:
+                self._step(f"stale journal: {w.rel(c)} is not a repository")
+                return
+            peers = [x for x in w.checkouts() if w.common_dir(x) == gd and x != c] or [c]
+            self._step(w.stale_journal(gd, self._pick(peers), self._pick(["old", "cwd"])))
+
+        # ------------------------------------------------------------ MRC-45: the trash
+
+        def _restore_check(self, adapter: Adapter, target: Any, before: Any, after: Any, th: Any,
+                           kinds: dict, unit: Any, rec: "OpRecord") -> list:
+            """What only the trash holds is not lost; `wta trash restore` must return it."""
+            from .adapters.wta_engine import restore_ops
+            items = recoverable(before, after)
+            rec.recovered = len(items)
+            new_ops = sorted(after.trash_ops - before.trash_ops, key=lambda x: x[1], reverse=True)
+            # Work only the trash holds is always restored; any other trash entry the operation
+            # made is restored a third of the time (the manifest's items must come back).
+            if not items and not (new_ops and self.rnd.random() < RESTORE_SOMETIMES):
+                return []
+            w = self.world
+            outs, missed = restore_ops(w, new_ops)
+            back = snapshot(w)
+            missing = returned(before, back, items)
+            rec.restore_checked = True
+            rec.restore_returned = not missing and not missed
+            self._step(f"  trash restore after the operation ({len(items)} item(s) only the trash held): "
+                       f"{'returned all' if rec.restore_returned else f'MISSED {[*missed, *(x.item for x in missing)]}'}"
+                       f" ({'; '.join(outs)})")
+            return [classify_loss(w, before, x, adapter.name, th, kinds, unit=unit, removed_on_green=True)
+                    for x in missing]
+
         # ------------------------------------------------------------ product
 
         def _product(self, adapter: Adapter, target: Any, before: Any) -> None:
@@ -361,6 +421,7 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             green = not out.refused
             judged = [classify_loss(w, before, loss, adapter.name, th, kinds, unit=unit, removed_on_green=green)
                       for loss in lost(before, after)]
+            judged += self._during(out, after)
             tags = classify(adapter.name, out.reasons, out.output) if out.refused else []
             unmapped = None
             if out.refused and not tags:
@@ -376,8 +437,10 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
             self._step(line)
             rec = OpRecord(adapter.name, target.label, out.exit_code, out.refused,
                            [(t.row, t.case, t.label) for t in tags], unmapped,
-                           [j.__dict__ for j in judged], sorted(trig), out.followed_by,
+                           [], sorted(trig), out.followed_by,
                            " | ".join(out.reasons)[:300])
+            judged += self._restore_check(adapter, target, before, after, th, kinds, unit, rec)
+            rec.losses = [j.__dict__ for j in judged]
             self.example.ops.append(rec)
             session.recorder.op(rec, self.example)
             if mode == "shrink" and target_class is not None:
@@ -387,4 +450,34 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                         session.last_failure_topology = self.example.topology
                         raise Violation(f"{adapter.name} lost {j.kind} {j.item} as {j.case}")
 
+        def _during(self, out: Any, after: Any) -> list:
+            """MRC-45: work written WHILE the operation ran must survive it (or be in the trash)."""
+            from .judge import JudgedLoss
+            from .oracle import _in_trash
+            w = self.world
+            res = []
+            for d in getattr(out, "during", []) or []:
+                if d["kind"] == "file":
+                    p = Path(d["path"])
+                    ok = p.is_file() and p.read_text() == d["content"]
+                    if ok:
+                        w.files[str(p)] = d["content"]
+                        w.file_kind[str(p)] = "untracked"
+                    elif not _in_trash(after, Loss("file", str(p)), _Files({str(p): d["content"]})):
+                        res.append(JudgedLoss("file", w.rel(p), "missing", "WTA-CHANGED-DURING-OP", None,
+                                              ["written during the operation"]))
+                else:
+                    sha, repo = d["sha"], d["repo"]
+                    ok = (sha in after.reachable_in.get(repo, set()) or sha in after.recoverable
+                          or sha in after.published)
+                    if not ok:
+                        res.append(JudgedLoss("commit", sha[:12], "gone", "WTA-CHANGED-DURING-OP", None,
+                                              ["made during the operation"], None, w.rel(repo)))
+            return res
+
     return WtaMachine
+
+
+class _Files:
+    def __init__(self, files: dict[str, str]) -> None:
+        self.files = files

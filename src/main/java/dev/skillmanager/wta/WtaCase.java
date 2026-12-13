@@ -144,7 +144,7 @@ public enum WtaCase {
             "A git command used to answer a custody question exits non-zero, or exits 0 with a warning on stderr, for any reason other than an unreadable ref: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), an unreadable reflog. A ref or HEAD git cannot read is WTA-REF-UNREADABLE, never this case: the engine reads ref files itself, so it names the ref rather than the command that skipped it.",
             "Refuse. The command, its exit code and its stderr are named; its stdout is not used as an answer.",
             "Run the named git command yourself in <checkout>, fix what it reports (`git fsck`, `git config --unset <key>`, `rm <checkout>/.git/index && git reset` for a corrupt index after checking for staged work), then re-run.",
-            List.of("add", "remove", "prune", "adopt", "sync", "publish", "release", "close-out", "show")),
+            List.of("add", "remove", "prune", "adopt", "sync", "publish", "release", "close-out", "show", "trash")),
     GIT_TOO_OLD(
             "WTA-GIT-TOO-OLD",
             CaseClass.ERROR,
@@ -274,7 +274,7 @@ public enum WtaCase {
             "A lock is present: `<store>/.git/index.lock`, `<ref>.lock`, `packed-refs.lock`, `<store>/.git/worktrees/<name>/index.lock`, or the engine's own store lock held by another live process.",
             "Stop before changing anything; name the lock and, for the engine's own lock, the process holding it. A lock is never deleted on the engine's initiative.",
             "Wait and re-run. If no git or wta process is running (`ps -ax | grep -E 'git|wta'`), the lock is stale: delete the named lock file yourself, then re-run.",
-            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out")),
+            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "trash", "journal")),
     REC_UNREADABLE(
             "WTA-REC-UNREADABLE",
             CaseClass.REFUSAL,
@@ -284,7 +284,7 @@ public enum WtaCase {
             "An installed record (e.g. `installed/<unit>.json`) or the engine's own store record exists but is truncated, not valid JSON, or unreadable (`head -c 40 rec.json > rec.json`).",
             "Refuse. An unreadable record is never taken for an absent one: listing shows it as unreadable, removal and close-out refuse.",
             "Restore the record from its backup or the parent home, or re-create it (`skill-manager home repair --home <home> --fix`), then re-run.",
-            List.of("add", "remove", "prune", "adopt", "sync", "release", "close-out", "show")),
+            List.of("add", "remove", "prune", "adopt", "sync", "release", "close-out", "show", "trash", "journal")),
     REC_BASELINE_UNPUBLISHED(
             "WTA-REC-BASELINE-UNPUBLISHED",
             CaseClass.REFUSAL,
@@ -314,7 +314,7 @@ public enum WtaCase {
             "The engine's journal for this store holds an operation that did not complete (the process was killed between steps): a half-created worktree, a stage directory, a record written before its effect.",
             "Before anything else, finish the journaled operation if every remaining step is safe, else roll it back; report which, and remove its stage directories.",
             "Nothing; re-run the command you meant to run. If the journal itself is unreadable the engine refuses with WTA-REC-UNREADABLE.",
-            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out")),
+            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "journal")),
     GIT_OP_IN_PROGRESS(
             "WTA-GIT-OP-IN-PROGRESS",
             CaseClass.REFUSAL,
@@ -334,7 +334,37 @@ public enum WtaCase {
             "A step after the first fails (a member cannot be unprojected, a manifest is refused, a fetch fails) after the engine has already created a worktree, moved a ref or written a record.",
             "Roll back the completed steps in reverse (remove a worktree it created only if it holds nothing, restore refs and records); records change only inside the operation and only once its effect is in place. Name the step that failed.",
             "Fix what the failed step names, then re-run the same command.",
-            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "show")),
+            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "show", "trash")),
+    CHANGED_DURING_OP(
+            "WTA-CHANGED-DURING-OP",
+            CaseClass.REFUSAL,
+            Severity.DATA_LOSS,
+            "NoSilentLoss",
+            "something changed what the engine judged before it acted; nothing was deleted",
+            "Between the engine's judgement and its act (it may wait on a remote for seconds), a writer that does not take wta's lock -- git, an editor, a build, an agent -- moved a ref or HEAD, wrote a reflog or the index, changed a file in a checkout or home, or added or removed a git directory in a home.",
+            "Every destructive act is compare-and-swap: under the store lock, immediately before acting, the engine re-reads a fingerprint of what it judged (every ref and HEAD it drops, the reflogs, each registration, the index and files of every checkout it deletes, the home's tree and its git dirs) and compares it with the one taken before judging. Any difference refuses with the paths that changed; nothing is deleted. A ref is deleted only with its judged old value (`update-ref -d <ref> <old>`).",
+            "Let the other writer finish (or stop it), then re-run the same command: it is judged again from scratch and the new work is counted.",
+            List.of("remove", "release", "prune", "close-out", "move")),
+    TRASH_CROSS_DEVICE(
+            "WTA-TRASH-CROSS-DEVICE",
+            CaseClass.REFUSAL,
+            Severity.DATA_LOSS,
+            "OperationsAreAtomic",
+            "moving what the operation deletes into the trash would cross filesystems",
+            "A directory remove, release, prune or close-out would delete lies on a different device from its trash root (`<store-root>/trash` for a bare store, `<git-dir>/wta/trash` for a non-bare one, or the `--trash-root` given), so a rename cannot move it there.",
+            "Refuse before anything changes. The engine never copies-then-deletes into the trash: a copy is not atomic, and an interrupted one would leave neither the original nor a whole copy.",
+            "Re-run with `--trash-root <dir>` on the same filesystem as what is deleted (named in the detail).",
+            List.of("remove", "release", "prune", "close-out", "adopt")),
+    TRASH_RESTORE_BLOCKED(
+            "WTA-TRASH-RESTORE-BLOCKED",
+            CaseClass.REFUSAL,
+            Severity.DATA_LOSS,
+            "NoSilentLoss",
+            "a trashed item cannot be restored: its original place is taken",
+            "`wta trash restore <op-id>`: a directory's original path exists again, a ref's original name now holds another commit, or the store the item belongs to is gone.",
+            "Refuse before restoring anything; every blocked item is named. The trash entry is kept whole.",
+            "Move aside what now occupies the named path (or restore the store first: `wta trash list --root <trash-root>`), then re-run `wta trash restore <op-id>`.",
+            List.of("trash")),
     SYNC_NEEDS_MERGE(
             "WTA-SYNC-NEEDS-MERGE",
             CaseClass.REFUSAL,
@@ -554,7 +584,7 @@ public enum WtaCase {
             "The command names a home id, checkout path or store for which every read succeeded and found nothing: no registration, no engine record, no ref in the home's namespace, and no git checkout at the path. An unreadable record is WTA-REC-UNREADABLE, an unreadable checkout WTA-REPO-UNREADABLE or WTA-WT-ORPHANED; absence is said only when it is proven.",
             "Refuse; nothing changes. The names the engine does know for that store are listed.",
             "Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists.",
-            List.of("add", "remove", "move", "prune", "sync", "publish", "release", "close-out", "show", "adopt")),
+            List.of("add", "remove", "move", "prune", "sync", "publish", "release", "close-out", "show", "adopt", "trash", "journal")),
     USAGE_INVALID(
             "WTA-USAGE-INVALID",
             CaseClass.REFUSAL,
@@ -564,7 +594,74 @@ public enum WtaCase {
             "An unknown verb or option, a missing required option, two options that exclude each other, or a home id that is not a valid ref component (`git check-ref-format`).",
             "Refuse before reading or changing anything; the argument at fault is named.",
             "Run `wta <verb> --help` and correct the argument named. Then re-run.",
-            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "show"));
+            List.of("add", "remove", "move", "prune", "adopt", "sync", "publish", "release", "close-out", "show", "trash", "journal"));
+
+    /**
+     * How a wta CLIENT's call fails without the engine answering (cases.yaml {@code client:}):
+     * not engine cases, so their ids are {@code SKM-WTA-*}. Every one is class
+     * {@link CaseClass#ERROR} (exit 21).
+     */
+    public enum ClientCase {
+        UNAVAILABLE(
+                "SKM-WTA-UNAVAILABLE",
+                "no wta could be found or started for this home",
+                "The client cannot locate the engine it ships (no launcher-exported install dir, no bundled share/wta, no uv to build its environment), or the process cannot be started.",
+                "Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable; install uv if the detail says it is missing. Then re-run."),
+        TIMEOUT(
+                "SKM-WTA-TIMEOUT",
+                "wta did not answer in time; it and every process it started were killed",
+                "The engine ran longer than the client's budget for this verb (a slow remote, a huge home).",
+                "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."),
+        CRASHED(
+                "SKM-WTA-CRASHED",
+                "wta exited without its answer",
+                "The engine exited non-zero with no JSON document on stdout (an interpreter error, a missing dependency, a signal).",
+                "Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output."),
+        NOT_JSON(
+                "SKM-WTA-NOT-JSON",
+                "wta's stdout is not exactly one JSON document",
+                "The engine exited but its stdout does not parse as one JSON document, or carries anything after it.",
+                "Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, SKILL_MANAGER_WTA), then re-run."),
+        DISAGREES(
+                "SKM-WTA-DISAGREES",
+                "wta's answer contradicts this client's catalog (schema, class, outcome or exit code)",
+                "The document's schema is not 1, a case's class or the outcome disagrees with this catalog, or the process exit code is not the outcome's.",
+                "wta and the client are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled wta is the one that runs, then re-run."),
+        UNKNOWN_CASE(
+                "SKM-WTA-UNKNOWN-CASE",
+                "wta reported a case this client's catalog does not have",
+                "A case id in the engine's answer is not in the client's generated catalog (the engine is newer than the client).",
+                "wta is newer than this client. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.");
+
+        private final String id;
+        private final String title;
+        private final String trigger;
+        private final String remedy;
+
+        ClientCase(String id, String title, String trigger, String remedy) {
+            this.id = id;
+            this.title = title;
+            this.trigger = trigger;
+            this.remedy = remedy;
+        }
+
+        /** The catalog id, e.g. {@code SKM-WTA-TIMEOUT}. */
+        public String id() { return id; }
+        public String title() { return title; }
+        public String trigger() { return trigger; }
+        public String remedy() { return remedy; }
+        public CaseClass caseClass() { return CaseClass.ERROR; }
+        /** The process exit code for every client case, fixed by its class. */
+        public int exitCode() { return caseClass().exitCode(); }
+
+        /** The client case with this id, if there is one. */
+        public static Optional<ClientCase> byId(String id) {
+            for (ClientCase c : values()) {
+                if (c.id.equals(id)) return Optional.of(c);
+            }
+            return Optional.empty();
+        }
+    }
 
     /** How an outcome ends. The class fixes the process exit code. */
     public enum CaseClass {

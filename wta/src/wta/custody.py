@@ -31,6 +31,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+from typing import Any
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -147,7 +149,79 @@ def _remotes(store: Store) -> list[str]:
     return sorted(set(names))
 
 
-def confirmed_published(store: Store) -> tuple[set[str], dict[str, str]]:
+def _local_paths(url: str, common: Path) -> list[Path]:
+    """The local filesystem paths a remote URL can name, or [] for a network URL. git takes a
+    URL as local when it is file://, or has no scheme and no ``host:`` before its first slash."""
+    u = url.strip()
+    if "://" in u:
+        scheme, rest = u.split("://", 1)
+        if scheme.lower() != "file":
+            return []
+        if rest.startswith("localhost/"):
+            rest = rest[len("localhost"):]
+        u = rest
+    elif re.match(r"^[^/]+:", u) and not u.startswith("./") and not u.startswith("../"):
+        return []  # scp-like host:path
+    p = Path(u)
+    if p.is_absolute():
+        return [norm(p)]
+    # git resolves a relative local URL against the process's directory; the engine runs git
+    # from its own cwd. Both readings are judged.
+    return [norm(Path.cwd() / p), norm(common / p)]
+
+
+def _inside(p: Path, excluded: list[Path]) -> Path | None:
+    for x in excluded:
+        if p == x or p.is_relative_to(x):
+            return x
+    return None
+
+
+def _self_confirming(store: Store, name: str, excluded: list[Path]) -> str:
+    """Why remote ``name`` cannot confirm anything for this operation, or "" (MRC-45, R2B-E1).
+
+    A remote whose URL resolves to a local path inside the store, a home or a checkout the
+    operation would remove only repeats what the operation judges -- and goes with it. Its git
+    dir, and any repository its objects borrow from, are checked too (a ``.git`` file or a
+    symlink can name the store from anywhere)."""
+    r = git.run(["--git-dir", str(store.common), "ls-remote", "--get-url", "--", name])
+    url = r.out.strip() if r.code == 0 and r.out.strip() else ""
+    if not url:
+        return f"remote {name} has no URL git can expand"
+    for p in _local_paths(url, store.common):
+        hit = _inside(p, excluded)
+        if hit is not None:
+            return f"remote {name} ({url}) resolves to {p}, inside {hit}, which this operation judges or removes"
+        if not p.exists():
+            continue
+        gd = git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=p if p.is_dir() else p.parent)
+        if gd.code != 0 or not gd.out.strip():
+            continue
+        common = norm(gd.out.strip())
+        hit = _inside(common, excluded)
+        if hit is not None:
+            return f"remote {name} ({url}) is the repository {common}, inside {hit}"
+        alt = common / "objects" / "info" / "alternates"
+        for line in (alt.read_text(errors="replace").splitlines() if alt.is_file() else []):
+            if line.strip() and not line.startswith("#"):
+                ap = Path(line.strip())
+                ap = norm(ap if ap.is_absolute() else common / "objects" / ap)
+                hit = _inside(ap, excluded)
+                if hit is not None:
+                    return f"remote {name} ({url}) borrows its objects from {ap}, inside {hit}"
+    return ""
+
+
+def excluded_paths(store: Store, doomed: tuple[Path, ...] | list[Path] = ()) -> list[Path]:
+    """What no remote may resolve into: the store, every checkout registered in it, and
+    everything the operation removes."""
+    out = [norm(store.common)]
+    out += [norm(r.path) for r in store.registrations if r.path is not None]
+    out += [norm(d) for d in doomed]
+    return sorted(set(out))
+
+
+def confirmed_published(store: Store, excluded: list[Path] | None = None) -> tuple[set[str], dict[str, str]]:
     """What the store's remotes confirm they hold, asked at decision time (MRC-42, E4).
 
     A ``refs/remotes/*`` ref is the store's own file: anyone can write one (``git update-ref``)
@@ -157,11 +231,21 @@ def confirmed_published(store: Store) -> tuple[set[str], dict[str, str]]:
     OBJECTS ONLY (no ref, no FETCH_HEAD, no gc), so ancestry can be computed locally; a tip
     that still cannot be read confirms nothing. Returns (advertised commits present in the
     store, remote -> why it confirmed nothing). A remote that does not answer confirms nothing:
-    its commits are held, and removing the store refuses with the holder's case."""
+    its commits are held, and removing the store refuses with the holder's case.
+
+    MRC-45 (R2B-E1): a remote that resolves to a local path inside the store, a checkout of it,
+    or anything the operation removes (``excluded``) confirms nothing. Every remote name is
+    passed after ``--`` (R2B-E9: a remote named ``--upload-pack=<cmd>`` is a name, not an
+    option)."""
+    excluded = excluded if excluded is not None else excluded_paths(store)
     advertised: dict[str, set[str]] = {}
     silent: dict[str, str] = {}
     for name in _remotes(store):
-        r = git.run(["--git-dir", str(store.common), "ls-remote", "--heads", "--tags", name],
+        why = _self_confirming(store, name, excluded)
+        if why:
+            silent[name] = why
+            continue
+        r = git.run(["--git-dir", str(store.common), "ls-remote", "--heads", "--tags", "--", name],
                     timeout=LS_REMOTE_TIMEOUT)
         if r.code != 0:
             silent[name] = f"`git ls-remote {name}` exited {r.code}: {r.err.strip()[:200]}"
@@ -173,20 +257,24 @@ def confirmed_published(store: Store) -> tuple[set[str], dict[str, str]]:
         missing = sorted(shas - _present(store, shas))
         if missing:
             git.run(["--git-dir", str(store.common), "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch",
-                     "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", name, *missing],
+                     "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", name, *missing],
                     timeout=LS_REMOTE_TIMEOUT * 4)
         out |= _present(store, shas)
     return out, silent
 
 
-def commit_losses(store: Store, dropped: set[str], *, label: str = "") -> list[Finding]:
+def commit_losses(store: Store, dropped: set[str], *, label: str = "", doomed: tuple[Path, ...] | list[Path] = (),
+                  offline: bool = False) -> list[Finding]:
     """The findings for every commit dropping ``dropped`` owners would lose. Refuses when a
     dropped ref, or any reflog, cannot be read.
 
     Published commits are the ones a remote confirms at decision time (confirmed_published):
     a ``refs/remotes/*`` ref is judged like any other ref the operation drops. The remotes are
     asked only when something would be lost without them, so an operation that keeps the
-    store never reaches the network."""
+    store never reaches the network. ``doomed``: the directories the operation removes (no
+    remote inside them confirms anything). ``offline`` (``close-out --check --offline``, MRC-45):
+    no remote is asked and nothing is fetched; every commit local data does not prove held is
+    at risk."""
     bad_dropped = [n for n in store.bad_refs if _owner_of_bad(n, store) in dropped or "(all)" in dropped]
     if bad_dropped:
         raise Stop([Finding(WtaCase.REF_UNREADABLE, n, store.bad_refs[n], store.remedy_fill(label)) for n in bad_dropped])
@@ -196,7 +284,9 @@ def commit_losses(store: Store, dropped: set[str], *, label: str = "") -> list[F
     findings = _losses(store, dropped, set(), label, {})
     if not findings:
         return []
-    published, silent = confirmed_published(store)
+    if offline:
+        return _losses(store, dropped, set(), label, {"(offline)": "--offline: no remote was asked"})
+    published, silent = confirmed_published(store, excluded_paths(store, doomed))
     return _losses(store, dropped, published, label, silent)
 
 
@@ -243,11 +333,33 @@ def _losses(store: Store, dropped: set[str], published: set[str], label: str,
         elif r.kind == "remote":
             detail = (f"a remote-tracking ref no remote confirms: {len(lost)} commit(s) no remote advertises, "
                       f"first {lost[-1][:12]}")
-        fill = store.remedy_fill(label)
+        # MRC-45 (DEF-MRC46-002): with no checkout given (close-out, prune), name the checkout
+        # -- or the git dir -- that holds the ref, in the subject and the remedy.
+        where = label or _holder(store, r)
+        fill = store.remedy_fill(where)
         if r.kind in ("ref", "remote"):
             fill["ref"] = r.name
-        findings.append(Finding(case, r.name, detail + unconfirmed, fill))
+        subject = r.name if label or r.name.endswith(where) else f"{r.name} in {where}"
+        findings.append(Finding(case, subject, detail + unconfirmed, fill))
     return findings
+
+
+def _holder(store: Store, r: Any) -> str:
+    """The directory an operator runs `git -C` in for root ``r``: the worktree it belongs to,
+    else a present worktree on that branch, else the main checkout, else the git dir."""
+    regs = store.registrations
+    if r.owner.startswith("wt:"):
+        for reg in regs:
+            if reg.owner == r.owner and reg.path is not None:
+                return str(reg.path)
+    name = r.name.removeprefix("logs/")
+    on = [g for g in regs if g.branch == name and g.path is not None]
+    for reg in sorted(on, key=lambda g: (not g.exists, not g.main)):
+        return str(reg.path)
+    main = next((g for g in regs if g.main and g.path is not None and g.exists), None)
+    if main is not None and not store.bare:
+        return str(main.path)
+    return str(store.common)
 
 
 def _owner_of_bad(name: str, store: Store) -> str:
@@ -313,11 +425,51 @@ def checkout_custody(path: Path, manifest: Manifest, *, store_label: str = "") -
             more = f" (+{len(rels) - 5} more)" if len(rels) > 5 else ""
             out.append(Finding(case, str(path), ", ".join(rels[:5]) + more, fill))
     out += _hidden_by_flags(path, fill)
+    out += _nested_git_dirs(path, set(nested), fill)
     if (path / ".gitmodules").exists():
         sm = git.query(["submodule", "status", "--recursive"], cwd=path, subject=str(path))
         live = [ln.split()[1] for ln in sm.out.splitlines() if ln.strip() and not ln.startswith("-") and len(ln.split()) > 1]
         if live:
             out.append(Finding(WtaCase.WT_SUBMODULE, str(path), "initialized submodule(s): " + ", ".join(live), fill))
+    return out
+
+
+def _gitlinks(path: Path) -> set[str]:
+    r = git.query(["ls-files", "-s", "-z"], cwd=path, subject=str(path))
+    out = set()
+    for e in _split_z(r.out):
+        meta, _, rel = e.partition("\t")
+        if meta.startswith("160000 "):
+            out.add(rel)
+    return out
+
+
+def _nested_git_dirs(path: Path, reported: set[str], fill: dict[str, str]) -> list[Finding]:
+    """MRC-45 (R2B-E3): every directory under the checkout that holds a ``.git`` -- a gitlink
+    path (index mode 160000) whether or not .gitmodules names it or it is initialised, or any
+    other nested repository, ignored or not -- is a repository deleting the checkout would
+    destroy. `git status` never looks inside one, so the tree itself is walked."""
+    gitlinks = _gitlinks(path)
+    at_gitlink: list[str] = []
+    other: list[str] = []
+    seen = {r.rstrip("/") for r in reported}
+    for dirpath, dirnames, filenames in os.walk(path, onerror=lambda e: None):
+        d = Path(dirpath)
+        if d == path:
+            dirnames[:] = [x for x in dirnames if x != ".git"]
+            continue
+        if ".git" in dirnames or ".git" in filenames:
+            rel = str(d.relative_to(path))
+            (at_gitlink if rel in gitlinks else other).append(rel)
+            dirnames[:] = []
+    out = []
+    if at_gitlink:
+        out.append(Finding(WtaCase.WT_SUBMODULE, str(path), "a repository at gitlink path(s), not judged by git "
+                           "status: " + ", ".join(sorted(at_gitlink)[:5]), fill))
+    other = [o for o in other if o not in seen]
+    if other:
+        out.append(Finding(WtaCase.WORK_NESTED_REPO, str(path), "nested repositories: " + ", ".join(sorted(other)[:5]),
+                           fill))
     return out
 
 

@@ -37,6 +37,8 @@ from wta.outcome import refuse
 SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
 ZERO = re.compile(r"^0+$")
 NAMESPACE = "refs/heads/home/"
+#: MRC-45: the engine's trash (trash.py). Never custody: not a root, never a reason to refuse.
+TRASH_REFS = "refs/wta-trash/"
 OP_IN_PROGRESS = ("MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG")
 
 
@@ -110,6 +112,8 @@ class Store:
     records: dict[str, Record] = field(default_factory=dict)
     bad_logs: dict[str, str] = field(default_factory=dict)
     locks: list[str] = field(default_factory=list)
+    #: refs/wta-trash/* -> sha: kept for `wta trash`, never read as custody
+    trash_refs: dict[str, str] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ lookups
 
@@ -251,12 +255,21 @@ def _read_refs(st: Store) -> None:
     for line in (packed or "").splitlines():
         parts = line.split()
         if len(parts) == 2 and SHA.match(parts[0]):
-            st.refs[parts[1]] = parts[0]
+            if parts[1].startswith(TRASH_REFS):
+                st.trash_refs[parts[1]] = parts[0]
+            else:
+                st.refs[parts[1]] = parts[0]
     files, errors = _walk_files(st.common / "refs")
     for d, e in errors:
-        st.bad_refs[str(d.relative_to(st.common))] = e
+        if not str(d.relative_to(st.common)).startswith(TRASH_REFS):
+            st.bad_refs[str(d.relative_to(st.common))] = e
     for f in files:
         name = str(f.relative_to(st.common))
+        if name.startswith(TRASH_REFS):
+            text, _ = _read(f)
+            if text is not None and SHA.match(text.strip()):
+                st.trash_refs[name] = text.strip()
+            continue
         if name.endswith(".lock"):
             st.locks.append(str(f))
             continue
@@ -352,9 +365,12 @@ def _read_logs(st: Store) -> None:
     for top, wt_owner in dirs:
         files, errors = _walk_files(top)
         for d, e in errors:
-            st.bad_logs[str(d)] = e
+            if TRASH_REFS not in str(d):
+                st.bad_logs[str(d)] = e
         for f in files:
             rel = str(f.relative_to(top))
+            if rel.startswith(TRASH_REFS):
+                continue  # MRC-45: trash is never custody
             if rel == "HEAD":
                 if wt_owner is not None:
                     owner = wt_owner

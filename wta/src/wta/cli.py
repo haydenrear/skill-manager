@@ -5,8 +5,12 @@
     wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
     wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
     wta prune       --store S [--gone P ...]
+    wta prune       --trash (--store S | --root T) [--older-than DAYS]     (the only verb that empties the trash)
     wta move-detect --store S [--search DIR ...] [--repair]
-    wta close-out   --home DIR [--manifest M] [--home-id H] [--check]
+    wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline]] [--trash-root T]
+    wta trash       list (--store S | --root T)
+    wta trash       restore OP_ID (--store S | --root T)
+    wta journal     --store S [--abandon]
     wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--record F | --source U --commit C]
     wta manifest    --root DIR [--out FILE]
 
@@ -22,7 +26,7 @@ import sys
 import traceback
 from typing import Any
 
-from wta import adopt, git, ops
+from wta import adopt, git, ops, trash
 from wta.cases import WtaCase
 from wta.outcome import Report, Stop, refuse
 
@@ -69,10 +73,16 @@ def _parser() -> _Parser:
         s.add_argument("--gone", action="store_true",
                        help="the operator says the worktree's missing directory is gone for good (not moved)")
         s.add_argument("--manifest", help="files a declared build wrote (wta manifest); only those are regenerable")
+        s.add_argument("--trash-root", help="where what is deleted goes (default: the store's trash root)")
 
-    s = sub.add_parser("prune", help="forget registrations the operator names gone, never store-wide")
-    s.add_argument("--store", required=True)
+    s = sub.add_parser("prune", help="forget registrations the operator names gone, never store-wide; "
+                       "--trash: empty the trash of entries older than --older-than days")
+    s.add_argument("--store")
     s.add_argument("--gone", action="append", help="recorded path (or id) of a registration gone for good; repeatable")
+    s.add_argument("--trash-root", help="where what is deleted goes (default: the store's trash root)")
+    s.add_argument("--trash", action="store_true", help="delete trash entries older than --older-than days")
+    s.add_argument("--older-than", type=float, help="with --trash: days (default 14)")
+    s.add_argument("--root", help="with --trash: a trash root (default: the store's)")
 
     s = sub.add_parser("move-detect", help="find moved worktrees among stale registrations; --repair re-links them")
     s.add_argument("--store", required=True)
@@ -84,6 +94,20 @@ def _parser() -> _Parser:
     s.add_argument("--manifest")
     s.add_argument("--home-id")
     s.add_argument("--check", action="store_true")
+    s.add_argument("--offline", action="store_true",
+                   help="with --check: ask no remote and fetch nothing; a commit local data does not prove held is at risk")
+    s.add_argument("--trash-root", help="where the home and what it held go (default: beside its first store)")
+
+    s = sub.add_parser("trash", help="list or restore what destructive verbs moved into the trash")
+    s.add_argument("action", choices=["list", "restore"])
+    s.add_argument("op_id", nargs="?")
+    s.add_argument("--store")
+    s.add_argument("--root", help="a trash root (default: the store's)")
+
+    s = sub.add_parser("journal", help="show an interrupted operation's journal; --abandon drops it (kept in the trash)")
+    s.add_argument("--store", required=True)
+    s.add_argument("--abandon", action="store_true")
+    s.add_argument("--trash-root")
 
     s = sub.add_parser("adopt", help="take an existing clone, or a copied unit with provenance, into the store as "
                        "a worktree at the same path")
@@ -114,6 +138,8 @@ VERBS = {
     "close-out": ops.do_close_out,
     "manifest": ops.do_manifest,
     "adopt": adopt.do_adopt,
+    "trash": trash.do_trash,
+    "journal": ops.do_journal,
 }
 
 

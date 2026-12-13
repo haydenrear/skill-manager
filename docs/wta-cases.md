@@ -41,7 +41,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `OperatorCheckoutUntouched` | The engine never commits onto, merges into or moves a checkout the operator works in directly (the project checkout) unless told to name it. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (55 cases)
+## Index (58 cases)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -77,6 +77,9 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-OP-INTERRUPTED`](#wta-op-interrupted) | warning | stranded-work | an earlier engine operation was interrupted; it was finished or rolled back first |
 | [`WTA-GIT-OP-IN-PROGRESS`](#wta-git-op-in-progress) | refusal | data-loss | a git merge, rebase, cherry-pick, revert or bisect is in progress |
 | [`WTA-OP-STEP-FAILED`](#wta-op-step-failed) | error | untrue-record | a step of the operation failed; earlier steps were rolled back |
+| [`WTA-CHANGED-DURING-OP`](#wta-changed-during-op) | refusal | data-loss | something changed what the engine judged before it acted; nothing was deleted |
+| [`WTA-TRASH-CROSS-DEVICE`](#wta-trash-cross-device) | refusal | data-loss | moving what the operation deletes into the trash would cross filesystems |
+| [`WTA-TRASH-RESTORE-BLOCKED`](#wta-trash-restore-blocked) | refusal | data-loss | a trashed item cannot be restored: its original place is taken |
 | [`WTA-SYNC-NEEDS-MERGE`](#wta-sync-needs-merge) | refusal | data-loss | the checkout holds local work; sync moves it only with --merge |
 | [`WTA-SYNC-PIN-DISCARDS-COMMITS`](#wta-sync-pin-discards-commits) | refusal | data-loss | moving to the pin would leave authored commits on no branch |
 | [`WTA-SYNC-MANIFEST-REFUSED`](#wta-sync-manifest-refused) | error | untrue-record | the target commit's manifest was refused; the checkout was put back |
@@ -230,7 +233,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** A git command used to answer a custody question exits non-zero, or exits 0 with a warning on stderr, for any reason other than an unreadable ref: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), an unreadable reflog. A ref or HEAD git cannot read is WTA-REF-UNREADABLE, never this case: the engine reads ref files itself, so it names the ref rather than the command that skipped it.
 - **Effect:** Refuse. The command, its exit code and its stderr are named; its stdout is not used as an answer.
 - **Remedy:** Run the named git command yourself in <checkout>, fix what it reports (`git fsck`, `git config --unset <key>`, `rm <checkout>/.git/index && git reset` for a corrupt index after checking for staged work), then re-run.
-- **Operations:** `add`, `remove`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `show`
+- **Operations:** `add`, `remove`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `show`, `trash`
 - **Seeded by:** `design:worktree_engine`
 
 ### WTA-GIT-TOO-OLD
@@ -360,7 +363,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** A lock is present: `<store>/.git/index.lock`, `<ref>.lock`, `packed-refs.lock`, `<store>/.git/worktrees/<name>/index.lock`, or the engine's own store lock held by another live process.
 - **Effect:** Stop before changing anything; name the lock and, for the engine's own lock, the process holding it. A lock is never deleted on the engine's initiative.
 - **Remedy:** Wait and re-run. If no git or wta process is running (`ps -ax | grep -E 'git|wta'`), the lock is stale: delete the named lock file yourself, then re-run.
-- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`
+- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `trash`, `journal`
 - **Seeded by:** `git:concurrent-writer`
 
 ### WTA-REC-UNREADABLE
@@ -370,7 +373,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** An installed record (e.g. `installed/<unit>.json`) or the engine's own store record exists but is truncated, not valid JSON, or unreadable (`head -c 40 rec.json > rec.json`).
 - **Effect:** Refuse. An unreadable record is never taken for an absent one: listing shows it as unreadable, removal and close-out refuse.
 - **Remedy:** Restore the record from its backup or the parent home, or re-create it (`skill-manager home repair --home <home> --fix`), then re-run.
-- **Operations:** `add`, `remove`, `prune`, `adopt`, `sync`, `release`, `close-out`, `show`
+- **Operations:** `add`, `remove`, `prune`, `adopt`, `sync`, `release`, `close-out`, `show`, `trash`, `journal`
 - **Seeded by:** `MAN3-3`, `git:corrupt-record`
 
 ### WTA-REC-BASELINE-UNPUBLISHED
@@ -400,7 +403,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** The engine's journal for this store holds an operation that did not complete (the process was killed between steps): a half-created worktree, a stage directory, a record written before its effect.
 - **Effect:** Before anything else, finish the journaled operation if every remaining step is safe, else roll it back; report which, and remove its stage directories.
 - **Remedy:** Nothing; re-run the command you meant to run. If the journal itself is unreadable the engine refuses with WTA-REC-UNREADABLE.
-- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`
+- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `journal`
 - **Seeded by:** `MAN-12`, `git:interrupted-operation`
 
 ### WTA-GIT-OP-IN-PROGRESS
@@ -420,8 +423,38 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** A step after the first fails (a member cannot be unprojected, a manifest is refused, a fetch fails) after the engine has already created a worktree, moved a ref or written a record.
 - **Effect:** Roll back the completed steps in reverse (remove a worktree it created only if it holds nothing, restore refs and records); records change only inside the operation and only once its effect is in place. Name the step that failed.
 - **Remedy:** Fix what the failed step names, then re-run the same command.
-- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `show`
+- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `show`, `trash`
 - **Seeded by:** `REVIEW-8iw2_xqs-3`, `REVIEW-be7kuo4r-3`, `REVIEW-be7kuo4r-6`
+
+### WTA-CHANGED-DURING-OP
+
+**something changed what the engine judged before it acted; nothing was deleted** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
+
+- **Trigger:** Between the engine's judgement and its act (it may wait on a remote for seconds), a writer that does not take wta's lock -- git, an editor, a build, an agent -- moved a ref or HEAD, wrote a reflog or the index, changed a file in a checkout or home, or added or removed a git directory in a home.
+- **Effect:** Every destructive act is compare-and-swap: under the store lock, immediately before acting, the engine re-reads a fingerprint of what it judged (every ref and HEAD it drops, the reflogs, each registration, the index and files of every checkout it deletes, the home's tree and its git dirs) and compares it with the one taken before judging. Any difference refuses with the paths that changed; nothing is deleted. A ref is deleted only with its judged old value (`update-ref -d <ref> <old>`).
+- **Remedy:** Let the other writer finish (or stop it), then re-run the same command: it is judged again from scratch and the new work is counted.
+- **Operations:** `remove`, `release`, `prune`, `close-out`, `move`
+- **Seeded by:** `design:step2b-review`
+
+### WTA-TRASH-CROSS-DEVICE
+
+**moving what the operation deletes into the trash would cross filesystems** — `refusal` (exit 20), severity `data-loss`, invariant `OperationsAreAtomic`.
+
+- **Trigger:** A directory remove, release, prune or close-out would delete lies on a different device from its trash root (`<store-root>/trash` for a bare store, `<git-dir>/wta/trash` for a non-bare one, or the `--trash-root` given), so a rename cannot move it there.
+- **Effect:** Refuse before anything changes. The engine never copies-then-deletes into the trash: a copy is not atomic, and an interrupted one would leave neither the original nor a whole copy.
+- **Remedy:** Re-run with `--trash-root <dir>` on the same filesystem as what is deleted (named in the detail).
+- **Operations:** `remove`, `release`, `prune`, `close-out`, `adopt`
+- **Seeded by:** `design:step2b-review`
+
+### WTA-TRASH-RESTORE-BLOCKED
+
+**a trashed item cannot be restored: its original place is taken** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
+
+- **Trigger:** `wta trash restore <op-id>`: a directory's original path exists again, a ref's original name now holds another commit, or the store the item belongs to is gone.
+- **Effect:** Refuse before restoring anything; every blocked item is named. The trash entry is kept whole.
+- **Remedy:** Move aside what now occupies the named path (or restore the store first: `wta trash list --root <trash-root>`), then re-run `wta trash restore <op-id>`.
+- **Operations:** `trash`
+- **Seeded by:** `design:step2b-review`
 
 ### WTA-SYNC-NEEDS-MERGE
 
@@ -640,7 +673,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** The command names a home id, checkout path or store for which every read succeeded and found nothing: no registration, no engine record, no ref in the home's namespace, and no git checkout at the path. An unreadable record is WTA-REC-UNREADABLE, an unreadable checkout WTA-REPO-UNREADABLE or WTA-WT-ORPHANED; absence is said only when it is proven.
 - **Effect:** Refuse; nothing changes. The names the engine does know for that store are listed.
 - **Remedy:** Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists.
-- **Operations:** `add`, `remove`, `move`, `prune`, `sync`, `publish`, `release`, `close-out`, `show`, `adopt`
+- **Operations:** `add`, `remove`, `move`, `prune`, `sync`, `publish`, `release`, `close-out`, `show`, `adopt`, `trash`, `journal`
 - **Seeded by:** `design:worktree_engine`
 
 ### WTA-USAGE-INVALID
@@ -650,5 +683,62 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** An unknown verb or option, a missing required option, two options that exclude each other, or a home id that is not a valid ref component (`git check-ref-format`).
 - **Effect:** Refuse before reading or changing anything; the argument at fault is named.
 - **Remedy:** Run `wta <verb> --help` and correct the argument named. Then re-run.
-- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `show`
+- **Operations:** `add`, `remove`, `move`, `prune`, `adopt`, `sync`, `publish`, `release`, `close-out`, `show`, `trash`, `journal`
 - **Seeded by:** `design:worktree_engine`
+
+## Client cases
+
+A wta **client** (skill-manager's Java `WtaClient`, skt's `wta.py`) runs the engine as a
+subprocess. These are the ways that call fails *without* the engine answering with an
+outcome above. Their ids are `SKM-WTA-*`; every one is class `error` (exit 21).
+
+| id | title |
+| --- | --- |
+| [`SKM-WTA-UNAVAILABLE`](#skm-wta-unavailable) | no wta could be found or started for this home |
+| [`SKM-WTA-TIMEOUT`](#skm-wta-timeout) | wta did not answer in time; it and every process it started were killed |
+| [`SKM-WTA-CRASHED`](#skm-wta-crashed) | wta exited without its answer |
+| [`SKM-WTA-NOT-JSON`](#skm-wta-not-json) | wta's stdout is not exactly one JSON document |
+| [`SKM-WTA-DISAGREES`](#skm-wta-disagrees) | wta's answer contradicts this client's catalog (schema, class, outcome or exit code) |
+| [`SKM-WTA-UNKNOWN-CASE`](#skm-wta-unknown-case) | wta reported a case this client's catalog does not have |
+
+### SKM-WTA-UNAVAILABLE
+
+**no wta could be found or started for this home** — `error` (exit 21).
+
+- **Trigger:** The client cannot locate the engine it ships (no launcher-exported install dir, no bundled share/wta, no uv to build its environment), or the process cannot be started.
+- **Remedy:** Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable; install uv if the detail says it is missing. Then re-run.
+
+### SKM-WTA-TIMEOUT
+
+**wta did not answer in time; it and every process it started were killed** — `error` (exit 21).
+
+- **Trigger:** The engine ran longer than the client's budget for this verb (a slow remote, a huge home).
+- **Remedy:** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
+
+### SKM-WTA-CRASHED
+
+**wta exited without its answer** — `error` (exit 21).
+
+- **Trigger:** The engine exited non-zero with no JSON document on stdout (an interpreter error, a missing dependency, a signal).
+- **Remedy:** Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output.
+
+### SKM-WTA-NOT-JSON
+
+**wta's stdout is not exactly one JSON document** — `error` (exit 21).
+
+- **Trigger:** The engine exited but its stdout does not parse as one JSON document, or carries anything after it.
+- **Remedy:** Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, SKILL_MANAGER_WTA), then re-run.
+
+### SKM-WTA-DISAGREES
+
+**wta's answer contradicts this client's catalog (schema, class, outcome or exit code)** — `error` (exit 21).
+
+- **Trigger:** The document's schema is not 1, a case's class or the outcome disagrees with this catalog, or the process exit code is not the outcome's.
+- **Remedy:** wta and the client are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled wta is the one that runs, then re-run.
+
+### SKM-WTA-UNKNOWN-CASE
+
+**wta reported a case this client's catalog does not have** — `error` (exit 21).
+
+- **Trigger:** A case id in the engine's answer is not in the client's generated catalog (the engine is newer than the client).
+- **Remedy:** wta is newer than this client. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.

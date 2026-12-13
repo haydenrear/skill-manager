@@ -5,8 +5,8 @@
     uv run --project wta python wta/tools/gen_catalog.py --check   # lint, then exit 1 if any file is stale
 
 Generated, never edited by hand:
-    wta/src/wta/cases.py                                 Python enum WtaCase
-    src/main/java/dev/skillmanager/wta/WtaCase.java      Java enum WtaCase
+    wta/src/wta/cases.py                                 Python enums WtaCase and ClientCase
+    src/main/java/dev/skillmanager/wta/WtaCase.java      Java enum WtaCase (and WtaCase.ClientCase)
     docs/wta-cases.md                                    the agent-facing reference
 
 Adding a case is one entry in cases.yaml plus a run of this script. The lint below
@@ -30,6 +30,8 @@ JAVA_OUT = REPO / "src" / "main" / "java" / "dev" / "skillmanager" / "wta" / "Wt
 DOC_OUT = REPO / "docs" / "wta-cases.md"
 
 ID_RE = re.compile(r"^WTA-[A-Z0-9]+(?:-[A-Z0-9]+)+$")
+CLIENT_ID_RE = re.compile(r"^SKM-WTA-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
+CLIENT_FIELDS = ("id", "title", "trigger", "remedy")
 # A seed is a finding id from the manual passes or attribution.yaml, a git rough edge, or a design source.
 SEED_RE = re.compile(r"^(?:git:[a-z0-9-]+|design:[a-z0-9_-]+|[A-Z][A-Za-z0-9_-]*-[A-Za-z0-9_-]+)$")
 CASE_FIELDS = ("id", "class", "severity", "title", "trigger", "invariant", "effect", "remedy", "operations", "seeded_by")
@@ -59,12 +61,28 @@ class Case:
 
 
 @dataclass(frozen=True)
+class ClientCase:
+    """A way a wta CLIENT's call can fail without the engine answering (MRC-45, DEF-MRC43-002)."""
+
+    id: str
+    title: str
+    trigger: str
+    remedy: str
+
+    @property
+    def member(self) -> str:
+        return self.id.removeprefix("SKM-WTA-").replace("-", "_")
+
+
+@dataclass(frozen=True)
 class Catalog:
     classes: dict[str, dict]
     severities: dict[str, str]
     invariants: dict[str, str]
     operations: dict[str, str]
     cases: tuple[Case, ...]
+    client_class: str = "error"
+    client_cases: tuple[ClientCase, ...] = ()
 
 
 def load(path: Path = CATALOG) -> Catalog:
@@ -139,9 +157,53 @@ def load(path: Path = CATALOG) -> Catalog:
         cases.append(case)
     if not cases:
         problems.append("cases: the catalog is empty")
+    client_class, client_cases = _load_client(raw.get("client"), classes, problems)
     if problems:
         raise CatalogError("catalog lint failed:\n  " + "\n  ".join(problems))
-    return Catalog(classes, severities, invariants, operations, tuple(cases))
+    return Catalog(classes, severities, invariants, operations, tuple(cases), client_class, tuple(client_cases))
+
+
+def _load_client(raw: object, classes: dict, problems: list[str]) -> tuple[str, list[ClientCase]]:
+    """The `client:` section: one class for every client case, and the cases."""
+    if raw is None:
+        return "error", []
+    if not isinstance(raw, dict):
+        problems.append("client: not a mapping")
+        return "error", []
+    cls = raw.get("class")
+    if cls not in classes:
+        problems.append(f"client: class {cls!r} is not one of {sorted(classes)}")
+        cls = "error"
+    elif classes[cls]["exit_code"] == 0:
+        problems.append(f"client: class {cls!r} exits 0; a client failure never does")
+    out: list[ClientCase] = []
+    seen: set[str] = set()
+    for i, entry in enumerate(raw.get("cases") or []):
+        where = f"client.cases[{i}] ({entry.get('id', '?') if isinstance(entry, dict) else '?'})"
+        if not isinstance(entry, dict):
+            problems.append(f"{where}: not a mapping")
+            continue
+        missing = [f for f in CLIENT_FIELDS if entry.get(f) in (None, "")]
+        extra = sorted(set(entry) - set(CLIENT_FIELDS))
+        if missing:
+            problems.append(f"{where}: missing {', '.join(missing)}")
+            continue
+        if extra:
+            problems.append(f"{where}: unknown field(s) {', '.join(extra)}")
+        cid = entry["id"]
+        if not CLIENT_ID_RE.match(cid):
+            problems.append(f"{where}: id must look like SKM-WTA-<NAME> (upper case)")
+        if cid in seen:
+            problems.append(f"{where}: duplicate id")
+        seen.add(cid)
+        for text_field in ("title", "trigger", "remedy"):
+            if "\n" in str(entry[text_field]).strip():
+                problems.append(f"{where}: {text_field} must be one line")
+        out.append(ClientCase(cid, str(entry["title"]).strip(), str(entry["trigger"]).strip(),
+                              str(entry["remedy"]).strip()))
+    if not out:
+        problems.append("client: no cases")
+    return cls, out
 
 
 def _const(name: str) -> str:
@@ -255,7 +317,54 @@ def render_python(cat: Catalog) -> str:
         '        raise KeyError(f"no wta case {case_id!r}")',
         "",
     ]
+    out += render_python_client(cat)
     return "\n".join(out)
+
+
+def render_python_client(cat: Catalog) -> list[str]:
+    out = [
+        "",
+        "class ClientCase(enum.Enum):",
+        '    """How a wta CLIENT\'s call fails without the engine answering (cases.yaml `client:`).',
+        "",
+        "    Not engine cases: their ids are SKM-WTA-*. Every one has the same class (and exit code).",
+        '    Look one up with ClientCase.by_id("SKM-WTA-...")."""',
+        "",
+    ]
+    for c in cat.client_cases:
+        out += [
+            f"    {c.member} = (",
+            f"        {c.id!r},",
+            f"        {c.title!r},",
+            f"        {c.trigger!r},",
+            f"        {c.remedy!r},",
+            "    )",
+        ]
+    out += [
+        "",
+        "    def __init__(self, case_id: str, title: str, trigger: str, remedy: str) -> None:",
+        "        self.id = case_id",
+        "        self.title = title",
+        "        self.trigger = trigger",
+        "        self.remedy = remedy",
+        "",
+        "    @property",
+        "    def case_class(self) -> CaseClass:",
+        f"        return CaseClass.{_const(cat.client_class)}",
+        "",
+        "    @property",
+        "    def exit_code(self) -> int:",
+        "        return self.case_class.exit_code",
+        "",
+        "    @classmethod",
+        "    def by_id(cls, case_id: str) -> ClientCase:",
+        "        for case in cls:",
+        "            if case.id == case_id:",
+        "                return case",
+        '        raise KeyError(f"no wta client case {case_id!r}")',
+        "",
+    ]
+    return out
 
 
 # --------------------------------------------------------------------------- Java
@@ -312,6 +421,54 @@ def render_java(cat: Catalog) -> str:
             f"            List.of({', '.join(_j(o) for o in c.operations)})){term}",
         ]
     out += [
+        "",
+        "    /**",
+        "     * How a wta CLIENT's call fails without the engine answering (cases.yaml {@code client:}):",
+        "     * not engine cases, so their ids are {@code SKM-WTA-*}. Every one is class",
+        f"     * {{@link CaseClass#{_const(cat.client_class)}}} (exit {cat.classes[cat.client_class]['exit_code']}).",
+        "     */",
+        "    public enum ClientCase {",
+    ]
+    for i, c in enumerate(cat.client_cases):
+        term = "," if i < len(cat.client_cases) - 1 else ";"
+        out += [
+            f"        {c.member}(",
+            f"                {_j(c.id)},",
+            f"                {_j(c.title)},",
+            f"                {_j(c.trigger)},",
+            f"                {_j(c.remedy)}){term}",
+        ]
+    out += [
+        "",
+        "        private final String id;",
+        "        private final String title;",
+        "        private final String trigger;",
+        "        private final String remedy;",
+        "",
+        "        ClientCase(String id, String title, String trigger, String remedy) {",
+        "            this.id = id;",
+        "            this.title = title;",
+        "            this.trigger = trigger;",
+        "            this.remedy = remedy;",
+        "        }",
+        "",
+        "        /** The catalog id, e.g. {@code SKM-WTA-TIMEOUT}. */",
+        "        public String id() { return id; }",
+        "        public String title() { return title; }",
+        "        public String trigger() { return trigger; }",
+        "        public String remedy() { return remedy; }",
+        f"        public CaseClass caseClass() {{ return CaseClass.{_const(cat.client_class)}; }}",
+        "        /** The process exit code for every client case, fixed by its class. */",
+        "        public int exitCode() { return caseClass().exitCode(); }",
+        "",
+        "        /** The client case with this id, if there is one. */",
+        "        public static Optional<ClientCase> byId(String id) {",
+        "            for (ClientCase c : values()) {",
+        "                if (c.id.equals(id)) return Optional.of(c);",
+        "            }",
+        "            return Optional.empty();",
+        "        }",
+        "    }",
         "",
         "    /** How an outcome ends. The class fixes the process exit code. */",
         "    public enum CaseClass {",
@@ -460,6 +617,30 @@ def render_doc(cat: Catalog) -> str:
             f"- **Seeded by:** {', '.join(f'`{s}`' for s in c.seeded_by)}",
             "",
         ]
+    code = cat.classes[cat.client_class]["exit_code"]
+    out += [
+        "## Client cases",
+        "",
+        "A wta **client** (skill-manager's Java `WtaClient`, skt's `wta.py`) runs the engine as a",
+        "subprocess. These are the ways that call fails *without* the engine answering with an",
+        f"outcome above. Their ids are `SKM-WTA-*`; every one is class `{cat.client_class}` (exit {code}).",
+        "",
+        "| id | title |",
+        "| --- | --- |",
+    ]
+    for c in cat.client_cases:
+        out.append(f"| [`{c.id}`](#{c.id.lower()}) | {_md(c.title)} |")
+    out.append("")
+    for c in cat.client_cases:
+        out += [
+            f"### {c.id}",
+            "",
+            f"**{c.title}** — `{cat.client_class}` (exit {code}).",
+            "",
+            f"- **Trigger:** {c.trigger}",
+            f"- **Remedy:** {c.remedy}",
+            "",
+        ]
     return "\n".join(out)
 
 
@@ -490,14 +671,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"gen_catalog: STALE {p.relative_to(REPO)}", file=sys.stderr)
             print("gen_catalog: run `uv run --project wta python wta/tools/gen_catalog.py` and commit the result", file=sys.stderr)
             return 1
-        print(f"gen_catalog: {len(cat.cases)} cases; {len(outputs(cat))} generated files current")
+        print(f"gen_catalog: {len(cat.cases)} cases, {len(cat.client_cases)} client cases; "
+              f"{len(outputs(cat))} generated files current")
         return 0
     for p, text in outputs(cat).items():
         p.parent.mkdir(parents=True, exist_ok=True)
         if not p.exists() or p.read_text(encoding="utf-8") != text:
             p.write_text(text, encoding="utf-8")
             print(f"gen_catalog: wrote {p.relative_to(REPO)}")
-    print(f"gen_catalog: {len(cat.cases)} cases")
+    print(f"gen_catalog: {len(cat.cases)} cases, {len(cat.client_cases)} client cases")
     return 0
 
 
