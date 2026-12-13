@@ -205,8 +205,11 @@ which the model reaches since the step-2c debt (`alien = "gitlink"`, R2B-E3). MR
 `adopt.py` comment the step-2 review flagged (E3).
 
 Fourteen switches select the design; the first value is the engine, the second what
-shipped and lost work. Since MRC-42 (#545, 00714eac) the merged engine takes the
-first value of every switch but `ActRejudges`, `RemoteTrust` and `GitlinkJudged`, which MRC-45 owes:
+shipped and lost work. Since MRC-45 (#549, 6c4b187f) the merged engine takes the
+first value of every switch (MRC-42, #545, 00714eac, took all but `ActRejudges`, `RemoteTrust` and
+`GitlinkJudged`). Under `ActRejudges = "YES"` the act's refusal is `WTA-CHANGED-DURING-OP`
+(MRC-45's fingerprint check). The model has no trash: `NoSilentLoss` demands no loss at all, which
+is stronger than "recoverable from the trash", so `WTA-TRASH-*` are not modelled.
 
 | switch | engine | shipped | lost-work path | configuration |
 | --- | --- | --- | --- | --- |
