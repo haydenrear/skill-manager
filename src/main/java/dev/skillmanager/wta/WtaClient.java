@@ -15,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
@@ -51,7 +50,13 @@ import java.util.function.Function;
  *
  * <p>A run that does not finish within its timeout is killed with <b>every process it
  * started</b> (uv, the python under it, anything wta spawned), so no wta outlives the answer
- * nobody is waiting for while it still holds the store lock.
+ * nobody is waiting for while it still holds the store lock. <b>One deadline</b> covers the
+ * process's exit AND reading both of its pipes (MRC-48, R2C-C7): a child left holding stdout
+ * does not keep {@link #run} waiting. wta is started as the leader of its own process group
+ * ({@link #groupLeaderPrefix}), and at the deadline the whole group is killed -- including a
+ * child whose parent already exited, which is no longer anyone's descendant -- and the run is
+ * {@link WtaClientFailure#TIMEOUT}. Stdout past {@link #DEFAULT_OUTPUT_CAP} is
+ * {@link WtaClientFailure#NOT_JSON}; stderr past it is truncated.
  *
  * <p>A bundled project runs as {@code uv run --frozen --no-dev --quiet --project <wta> wta ...}
  * with the home's uv (bundled under {@code pm/}, else PATH). Its virtual environment lives in
@@ -73,6 +78,8 @@ public final class WtaClient {
     public static final String PROP_WTA = "skill-manager.wta";
     public static final String ENV_INSTALL_DIR = "SKILL_MANAGER_INSTALL_DIR";
     public static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(10);
+    /** The most stdout (and kept stderr) one run reads: no wta document comes near it (R2C-C7). */
+    public static final long DEFAULT_OUTPUT_CAP = 16L * 1024 * 1024;
     /**
      * {@code UV_*} the bundled engine keeps: where uv caches and finds managed Pythons, and
      * whether it may download (an operator's {@code UV_PYTHON_DOWNLOADS=never} or
@@ -86,6 +93,7 @@ public final class WtaClient {
     private final boolean bundled;
     private final String describedAs;
     private Duration timeout = DEFAULT_TIMEOUT;
+    private long outputCap = DEFAULT_OUTPUT_CAP;
     private Map<String, String> inheritedExtra = Map.of();
     private final List<String> notes = new ArrayList<>();
 
@@ -237,6 +245,12 @@ public final class WtaClient {
         return this;
     }
 
+    /** Tests: a smaller stdout cap than {@link #DEFAULT_OUTPUT_CAP}. */
+    WtaClient withOutputCap(long bytes) {
+        this.outputCap = bytes;
+        return this;
+    }
+
     /** The argv prefix every run starts with (the wta executable, or uv run ... wta). */
     public List<String> command() { return command; }
 
@@ -276,10 +290,21 @@ public final class WtaClient {
     /**
      * Run one wta command and decode it. Refused and error outcomes are RESULTS here, not
      * exceptions; only "wta could not be run" or "its answer cannot be read" throw.
+     *
+     * <p>The document must answer the verb run -- the first argument that is not an option
+     * (R2C-C5) -- and be complete ({@link WtaResult#decode(String, Integer, java.util.Set)}).
      */
     public WtaResult run(List<String> args) throws IOException {
-        List<String> argv = new ArrayList<>(command);
+        List<String> prefix = groupLeaderPrefix();
+        List<String> argv = new ArrayList<>(prefix);
+        argv.addAll(command);
         argv.addAll(args);
+        Path exe = Path.of(command.get(0));
+        if (!prefix.isEmpty() && exe.isAbsolute() && !Files.isExecutable(exe)) {
+            // Without the wrapper, start() would have said this; the wrapper's exec would not.
+            throw new WtaUnavailableException("could not start wta (" + describedAs + "): " + exe
+                    + " is not an executable file");
+        }
         ProcessBuilder pb = new ProcessBuilder(argv);
         // No pb.directory(...): the child runs in the caller's working directory (R2B-C8).
         Map<String, String> inherited = new LinkedHashMap<>(pb.environment());
@@ -293,31 +318,69 @@ public final class WtaClient {
         } catch (IOException e) {
             throw new WtaUnavailableException("could not start wta (" + describedAs + "): " + e.getMessage(), e);
         }
+        boolean grouped = !prefix.isEmpty();
+        long deadline = System.nanoTime() + timeout.toNanos();
         proc.getOutputStream().close();
-        CompletableFuture<String> out = drain(proc.getInputStream());
-        CompletableFuture<String> err = drain(proc.getErrorStream());
+        Capture out = Capture.start(proc.getInputStream(), outputCap, () -> killGroup(proc, grouped), "wta-stdout");
+        Capture err = Capture.start(proc.getErrorStream(), outputCap, null, "wta-stderr");
         int code;
         try {
-            if (!proc.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                destroyTree(proc);
+            if (!proc.waitFor(left(deadline), TimeUnit.NANOSECONDS)) {
+                killGroup(proc, grouped);
                 throw new WtaProtocolException(WtaClientFailure.TIMEOUT, "wta " + String.join(" ", args)
                         + " did not finish within " + timeout + " (" + describedAs + ")");
             }
             code = proc.exitValue();
+            if (!out.await(left(deadline)) || !err.await(left(deadline))) {
+                // wta exited, but something it started still holds its output (R2C-C7).
+                killGroup(proc, grouped);
+                throw new WtaProtocolException(WtaClientFailure.TIMEOUT, "wta " + String.join(" ", args)
+                        + " exited " + code + " but a process it started still held its output at the deadline of "
+                        + timeout + " (" + describedAs + ")");
+            }
         } catch (InterruptedException ie) {
-            destroyTree(proc);
+            killGroup(proc, grouped);
             Thread.currentThread().interrupt();
             throw new IOException("interrupted waiting for wta", ie);
         }
-        String stdout = out.join();
-        String stderr = err.join();
+        String stderr = err.text();
+        if (out.overflowed()) {
+            throw new WtaProtocolException(WtaClientFailure.NOT_JSON, "wta " + String.join(" ", args)
+                    + " wrote more than the cap of " + outputCap + " bytes on stdout; it was stopped ("
+                    + describedAs + ")");
+        }
+        String stdout = out.text();
         try {
-            return WtaResult.decode(stdout, code);
+            return WtaResult.decode(stdout, code, expectedVerbs(args));
         } catch (WtaProtocolException e) {
             String tail = stderr.isBlank() ? "" : " -- stderr: " + WtaResult.clip(stderr);
             throw new WtaProtocolException(e.failure(),
                     e.getMessage() + " (" + describedAs + ", exit " + code + ")" + tail, e);
         }
+    }
+
+    /**
+     * The verb a document answering {@code wta <args>} may name: the first argument when it is
+     * not an option; before its verb is parsed wta names itself {@code wta}.
+     */
+    static java.util.Set<String> expectedVerbs(List<String> args) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (!args.isEmpty() && !args.get(0).startsWith("-")) {
+            out.add(args.get(0));
+            return out;
+        }
+        out.add("wta");
+        for (String a : args) {
+            if (!a.startsWith("-")) {
+                out.add(a);
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static long left(long deadline) {
+        return Math.max(0, deadline - System.nanoTime());
     }
 
     public WtaResult run(String... args) throws IOException {
@@ -344,14 +407,112 @@ public final class WtaClient {
         for (ProcessHandle h : proc.descendants().toList()) h.destroyForcibly();
     }
 
-    private static CompletableFuture<String> drain(InputStream in) {
-        return CompletableFuture.supplyAsync(() -> {
-            try (in) {
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                return "";
+    /**
+     * Kill wta's whole process group (R2C-C7) -- every process that has not left it, including
+     * one whose parent already exited -- and then its remaining descendants
+     * ({@link #destroyTree}). The group is wta's pid: {@link #groupLeaderPrefix} made it the
+     * leader.
+     */
+    static void killGroup(Process proc, boolean grouped) {
+        if (grouped) {
+            for (String kill : List.of("/bin/kill", "/usr/bin/kill")) {
+                if (!Files.isExecutable(Path.of(kill))) continue;
+                try {
+                    Process k = new ProcessBuilder(kill, "-KILL", "--", "-" + proc.pid())
+                            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                    k.waitFor(2, TimeUnit.SECONDS);
+                } catch (IOException e) {
+                    // fall through to the descendant kill below
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                break;
             }
-        });
+        }
+        destroyTree(proc);
+    }
+
+    private static volatile List<String> groupLeader;
+
+    /**
+     * The argv prefix that starts wta as the leader of a new process group (its pgid is its
+     * pid, which {@code exec} keeps), so {@link #killGroup} can kill everything it started.
+     * Java cannot set a child's process group itself. {@code perl} ({@code setpgrp}) is on every
+     * macOS and every Debian/Ubuntu; else util-linux {@code setsid}; else none, and a timeout
+     * kills the descendants it can still see.
+     */
+    static List<String> groupLeaderPrefix() {
+        List<String> g = groupLeader;
+        if (g != null) return g;
+        if (Files.isExecutable(Path.of("/usr/bin/perl"))) {
+            g = List.of("/usr/bin/perl", "-e",
+                    "setpgrp(0,0); exec { $ARGV[0] } @ARGV or die \"wta: cannot exec $ARGV[0]: $!\\n\";", "--");
+        } else if (Files.isExecutable(Path.of("/usr/bin/setsid"))) {
+            g = List.of("/usr/bin/setsid");
+        } else if (Files.isExecutable(Path.of("/bin/setsid"))) {
+            g = List.of("/bin/setsid");
+        } else {
+            g = List.of();
+        }
+        groupLeader = g;
+        return g;
+    }
+
+    /**
+     * One pipe, read on its own daemon thread up to {@code cap} bytes. Past the cap, stdout
+     * ({@code onOverflow} given) stops reading and stops wta; stderr keeps the first
+     * {@code cap} bytes and discards the rest, so wta never blocks writing it.
+     */
+    static final class Capture {
+        private final java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        private final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        private volatile boolean overflow;
+
+        static Capture start(InputStream in, long cap, Runnable onOverflow, String name) {
+            Capture c = new Capture();
+            Thread t = new Thread(() -> c.read(in, cap, onOverflow), name);
+            t.setDaemon(true);
+            t.start();
+            return c;
+        }
+
+        private void read(InputStream in, long cap, Runnable onOverflow) {
+            byte[] b = new byte[8192];
+            try (in) {
+                int n;
+                while ((n = in.read(b)) >= 0) {
+                    synchronized (buf) {
+                        long room = cap - buf.size();
+                        if (n <= room) {
+                            buf.write(b, 0, n);
+                            continue;
+                        }
+                        if (room > 0) buf.write(b, 0, (int) room);
+                    }
+                    overflow = true;
+                    if (onOverflow != null) {
+                        onOverflow.run();
+                        return;
+                    }
+                }
+            } catch (IOException e) {
+                // the pipe closed under us (wta killed): what was read is kept
+            } finally {
+                done.countDown();
+            }
+        }
+
+        boolean await(long nanos) throws InterruptedException {
+            return done.await(nanos, TimeUnit.NANOSECONDS);
+        }
+
+        boolean overflowed() { return overflow; }
+
+        String text() {
+            synchronized (buf) {
+                return buf.toString(StandardCharsets.UTF_8);
+            }
+        }
     }
 
     private static String processEnv(String name) {
