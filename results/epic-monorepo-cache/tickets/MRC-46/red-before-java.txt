@@ -1,0 +1,14 @@
+  [FAIL] C6: the bundled engine's environment has no inherited PYTHON* or UV_*: expected false: inherited PYTHONPATH reaches the bundled engine
+  [FAIL] C6: a decoy wta package on PYTHONPATH does not answer for the real bundled engine: the bundled engine answered, not the decoy: WtaResult[verb=DECOY, outcome=OK, exitCode=0, cases=[], result={decoy=true}, unknownCases=[]]: expected <manifest> but was <DECOY>
+  [FAIL] C7: a release ignores SKILL_MANAGER_WTA whose catalog is not the bundled one, and says so: the bundled engine runs: expected <SKILL_MANAGER_WTA=/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-c7-16688815943116622173/decoy/wta> to contain <uv project /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-c7-16688815943116622173/stage/share/wta>
+  [FAIL] C7: a release ignores an override whose catalog differs even at the same version: the bundled engine runs: expected <SKILL_MANAGER_WTA=/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-c7-12603861619453431813/ov/.venv/bin/wta> to contain <uv project>
+  [PASS] C7: a release honours an override whose catalog is the bundled one
+  [PASS] C7: a source checkout (and no launcher at all) still honours the override
+  [FAIL] C8: the child runs in the caller's working directory, not the home: wta ran in the caller's cwd, so `--store ./x` means the caller's ./x: expected </Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-46> but was </private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-c8-6171858397396325198/home>
+  [FAIL] C8: the hidden `skill-manager wta` scaffolds no home: expected false: the hidden command created /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-c8-cli-13319486023743236876/no-home-here
+  [FAIL] C9: anything after the one JSON document is SKM-WTA-NOT-JSON: accepted a document followed by trailing junk
+  [FAIL] C10: --json keeps the SKM-WTA id: the JSON document names the client case: expected <> to contain <SKM-WTA-UNAVAILABLE>
+  [FAIL] C10: found but no uv -- the remedy says to install uv: the remedy is to install uv: expected <Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable. Then re-run.> to contain <nstall uv>
+    SKIP: pending MRC-45 -- wta/catalog/cases.yaml has no client: section
+  [PASS] C11: the client cases are the catalog's client: section (MRC-45)
+   → 3 passed, 9 failed

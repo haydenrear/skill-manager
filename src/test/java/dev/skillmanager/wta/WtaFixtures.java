@@ -18,7 +18,8 @@ final class WtaFixtures {
 
     /**
      * A fake wta: an executable script in {@code dir} that appends its argv to
-     * {@code argv.log}, prints {@code out.json} and exits with the code in {@code exit}.
+     * {@code argv.log}, writes its working directory to {@code cwd.log}, prints
+     * {@code out.json} and exits with the code in {@code exit}.
      */
     static Path fakeWta(Path dir, String json, int exit) throws IOException {
         Files.createDirectories(dir);
@@ -27,6 +28,7 @@ final class WtaFixtures {
                 #!/bin/sh
                 d="$(cd "$(dirname "$0")" && pwd)"
                 printf '%s\\n' "$*" >> "$d/argv.log"
+                pwd -P > "$d/cwd.log"
                 echo "fake wta on stderr" >&2
                 cat "$d/out.json"
                 exit "$(cat "$d/exit")"

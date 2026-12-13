@@ -67,10 +67,15 @@ public enum WtaClientFailure {
 
     /** The lines an agent reads: id and explanation, the evidence, the remedy. */
     public List<String> lines(String detail) {
+        return lines(detail, remedy);
+    }
+
+    /** {@link #lines(String)} with a remedy more specific than the case's own. */
+    public List<String> lines(String detail, String specificRemedy) {
         List<String> out = new ArrayList<>(3);
         out.add(id + ": " + title);
         if (detail != null && !detail.isBlank()) out.add("  detail: " + detail);
-        out.add("  remedy: " + remedy);
+        out.add("  remedy: " + (specificRemedy == null || specificRemedy.isBlank() ? remedy : specificRemedy));
         return out;
     }
 

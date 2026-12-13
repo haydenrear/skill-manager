@@ -12,4 +12,7 @@ public final class WtaUnavailableException extends IOException {
     public WtaUnavailableException(String message, Throwable cause) { super(message, cause); }
 
     public WtaClientFailure failure() { return WtaClientFailure.UNAVAILABLE; }
+
+    /** What to do about it. */
+    public String remedy() { return failure().remedy(); }
 }

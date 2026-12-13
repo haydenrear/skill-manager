@@ -64,6 +64,8 @@ public final class WtaClient {
     private final Path workingDir;
     private final String describedAs;
     private Duration timeout = DEFAULT_TIMEOUT;
+    private Map<String, String> inheritedExtra = Map.of();
+    private final List<String> notes = new ArrayList<>();
 
     private WtaClient(List<String> command, Map<String, String> env, Path workingDir, String describedAs) {
         this.command = List.copyOf(command);
@@ -159,6 +161,22 @@ public final class WtaClient {
     /** Which probe answered, for diagnostics. */
     public String describedAs() { return describedAs; }
 
+    /** What {@link #locate} decided that the caller should be told (an override it ignored, ...). */
+    public List<String> notes() { return List.copyOf(notes); }
+
+    /** The environment the child runs with, given the one it would inherit. */
+    public Map<String, String> childEnvironment(Map<String, String> inherited) {
+        Map<String, String> out = new LinkedHashMap<>(inherited);
+        out.putAll(env);
+        return out;
+    }
+
+    /** Tests: run as if the caller's environment also held {@code extra}. */
+    WtaClient withInherited(Map<String, String> extra) {
+        this.inheritedExtra = Map.copyOf(extra);
+        return this;
+    }
+
     /**
      * Run one wta command and decode it. Refused and error outcomes are RESULTS here, not
      * exceptions; only "wta could not be run" or "its answer cannot be read" throw.
@@ -168,7 +186,11 @@ public final class WtaClient {
         argv.addAll(args);
         ProcessBuilder pb = new ProcessBuilder(argv);
         if (workingDir != null && Files.isDirectory(workingDir)) pb.directory(workingDir.toFile());
-        pb.environment().putAll(env);
+        Map<String, String> inherited = new LinkedHashMap<>(pb.environment());
+        inherited.putAll(inheritedExtra);
+        Map<String, String> child = childEnvironment(inherited);
+        pb.environment().clear();
+        pb.environment().putAll(child);
         Process proc;
         try {
             proc = pb.start();

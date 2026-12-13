@@ -164,6 +164,7 @@ public class RunTests {
         failures += dev.skillmanager.wta.WtaRealEngineTest.run();
         failures += dev.skillmanager.wta.WtaRefusalLintTest.run();
         failures += dev.skillmanager.wta.WtaFaithfulTest.run();
+        failures += dev.skillmanager.wta.WtaClientRisksTest.run();
 
         failures += PluginParserTest.run();
         failures += PluginParserDriftWarnsTest.run();
