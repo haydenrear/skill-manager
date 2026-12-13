@@ -229,7 +229,7 @@ first value of every switch but `ActRejudges` and `RemoteTrust`, which MRC-45 ow
 
 | configuration | expectation | what it shows |
 | --- | --- | --- |
-| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,766,999 states, 454 s after the step-2c model debt (1,667,262 states, 531 s after the step-2 debt ; 663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
+| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,766,999 states, 454 s after the step-2c model debt (1,667,262 states, 531 s after the step-2 debt; 663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
 | `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits: 12,088,943 states, 5,574 s (93 min, 1 worker). Measured before the step-2 debt and not re-run since; expect it to be larger now. The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
 | `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All thirteen switches as shipped. |
 | `WorktreeEngine_regression_<path>.cfg` | `regression-fails:NoSilentLoss` | One switch as shipped; the counterexample is that path. |
