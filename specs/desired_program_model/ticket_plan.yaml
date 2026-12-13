@@ -2289,7 +2289,8 @@ tickets:
   - id: MRC-45
     github_issue: https://github.com/haydenrear/skill-manager/issues/546
     title: "wta deletes only what it re-judged, and recoverably: compare-and-swap acts, no self-confirming remotes, gitlinks judged, lock before create, trash"
-    status: planned
+    status: merged
+    merged: "6c4b187f (PR #549)"
     role: implementation
     schedule_revision: 11
     wave: 19
