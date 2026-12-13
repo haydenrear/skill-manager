@@ -20,10 +20,19 @@ path with its content.
 
 Refs are read from the files, not with ``git for-each-ref``: for-each-ref skips a ref it
 cannot read with a warning and exit 0, which is MAN3-1 itself.
+
+The trash (MRC-45). The engine renames what it deletes into ``<trash-root>/<op-id>/`` and
+moves refs to ``refs/wta-trash/<op-id>/``. A trash ref is not a name (kind ``trash``: it
+never makes a commit look named), and a repository inside a trash entry is not one of the
+world's repositories. Everything they reach is RECOVERABLE: ``lost()`` does not count it, and
+``recoverable()`` returns it so the machine can run ``wta trash restore`` and check the
+restore returns it (an operator file is recoverable when the trash holds it, byte for byte,
+under the directory it was moved with).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -73,6 +82,12 @@ class Snapshot:
     records: dict[tuple[str, str], str | None] = field(default_factory=dict)
     #: the published remotes' git dirs
     remotes: set[str] = field(default_factory=set)
+    #: MRC-45: commits a trash entry (a trash ref, a trashed repository or registration) reaches
+    recoverable: set[str] = field(default_factory=set)
+    #: MRC-45: files a trash entry holds: original path -> where it is now
+    trash_files: dict[str, str] = field(default_factory=dict)
+    #: MRC-45: trash entries present: (trash root, op id)
+    trash_ops: set[tuple[str, str]] = field(default_factory=set)
 
     def holders(self, sha: str, repo: str | None = None) -> list[Root]:
         out = []
@@ -104,12 +119,24 @@ def _read(p: Path) -> str | None:
         return None
 
 
+def is_trash_root(p: Path) -> bool:
+    """A directory holding wta trash entries (``<op-id>/manifest.json``)."""
+    if p.name not in ("trash", ".wta-trash") or not p.is_dir():
+        return False
+    try:
+        return any((c / "manifest.json").is_file() for c in p.iterdir())
+    except OSError:
+        return False
+
+
 def _git_dirs(world: World) -> list[Path]:
     """Every repository's git directory under the world: each ``.git`` directory and each
-    bare remote. Linked worktrees share their primary's, so they are not separate."""
+    bare remote. Linked worktrees share their primary's, so they are not separate. A trash
+    root is not walked (trash_entries reads it)."""
     out: list[Path] = []
     live = world.live
     for dirpath, dirnames, _ in os.walk(live):
+        dirnames[:] = [d for d in dirnames if not is_trash_root(Path(dirpath) / d)]
         if ".git" in dirnames and os.path.isdir(os.path.join(dirpath, ".git")):
             out.append(Path(dirpath) / ".git")
         if dirpath.endswith(".git") and os.path.isfile(os.path.join(dirpath, "HEAD")) \
@@ -159,7 +186,7 @@ def view_repo(world: World, gitdir: Path) -> RepoView:
     for name, sha in refs.items():
         if any(r.name == name and r.damaged for r in view.roots):
             continue
-        kind = "stash" if name == "refs/stash" else "ref"
+        kind = "trash" if name.startswith("refs/wta-trash/") else "stash" if name == "refs/stash" else "ref"
         view.roots.append(Root(g, kind, name, sha))
     # HEADs: the primary's and every registered worktree's.
     heads = [("main", gitdir / "HEAD", str(gitdir.parent))]
@@ -193,6 +220,8 @@ def view_repo(world: World, gitdir: Path) -> RepoView:
             for f in filenames:
                 p = Path(dirpath) / f
                 rel = str(p.relative_to(ld))
+                if rel.startswith("refs/wta-trash/"):
+                    continue
                 text = _read(p) or ""
                 for line in text.splitlines():
                     parts = line.split(" ", 2)
@@ -253,17 +282,90 @@ def records(world: World) -> dict[tuple[str, str], str | None]:
     return out
 
 
+def _git_env(world: World) -> dict[str, str]:
+    return {"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": str(world.sb.root / "gitconfig"), "HOME": str(world.sb.root / "fakehome")}
+
+
+def trash_roots(world: World, gitdirs: list[Path]) -> list[Path]:
+    out = []
+    for dirpath, dirnames, _ in os.walk(world.live):
+        for d in list(dirnames):
+            if is_trash_root(Path(dirpath) / d):
+                out.append(Path(dirpath) / d)
+        dirnames[:] = [d for d in dirnames if d != ".git" and not is_trash_root(Path(dirpath) / d)
+                       and d not in ("node_modules", ".venv")]
+    for g in gitdirs:
+        if is_trash_root(g / "wta" / "trash"):
+            out.append(g / "wta" / "trash")
+    return sorted(set(out))
+
+
+def trash_entries(world: World, gitdirs: list[Path]) -> tuple[set[str], dict[str, str], set[tuple[str, str]]]:
+    """(commits every trash entry reaches, operator-file candidates it holds, the entries)."""
+    commits: set[str] = set()
+    files: dict[str, str] = {}
+    ops: set[tuple[str, str]] = set()
+    for root in trash_roots(world, gitdirs):
+        for op in sorted(root.iterdir()):
+            m = op / "manifest.json"
+            try:
+                doc = json.loads(m.read_text())
+            except (OSError, ValueError):
+                continue
+            ops.add((str(root), op.name))
+            for it in doc.get("items") or []:
+                if it.get("kind") != "dir":
+                    continue
+                t = op / it["to"]
+                if not t.exists():
+                    continue
+                orig = Path(it["from"])
+                for dirpath, dirnames, filenames in os.walk(t):
+                    d = Path(dirpath)
+                    for f in filenames:
+                        files[str(orig / (d / f).relative_to(t))] = str(d / f)
+                    if (d / "HEAD").is_file() and (d / "objects").is_dir():  # a trashed repository
+                        v = view_repo(world, d)
+                        commits |= closure(v.parents, [r.sha for r in v.roots])
+                # A trashed worktree registration: its HEAD, HEAD reflog and per-worktree refs
+                # name commits in the store it came from.
+                if (t / "HEAD").is_file() and (t / "gitdir").is_file():
+                    store = orig.parent.parent
+                    shas = set()
+                    head = _read(t / "HEAD") or ""
+                    if SHA.match(head):
+                        shas.add(head)
+                    for dirpath, _, filenames in os.walk(t / "logs"):
+                        for f in filenames:
+                            for line in (_read(Path(dirpath) / f) or "").splitlines():
+                                shas |= {x for x in line.split(" ", 2)[:2] if SHA.match(x) and x != ZERO}
+                    for name, p in _loose_refs(t):
+                        c = _read(p)
+                        if c and SHA.match(c):
+                            shas.add(c)
+                    if shas and store.is_dir():
+                        r = subprocess.run(["git", "--git-dir", str(store), "rev-list", "--ignore-missing", "--stdin"],
+                                           input="\n".join(sorted(shas)) + "\n", capture_output=True, text=True,
+                                           env=_git_env(world))
+                        commits |= set(r.stdout.split())
+    return commits, files, ops
+
+
 def snapshot(world: World) -> Snapshot:
-    repos = {str(g): view_repo(world, g) for g in _git_dirs(world)}
+    gitdirs = _git_dirs(world)
+    repos = {str(g): view_repo(world, g) for g in gitdirs}
     named: set[str] = set()
     reachable: set[str] = set()
     named_in: dict[str, set[str]] = {}
     reachable_in: dict[str, set[str]] = {}
     published: set[str] = set()
     remotes: set[str] = set()
+    recoverable, trash_files, trash_ops = trash_entries(world, gitdirs)
     for g, v in repos.items():
-        n = closure(v.parents, [r.sha for r in v.roots if r.kind != "reflog"])
-        r = n | closure(v.parents, [r.sha for r in v.roots])
+        n = closure(v.parents, [r.sha for r in v.roots if r.kind not in ("reflog", "trash")])
+        r = n | closure(v.parents, [r.sha for r in v.roots if r.kind != "trash"])
+        recoverable |= closure(v.parents, [r.sha for r in v.roots if r.kind == "trash"])
         named_in[g], reachable_in[g] = n, r
         named |= n
         reachable |= r
@@ -271,7 +373,7 @@ def snapshot(world: World) -> Snapshot:
             published |= n
             remotes.add(g)
     return Snapshot(repos, named, reachable, operator_files(world), named_in, reachable_in,
-                    published, records(world), remotes)
+                    published, records(world), remotes, recoverable, trash_files, trash_ops)
 
 
 @dataclass
@@ -292,7 +394,7 @@ def _relocated(before: Snapshot, after: Snapshot, repo: str) -> set[str]:
     return out
 
 
-def lost(before: Snapshot, after: Snapshot) -> list[Loss]:
+def _candidates(before: Snapshot, after: Snapshot) -> list[Loss]:
     out: list[Loss] = []
     for g in sorted(before.repos):
         if g in before.remotes:
@@ -309,4 +411,38 @@ def lost(before: Snapshot, after: Snapshot) -> list[Loss]:
     for path, content in before.files.items():
         if path not in after.files:
             out.append(Loss("file", path, [], "changed" if Path(path).exists() else "missing"))
+    return out
+
+
+def _in_trash(after: Snapshot, loss: Loss, before: Snapshot) -> bool:
+    if loss.kind == "commit":
+        return loss.item in after.recoverable
+    where = after.trash_files.get(loss.item)
+    try:
+        return where is not None and Path(where).read_text() == before.files.get(loss.item)
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def lost(before: Snapshot, after: Snapshot) -> list[Loss]:
+    """Everything reachable before and neither reachable nor recoverable from the trash after."""
+    return [x for x in _candidates(before, after) if not _in_trash(after, x, before)]
+
+
+def recoverable(before: Snapshot, after: Snapshot) -> list[Loss]:
+    """MRC-45: what the operation took that only the trash still holds (not counted as lost;
+    the machine restores it and checks the restore returns it)."""
+    return [x for x in _candidates(before, after) if _in_trash(after, x, before)]
+
+
+def returned(before: Snapshot, restored: Snapshot, items: list[Loss]) -> list[Loss]:
+    """Those of ``items`` a restore did NOT bring back to where they were."""
+    out = []
+    for x in items:
+        if x.kind == "commit":
+            ok = (x.item in restored.reachable_in.get(x.repo, set()) or x.item in restored.published)
+        else:
+            ok = restored.files.get(x.item) == before.files.get(x.item)
+        if not ok:
+            out.append(x)
     return out

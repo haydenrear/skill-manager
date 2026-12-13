@@ -1,0 +1,40 @@
+        doc = run(["list", "--store", str(w.store)])
+>       assert doc["result"]["journal"]["verb"] == "remove", doc
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'journal'
+
+wta/tests/test_trash.py:220: KeyError
+=========================== short test summary info ============================
+FAILED wta/tests/test_catalog.py::test_the_client_section_names_the_six_client_cases_with_exit_21
+FAILED wta/tests/test_catalog.py::test_mrc45_cases_are_in_the_catalog - KeyEr...
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e1_a_remote_inside_what_is_judged_confirms_nothing[store]
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e1_a_remote_inside_what_is_judged_confirms_nothing[checkout]
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e1_a_file_url_into_the_home_confirms_nothing
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e2_close_out_refuses_a_file_and_commit_written_while_it_judged
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e2_release_refuses_a_commit_made_while_it_judged
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e2_release_of_the_last_home_refuses_a_ref_made_while_it_judged
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e3_a_repo_at_a_gitlink_path_is_judged[close-out-no-gitmodules]
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e3_a_repo_at_a_gitlink_path_is_judged[close-out-uninitialised]
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e3_a_repo_at_a_gitlink_path_is_judged[remove-no-gitmodules]
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e3_a_repo_at_a_gitlink_path_is_judged[remove-uninitialised]
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e4_a_failed_create_never_removes_a_store_another_process_filled
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e5_a_stray_swap_dir_never_drops_a_registration_unjudged
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e6_a_relative_journal_never_replays_against_another_cwd
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e6_the_journal_records_absolute_paths
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e7_move_detect_repair_refuses_a_locked_registration
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e8_relink_verifies_the_registration_names_the_new_directory
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e9_a_remote_name_is_never_an_option
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e9_a_finished_close_out_journal_never_wedges_the_store
+FAILED wta/tests/test_regression_step2b.py::test_regression_r2b_e9_an_unfinishable_journal_can_be_abandoned
+FAILED wta/tests/test_trash.py::test_trash_remove_moves_the_checkout_and_its_registration_and_restore_returns_them
+FAILED wta/tests/test_trash.py::test_trash_release_moves_namespace_refs_and_restore_puts_them_back
+FAILED wta/tests/test_trash.py::test_trash_release_of_the_last_home_moves_the_store_and_restore_returns_it
+FAILED wta/tests/test_trash.py::test_trash_close_out_moves_the_home_outside_itself_and_restore_returns_it
+FAILED wta/tests/test_trash.py::test_trash_prune_moves_the_registration - Ass...
+FAILED wta/tests/test_trash.py::test_trash_restore_refuses_an_occupied_path
+FAILED wta/tests/test_trash.py::test_trash_a_rename_across_devices_refuses_and_changes_nothing
+FAILED wta/tests/test_trash.py::test_trash_refs_are_never_custody - Assertion...
+FAILED wta/tests/test_trash.py::test_trash_prune_trash_deletes_only_what_is_older_than_asked
+FAILED wta/tests/test_trash.py::test_trash_offline_check_asks_no_remote_and_counts_unconfirmed_as_at_risk
+FAILED wta/tests/test_trash.py::test_trash_list_reports_a_pending_journal - K...
+32 failed, 19 passed, 119 deselected in 48.01s

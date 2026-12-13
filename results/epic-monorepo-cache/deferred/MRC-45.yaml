@@ -1,0 +1,40 @@
+findings:
+  - id: DEF-MRC45-001
+    severity: low
+    kind: model-catalog-gap
+    disposition: recorded for the epic agent (specs/ is the epic agent's)
+    owner: epic agent
+    summary: "The catalog gains WTA-CHANGED-DURING-OP, WTA-TRASH-CROSS-DEVICE, WTA-TRASH-RESTORE-BLOCKED and a client: section (SKM-WTA-*); specs/program_model does not name them."
+    detail: >
+      Compare-and-swap acts refuse WTA-CHANGED-DURING-OP; the trash adds two refusals and two operations
+      (`trash`, `journal`). The model's NoSilentLoss should count trash-recoverable work as not lost (the
+      property oracle now does) and gain the CAS refusal. The client section is generated for Python
+      (wta.cases.ClientCase) and Java (WtaCase.ClientCase) and is not a model concern.
+    reproduction: "uv run --project wta python wta/tools/gen_catalog.py --check -> 58 cases, 6 client cases"
+    action: Align the model's case list at the step boundary.
+  - id: DEF-MRC45-002
+    severity: low
+    kind: residue
+    disposition: deferred
+    owner: epic agent
+    summary: "A creator killed mid-creation leaves `<store-root>/.<name>.wta-creating-<pid>-<hex>`; nothing sweeps it."
+    detail: >
+      Stores are now built in a private, locked directory and renamed into place (R2B-E4). A creator that is
+      SIGKILLed before the rename leaves that directory; it holds only fetched objects (never a home's work: no
+      worktree is added before the rename), so no data is at risk, but it takes space until removed by hand.
+      `wta prune --trash` could sweep stale creating dirs whose pid is gone.
+    reproduction: "kill -9 a `wta add --store-root R --url U` during its fetch; ls -a R"
+    action: Sweep stale creating dirs in `prune --trash` (or a doctor verb).
+  - id: DEF-MRC45-003
+    severity: low
+    kind: design-note
+    disposition: deferred
+    owner: epic agent
+    summary: "A non-bare store's trash lives inside its git dir (`<git-dir>/wta/trash`), so deleting that repository deletes its trash."
+    detail: >
+      The trash root must be on the same device as what moves into it (a rename, never copy-then-delete), so a
+      non-bare store's trash sits in its own git dir. Removing such a store moves it last, into the trash root
+      of its parent store-root only when bare; for a non-bare store the operator's own `rm -rf` is outside wta.
+      close-out picks the first store outside the home or `<home's parent>/.wta-trash`; `--trash-root` overrides.
+    reproduction: "wta list --store <non-bare>; wta remove ...; ls <non-bare>/.git/wta/trash"
+    action: Decide whether skill-manager homes always pass --trash-root (MRC-34..37 callers).

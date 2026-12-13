@@ -49,7 +49,7 @@
 (* changes it. Between them other engine runs and user steps may          *)
 (* interleave (pend names the release in flight).                         *)
 (*                                                                         *)
-(* Eleven design switches. The first value is the engine; the second is    *)
+(* Fourteen design switches. The first value is the engine; the second is    *)
 (* the design that shipped and lost work (MAN3, see                        *)
 (* results/epic-monorepo-cache/manual-acceptance-3/; for BranchScope,      *)
 (* MRC-28's results/epic-monorepo-cache/baseline/wta-pbt/; for the last    *)
@@ -77,12 +77,22 @@
 (*   CloseOutJudges ALL_GITDIRS | REGISTERED E1 close-out deletes a git    *)
 (*                                    dir in the home it has no            *)
 (*                                    registration for, unjudged           *)
+(*   ActRejudges   YES     | NO       R2B-E2 under the lock, the act does *)
+(*                                    not judge again what a user's git   *)
+(*                                    changed since the read (5066c2e0)   *)
+(*   RemoteTrust   OUTSIDE | ANY      R2B-E1 a remote whose URL is the    *)
+(*                                    store itself confirms every commit  *)
+(*                                    the store names (5066c2e0)          *)
+(*   GitlinkJudged YES     | NO       R2B-E3 close-out never judges a repo *)
+(*                                    nested at a gitlink path (5066c2e0)  *)
 (*   AdoptReplaces CHECKED | BLIND    E3 adopting a clone at a registered  *)
 (*                                    path drops that registration's HEAD  *)
 (*                                    and HEAD reflog unjudged             *)
 (*                                                                         *)
 (* Since MRC-42 (#545, 00714eac) the merged engine takes the first value *)
-(* of every switch; the second stays as the regression it must not regain.*)
+(* of every switch but ActRejudges, RemoteTrust and GitlinkJudged,     *)
+(* which MRC-45 owes;                                                    *)
+(* the second value stays as the regression it must not regain.        *)
 (*                                                                         *)
 (* Case names are ids from wta/catalog/cases.yaml (MRC-26, #515; MRC-30   *)
 (* added WTA-NOT-INSTALLED; MRC-42 added WTA-WT-UNACCOUNTED, which the    *)
@@ -108,6 +118,9 @@ CONSTANTS
   PublishedBy,    \* "REMOTE"  | "TRACKING_REF"
   CloseOutJudges, \* "ALL_GITDIRS" | "REGISTERED"
   AdoptReplaces,  \* "CHECKED" | "BLIND"
+  ActRejudges,    \* "YES"     | "NO"
+  RemoteTrust,    \* "OUTSIDE" | "ANY"
+  GitlinkJudged,  \* "YES"     | "NO"
   TrackOp         \* BOOLEAN: record the operation's name in `last` (probes
                   \* only; FALSE keeps it out of the state space)
 
@@ -122,6 +135,9 @@ ASSUME LockScope \in {"READ_AND_ACT", "ACT_ONLY"}
 ASSUME PublishedBy \in {"REMOTE", "TRACKING_REF"}
 ASSUME CloseOutJudges \in {"ALL_GITDIRS", "REGISTERED"}
 ASSUME AdoptReplaces \in {"CHECKED", "BLIND"}
+ASSUME ActRejudges \in {"YES", "NO"}
+ASSUME RemoteTrust \in {"OUTSIDE", "ANY"}
+ASSUME GitlinkJudged \in {"YES", "NO"}
 ASSUME TrackOp \in BOOLEAN
 ASSUME MaxCommit \in Nat /\ MaxCommit >= 2
 ASSUME UserBudget \in Nat
@@ -162,7 +178,7 @@ CatalogCases ==
            "WTA-OP-INTERRUPTED",            \* (warning) an interrupted operation was resumed
            "WTA-NOT-INSTALLED",             \* no record; under RecordRead = "ABSENT" also a corrupt one (MAN3-3)
            "WTA-STORE-BUSY",                \* (error) another engine run holds the store lock (E2)
-           "WTA-WORK-NESTED-REPO",          \* a repository nested inside a checkout (not modelled)
+           "WTA-WORK-NESTED-REPO",          \* a repo nested in a checkout (R2B-E3 gitlink)
            "WTA-WT-UNACCOUNTED" }           \* a git dir in the home nothing registers (E1, MRC-42)
 \* Ids the catalog lacks. Empty since MRC-30 (#535) catalogued WTA-NOT-INSTALLED.
 UncatalogedCases == {}
@@ -183,9 +199,12 @@ HomeState ==
     dirty: BOOLEAN,                      \* tracked files modified in the checkout
     tfiles: SUBSET Files,                \* untracked, inside the checkout
     hfiles: SUBSET Files,                \* elsewhere in the home
-    alien: BOOLEAN,                      \* E1: the home holds a checkout the store has no
-                                         \* registration for (a worktree moved in, a
-                                         \* --separate-git-dir clone), with work in it
+    alien: {"none", "dir", "gitlink"},   \* E1 "dir": the home holds a checkout the store
+                                         \* has no registration for (a worktree moved in,
+                                         \* a --separate-git-dir clone), with work in it.
+                                         \* R2B-E3 "gitlink": a repo nested at a gitlink
+                                         \* path inside the checkout, with a private
+                                         \* branch, that no .gitmodules entry initialises
     clone: BOOLEAN ]                     \* E3: a full clone (own .git dir, re-cloned from
                                          \* the remote) sits at the checkout's path
 
@@ -203,13 +222,14 @@ VARIABLES
             \* the store". Under READ_AND_ACT it holds the store lock.
   remote,   \* commits published (tips; their ancestors are published too)
   tracking, \* E4: commits named by a local refs/remotes/* ref in the store
+  selfrem,  \* R2B-E1: the store has a remote whose URL resolves to itself
   parent,   \* commit graph
   next,     \* next fresh commit id
   budget,   \* user steps left
   last      \* outcome of the last step: [outcome, case, lost, op]
 
-vars == <<hs, store, fix, stash, journal, pend, remote, tracking, parent, next,
-          budget, last>>
+vars == <<hs, store, fix, stash, journal, pend, remote, tracking, selfrem, parent,
+          next, budget, last>>
 
 -----------------------------------------------------------------------------
 (* Reachability: the truth, which no check sees whole.                     *)
@@ -242,7 +262,7 @@ FilesIn(S) == UNION {TreeFiles(S.hs[g]) \cup HomeFiles(S.hs[g]) : g \in Homes}
 \* Homes whose checkout holds uncommitted edits.
 DirtyIn(S) == {g \in Homes : S.hs[g].dirty /\ S.hs[g].wt \in {"here", "moved"}}
 \* Homes holding an unregistered checkout with work in it (E1).
-AlienIn(S) == {g \in Homes : S.hs[g].live /\ S.hs[g].alien}
+AlienIn(S) == {g \in Homes : S.hs[g].live /\ S.hs[g].alien # "none"}
 
 \* What a successful step from Now to T actually lost.
 TrueLoss(T) ==
@@ -280,9 +300,18 @@ PStoreTips == stash \cup tracking \cup (IF BranchScope = "ALL" THEN {fix} ELSE {
 \* refs/remotes ref names them. The engine asks the remote (Published, which
 \* NamedIn(T) already keeps); the shipped custody.py took every refs/remotes
 \* ref as the remote's word.
-PSurvives == IF PublishedBy = "TRACKING_REF" THEN AncOf(tracking) ELSE {}
+PSurvives == (IF PublishedBy = "TRACKING_REF" THEN AncOf(tracking) ELSE {})
+  \* R2B-E1: ls-remote against a remote that is the store itself advertises
+  \* every ref the store holds, so under ANY each named commit "is published".
+  \* OUTSIDE: a remote resolving into what the operation removes confirms
+  \* nothing.
+  \cup (IF RemoteTrust = "ANY" /\ selfrem /\ store THEN NamedIn(Now) ELSE {})
 \* E1: unregistered checkouts the close-out walk judges.
-PAlienNow == IF CloseOutJudges = "ALL_GITDIRS" THEN AlienIn(Now) ELSE {}
+PAlienNow == {g \in AlienIn(Now) :
+               \/ hs[g].alien = "dir" /\ CloseOutJudges = "ALL_GITDIRS"
+               \* R2B-E3: the walk stops at the checkout's .git and custody skips
+               \* an uninitialised submodule, so a gitlink repo is unseen under NO.
+               \/ hs[g].alien = "gitlink" /\ GitlinkJudged = "YES"}
 
 PNamed == Published \cup
   (IF store THEN AncOf(UNION {PNamedTips(hs[g]) : g \in Homes} \cup PStoreTips)
@@ -310,7 +339,8 @@ PDetachedHeld == AncOf(UNION {IF Sees(hs[g]) /\ hs[g].reg THEN {hs[g].detached} 
 \* The catalog case a perceived loss names. A commit held several ways names
 \* the first that applies: stash, then detached HEAD, then a branch.
 CaseFor(l) ==
-  IF l.alien # {} THEN "WTA-WT-UNACCOUNTED"
+  IF \E g \in l.alien : hs[g].alien = "gitlink" THEN "WTA-WORK-NESTED-REPO"
+  ELSE IF l.alien # {} THEN "WTA-WT-UNACCOUNTED"
   ELSE IF l.files \cap PTreeFilesNow # {} THEN "WTA-WORK-UNTRACKED-FILE"
   ELSE IF l.work # {} THEN "WTA-WORK-UNCOMMITTED"
   ELSE IF l.files # {} THEN "WTA-HOME-OPERATOR-FILE"
@@ -342,13 +372,14 @@ Outcome(o, c, l, op) ==
 \* operation but release's read and act, which set it themselves.
 Refuse(c, op) ==
   /\ last' = Outcome("refused", c, NoLoss, op)
-  /\ UNCHANGED <<hs, store, fix, stash, journal, remote, tracking, parent, next,
+  /\ UNCHANGED <<hs, store, fix, stash, journal, remote, tracking, selfrem, parent, next,
                  budget>>
 
 \* Move to T, leaving journal j; c is "" or a warning case.
 Goto(T, j, c, op) ==
   /\ hs' = T.hs /\ store' = T.store /\ fix' = T.fix /\ stash' = T.stash
   /\ tracking' = T.tracking
+  /\ selfrem' = (selfrem /\ T.store)
   /\ journal' = j
   /\ last' = Outcome("ok", c, TrueLoss(T), op)
   /\ UNCHANGED <<remote, parent, next, budget>>
@@ -554,7 +585,7 @@ WtaPublish(h) ==
   /\ remote' = remote \cup {x.ref["main"]}
   /\ hs' = IF x.rec = "ok" THEN [hs EXCEPT ![h].base = x.ref["main"]] ELSE hs
   /\ last' = Outcome("ok", "", NoLoss, "publish")
-  /\ UNCHANGED <<store, fix, stash, journal, tracking, parent, next, budget>>
+  /\ UNCHANGED <<store, fix, stash, journal, tracking, selfrem, parent, next, budget>>
 
 \* @command wta release  (uninstall / repo release)
 \* E2: a read step and an act step. The read judges the whole release in
@@ -572,12 +603,14 @@ WtaReleaseRead(h) ==
           THEN Refuse(CaseFor(PerceivedLoss(G)), "release") /\ UNCHANGED pend
      ELSE /\ pend' = [home |-> h, keep |-> KeepsStore(h)]
           /\ last' = Outcome("read", "", NoLoss, "release")
-          /\ UNCHANGED <<hs, store, fix, stash, journal, remote, tracking,
+          /\ UNCHANGED <<hs, store, fix, stash, journal, remote, tracking, selfrem,
                          parent, next, budget>>
 
 \* What the act does in the state it finds. READ_AND_ACT: the lock was held
-\* since the read and the act judges again under it (user git steps do not
-\* take wta's lock). ACT_ONLY (shipped, ops.py:431->434): it acts on the
+\* since the read, and under ActRejudges = "YES" the act judges again under
+\* it (user git steps do not take wta's lock). ActRejudges = "NO" (5066c2e0,
+\* step-2b review R2B-E2): the lock keeps other wta runs out, but the act
+\* applies the read's plan, so a user commit in the gap is lost. ACT_ONLY (shipped, ops.py:431->434): it acts on the
 \* read's answers -- the snapshot load() took before store_lock -- without
 \* looking again. Either way git's own `worktree remove` still refuses a
 \* checkout that moved or vanished meanwhile (ReleaseRefusal).
@@ -589,7 +622,7 @@ WtaReleaseAct(h) ==
   /\ pend.home = h /\ Idle /\ store
   /\ pend' = NoPend
   /\ IF ReleaseRefusal(x) # "" THEN Refuse(ReleaseRefusal(x), "release-act")
-     ELSE IF LockScope = "READ_AND_ACT"
+     ELSE IF LockScope = "READ_AND_ACT" /\ ActRejudges = "YES"
      THEN LET G == ReleasePost(h) IN Gated(G, WithSiblingPrune(G), "release-act")
      ELSE Apply(WithSiblingPrune(ActPlan(h)), "release-act")
 
@@ -599,7 +632,7 @@ WtaReleaseActInterrupted(h) ==
   LET x == hs[h] IN
   /\ pend.home = h /\ Idle /\ store /\ ReleaseRefusal(x) = ""
   /\ pend' = NoPend
-  /\ IF LockScope = "READ_AND_ACT"
+  /\ IF LockScope = "READ_AND_ACT" /\ ActRejudges = "YES"
      THEN /\ ~KeepsStore(h)
           /\ GatedTo(ReleasePost(h), WithSiblingPrune(InStore(ReleaseStep1(h))), h,
                      "release-act")
@@ -636,13 +669,13 @@ WtaCloseOut(h) ==
      THEN \* No repository is seen in this home: delete the directory only.
           LET y == [x EXCEPT !.live = FALSE, !.hfiles = {}, !.tfiles = {},
                              !.rec = "none", !.dirty = FALSE,
-                             !.alien = FALSE, !.clone = FALSE,
+                             !.alien = "none", !.clone = FALSE,
                              !.wt = IF x.wt = "none" THEN "none" ELSE "gone"]
               T == InStore([hs EXCEPT ![h] = y])
           IN Gated(T, T, "close-out")
      ELSE LET R == ReleasePost(h)
               G == [R EXCEPT !.hs[h].live = FALSE, !.hs[h].hfiles = {},
-                             !.hs[h].alien = FALSE, !.hs[h].clone = FALSE]
+                             !.hs[h].alien = "none", !.hs[h].clone = FALSE]
           IN Gated(G, WithSiblingPrune(G), "close-out")
 
 -----------------------------------------------------------------------------
@@ -677,7 +710,7 @@ UserCommit(h) ==
         ELSE [x EXCEPT !.ref = [x.ref EXCEPT !["main"] = Fresh],
                        !.rlog = @ \cup {Fresh}, !.hlog = @ \cup {Fresh},
                        !.dirty = FALSE]])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote>>
 
 \* git checkout --detach && git commit
 UserCommitDetached(h) ==
@@ -685,7 +718,7 @@ UserCommitDetached(h) ==
   /\ CanCommit(x) /\ x.detached = NoCommit
   /\ NewCommit(Head(x))
   /\ UserStep([hs EXCEPT ![h].detached = Fresh, ![h].hlog = @ \cup {Fresh}])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote>>
 
 \* a commit onto the side branch without touching HEAD (plumbing, or
 \* another worktree): only side's reflog records it
@@ -695,7 +728,7 @@ UserCommitSide(h) ==
   /\ NewCommit(x.ref["main"])
   /\ UserStep([hs EXCEPT ![h].ref = [x.ref EXCEPT !["side"] = Fresh],
                          ![h].rlog = @ \cup {Fresh}])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote>>
 
 \* A2: `git switch -c fix && git commit && git switch -` in h's checkout (or
 \* `git switch fix` when another checkout made it): a branch outside every
@@ -707,21 +740,21 @@ UserCommitOwnBranch(h) ==
   /\ NewCommit(IF fix # NoCommit THEN fix ELSE Head(x))
   /\ fix' = Fresh
   /\ UserStep([hs EXCEPT ![h].hlog = @ \cup {Fresh}])
-  /\ UNCHANGED <<store, tracking, stash, remote>>
+  /\ UNCHANGED <<store, tracking, selfrem, stash, remote>>
 
 \* git branch -f side side~1
 UserResetSide(h) ==
   LET x == hs[h] IN
   /\ store /\ x.ref["side"] # NoCommit /\ "side" \notin x.bad
   /\ UserStep([hs EXCEPT ![h].ref = [x.ref EXCEPT !["side"] = parent[x.ref["side"]]]])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* edit a tracked file and leave it uncommitted
 UserEdit(h) ==
   LET x == hs[h] IN
   /\ x.wt \in {"here", "moved"} /\ ~x.dirty
   /\ UserStep([hs EXCEPT ![h].dirty = TRUE])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* git stash: the edits become a stash commit on the store's one refs/stash
 UserStash(h) ==
@@ -730,27 +763,27 @@ UserStash(h) ==
   /\ NewCommit(Head(x))
   /\ stash' = stash \cup {Fresh}
   /\ UserStep([hs EXCEPT ![h].dirty = FALSE])
-  /\ UNCHANGED <<store, tracking, fix, remote>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, remote>>
 
 \* reflogs expire (gc.reflogExpire)
 UserExpireReflogs(h) ==
   LET x == hs[h] IN
   /\ store /\ (x.rlog # {} \/ x.hlog # {})
   /\ UserStep([hs EXCEPT ![h].rlog = {}, ![h].hlog = {}])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* chmod 000 .git/refs/heads/home/<h>/<r>, or garbage in the file
 UserCorruptRef(h, r) ==
   LET x == hs[h] IN
   /\ store /\ x.ref[r] # NoCommit /\ r \notin x.bad
   /\ UserStep([hs EXCEPT ![h].bad = @ \cup {r}])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* truncate installed/<repo>.json
 UserCorruptRecord(h) ==
   /\ hs[h].rec = "ok"
   /\ UserStep([hs EXCEPT ![h].rec = "corrupt"])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 UserDropFile(h, f, where) ==
   LET x == hs[h] IN
@@ -760,19 +793,19 @@ UserDropFile(h, f, where) ==
           /\ UserStep([hs EXCEPT ![h].tfiles = @ \cup {f}])
      ELSE /\ x.live
           /\ UserStep([hs EXCEPT ![h].hfiles = @ \cup {f}])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* @command (user) mv <home> <elsewhere> -- outside the engine
 WtaMove(h) ==
   /\ hs[h].wt = "here"
   /\ UserStep([hs EXCEPT ![h].wt = "moved"])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* rm -rf <checkout>
 UserDeleteCheckout(h) ==
   /\ hs[h].wt \in {"here", "moved"}
   /\ UserStep([hs EXCEPT ![h].wt = "gone", ![h].tfiles = {}, ![h].dirty = FALSE])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* E4: `git update-ref refs/remotes/origin/wip HEAD` (or any local write of a
 \* remote-tracking ref) on a commit the remote does not have.
@@ -782,15 +815,30 @@ UserWriteTrackingRef(h) ==
   /\ \E c \in NamedTips(x) \ ({NoCommit} \cup Published \cup tracking) :
        tracking' = tracking \cup {c}
   /\ UserStep(hs)
-  /\ UNCHANGED <<store, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, fix, stash, remote, selfrem, parent, next>>
+
+\* R2B-E1: `git remote add mirror <store>` -- a remote at a local path that
+\* is the store itself (or anything inside what an operation removes).
+UserAddSelfRemote ==
+  /\ store /\ ~selfrem
+  /\ selfrem' = TRUE
+  /\ UserStep(hs)
+  /\ UNCHANGED <<store, fix, stash, remote, tracking, parent, next>>
 
 \* E1: `mv outside/wt <home>/wt` (a worktree registered at another path), or
 \* `git clone --separate-git-dir`, into the home, and work left in it
 \* (an untracked file, an edit). The store has no registration for it here.
 UserMoveInCheckout(h) ==
-  /\ hs[h].live /\ ~hs[h].alien
-  /\ UserStep([hs EXCEPT ![h].alien = TRUE])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ hs[h].live /\ hs[h].alien = "none"
+  /\ UserStep([hs EXCEPT ![h].alien = "dir"])
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
+
+\* R2B-E3: a repo cloned at a gitlink path inside the checkout (no
+\* .gitmodules, or a submodule never `init`ed), with a private branch.
+UserNestGitlink(h) ==
+  /\ hs[h].live /\ hs[h].alien = "none" /\ hs[h].wt = "here" /\ hs[h].reg
+  /\ UserStep([hs EXCEPT ![h].alien = "gitlink"])
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* E3: `git clone <url> <checkout>` where h's deleted checkout was: a full
 \* clone at a registered path. (Only at a path still registered: a clone at
@@ -799,13 +847,13 @@ UserReclone(h) ==
   LET x == hs[h] IN
   /\ x.live /\ x.wt = "gone" /\ x.reg /\ ~x.clone
   /\ UserStep([hs EXCEPT ![h].clone = TRUE])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 \* git worktree lock
 UserLock(h) ==
   /\ hs[h].reg /\ ~hs[h].locked
   /\ UserStep([hs EXCEPT ![h].locked = TRUE])
-  /\ UNCHANGED <<store, tracking, fix, stash, remote, parent, next>>
+  /\ UNCHANGED <<store, tracking, selfrem, fix, stash, remote, parent, next>>
 
 -----------------------------------------------------------------------------
 
@@ -815,7 +863,7 @@ Init ==
               reg |-> FALSE, locked |-> FALSE,
               ref |-> [r \in Refs |-> NoCommit], bad |-> {}, rlog |-> {},
               detached |-> NoCommit, hlog |-> {}, dirty |-> FALSE,
-              tfiles |-> {}, hfiles |-> {}, alien |-> FALSE, clone |-> FALSE]]
+              tfiles |-> {}, hfiles |-> {}, alien |-> "none", clone |-> FALSE]]
   /\ store = TRUE
   /\ fix = NoCommit
   /\ stash = {}
@@ -823,6 +871,7 @@ Init ==
   /\ pend = NoPend
   /\ remote = {TipB}
   /\ tracking = {}
+  /\ selfrem = FALSE
   /\ parent = [c \in Commits |-> IF c = TipB THEN PinA ELSE NoCommit]
   /\ next = 3
   /\ budget = UserBudget
@@ -849,6 +898,8 @@ UserNext ==
     \/ \E f \in Files, w \in {"tree", "home"} : UserDropFile(h, f, w)
     \/ WtaMove(h) \/ UserDeleteCheckout(h) \/ UserLock(h)
     \/ UserWriteTrackingRef(h) \/ UserMoveInCheckout(h) \/ UserReclone(h)
+    \/ UserNestGitlink(h)
+  \/ UserAddSelfRemote
 
 Next == EngineNext \/ UserNext
 
@@ -869,6 +920,7 @@ TypeOK ==
   /\ pend \in {NoPend} \cup [home: Homes, keep: BOOLEAN]
   /\ remote \subseteq Commits
   /\ tracking \subseteq Commits
+  /\ selfrem \in BOOLEAN
   /\ parent \in [Commits -> CommitOrNone]
   /\ next \in 3..(MaxCommit + 1)
   /\ budget \in 0..UserBudget
@@ -952,6 +1004,8 @@ ProbeNeverRefusesTracked     == ~(Refused("WTA-WORK-UNPUSHED-BRANCH") /\ fix = N
                                        hs[g].ref[r] \in Published \cup {NoCommit})
 \* E1: close-out refuses an unregistered checkout in the home.
 ProbeNeverRefusesUnaccounted == ~Refused("WTA-WT-UNACCOUNTED")
+\* R2B-E3: close-out refuses a repo nested at a gitlink path.
+ProbeNeverRefusesNestedRepo  == ~Refused("WTA-WORK-NESTED-REPO")
 \* E3: adopt of a clone refuses to drop the registration it would replace.
 ProbeAdoptNeverRefuses       == ~(last.outcome = "refused" /\ last.op = "adopt")
 

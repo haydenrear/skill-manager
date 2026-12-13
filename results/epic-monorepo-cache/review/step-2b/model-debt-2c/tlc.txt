@@ -1,0 +1,21 @@
+AS DECLARED      WorktreeEngine.cfg declared=pass got=pass distinct_states=1975054 seconds=508
+SKIPPED SLOW     WorktreeEngine_budget4.cfg declared=pass (set RUN_TLC_SLOW=1 to run it)
+AS DECLARED      WorktreeEngine_probe_debt.cfg declared=probe-6-violations:ProbeAdoptNeverRefuses got=violation (ProbeActNeverRefusesLoss,ProbeAdoptNeverRefuses,ProbeNeverBusy,ProbeNeverRefusesNestedRepo,ProbeNeverRefusesTracked,ProbeNeverRefusesUnaccounted) distinct_states=30559 seconds=10
+AS DECLARED      WorktreeEngine_probe_reach.cfg declared=probe-14-violations:ProbeNeverResumes got=violation (ProbeNeverInterrupted,ProbeNeverRefusesCorrupt,ProbeNeverRefusesFile,ProbeNeverRefusesMissing,ProbeNeverRefusesMoved,ProbeNeverRefusesOwnBranch,ProbeNeverRefusesReflogOnly,ProbeNeverRefusesStash,ProbeNeverRefusesSyncAhead,ProbeNeverRefusesUncommitted,ProbeNeverRefusesUnique,ProbeNeverRefusesUnreadable,ProbeNeverResumes,ProbeTheStoreIsNeverRemoved) distinct_states=6273 seconds=4
+AS DECLARED      WorktreeEngine_probe_twohome.cfg declared=probe-2-violations:ProbePruneNeverSucceeds got=violation (ProbePruneNeverSucceeds,ProbeRemoveNeverSucceeds) distinct_states=10942 seconds=5
+AS DECLARED      WorktreeEngine_regression_absentrecord.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=2200 seconds=1
+AS DECLARED      WorktreeEngine_regression_actblind.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=821 seconds=1
+AS DECLARED      WorktreeEngine_regression_adoptreplace.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=16464 seconds=2
+AS DECLARED      WorktreeEngine_regression_gitlink.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=240 seconds=1
+AS DECLARED      WorktreeEngine_regression_headbaseline.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=1516 seconds=2
+AS DECLARED      WorktreeEngine_regression_headreflog.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=2214 seconds=1
+AS DECLARED      WorktreeEngine_regression_lockafterread.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=873 seconds=1
+AS DECLARED      WorktreeEngine_regression_ownbranch.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=2446 seconds=1
+AS DECLARED      WorktreeEngine_regression_selfremote.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=886 seconds=2
+AS DECLARED      WorktreeEngine_regression_siblingprune.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=9879 seconds=1
+AS DECLARED      WorktreeEngine_regression_skipref.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=15338 seconds=2
+AS DECLARED      WorktreeEngine_regression_trackingref.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=1785 seconds=1
+AS DECLARED      WorktreeEngine_regression_unitsscope.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=35 seconds=1
+AS DECLARED      WorktreeEngine_regression_unregistered.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=42 seconds=1
+AS DECLARED      WorktreeEngine_regression.cfg declared=regression-fails:NoSilentLoss got=violation (NoSilentLoss) distinct_states=35 seconds=1
+configurations run: 19; TLC logs: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T//run-tlc-WorktreeEngine.xJiVUz

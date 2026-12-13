@@ -486,11 +486,14 @@ slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unitsscope.cfg,     expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headreflog.cfg,     expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_ownbranch.cfg,      expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_debt.cfg,                expectation: "probe-5-violations:ProbeAdoptNeverRefuses"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_debt.cfg,                expectation: "probe-6-violations:ProbeAdoptNeverRefuses"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_lockafterread.cfg,  expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_trackingref.cfg,    expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unregistered.cfg,   expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_adoptreplace.cfg,   expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_actblind.cfg,       expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_selfremote.cfg,     expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_gitlink.cfg,        expectation: "regression-fails:NoSilentLoss"}
 
 notes:
   direction: >-
