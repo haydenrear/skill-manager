@@ -2358,7 +2358,8 @@ tickets:
   - id: MRC-46
     github_issue: https://github.com/haydenrear/skill-manager/issues/547
     title: "wta clients report every risk and run only the engine they ship"
-    status: planned
+    status: merged
+    merged: "4ae9b7ba (PR #548; plugin #323 -> 4e703ff7)"
     role: implementation
     schedule_revision: 11
     wave: 19
