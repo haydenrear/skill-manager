@@ -190,3 +190,11 @@ Moved: 4 step-2 anchors placed and satisfied; 4 new anchors owed.
 - DEF-MRC43-001 and 002;
 - DEF-MRC44-001 and 002;
 - DEF-EPIC-2B-001 (new).
+
+## Owner's answers (2026-12-13)
+
+- **Q1:** MRC-45 **plus the trash net**.
+- **Q2:** MRC-46 alongside MRC-45.
+- **Q3:** hold at decreased: step 2c (MRC-45, MRC-46), review, then MRC-34 alone.
+
+Recorded as plan revision 11.
