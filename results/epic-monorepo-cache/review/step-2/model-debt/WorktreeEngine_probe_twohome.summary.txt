@@ -1,0 +1,15 @@
+Summary of WorktreeEngine_probe_twohome.out (5380719 bytes, TLC -continue; full output not kept, >1 MB).
+
+Violations reported per invariant (one per violating state):
+      56  ProbePruneNeverSucceeds
+     564  ProbeRemoveNeverSucceeds
+
+Progress(10) at 2026-12-12 20:17:35: 43,651 states generated (43,651 s/min), 8,923 distinct states found (8,923 ds/min), 1,022 states left on queue.
+51841 states generated, 9919 distinct states found, 0 states left on queue.
+Finished in 03s at (2026-12-12 20:17:36)
+
+First (shortest) trace per invariant: actions, then the final `last`:
+- ProbeRemoveNeverSucceeds: Initial -> WtaAdd -> WtaRemove
+    last = [ op |-> "remove", outcome |-> "ok", case |-> "", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbePruneNeverSucceeds: Initial -> WtaAdd -> WtaMove -> WtaPrune
+    last = [ op |-> "prune", outcome |-> "ok", case |-> "", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
