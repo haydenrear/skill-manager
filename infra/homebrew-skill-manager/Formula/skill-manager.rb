@@ -29,6 +29,11 @@ class SkillManager < Formula
       `skill-manager gateway up`, uv will materialize the gateway venv at:
         #{libexec}/share/virtual-mcp-gateway/.venv
 
+      The worktree engine (wta) also runs under uv, from #{libexec}/share/wta.
+      The first wta call builds its venv under your skill-manager home, at
+        <home>/cache/wta/<version>/venv
+      and needs a Python >= 3.11 -- or the network, for uv to download one.
+
       Java is provided by openjdk@21 (a brew dependency). If `java -version`
       fails, run:
         brew link --force openjdk@21

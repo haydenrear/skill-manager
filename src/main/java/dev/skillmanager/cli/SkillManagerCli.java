@@ -436,9 +436,7 @@ public final class SkillManagerCli implements Runnable {
         Throwable wtaFault = unwrapCause(ex, dev.skillmanager.wta.WtaProtocolException.class);
         if (wtaFault == null) wtaFault = unwrapCause(ex, dev.skillmanager.wta.WtaUnavailableException.class);
         if (wtaFault != null) {
-            dev.skillmanager.wta.WtaClientFailure f = dev.skillmanager.wta.WtaClientFailure.of(wtaFault);
-            for (String line : f.lines(wtaFault.getMessage())) Log.error("%s", line);
-            return completeExecution(rootCommand(pr), pr, f.exitCode());
+            return completeExecution(rootCommand(pr), pr, printWtaClientFailure(wtaFault));
         }
         // Everything else, which is where the REFUSALS live. This used to
         // `throw ex` into picocli's default handler.
@@ -591,6 +589,34 @@ public final class SkillManagerCli implements Runnable {
             }
         }
         return r.exitCode();
+    }
+
+    /**
+     * MRC-43 (C6) / MRC-46 (R2B-C10): wta gave no outcome. Text: the client case's id and
+     * title, the detail, the remedy (a specific one, e.g. "install uv", when the failure has
+     * it). {@code --json}: one document that keeps the id --
+     * {@code {"error":"wta_client_failure","case":"SKM-WTA-...","message","detail","remedy","exitCode":21}}.
+     */
+    public static int printWtaClientFailure(Throwable fault) {
+        dev.skillmanager.wta.WtaClientFailure f = dev.skillmanager.wta.WtaClientFailure.of(fault);
+        String remedy = fault instanceof dev.skillmanager.wta.WtaUnavailableException u ? u.remedy() : f.remedy();
+        for (String line : f.lines(fault.getMessage(), remedy)) Log.error("%s", line);
+        if (Log.isJsonMode()) {
+            java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
+            doc.put("error", "wta_client_failure");
+            doc.put("case", f.id());
+            doc.put("message", f.id() + ": " + f.title());
+            doc.put("detail", fault.getMessage());
+            doc.put("remedy", remedy);
+            doc.put("exitCode", f.exitCode());
+            try {
+                System.out.println(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(doc));
+                System.out.flush();
+            } catch (java.io.IOException io) {
+                Log.warn("failed to emit wta JSON: %s", io.getMessage());
+            }
+        }
+        return f.exitCode();
     }
 
     static int printFailure(Exception ex, CommandLine c, CommandLine.ParseResult pr) {

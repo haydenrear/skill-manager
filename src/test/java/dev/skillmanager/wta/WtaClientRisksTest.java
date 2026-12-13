@@ -205,20 +205,38 @@ public final class WtaClientRisksTest {
 
                 // ------------------------------------------------------------------ C10
 
-                .test("C10: --json keeps the SKM-WTA id", () -> {
+                .test("C10: a client failure keeps its SKM-WTA id -- on the hidden command and under --json", () -> {
                     Path sandbox = WtaFixtures.tmp("wta-c10-");
                     String prior = System.getProperty(WtaClient.PROP_WTA);
                     try {
                         System.setProperty(WtaClient.PROP_WTA, "/no/such/wta");
                         Path home = Files.createDirectories(sandbox.resolve("home"));
-                        Run r = cli(sandbox, home, "wta", "list", "--json");
+                        // The hidden command passes every argument (--json included) to wta, so its
+                        // failure is printed by the CLI's handler: id, detail, remedy, exit 21.
+                        Run r = cli(sandbox, home, "wta", "list");
                         assertEquals(21, r.rc(), "exit 21");
-                        assertContains(r.out(), "SKM-WTA-UNAVAILABLE", "the JSON document names the client case");
-                        assertContains(r.out(), "/no/such/wta", "and the reason");
+                        assertContains(r.err(), "SKM-WTA-UNAVAILABLE", "the client case is named");
+                        assertContains(r.err(), "/no/such/wta", "and the reason");
+                        assertContains(r.err(), "remedy:", "and the remedy");
                     } finally {
                         restore(prior);
                         WtaFixtures.delete(sandbox);
                     }
+                    // The handler under --json (every command that reaches RunWta): one document
+                    // that keeps the id. On 5066c2e0 it was the envelope {"error":"wta_client_failure",
+                    // "message":"  remedy: ..."} -- the last Log.error line, the id gone.
+                    WtaFixtures.Captured c = WtaFixtures.capture(() -> {
+                        dev.skillmanager.util.Log.setJsonMode(true);
+                        try {
+                            SkillManagerCli.printWtaClientFailure(new WtaProtocolException(WtaClientFailure.TIMEOUT, "slow"));
+                        } finally {
+                            dev.skillmanager.util.Log.setJsonMode(false);
+                        }
+                    });
+                    var doc = new com.fasterxml.jackson.databind.ObjectMapper().readTree(c.out().strip());
+                    assertEquals("SKM-WTA-TIMEOUT", doc.path("case").asText(), "--json keeps the id: " + c.out());
+                    assertEquals(21, doc.path("exitCode").asInt(), "exit 21");
+                    assertContains(doc.path("remedy").asText(), "Re-run", "the remedy");
                 })
 
                 .test("C10: found but no uv -- the remedy says to install uv", () -> {

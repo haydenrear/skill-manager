@@ -16,7 +16,9 @@
 #   3. runs skill-manager wta list --store ..., through a brew-style symlink to
 #      <prefix>/bin/skill-manager, so the jar's
 #      WtaClient locates $SKILL_MANAGER_INSTALL_DIR/wta (= <prefix>/share/wta)
-#      and its venv lands under the scratch home's cache/wta/<version>/venv.
+#      and its venv lands under the scratch home's cache/wta/<version>/venv;
+#   4. runs it again with a decoy PYTHONPATH and a decoy SKILL_MANAGER_WTA
+#      inherited, and requires the bundled engine's answer (MRC-46, R2B-C6/C7).
 #
 # Every run has HOME, SKILL_MANAGER_HOME, CLAUDE_HOME, CODEX_HOME and the uv
 # cache pointed into the scratch directory, its working directory outside any
@@ -182,6 +184,40 @@ grep -qF "uv project $PREFIX/share/wta" "$SM_ERR" \
 pass "skill-manager wta list: WtaClient resolved \$SKILL_MANAGER_INSTALL_DIR/wta, outcome ok"
 [ -d "$SMH/cache/wta/$VERSION/venv" ] || fail "no venv at <home>/cache/wta/$VERSION/venv"
 pass "the venv is the home's: <home>/cache/wta/$VERSION/venv"
+
+# --- 4. only the bundled engine answers (MRC-46, R2B-C6/C7) ----------------------
+# The sealed runs above start from `env -i`, so they could not see an inherited
+# PYTHONPATH (whose `wta` package beats the venv's editable .pth) or an inherited
+# SKILL_MANAGER_WTA (an override a release must not run unless its catalog is the
+# bundled one). This run inherits both, each pointing at a decoy that answers
+# `"verb": "DECOY"`, and requires the bundled engine's answer -- and a stderr
+# that says the override was ignored.
+DECOY="$SCRATCH/decoy"
+mkdir -p "$DECOY/py/wta" "$DECOY/bin"
+cat > "$DECOY/py/wta/__init__.py" <<'PY'
+PY
+cat > "$DECOY/py/wta/cli.py" <<'PY'
+import json
+def main():
+    print(json.dumps({"wta": 1, "verb": "DECOY", "outcome": "ok", "exit_code": 0, "cases": [], "result": {"decoy": True}}))
+    return 0
+PY
+printf 'from wta.cli import main\nraise SystemExit(main())\n' > "$DECOY/py/wta/__main__.py"
+cat > "$DECOY/bin/wta" <<'SH'
+#!/bin/sh
+echo '{"wta": 1, "verb": "DECOY", "outcome": "ok", "exit_code": 0, "cases": [], "result": {"decoy": true}}'
+SH
+chmod +x "$DECOY/bin/wta"
+SM_ERR="$SCRATCH/sm-wta-decoy.stderr"
+OUT="$(cd "$RUNDIR" && sealed env PYTHONPATH="$DECOY/py" SKILL_MANAGER_WTA="$DECOY/bin/wta" \
+        "$BREWBIN/skill-manager" wta list --store "$STORE" 2>"$SM_ERR")" \
+  || { cat "$SM_ERR" >&2; fail "skill-manager wta list (decoys set) exited non-zero: $OUT"; }
+cat "$SM_ERR"
+[ "$(json_field "$OUT" 'd["verb"]')" = list ] || fail "a decoy answered instead of the bundled wta: $OUT"
+[ "$(json_field "$OUT" 'd["result"].get("store")')" = "$STORE" ] || fail "the decoy-run answer is not the bundled wta's: $OUT"
+grep -qF "uv project $PREFIX/share/wta" "$SM_ERR" || fail "with decoys set, WtaClient did not run <prefix>/share/wta"
+grep -qF "ignored" "$SM_ERR" || fail "the release did not say it ignored SKILL_MANAGER_WTA (stderr above)"
+pass "decoy PYTHONPATH and SKILL_MANAGER_WTA: the bundled wta answered, and the ignored override was named"
 
 # The install stayed read-only and was not written: no venv, lock or bytecode in it.
 if find "$PREFIX/share/wta" \( -name .venv -o -name __pycache__ -o -name '*.pyc' \) | grep -q .; then
