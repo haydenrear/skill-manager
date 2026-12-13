@@ -1,0 +1,40 @@
+  [14/23] doc.sync.force.clobbers (jbang)
+  [15/23] doc.unbind.cleans.up (jbang)
+  [16/23] doc.bind.two.sources (jbang)
+  [17/23] doc.unbind.one.of.two (jbang)
+  [18/23] doc.unbind.last.section.and.dir.gone (jbang)
+  [19/23] doc.rebind.after.all.removed (jbang)
+  [20/23] doc.command.coverage (jbang)
+  [21/23] doc.repo.uninstalled (jbang)
+  [22/23] home.fixpoint.law (jbang)
+  [23/23] home.membership.law (jbang)
+wrote /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-reports/20261213-221602/summary.json + /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-reports/20261213-221602/report.md
+testGraph 'doc-smoke' done. traceId=d38693f95d117d852a431882db18ffdd reports: /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-reports/20261213-221602
+
+[Incubating] Problems report is available at: file:///Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 20s
+5 actionable tasks: 1 executed, 4 up-to-date
+
+== test graph sweep 20261213-221532 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=1  graphs_executed=1  graphs_passed=1  graphs_failed=0  graphs_errored=0  graphs_not_run=0
+  PASSED   doc-smoke  134.4s  build/validation-reports/20261213-221602
+sweep record: /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-sweeps/20261213-221532/sweep.json
+/Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-sweeps/20261213-221532/outcome.json
+
+== verdicts (from this invocation's sweep ledger, not from exit codes) ==
+  ledger: /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-sweeps/20261213-221532/sweep.json
+  selected=1 executed=1 passed=1 failed=0 not_run=0
+  PASSED    doc-smoke                    134.395s 
+  NOT RUN   hyper-experiments            opt-in: skill-manager#143 — reaches github, npm and the live RunPod API; none of the thr
+  NOT RUN   cheap-checks                 opt-in: skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin
+  NOT RUN   session-hooks                opt-in: skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it 
+
+This command always exits 0. A red or undecided graph is a report, not a refusal.
