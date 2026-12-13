@@ -1,13 +1,17 @@
 """The verbs. Each is the only door to its git operation, and each decides before it acts.
 
-Every mutating verb runs in three phases, and the first two change nothing:
+Every mutating verb takes the store's lock FIRST and then runs in three phases under it; the
+first two change nothing (MRC-42, E2: a verb that read before it locked judged a store
+another process had already changed):
 
+  0. lock   the engine lock of every store the verb may change (close-out: every store a
+            checkout in the home belongs to), before anything is read;
   1. read   the whole store (store.load): every registration -- present, moved or missing --
             its HEAD, reflogs and per-worktree refs, every ref, the stash, the records;
   2. judge  what the operation would drop (custody.commit_losses over the owners it drops,
             custody.checkout_custody over every working tree it deletes, the home's files
             for close-out); any refusal stops here, with every case found, nothing changed;
-  3. act    under the store's lock and a journal, in an order whose every prefix loses
+  3. act    under the same lock and a journal, in an order whose every prefix loses
             nothing; a failed step is WTA-OP-STEP-FAILED after its rollback.
 
 No verb runs a store-wide ``git worktree prune``, ``--force`` over work, or a reset.
@@ -20,7 +24,7 @@ import json
 import os
 import shutil
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -37,8 +41,11 @@ _HELD: dict[str, tuple[int, int]] = {}
 
 
 @contextmanager
-def store_lock(store: Store) -> Iterator[None]:
-    key = str(store.common)
+def store_lock(store: Store | Path) -> Iterator[None]:
+    """The engine's lock on one store (``<common>/wta.lock``, flock, non-blocking: another
+    holder is WTA-STORE-BUSY). Re-entrant within one process. Take it BEFORE store.load."""
+    common = store.common if isinstance(store, Store) else norm(store)
+    key = str(common)
     if key in _HELD:
         fd, n = _HELD[key]
         _HELD[key] = (fd, n + 1)
@@ -48,7 +55,7 @@ def store_lock(store: Store) -> Iterator[None]:
             fd, n = _HELD[key]
             _HELD[key] = (fd, n - 1)
         return
-    path = store.common / "wta.lock"
+    path = common / "wta.lock"
     try:
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
     except OSError as exc:
@@ -136,11 +143,25 @@ def _step(args: list[str], cwd: Path | str | None, what: str, rollback=None) -> 
 # ---------------------------------------------------------------------- addressing
 
 
-def open_store(path: str) -> Store:
+def store_common(path: str | Path) -> Path:
+    """The common git dir a --store argument names, read without loading the store."""
     p = Path(path)
     if not p.exists():
-        raise refuse(WtaCase.NOT_INSTALLED, path, "no store at this path", store=path)
-    return load(locate(p) if not (p / "HEAD").exists() or (p / ".git").exists() else _bare_common(p))
+        raise refuse(WtaCase.NOT_INSTALLED, str(path), "no store at this path", store=str(path))
+    return locate(p) if not (p / "HEAD").exists() or (p / ".git").exists() else _bare_common(p)
+
+
+def open_store(path: str | Path) -> Store:
+    return load(store_common(path))
+
+
+def common_for(args: Any) -> Path:
+    """The store a remove/release command acts on, found without loading it (to lock it first)."""
+    if getattr(args, "checkout", None):
+        return locate(args.checkout)
+    if not getattr(args, "store", None):
+        raise refuse(WtaCase.USAGE_INVALID, "--checkout/--store", "name a checkout, or a store and a worktree or home id")
+    return store_common(args.store)
 
 
 def _bare_common(p: Path) -> Path:
@@ -301,9 +322,9 @@ def do_add(args: Any, report: Report) -> None:
             raise refuse(WtaCase.NOT_INSTALLED, str(spath), "no store here; pass --url to create it", store=str(spath))
         _create_store(spath, args.url)
         created = True
-    st = open_store(str(spath))
     path = norm(args.path)
-    with store_lock(st):
+    with store_lock(store_common(spath)):
+        st = open_store(str(spath))
         _busy(st, str(path))
         rec = st.records.get(hid)
         if rec is not None and rec.data is None:
@@ -424,65 +445,69 @@ def _remove_repo(st: Store, reg: Registration | None) -> None:
 
 
 def do_remove(args: Any, report: Report, *, release: bool = False) -> None:
-    st, reg, hid = resolve(args)
     manifest = Manifest.load(getattr(args, "manifest", None))
+    with store_lock(common_for(args)):
+        _remove_locked(args, report, manifest, release)
+
+
+def _remove_locked(args: Any, report: Report, manifest: Manifest, release: bool) -> None:
+    st, reg, hid = resolve(args)
     label = reg.label if reg else (hid or "")
     finish_interrupted(st, report, args.replay)
     st = load(st.common)
     if reg is not None:
         reg = st.registration_id(reg.id) if not reg.main else next(r for r in st.registrations if r.main)
-    with store_lock(st):
-        _busy(st, label)
-        if reg is not None and reg.main:
-            findings = _whole_repo_plan(st, reg, manifest)
-            _stop_if_refused(findings)
-            with journal(st, "release" if release else "remove", args.argv):
-                _remove_repo(st, reg)
-            report.findings += findings
-            report.result = {"removed_repository": str(reg.path), "store_removed": True}
-            return
-        ns = st.namespace_refs(hid) if (release and hid) else []
-        rec = st.records.get(hid) if hid else None
-        if reg is None and not (release and (ns or rec is not None)):
-            raise refuse(WtaCase.NOT_INSTALLED, hid or "?", "no checkout for this home; " + _known(st),
-                         store=str(st.common))
-        findings: list[Finding] = []
-        dropped: set[str] = set()
-        if reg is not None:
-            findings += _target_plan(st, reg, manifest, args.gone)
-            dropped.add(reg.owner)
-            if reg.relative:
-                report.add(WtaCase.WT_RELATIVE_GITDIR, reg.label, "links are relative; resolved against their files")
-            if (reg.admin / "config.worktree").exists():
-                report.add(WtaCase.WT_PER_WORKTREE_CONFIG, reg.label, (reg.admin / "config.worktree").read_text()[:300])
-        dropped |= {f"ref:{n}" for n in ns}
-        remove_store = False
-        if release:
-            others_reg = [r for r in st.registrations if r is not reg and not r.main]
-            others_rec = [h for h in st.records if h != hid]
-            others_ns = [h for h in st.namespaces() if h != hid]
-            remove_store = st.managed and st.bare and not (others_reg or others_rec or others_ns)
-            if remove_store:
-                dropped = {"(all)"}
-        _stop_if_refused(findings)
-        findings += commit_losses(st, dropped, label=label)
+    _busy(st, label)
+    if reg is not None and reg.main:
+        findings = _whole_repo_plan(st, reg, manifest)
         _stop_if_refused(findings)
         with journal(st, "release" if release else "remove", args.argv):
-            if reg is not None:
-                _remove_registration(st, reg)
-            for n in ns:
-                _step(["--git-dir", str(st.common), "update-ref", "-d", n], None, f"delete {n}")
-            if release and hid:
-                drop_record(st, hid)
-            elif reg is not None:
-                rec = st.record_for(reg)
-                if rec is not None and rec.data is not None:
-                    write_record(st, rec.home_id, {**{k: v for k, v in rec.data.items() if k not in ("schema", "home_id")},
-                                                   "checkout": None})
+            _remove_repo(st, reg)
         report.findings += findings
-        _siblings_kept(st, report, dropped)
+        report.result = {"removed_repository": str(reg.path), "store_removed": True}
+        return
+    ns = st.namespace_refs(hid) if (release and hid) else []
+    rec = st.records.get(hid) if hid else None
+    if reg is None and not (release and (ns or rec is not None)):
+        raise refuse(WtaCase.NOT_INSTALLED, hid or "?", "no checkout for this home; " + _known(st),
+                     store=str(st.common))
+    findings: list[Finding] = []
+    dropped: set[str] = set()
+    if reg is not None:
+        findings += _target_plan(st, reg, manifest, args.gone)
+        dropped.add(reg.owner)
+        if reg.relative:
+            report.add(WtaCase.WT_RELATIVE_GITDIR, reg.label, "links are relative; resolved against their files")
+        if (reg.admin / "config.worktree").exists():
+            report.add(WtaCase.WT_PER_WORKTREE_CONFIG, reg.label, (reg.admin / "config.worktree").read_text()[:300])
+    dropped |= {f"ref:{n}" for n in ns}
+    remove_store = False
+    if release:
+        others_reg = [r for r in st.registrations if r is not reg and not r.main]
+        others_rec = [h for h in st.records if h != hid]
+        others_ns = [h for h in st.namespaces() if h != hid]
+        remove_store = st.managed and st.bare and not (others_reg or others_rec or others_ns)
         if remove_store:
-            _remove_repo(st, None)
+            dropped = {"(all)"}
+    _stop_if_refused(findings)
+    findings += commit_losses(st, dropped, label=label)
+    _stop_if_refused(findings)
+    with journal(st, "release" if release else "remove", args.argv):
+        if reg is not None:
+            _remove_registration(st, reg)
+        for n in ns:
+            _step(["--git-dir", str(st.common), "update-ref", "-d", n], None, f"delete {n}")
+        if release and hid:
+            drop_record(st, hid)
+        elif reg is not None:
+            rec = st.record_for(reg)
+            if rec is not None and rec.data is not None:
+                write_record(st, rec.home_id, {**{k: v for k, v in rec.data.items() if k not in ("schema", "home_id")},
+                                               "checkout": None})
+    report.findings += findings
+    _siblings_kept(st, report, dropped)
+    if remove_store:
+        _remove_repo(st, None)
     report.result = {"store": str(st.common), "home_id": hid, "removed_checkout": reg.label if reg else None,
                      "deleted_refs": ns, "store_removed": remove_store}
 
@@ -491,10 +516,11 @@ def do_remove(args: Any, report: Report, *, release: bool = False) -> None:
 
 
 def do_prune(args: Any, report: Report) -> None:
-    st = open_store(args.store)
-    finish_interrupted(st, report, args.replay)
-    st = load(st.common)
-    with store_lock(st):
+    common = store_common(args.store)
+    with store_lock(common):
+        st = load(common)
+        finish_interrupted(st, report, args.replay)
+        st = load(st.common)
         _busy(st)
         stale = st.stale()
         gone_named = [norm(g) for g in (args.gone or [])]
@@ -554,9 +580,29 @@ def _gitfiles(roots: list[str], max_depth: int = 8) -> Iterator[Path]:
 
 
 def do_move_detect(args: Any, report: Report) -> None:
-    st = open_store(args.store)
+    """Find the directories that point back at stale registrations. Read only without
+    --repair (no lock is taken, so a status probe never makes another verb STORE-BUSY).
+
+    --repair (MRC-42, E6) is a mutating verb like the others: the store's lock first, an
+    interrupted operation finished, git locks refused (WTA-STORE-BUSY), and then custody --
+    a registration two directories claim is refused (WTA-WT-MOVED, both named: the engine
+    does not pick one), and a directory is re-linked only when git, asked from it, answers
+    with that registration's admin directory. The repairs run under a journal."""
+    common = store_common(args.store)
+    if not args.repair:
+        _move_detect(load(common), args, report)
+        return
+    with store_lock(common):
+        st = load(common)
+        finish_interrupted(st, report, args.replay)
+        st = load(common)
+        _busy(st)
+        _move_detect(st, args, report)
+
+
+def _move_detect(st: Store, args: Any, report: Report) -> None:
     stale = {str(r.admin): r for r in st.stale()}
-    found: dict[str, Path] = {}
+    found: dict[str, list[Path]] = {}
     orphans: list[str] = []
     wroot = norm(st.common / "worktrees")
     for gf in _gitfiles(args.search or []):
@@ -570,29 +616,50 @@ def do_move_detect(args: Any, report: Report) -> None:
         if not target.is_absolute():
             target = gf.parent / target
         target = norm(target)
-        if str(target) in stale and str(target) not in found:
-            found[str(target)] = gf.parent
+        if str(target) in stale:
+            if gf.parent not in found.setdefault(str(target), []):
+                found[str(target)].append(gf.parent)
         elif target.parent == wroot and not target.exists():
             orphans.append(str(gf.parent))
     entries = []
-    with store_lock(st):
-        for admin, reg in sorted(stale.items()):
-            new = found.get(admin)
-            e: dict[str, Any] = {"id": reg.id, "recorded": reg.label, "head": reg.head}
-            if new is None:
-                e.update(state="missing", case=WtaCase.WT_MISSING.id)
-            else:
-                e.update(state="moved", found_at=str(new), case=WtaCase.WT_MOVED.id, repaired=False)
+    repairs: list[tuple[Registration, Path, dict[str, Any]]] = []
+    findings: list[Finding] = []
+    for admin, reg in sorted(stale.items()):
+        cands = sorted(found.get(admin, []))
+        e: dict[str, Any] = {"id": reg.id, "recorded": reg.label, "head": reg.head}
+        if not cands:
+            e.update(state="missing", case=WtaCase.WT_MISSING.id)
+        else:
+            e.update(state="moved", found_at=str(cands[0]), case=WtaCase.WT_MOVED.id, repaired=False)
+            if len(cands) > 1:
+                e["also_found_at"] = [str(c) for c in cands[1:]]
                 if args.repair:
-                    _step(["worktree", "repair"], new, f"repair the worktree at {new}")
-                    e["repaired"] = True
-                    rec = st.record_for(reg)
-                    if rec is not None and rec.data is not None:
-                        write_record(st, rec.home_id, {**{k: v for k, v in rec.data.items()
-                                                          if k not in ("schema", "home_id")}, "checkout": str(new)})
-            entries.append(e)
+                    findings.append(Finding(WtaCase.WT_MOVED, reg.label, "two or more directories point back at this "
+                                            "registration (copies); the engine does not pick one: "
+                                            + ", ".join(str(c) for c in cands),
+                                            st.remedy_fill(str(cands[0]))))
+            elif args.repair:
+                gd = git.run(["rev-parse", "--path-format=absolute", "--git-dir"], cwd=cands[0])
+                if gd.code != 0 or norm(gd.out.strip()) != norm(reg.admin):
+                    findings.append(Finding(WtaCase.WT_MOVED, reg.label, f"{cands[0]} points back at this registration "
+                                            f"but git does not answer from it as that worktree: {gd.err.strip()[:200]}",
+                                            st.remedy_fill(str(cands[0]))))
+                else:
+                    repairs.append((reg, cands[0], e))
+        entries.append(e)
     report.result = {"store": str(st.common), "registrations": entries,
                      "orphaned": [{"checkout": o, "case": WtaCase.WT_ORPHANED.id} for o in sorted(set(orphans))]}
+    _stop_if_refused(findings)
+    if not repairs:
+        return
+    with journal(st, "move-detect", args.argv):
+        for reg, new, e in repairs:
+            _step(["worktree", "repair"], new, f"repair the worktree at {new}")
+            e["repaired"] = True
+            rec = st.record_for(reg)
+            if rec is not None and rec.data is not None:
+                write_record(st, rec.home_id, {**{k: v for k, v in rec.data.items()
+                                                  if k not in ("schema", "home_id")}, "checkout": str(new)})
 
 
 # ---------------------------------------------------------------------- close-out
@@ -603,6 +670,16 @@ def _looks_bare(d: Path) -> bool:
 
 
 def do_close_out(args: Any, report: Report) -> None:
+    """Prove a home holds nothing unique, then delete it.
+
+    MRC-42 (E1): EVERY git checkout found in the home is judged -- a worktree, a clone, a
+    worktree moved in from elsewhere, a clone whose git dir lives elsewhere -- and one the
+    engine cannot account for (no registration of its repository is at that directory)
+    refuses: a moved worktree WTA-WT-MOVED, anything else WTA-WT-UNACCOUNTED. Nothing is
+    ever deleted with the home that was not judged.
+    MRC-42 (E2): the lock of every store a checkout belongs to is taken before any store is
+    read, and held through the judgement, the act and the home's deletion. --check decides
+    only and takes no lock."""
     home = Path(args.home)
     if not home.is_dir():
         raise refuse(WtaCase.NOT_INSTALLED, args.home, "no home directory at this path", home=args.home)
@@ -639,22 +716,65 @@ def do_close_out(args: Any, report: Report) -> None:
     if edited:
         findings.append(Finding(WtaCase.HOME_TREE_EDITED, str(home), _few(edited), {"home": str(home)}))
 
+    # Which store each checkout and bare store belongs to: found without loading any store.
+    located: list[tuple[Path, Path]] = []
+    for c in checkouts:
+        try:
+            located.append((c, locate(c)))
+        except Stop as s:
+            findings += s.findings
+    bare_commons: list[Path] = []
+    for b in bare:
+        try:
+            bare_commons.append(_bare_common(b))
+        except Stop as s:
+            findings += s.findings
+    commons = sorted({str(cm) for _, cm in located} | {str(cm) for cm in bare_commons})
+    with ExitStack() as locks:
+        if not args.check:
+            for cm in commons:
+                locks.enter_context(store_lock(Path(cm)))
+        _close_out_locked(args, report, home, manifest, findings, located, bare_commons)
+
+
+def _unaccounted(st: Store, c: Path, manifest: Manifest) -> list[Finding]:
+    """A checkout in the home that no registration of its repository is at."""
+    fill = st.remedy_fill(str(c))
+    gd = git.run(["rev-parse", "--path-format=absolute", "--git-dir"], cwd=c)
+    gitdir = norm(gd.out.strip()) if gd.code == 0 and gd.out.strip() else None
+    holder = next((r for r in st.registrations if not r.main and gitdir is not None and norm(r.admin) == gitdir), None)
+    out: list[Finding] = []
+    if holder is not None and not holder.exists:
+        out.append(Finding(WtaCase.WT_MOVED, str(c), f"a worktree registered at {holder.label} was moved here", fill))
+    elif holder is not None:
+        out.append(Finding(WtaCase.WT_UNACCOUNTED, str(c), f"a copy of the worktree registered at {holder.label}, "
+                           "which still exists", fill))
+    else:
+        out.append(Finding(WtaCase.WT_UNACCOUNTED, str(c), f"its git dir is {gitdir or gd.err.strip()[:200]}, not "
+                           f"{c}/.git, and no registration of {st.common} is at this directory (a "
+                           "`--separate-git-dir` clone, or a submodule's git file)", fill))
+    try:
+        out += checkout_custody(c, manifest, store_label=str(st.common))
+    except Stop as s:
+        out += s.findings
+    return out
+
+
+def _close_out_locked(args: Any, report: Report, home: Path, manifest: Manifest, findings: list[Finding],
+                      located: list[tuple[Path, Path]], bare_commons: list[Path]) -> None:
     # Group every checkout and store in the home by the store it belongs to.
     stores: dict[str, Store] = {}
     regs: dict[str, list[Registration]] = {}
-    for c in checkouts:
-        try:
-            common = locate(c)
-        except Stop as s:
-            findings += s.findings
-            continue
+    for c, common in located:
         st = stores.get(str(common)) or load(common)
         stores[str(common)] = st
         reg = st.registration_at(c)
-        if reg is not None:
-            regs.setdefault(str(common), []).append(reg)
-    for b in bare:
-        st = load(_bare_common(b))
+        if reg is None:
+            findings += _unaccounted(st, c, manifest)
+            continue
+        regs.setdefault(str(common), []).append(reg)
+    for common in bare_commons:
+        st = stores.get(str(common)) or load(common)
         stores[str(st.common)] = st
         regs.setdefault(str(st.common), [])
     plan: list[dict[str, Any]] = []
@@ -709,7 +829,7 @@ def do_close_out(args: Any, report: Report) -> None:
         st = p.get("_st")
         if st is None:
             continue
-        with store_lock(st), journal(st, "close-out", args.argv):
+        with journal(st, "close-out", args.argv):
             for r in p["_regs"]:
                 if r.admin.is_dir():
                     shutil.rmtree(r.admin)
