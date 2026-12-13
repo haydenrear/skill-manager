@@ -83,7 +83,7 @@ cases:
     invariant: CannotSayRefuses
     effect: "Refuse. The ref's commits are counted as possibly held nowhere else; nothing is removed, pruned or released. `show` prints 'cannot say' for the ref, never '(detached)' or 'no branches'."
     remedy: "Make the ref readable again (`chmod u+r <checkout>/.git/refs/heads/<b>`), or inspect it (`git -C <checkout> fsck`) and, only if you decide its commits are not wanted, delete it with `git -C <checkout> update-ref -d <ref>`. Then re-run."
-    operations: [add, remove, prune, sync, release, close-out, show]
+    operations: [add, remove, prune, sync, release, close-out, show, adopt]
     seeded_by: [MAN3-1, MAN3-15, "git:unreadable-ref"]
 
   - id: WTA-WORK-UNPUSHED-BRANCH
@@ -339,7 +339,7 @@ cases:
     invariant: NoSilentLoss
     effect: "Refuse; the dependents are named. Dependents are read from the store itself (registrations, records written into the store), not from a registry of homes."
     remedy: "Release each named dependent from its own home (`skill-manager repo release <repo> --home <home>`), or repair a moved one (WTA-WT-MOVED); then re-run."
-    operations: [remove, release, close-out]
+    operations: [remove, release, close-out, adopt]
     seeded_by: [MAN2-3, MAN3-2, DEF-MRC12-002, REVIEW-be7kuo4r-5]
 
   - id: WTA-STORE-BUSY
@@ -407,7 +407,7 @@ cases:
     invariant: NoSilentLoss
     effect: "Refuse; the in-progress operation is named. The engine never aborts it."
     remedy: "Finish it (`git -C <checkout> rebase --continue`, `merge --continue`, ...) or abort it yourself (`git -C <checkout> rebase --abort`, `merge --abort`, `bisect reset`), then re-run."
-    operations: [remove, move, sync, publish, release, close-out]
+    operations: [remove, move, sync, publish, release, close-out, adopt]
     seeded_by: ["git:interrupted-operation"]
 
   - id: WTA-OP-STEP-FAILED
@@ -636,6 +636,28 @@ cases:
     operations: [adopt]
     seeded_by: ["design:worktree_engine"]
 
+  - id: WTA-ADOPT-REMOTE-MISMATCH
+    class: refusal
+    severity: untrue-record
+    title: "the clone (or provenance) names a different source repository than the store"
+    trigger: "`wta adopt <dir>` where the clone's origin URL (or the provenance's source, or `--url`) differs, after normalising `git+`, `file://`, a trailing `/` and `.git`, from the store's recorded URL (`wta/store.json`, else its `remote.origin.url`)."
+    invariant: RecordsTellTheTruth
+    effect: "Refuse; nothing is fetched, written or moved. One store holds one source repository, so another repository's branches are never filed under it."
+    remedy: "Adopt into the store for the clone's own URL (`wta adopt <checkout> --store-root <dir> --home-id <id>` derives it), or, if the clone really is of this store's repository, point its origin there (`git -C <checkout> remote set-url origin <url>`). Then re-run."
+    operations: [adopt]
+    seeded_by: ["design:worktree_engine"]
+
+  - id: WTA-ADOPT-CANNOT-CARRY
+    class: refusal
+    severity: data-loss
+    title: "the clone holds git state that adopt cannot carry into a worktree"
+    trigger: "`wta adopt <dir>` on a clone whose git dir holds something a linked worktree of the store cannot hold as it is: absorbed submodule git dirs (`.git/modules/`), shallow history the store cannot complete, borrowed objects (`objects/info/alternates`), or a directory that is the store's own checkout, a worktree of a different repository, or a second directory claiming a registration whose recorded directory still exists."
+    invariant: NoSilentLoss
+    effect: "Refuse before anything is fetched or moved; the state is named. Removing the clone's git dir would strand or drop it."
+    remedy: "Resolve the named state by hand (`git -C <checkout> submodule deinit` after pushing submodule work, `git -C <checkout> fetch --unshallow`, `git -C <checkout> repack -a -d` then delete `objects/info/alternates`), or keep this directory as an independent clone. Then re-run."
+    operations: [adopt]
+    seeded_by: ["design:worktree_engine"]
+
   # ------------------------------------------------------------------ naming what to act on (MRC-30)
   - id: WTA-NOT-INSTALLED
     class: refusal
@@ -645,7 +667,7 @@ cases:
     invariant: CannotSayRefuses
     effect: "Refuse; nothing changes. The names the engine does know for that store are listed."
     remedy: "Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists."
-    operations: [add, remove, move, prune, sync, publish, release, close-out, show]
+    operations: [add, remove, move, prune, sync, publish, release, close-out, show, adopt]
     seeded_by: ["design:worktree_engine"]
 
   - id: WTA-USAGE-INVALID

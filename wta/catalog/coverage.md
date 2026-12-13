@@ -222,6 +222,13 @@ Source: `results/epic-monorepo-cache/attribution/attribution.yaml` (105 findings
 Cases seeded only by the engine's design (`definitions.worktree_engine`, MRC-31 adopt) carry `design:worktree_engine`: `WTA-ADOPT-COPIED-UNIT`, `WTA-ADOPT-NO-PROVENANCE`, `WTA-ADOPT-COMMIT-UNKNOWN` (and, beside its finding, `WTA-ADOPT-FULL-CLONE`).
 
 
+MRC-31 added two adopt refusals under `design:worktree_engine`: `WTA-ADOPT-REMOTE-MISMATCH` (the
+clone or provenance is another repository than the store's) and `WTA-ADOPT-CANNOT-CARRY` (git state a
+linked worktree cannot hold: absorbed submodule git dirs, alternates, an incomplete shallow history,
+the store's own checkout, a worktree of another repository, a copy of a live worktree). It also added
+`adopt` to the operations of `WTA-REF-UNREADABLE`, `WTA-STORE-HAS-DEPENDENTS`,
+`WTA-GIT-OP-IN-PROGRESS` and `WTA-NOT-INSTALLED`, which adopt meets.
+
 MRC-30 (revision 9) added three more under `design:worktree_engine`:
 
 - `WTA-NOT-INSTALLED` -- an unknown home, checkout or store, said only once every read succeeded (the

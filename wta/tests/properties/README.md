@@ -15,6 +15,7 @@ interface (`wta/tests/adapters/base.py`); MRC-28 measures today's commands
 | `harness.py` | explore at the budget, shrink each (adapter, case) class, write the report |
 | `test_baseline.py` | the baseline run (marked `baseline`, skipped unless `WTA_PBT` is set); ~2 h at the defaults |
 | `test_engine_properties.py` | MRC-30: the same machine over the ENGINE adapters (`adapters/wta_engine.py`); asserts 0 violations and 0 unmapped refusals. Run alone: `WTA_PBT=engine uv run --project wta pytest wta/tests/properties/test_engine_properties.py -q -s` |
+| `test_adopt_properties.py` | MRC-31: the engine adapters with `wta-adopt` (a home's checkout adopted into a store under `w/wta-stores`, then removed/released/closed out by the engine); asserts 0 violations and 0 unmapped refusals. Run: `WTA_PBT=engine uv run --project wta pytest wta/tests/properties -q -k adopt -s` |
 | `test_engine_traces.py` | MRC-30: the MAN3 end states of `test_mrc27_traces.py`, ended by the engine's verb: no loss, and the case named |
 | `test_mrc27_traces.py` | sensitivity check: MRC-27's six traces spelled in the machine's vocabulary must be judged as their MAN3 path (not counted as found) |
 | `../adapters/refusals.py` | THE table from today's refusal text to case ids |
