@@ -52,8 +52,11 @@ class Stop(Exception):
     """Raised to end an operation with one or more refusal/error findings (nothing changed,
     or the recorded rollback ran)."""
 
-    def __init__(self, findings: list[Finding] | Finding) -> None:
+    def __init__(self, findings: list[Finding] | Finding, *, rolled_back: bool = False) -> None:
         self.findings = findings if isinstance(findings, list) else [findings]
+        #: MRC-47: the state is what it was before the step that raised this (nothing acted, or
+        #: the step's rollback ran). Only such a Stop lets ops.journal() drop its journal.
+        self.rolled_back = rolled_back
         super().__init__("; ".join(f"{f.case.id} {f.subject}" for f in self.findings))
 
 

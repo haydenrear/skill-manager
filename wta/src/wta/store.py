@@ -216,6 +216,15 @@ def locate(path: str | Path) -> Path:
         if not target.exists():
             raise refuse(WtaCase.WT_ORPHANED, str(p), f".git points at {target}, which does not exist",
                          checkout=str(p), store=str(target.parent.parent) if target.parent.name == "worktrees" else "")
+    # One git call for a checkout (MRC-47, --fast); a bare repository or git dir has no top level.
+    both = git.run(["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], cwd=p)
+    lines = both.out.strip().splitlines() if both.code == 0 else []
+    if len(lines) == 2 and lines[0] and lines[1]:
+        if norm(lines[1]) != norm(p):
+            raise refuse(WtaCase.NOT_INSTALLED, str(p),
+                         f"not a checkout: the directory lies inside the repository at {lines[1]}",
+                         checkout=str(p))
+        return norm(lines[0])
     r = git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=p)
     if r.code != 0:
         if dotgit.exists() or (p / "HEAD").exists():

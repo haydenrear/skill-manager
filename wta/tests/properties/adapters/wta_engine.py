@@ -588,3 +588,244 @@ ENGINE: list[Adapter] = [WtaAdd(), WtaRemove(), WtaRelease(), WtaPrune(), WtaMov
                          WtaRace()]
 #: MRC-45: the engine with the step-2b review's classes as generators
 ENGINE_MRC45: list[Adapter] = [*ENGINE, WtaCas(), WtaCreateRace()]
+
+
+# ---------------------------------------------------------------------- MRC-47: the step-2c review's classes
+
+
+def trash_judgement(world: Any, ops_: list[tuple[str, str]]) -> dict[tuple[str, str], list[dict]]:
+    """What `wta trash list` (the same judgement `prune --trash` runs) says each entry holds."""
+    out: dict[tuple[str, str], list[dict]] = {}
+    for root in sorted({r for r, _ in ops_}):
+        _, doc = wta(world, "trash", "list", "--root", root)
+        for e in (doc.get("result") or {}).get("ops") or []:
+            if (root, e.get("op_id")) in ops_:
+                out[(root, e["op_id"])] = list(e.get("work") or []) if e.get("holds_work") is not False else []
+                if e.get("holds_work") is None:
+                    out[(root, e["op_id"])] = [{"kind": "cannot-judge", "path": e.get("op_id")}]
+    return out
+
+
+def _abandon_store(doc: dict) -> str | None:
+    import re
+    for c in doc.get("cases") or []:
+        m = re.search(r"wta journal --store (\S+) --abandon", c.get("detail", "") + " " + c.get("remedy", ""))
+        if m:
+            return m.group(1).rstrip("`),;")
+    return None
+
+
+#: MRC-47: one wta verb in-process with a failure injected (sys.argv[1], JSON):
+#:   xdev     the trash root is <link>/tr, <link> a symlink to a directory stat() puts on another device
+#:   rename   the second rename INTO the trash fails (EACCES), after the act's first step
+FAILSTEP = r"""
+import json, os, sys
+from wta import cli
+w = json.loads(sys.argv[1])
+if w["kind"] == "xdev":
+    other = os.path.realpath(w["other"])
+    real_stat = os.stat
+    def stat(p, *a, **kw):
+        r = real_stat(p, *a, **kw)
+        rp = os.path.realpath(p) if kw.get("follow_symlinks", True) else os.path.abspath(p)
+        if rp == other or rp.startswith(other + os.sep):
+            t = list(r); t[2] = r.st_dev + 1
+            return os.stat_result(t)
+        return r
+    os.stat = stat
+elif w["kind"] == "rename":
+    real_rename = os.rename
+    n = [0]
+    def rename(src, dst, *a, **kw):
+        if "/items/" in str(dst):
+            n[0] += 1
+            if n[0] == 2:
+                raise OSError(13, "Permission denied (injected by wta-failstep)", str(src))
+        return real_rename(src, dst, *a, **kw)
+    os.rename = rename
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+
+class WtaFailStep(Adapter):
+    """MRC-47 (R2C-E2, E2b, E5): a destructive act whose step would fail -- the parent of what
+    it deletes is read-only, the trash root sits behind a symlink onto another device, or a
+    rename into the trash fails after the first step. It must refuse before acting, or keep a
+    journal that a re-run finishes (even n) or `wta journal --abandon` rolls back (odd n)."""
+    name = "wta-failstep"
+    operation = "remove"
+
+    def targets(self, world: Any) -> list[Target]:
+        out: list[Target] = []
+        for t in _checkout_targets(world, "release"):
+            name, how, *rest = t.args
+            if how != "checkout":
+                continue
+            for verb in ("release", "remove"):
+                for kind in ("readonly", "xdev", "rename"):
+                    out.append(Target(f"wta {verb} {world.rel(rest[0])} with a failing step ({kind}) ({name})",
+                                      (name, verb, rest[0], kind)))
+        for h in world.child_homes():
+            for kind in ("readonly", "xdev", "rename"):
+                out.append(Target(f"wta close-out {h.name} with a failing step ({kind})", (h.name, "close-out", "", kind)))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        name, verb, c, kind = target.args
+        h = world.homes[name]
+        n = world.next()
+        argv = (["close-out", "--home", str(h.path), "--manifest", str(WtaCloseOut()._manifest(world, name))]
+                if verb == "close-out" else [verb, "--checkout", c])
+        spec: dict[str, Any] = {"kind": kind}
+        ro = None
+        if kind == "xdev":
+            other = world.live / "xdev" / f"other-{n}"
+            other.mkdir(parents=True, exist_ok=True)
+            link = world.live / "xdev" / f"link-{n}"
+            link.symlink_to(other)
+            spec["other"] = str(other)
+            argv += ["--trash-root", str(link / "tr")]
+        elif kind == "readonly":
+            ro = (h.path if verb == "close-out" else Path(c)).parent
+            mode = ro.stat().st_mode & 0o7777
+            os.chmod(ro, 0o555)
+        try:
+            p = world.sb.run([sys.executable, "-c", FAILSTEP, json.dumps(spec), *argv], cwd=world.live,
+                             home=world.root.path, extra=_engine_env())
+        finally:
+            if ro is not None:
+                os.chmod(ro, mode)
+        try:
+            doc = json.loads(p.stdout)
+        except ValueError:
+            doc = {"outcome": "crash", "exit_code": p.exit_code, "cases": [], "result": {}}
+        o = outcome(self.name, target, p, doc)
+        follow = ""
+        store = _abandon_store(doc)
+        if store is not None:
+            # The act stopped part way and kept its journal: finish it, or roll it back.
+            if n % 2 == 0:
+                q, d2 = wta(world, *argv[:argv.index("--trash-root")] if "--trash-root" in argv else argv)
+                follow = f"re-run: {d2.get('outcome')} {[x['id'] for x in d2.get('cases', [])]}"
+            else:
+                q, d2 = wta(world, "journal", "--store", store, "--abandon")
+                follow = f"abandon: {d2.get('outcome')} rolled back {len((d2.get('result') or {}).get('rolled_back') or [])}"
+            pend = wta(world, "list", "--store", store)[1]
+            if (pend.get("result") or {}).get("journal"):
+                o.violations.append(("WTA-OP-INTERRUPTED", store, f"the act is still journaled after: {follow}"))
+        if verb == "close-out" and not h.path.exists():
+            world._forget_under(h.path)
+            h.state = "deleted"
+        o.followed_by = "; ".join(x for x in (follow, f"wta removed {world.rel(h.path)}" if h.state == "deleted"
+                                              and verb == "close-out" else "") if x)
+        return o
+
+
+#: MRC-47: one wta verb in-process; the FIRST time it takes its fingerprint, a non-wta writer
+#: commits in the checkout (sys.argv[1], JSON) -- between the verb's first read and its print.
+PRINT_RACE = r"""
+import json, subprocess, sys
+from wta import cli, fingerprint
+w = json.loads(sys.argv[1])
+real = fingerprint.judged
+fired = []
+def git(*a):
+    return subprocess.run(["git", "-C", w["cwd"], *a], capture_output=True, text=True)
+def racy(*a, **kw):
+    if not fired:
+        fired.append(True)
+        if w["kind"] == "detached":
+            git("checkout", "-q", "--detach")
+        if git("commit", "-q", "--allow-empty", "-m", "print-race-" + w["n"]).returncode == 0:
+            made = {"kind": "commit", "sha": git("rev-parse", "HEAD").stdout.strip(), "cwd": w["cwd"]}
+            sys.stderr.write("WTA-PBT-DURING " + json.dumps(made) + "\n")
+    return real(*a, **kw)
+fingerprint.judged = racy
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+
+class WtaPrintRace(Adapter):
+    """MRC-47 (R2C-E3): remove / release where a commit lands between the verb's read and its
+    fingerprint; the commit must survive (judged, or the act refused)."""
+    name = "wta-print-race"
+    operation = "remove"
+
+    def targets(self, world: Any) -> list[Target]:
+        out: list[Target] = []
+        for t in _checkout_targets(world, "release"):
+            name, how, *rest = t.args
+            if how != "checkout":
+                continue
+            for verb in ("release", "remove"):
+                for kind in ("detached", "head"):
+                    out.append(Target(f"wta {verb} {world.rel(rest[0])} while a {kind} commit lands before its print "
+                                      f"({name})", (name, verb, rest[0], kind)))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        name, verb, c, kind = target.args
+        writer = {"kind": kind, "cwd": c, "n": str(world.next())}
+        p = world.sb.run([sys.executable, "-c", PRINT_RACE, json.dumps(writer), verb, "--checkout", c],
+                         cwd=world.live, home=world.root.path, extra=_engine_env())
+        try:
+            doc = json.loads(p.stdout)
+        except ValueError:
+            doc = {"outcome": "crash", "exit_code": p.exit_code, "cases": [], "result": {}}
+        o = outcome(self.name, target, p, doc)
+        o.during = _during(world, p.output)
+        for d in o.during:
+            if d["kind"] == "commit":
+                world.made_in.setdefault(d["sha"], name)
+        return o
+
+
+class WtaRestoreLater(Adapter):
+    """MRC-47 (R2C-E6): `wta trash restore` of an entry AFTER later operations ran -- its store
+    may be gone, replaced, or its paths taken. It must refuse (RESTORE-BLOCKED) or put back what
+    git can read; never fabricate a store's directories."""
+    name = "wta-restore-later"
+    operation = "trash"
+
+    def targets(self, world: Any) -> list[Target]:
+        from ..oracle import _git_dirs, trash_roots
+        out = []
+        for root in trash_roots(world, _git_dirs(world)):
+            for d in sorted(root.iterdir()):
+                if (d / "manifest.json").is_file():
+                    out.append(Target(f"wta trash restore {d.name[:24]} (later)", (str(root), d.name)))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        root, op = target.args
+        try:
+            items = json.loads((Path(root) / op / "manifest.json").read_text()).get("items") or []
+        except (OSError, ValueError):
+            items = []
+        stores_before = {it["store"]: Path(it["store"]).exists() for it in items if it.get("store")}
+        p, doc = wta(world, "trash", "restore", op, "--root", root)
+        o = outcome(self.name, target, p, doc)
+        if doc.get("outcome") == "ok":
+            for it in items:
+                if it.get("kind") != "dir":
+                    continue
+                frm = Path(it["from"])
+                if it.get("what") == "checkout" and frm.is_dir():
+                    q = world.sb.run(["git", "-C", str(frm), "rev-parse", "--verify", "-q", "HEAD"], cwd=world.live,
+                                     home=world.root.path)
+                    if q.exit_code != 0:
+                        o.violations.append(("WTA-TRASH-RESTORE-BLOCKED", world.rel(frm),
+                                             "restore said ok, but git cannot read the restored checkout"))
+            for s_, existed in stores_before.items():
+                sp = Path(s_)
+                if not existed and sp.exists() and not (sp / "HEAD").is_file():
+                    o.violations.append(("WTA-TRASH-RESTORE-BLOCKED", world.rel(sp),
+                                         "restore fabricated directories where a removed store was"))
+        for h in world.homes.values():
+            if h.state == "deleted" and h.path.is_dir():
+                h.state = "present"
+        return o
+
+
+#: MRC-47: the engine with the step-2c review's classes as generators
+ENGINE_MRC47: list[Adapter] = [*ENGINE_MRC45, WtaFailStep(), WtaPrintRace(), WtaRestoreLater()]

@@ -52,11 +52,16 @@ def _env() -> dict[str, str]:
 
 
 def run(args: list[str], cwd: Path | str | None = None, stdin: str | None = None, *,
-        timeout: float | None = None) -> Result:
+        timeout: float | None = None, env: dict[str, str] | None = None) -> Result:
+    """``env``: variables the ENGINE sets for this one call (MRC-47: the trash judge names a
+    trashed worktree's git dir, common dir and work tree itself); never the caller's."""
     argv = ["git", *args]
+    e = _env()
+    if env:
+        e.update(env)
     try:
         p = subprocess.run(argv, cwd=str(cwd) if cwd else None, input=stdin, capture_output=True,
-                           text=True, errors="replace", env=_env(), timeout=timeout)
+                           text=True, errors="replace", env=e, timeout=timeout)
     except subprocess.TimeoutExpired:
         return Result(argv, 124, "", f"timed out after {timeout:g}s")
     return Result(argv, p.returncode, p.stdout, p.stderr)

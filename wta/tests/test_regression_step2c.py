@@ -370,6 +370,15 @@ def test_regression_r2c_e6_restore_into_a_store_a_later_op_removed_refuses_and_f
     back = run(["trash", "restore", op2, "--root", root2])
     assert back["outcome"] == "ok", back
     assert _works(w.checkout("h2"))
+    # Found re-running the repro after the fix: the older remove, restored now, would put back a
+    # worktree whose branch the later release of h1 took -- a checkout with no HEAD, reported ok.
+    again = run(["trash", "restore", op1, "--root", root])
+    if again["outcome"] == "ok":
+        assert _works(w.checkout("h1")), "restore said ok, but the restored checkout has no HEAD"
+    else:
+        assert_refused(again, "WTA-TRASH-RESTORE-BLOCKED")
+        assert "restore that first" in json.dumps(again), again
+        assert not w.checkout("h1").exists()
 
 
 def test_regression_r2c_e6_restore_refuses_a_store_that_is_not_the_one_recorded(w: W) -> None:
@@ -388,6 +397,10 @@ def test_regression_r2c_restore_keeps_the_current_reflog_of_a_re_created_ref(w: 
     w.add("h1")
     w.add("h2")
     tip = _published(w, "h1")
+    # A bare store keeps no reflog by default: give the branch one, so release has one to trash.
+    old_log = w.store / "logs" / "refs" / "heads" / "home" / "h1" / "main"
+    old_log.parent.mkdir(parents=True, exist_ok=True)
+    old_log.write_text(f"{'0' * 40} {tip} t <t@t> 1700000000 +0000\tOLD HISTORY\n")
     op, _ = _trash(run(["release", "--checkout", str(w.checkout("h1"))]))
     g(w.tmp, "--git-dir", str(w.store), "update-ref", "--create-reflog", "-m", "RE-CREATED BY HAND",
       "refs/heads/home/h1/main", tip)
@@ -397,7 +410,7 @@ def test_regression_r2c_restore_keeps_the_current_reflog_of_a_re_created_ref(w: 
     assert back["outcome"] == "ok", back
     text = log.read_text()
     assert "RE-CREATED BY HAND" in text, "restore overwrote the current reflog"
-    assert "wta add" in text, "the trashed reflog was not kept"
+    assert "OLD HISTORY" in text, "the trashed reflog was not kept"
 
 
 # ---------------------------------------------------------------------- the trash judges what it deletes
@@ -522,7 +535,6 @@ def test_trash_an_unmanaged_bare_store_keeps_its_trash_under_its_own_git_dir(w: 
 def test_close_out_check_fast_skips_the_shared_cache_and_says_so(w: W) -> None:
     w.add("h1")
     w.add("h2")
-    _published(w, "h1")
     cache = w.home("h1") / "cache" / "venvs"
     cache.mkdir(parents=True)
     (cache / "x.py").write_text("x\n")
@@ -533,6 +545,9 @@ def test_close_out_check_fast_skips_the_shared_cache_and_says_so(w: W) -> None:
     assert "WTA-HOME-OPERATOR-FILE" not in ids(fast), fast
     assert fast["result"]["offline"] is True and fast["result"]["fast"] is True, fast
     assert_refused(run(["close-out", "--home", str(w.home("h1")), "--fast"]), "WTA-USAGE-INVALID")
+    # MRC-48's skt status passes both: --offline beside --fast is a harmless redundancy.
+    both = run(["close-out", "--home", str(w.home("h1")), "--check", "--fast", "--offline"])
+    assert sorted(ids(both)) == sorted(ids(fast)), both
 
 
 # ---------------------------------------------------------------------- the catalog (MRC-47 owns it for MRC-48)
