@@ -1,0 +1,68 @@
+=== r1-selfremote.sh
+unpushed=d72c36a2665d40c0b2efbeebe4c71af50beb645f
+--- control: release refuses?
+refused ['WTA-WORK-UNPUSHED-BRANCH']
+--- with self-remote:
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH'] {}
+up-402b26c786.git
+fatal: git cat-file: could not get object info
+=== r2-closeout-toctou.sh
+--- check:
+ok []
+wrote NOTES.txt + commit at t=2s
+refused 20 ['WTA-CHANGED-DURING-OP'] None
+wt
+up-a28f49110a.git
+=== r3-release-toctou.sh
+committed 906edc8 at t=2s
+refused 20 ['WTA-CHANGED-DURING-OP'] {}
+906edc8842dd9f945943dde01261be8c09df3126 commit	refs/heads/home/h1/main
+=== r4-gitlink-nested.sh
+160000 commit d641f0cad9c5855d7c3a9ccdba8099b757768547	lib
+(status above: empty means clean)
+refused 20 ['WTA-WT-SUBMODULE'] None
+wt
+fatal: git cat-file: could not get object info
+=== r4b-gitmodules-uninit.sh
+100644 blob 4cac0341ff277cc9669d851461fde1322200d9db	.gitmodules
+160000 commit c2288328694a677e0a07a47a050a9910e0656bc9	lib
+(status above: empty means clean)
+refused 20 ['WTA-WT-SUBMODULE'] None
+wt
+fatal: git cat-file: could not get object info
+=== r5-create-race.sh
+work=be520b554176069618ac1f8456bc8f15d8d7a872
+P2 adopt: ok ['WTA-ADOPT-FULL-CLONE'] $S/r5/P.git/wta/adopted/h2-20261213T124151-81807.gitdir
+gitdir: $S/r5/P.git/worktrees/clone
+P1 add: error ['WTA-OP-STEP-FAILED']
+--- after:
+P.git
+be520b5 ONLY COPY OF THIS WORK
+$S/r5/P.git/objects
+=== r6-resume-swap.sh
+detached=144c550e7474e96c1823e0e4f85c3ac244ca51d0
+--- control (remove):
+refused ['WTA-REPO-UNREADABLE']
+--- adopt:
+refused ['WTA-ADOPT-CANNOT-CARRY']
+wt
+.
+..
+.git
+.wta-adopting.git
+$S/r6/stores/up-51b4e521a9.git/worktrees/wt/logs/HEAD
+no reflog holds 144c550e7474e96c1823e0e4f85c3ac244ca51d0 any more
+=== r7-journal-relative.sh
+h2's checkout holds an ignored-but-wanted file? no: clean, so custody passes
+refused [('WTA-REC-UNREADABLE', 'the journal of an interrupted `wta release --checkout wt` records relative paths (wt) and not the directory they were relative to; replaying it from here could act on another checkout. Inspect it, then `wta journal --store $S/r7/stores/up-cb7bd4adb2.git --abandon`')]
+$S/r7/A:
+wt
+
+$S/r7/B:
+wt
+$S/r7/stores/up-cb7bd4adb2.git (bare)
+$S/r7/A/wt                     68e5c5a [home/h1/main]
+$S/r7/B/wt                     68e5c5a [home/h2/main]
+=== r8-locked-relink.sh
+refused ['WTA-WT-LOCKED'] [{'id': 'wt', 'recorded': '$S/r8/media/wt', 'head': 'ref: refs/heads/home/h1/main', 'state': 'moved', 'found_at': '$S/r8/bk/backup-copy', 'case': 'WTA-WT-MOVED', 'repaired': False}]
+$S/r8/media/wt/.git

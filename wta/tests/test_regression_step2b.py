@@ -43,8 +43,8 @@ def _after_judgement(monkeypatch: pytest.MonkeyPatch, writer) -> list[bool]:
     real = custody.confirmed_published
     fired: list[bool] = []
 
-    def slow_remote(store):
-        out = real(store)
+    def slow_remote(store, *a, **kw):
+        out = real(store, *a, **kw)
         if not fired:
             fired.append(True)
             writer()

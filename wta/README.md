@@ -13,8 +13,12 @@ uv run --project wta wta add         (--store S | --store-root R --url U) --home
 uv run --project wta wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
 uv run --project wta wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
 uv run --project wta wta prune       --store S [--gone P ...]
+uv run --project wta wta prune       --trash (--store S | --root T) [--older-than DAYS]   (default 14)
 uv run --project wta wta move-detect --store S [--search DIR ...] [--repair]
-uv run --project wta wta close-out   --home DIR [--manifest M] [--home-id H] [--check]
+uv run --project wta wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline]]
+uv run --project wta wta trash       list (--store S | --root T)
+uv run --project wta wta trash       restore OP_ID (--store S | --root T)
+uv run --project wta wta journal     --store S [--abandon]
 uv run --project wta wta manifest    --root DIR [--out FILE]
 uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--home DIR]
                                      [--record F | --source U --commit C] [--branch main]
@@ -54,6 +58,35 @@ uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) 
   remotes are asked only when something would otherwise be lost; a remote that does not
   answer confirms nothing. Every git call runs with `GIT_NO_REPLACE_OBJECTS=1` and without
   any caller `GIT_*` variable that relocates objects, refs, namespaces or config.
+- **Judge, then act on the same state** (MRC-45). wta's lock excludes other wta runs, not git
+  or an editor. Every destructive act is compare-and-swap: a print of what the verb judges
+  (every ref, HEAD, reflog and registration of the store; every file of each checkout or home
+  it deletes, git dirs included) is taken before the judgement and again immediately before the
+  act. Any difference refuses `WTA-CHANGED-DURING-OP` and deletes nothing; a ref is deleted only
+  with its judged old value. close-out walks the home again under its locks.
+- **Nothing is deleted outright: the trash** (MRC-45). remove, release, prune and close-out
+  RENAME each directory they delete into `<trash-root>/<op-id>/items/` and move each ref to
+  `refs/wta-trash/<op-id>/...`, with a `manifest.json`; the result carries
+  `"trash": {"op_id", "root", "items"}`. The trash root is `<store-root>/trash` beside a bare
+  store, `<git-dir>/wta/trash` in a non-bare one, and for close-out the first store outside the
+  home (else `<home's parent>/.wta-trash`), or `--trash-root`. A rename that would cross devices
+  refuses `WTA-TRASH-CROSS-DEVICE`: nothing is ever copied-then-deleted. Trash is never custody
+  (`refs/wta-trash/*` are not roots) and never published. `wta trash restore <op-id>` puts every
+  item back, or refuses `WTA-TRASH-RESTORE-BLOCKED` naming what occupies its place;
+  `wta prune --trash --older-than <days>` is the only verb that deletes trash.
+- **No self-confirming remote** (MRC-45). A remote whose URL (after `insteadOf`) resolves to a
+  local path inside the store, a checkout of it, or anything the operation removes -- or whose
+  git dir or alternates do -- confirms nothing. Remote names are passed after `--`.
+- **Gitlinks and nested repositories are judged** (MRC-45). Every directory under a checkout
+  that holds a `.git` -- at a gitlink path (`WTA-WT-SUBMODULE`) whether or not `.gitmodules`
+  names it or it is initialised, or anywhere else (`WTA-WORK-NESTED-REPO`) -- refuses.
+- **Nothing acts before the lock** (MRC-45). A store is built in a private directory whose lock
+  this run holds, then renamed into place; a failed creation removes only its own directory.
+  The journal records absolute paths and its directory; a journal with relative paths and no
+  directory is never replayed; one whose replay finds nothing left (`WTA-NOT-INSTALLED`) is
+  dropped; `wta journal --abandon` drops any other (kept in the trash). `wta list` shows it.
+- **`close-out --check --offline`** (MRC-45, for `skt status`): no ls-remote, no fetch, no
+  lock, nothing written; every commit local data does not prove held is at risk.
 - **close-out judges every git dir in the home** (MRC-42). A worktree moved into the home is
   `WTA-WT-MOVED`; any other checkout no registration is at (a `--separate-git-dir` clone, a
   copy of a live worktree) is `WTA-WT-UNACCOUNTED`. Nothing unjudged is deleted.

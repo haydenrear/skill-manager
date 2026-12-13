@@ -45,6 +45,7 @@ import os
 import re
 import shutil
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +53,8 @@ from wta import git
 from wta.cases import CaseClass, WtaCase
 from wta.custody import _present, commit_losses, registration_custody
 from wta.outcome import Finding, Report, Stop, refuse
-from wta.ops import _busy, finish_interrupted, journal, store_lock, store_path_for
+from wta import trash
+from wta.ops import _busy, creating_store, discard_created, finish_interrupted, journal, store_lock, store_path_for
 from wta.store import NAMESPACE, OP_IN_PROGRESS, SHA, ZERO, Store, load, norm, write_record
 
 ADOPTING = ".wta-adopting.git"  # the clone's git dir during the swap (inside <dir>, same filesystem)
@@ -108,25 +110,11 @@ def store_url(st: Store) -> str | None:
     return _config(st.common, "remote.origin.url")
 
 
-def _init_store(path: Path, url: str, *, need_fetch: bool) -> None:
-    from wta.ops import _step
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    def undo() -> None:
-        shutil.rmtree(path, ignore_errors=True)
-
-    _step(["init", "-q", "--bare", str(path)], None, "create the store", undo)
-    _step(["--git-dir", str(path), "config", "remote.origin.url", url], None, "configure origin", undo)
-    _step(["--git-dir", str(path), "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"], None,
-          "configure origin", undo)
-    r = git.effect(["--git-dir", str(path), "fetch", "-q", "origin"])
-    if r.code != 0 and need_fetch:
-        undo()
-        raise refuse(WtaCase.OP_STEP_FAILED, f"fetch {url}", f"`git fetch origin` exited {r.code}: {r.err.strip()[:400]}")
-    if r.code == 0:
-        git.effect(["--git-dir", str(path), "remote", "set-head", "origin", "--auto"])
-    (path / "wta").mkdir(exist_ok=True)
-    (path / "wta" / "store.json").write_text(json.dumps({"schema": 1, "url": url, "created": time.time()}) + "\n")
+def _held(args: Any) -> ExitStack:
+    held = getattr(args, "_held", None)
+    if held is None:
+        raise RuntimeError("adopt: no lock stack (do_adopt opens it)")
+    return held
 
 
 def _open_or_create(args: Any, url: str | None, *, need_fetch: bool, subject: str) -> tuple[Store, bool]:
@@ -149,13 +137,13 @@ def _open_or_create(args: Any, url: str | None, *, need_fetch: bool, subject: st
     if not spath.exists():
         if not want:
             raise refuse(WtaCase.NOT_INSTALLED, str(spath), "no store here and no URL to create it from", store=str(spath))
-        _init_store(spath, want, need_fetch=need_fetch)
-        created = True
+        # MRC-45 (R2B-E4): created under its lock, which stays held until the adopt ends.
+        created = _held(args).enter_context(creating_store(spath, want, need_fetch=need_fetch))
     st = open_store(str(spath))
     have = store_url(st)
     if want and have and norm_url(want) != norm_url(have):
         if created:
-            shutil.rmtree(spath, ignore_errors=True)
+            discard_created(st.common)
         raise refuse(WtaCase.ADOPT_REMOTE_MISMATCH, subject, f"the directory's source is {want}; the store {st.common} "
                      f"holds {have}", checkout=subject, store=str(st.common))
     return st, created
@@ -221,6 +209,16 @@ def _unnamed(st: Store, shas: list[str]) -> list[str]:
 
 
 def do_adopt(args: Any, report: Report) -> None:
+    outer = getattr(args, "_held", None)
+    with ExitStack() as held:
+        args._held = held
+        try:
+            _do_adopt(args, report)
+        finally:
+            args._held = outer
+
+
+def _do_adopt(args: Any, report: Report) -> None:
     d = Path(args.dir)
     if not git.valid_ref_component(args.home_id):
         raise refuse(WtaCase.USAGE_INVALID, args.home_id, "a home id must be one valid ref component (no '/')")
@@ -296,6 +294,10 @@ def _adopt_worktree(args: Any, report: Report, d: Path) -> None:
                 raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"its registration {admin.name} belongs to "
                              f"{reg.path}, which still exists: this directory is a copy", checkout=str(d),
                              store=str(st.common))
+            if reg.locked is not None:
+                # MRC-45 (R2B-E7): a locked registration is not re-linked.
+                raise refuse(WtaCase.WT_LOCKED, reg.label, f"locked: {reg.locked}; found at {d}",
+                             store=str(st.common), checkout=str(d))
             moved_from = str(reg.path) if reg.path else None
             from wta.ops import relink
             with journal(st, "adopt", args.argv):
@@ -413,7 +415,7 @@ def _adopt_clone(args: Any, report: Report, d: Path) -> None:
         _stop_findings(findings)
     except Stop:
         if created:
-            shutil.rmtree(st.common, ignore_errors=True)
+            discard_created(st.common)
         raise
     hid = args.home_id
     with store_lock(st.common):  # MRC-42 (E2): lock, then read
@@ -691,13 +693,24 @@ def _existing_admin(st: Store, d: Path) -> Path | None:
     return None
 
 
+def _trash_admin(st: Store, admin: Path, undo: "_Undo | None" = None, argv: list[str] | None = None) -> None:
+    tr = trash.Trash(trash.root_for(st.common, st.bare), "adopt", argv or [])
+    found = tr.check([admin])
+    if found:
+        raise Stop(found)
+    dest = tr.move_dir(admin, "registration")
+    if undo is not None:
+        undo.add(f"put {admin} back", lambda: os.rename(dest, admin) if not admin.exists() else None)
+
+
 def _make_admin(st: Store, c: Store, d: Path, head: str, undo: _Undo) -> Path:
     stale = _existing_admin(st, d)
     if stale is not None:
         # ANY registration already recorded at this directory: an interrupted adopt's half-built
         # one, or an earlier worktree whose directory was deleted and re-cloned. The judge phase
-        # (_judge_existing_registration, under the same lock) proved dropping it loses nothing.
-        shutil.rmtree(stale)
+        # (_judge_existing_registration, under the same lock) proved dropping it loses nothing;
+        # it goes to the trash all the same (MRC-45).
+        _trash_admin(st, stale, undo)
     admin = st.common / "worktrees" / _admin_id(st, d)
     admin.mkdir(parents=True)
     undo.add(f"remove {admin}", lambda: shutil.rmtree(admin, ignore_errors=True))
@@ -770,6 +783,11 @@ def _resume_swap(args: Any, report: Report, d: Path) -> None:
     place and answers, finish it; otherwise put the clone's git dir back and adopt again."""
     dotgit = d / ".git"
     aside = d / ADOPTING
+    # MRC-45 (R2B-E5): a stray directory of that name that is not a git dir is not an
+    # interrupted adopt: nothing is finished, moved or dropped for it.
+    if not ((aside / "HEAD").is_file() and (aside / "objects").is_dir()):
+        raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"{aside} is not a git directory an interrupted adopt set "
+                     "aside; move it out of the way yourself, then re-run", checkout=str(d))
     admin = _gitfile_target(dotgit) if dotgit.is_file() else None
     if admin is not None and admin.is_dir() and git.run(["rev-parse", "--git-dir"], cwd=d).code == 0:
         st = load(norm(admin.parent.parent))
@@ -785,11 +803,30 @@ def _resume_swap(args: Any, report: Report, d: Path) -> None:
         report.result.update({"store": str(st.common), "home_id": args.home_id, "checkout": str(d),
                               "adopted_from": "full-clone", "kept_gitdir": str(kept) if kept else None})
         return
-    if dotgit.is_file():
-        dotgit.unlink()
-    if admin is not None and admin.is_dir() and admin.parent.name == "worktrees":
-        shutil.rmtree(admin)
-    os.rename(aside, dotgit)
+    # MRC-45 (R2B-E5): putting the clone's git dir back drops the registration the .git file
+    # names. Nothing is dropped before the store's lock is held and the registration is judged
+    # like any `remove` judges one.
+    with ExitStack() as held:
+        if admin is not None and admin.is_dir() and admin.parent.name == "worktrees":
+            common = norm(admin.parent.parent)
+            held.enter_context(store_lock(common))
+            st = load(common)
+            _busy(st, str(d))
+            reg = st.registration_id(admin.name)
+            if reg is None:
+                raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"{admin} is not a registration git can read",
+                             checkout=str(d), store=str(st.common))
+            findings = registration_custody(st, reg) + commit_losses(st, {reg.owner}, label=str(d), doomed=[admin])
+            _stop_findings(findings)
+            with journal(st, "adopt", args.argv):
+                _trash_admin(st, admin, argv=args.argv)
+                if dotgit.is_file():
+                    dotgit.unlink()
+                os.rename(aside, dotgit)
+        else:
+            if dotgit.is_file():
+                dotgit.unlink()
+            os.rename(aside, dotgit)
     report.add(WtaCase.OP_INTERRUPTED, str(d), "put back the clone's git dir an interrupted adopt set aside")
     _adopt_clone(args, report, d)
 
@@ -846,7 +883,7 @@ def _adopt_copied(args: Any, report: Report, d: Path, orphan: str | None = None)
             sha = _peel_commit(st, commit)
         if sha is None:
             if created:
-                shutil.rmtree(st.common, ignore_errors=True)
+                discard_created(st.common)
             raise refuse(WtaCase.ADOPT_COMMIT_UNKNOWN, str(d), f"{commit} is not in the store and `git fetch origin` "
                          f"({src}) did not bring it", checkout=str(d), store=str(st.common))
         cur = st.refs.get(branch)
@@ -870,7 +907,7 @@ def _adopt_copied(args: Any, report: Report, d: Path, orphan: str | None = None)
                                                                      branch, sha]))
                 stale = _existing_admin(st, d)
                 if stale is not None and not (d / ".git").is_file():
-                    shutil.rmtree(stale)  # judged above (_judge_existing_registration), under this lock
+                    _trash_admin(st, stale, undo)  # judged above (_judge_existing_registration), under this lock
                 admin = st.common / "worktrees" / _admin_id(st, d)
                 admin.mkdir(parents=True)
                 undo.add(f"remove {admin}", lambda: shutil.rmtree(admin, ignore_errors=True))
