@@ -194,3 +194,13 @@ The 8 s budget ran to 10 s when a child left wta's process group.
 - DEF-MRC45-001 (closed), 002 and 003;
 - DEF-MRC46-001, 002 (fixed by MRC-45) and 003;
 - DEF-EPIC-2B-001.
+
+## Owner's answers (2026-12-13)
+
+- **Q1:** MRC-47 (#550), the judging prune plus the class fixes.
+- **Q2:** MRC-48 (#551), alongside MRC-47.
+- **Q3:** an engine `close-out --check --fast`, delivered in MRC-47.
+- **Q4:** step 2d (MRC-47, MRC-48) gets a **full** review, with two independent reviewers, before MRC-34.
+- **Q5:** no objection. Trash bytes will be reported as their own line in the goal readings.
+
+Recorded as plan revision 12.
