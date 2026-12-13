@@ -112,10 +112,19 @@
 #   - Catalog overlaps go to MRC-30 (Q4, recommended, not contested).
 # Nothing dispatched is renumbered; MRC-30..40 shift promotion_order by one.
 #
+# REVISION 10 (step-2 review, 2026-12-13; results/epic-monorepo-cache/review/step-2/review.md).
+# Four silent-loss engine defects passed every automated check. The owner answered:
+#   - Q1: three fix tickets in a new step 2b (wave 18), all promoting before
+#     MRC-34: MRC-42 engine, MRC-43 clients (Java + skt), MRC-44 release.
+#   - Q2: decrease. Review after step 2b; MRC-34 alone (wave 19) with its own
+#     review; then MRC-35/36 (wave 20), MRC-37 (wave 21), MRC-38/39 (wave 22),
+#     MRC-40 (wave 23).
+# Nothing dispatched is renumbered.
+#
 # Step: four boundaries, each one review over the whole step (owner: "batch
 # the fixes, then review"). Inside a step tickets run repository_unit only.
 version: 1
-schedule_revision: 9
+schedule_revision: 10
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -123,7 +132,7 @@ base: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
 repository: haydenrear/skill-manager
 epic_issue: https://github.com/haydenrear/skill-manager/issues/463
 ticket_prefix: MRC
-updated: "2026-12-12"
+updated: "2026-12-13"
 
 purpose: >
   Every home, project, unit and worktree carries a cache description an agent
@@ -307,7 +316,7 @@ review_policy:
   cadence: milestone
   gate: true
   merges: owner
-  milestones: [15, 17, 20]
+  milestones: [15, 17, 18, 19, 21]
   walkthrough: required
   artifact_root: results/epic-monorepo-cache/review
   rule: >
@@ -1353,7 +1362,7 @@ tickets:
     schedule_revision: 2
     wave: 6
     depends_on: ["MRC-4", "MRC-10", "MRC-13"]
-    blocks: ["MRC-16", "MRC-15"]
+    blocks: ["MRC-15", "MRC-16"]
     promotion_order: 14
     promotion_predecessor: MRC-13
     feature_branch: feature/mrc-14-mono-repo-skill-skt
@@ -1686,7 +1695,7 @@ tickets:
     schedule_revision: 7
     wave: 12
     depends_on: ["MRC-18"]
-    blocks: ["MRC-24", "MRC-22", "MRC-23", "MRC-25"]
+    blocks: ["MRC-22", "MRC-23", "MRC-24", "MRC-25"]
     promotion_order: 20
     promotion_predecessor: MRC-20
     feature_branch: feature/mrc-21-manual-pass-fixes
@@ -1976,7 +1985,7 @@ tickets:
     schedule_revision: 8
     wave: 16
     depends_on: ["MRC-26", "MRC-27", "MRC-28"]
-    blocks: ["MRC-31", "MRC-32", "MRC-33", "MRC-40"]
+    blocks: ["MRC-31", "MRC-32", "MRC-33", "MRC-40", "MRC-42", "MRC-44"]
     promotion_order: 30
     promotion_predecessor: MRC-41
     feature_branch: feature/mrc-30-wta-core
@@ -2067,7 +2076,7 @@ tickets:
     schedule_revision: 8
     wave: 17
     depends_on: ["MRC-30"]
-    blocks: ["MRC-34", "MRC-40"]
+    blocks: ["MRC-34", "MRC-40", "MRC-42"]
     promotion_order: 31
     promotion_predecessor: MRC-30
     feature_branch: feature/mrc-31-wta-adopt
@@ -2094,7 +2103,7 @@ tickets:
     schedule_revision: 8
     wave: 17
     depends_on: ["MRC-30"]
-    blocks: ["MRC-34", "MRC-40"]
+    blocks: ["MRC-34", "MRC-40", "MRC-43", "MRC-44"]
     promotion_order: 32
     promotion_predecessor: MRC-31
     feature_branch: feature/mrc-32-wta-effects
@@ -2123,7 +2132,7 @@ tickets:
     schedule_revision: 8
     wave: 17
     depends_on: ["MRC-30"]
-    blocks: ["MRC-35", "MRC-40"]
+    blocks: ["MRC-35", "MRC-40", "MRC-43"]
     promotion_order: 33
     promotion_predecessor: MRC-32
     feature_branch: feature/mrc-33-skt-wta
@@ -2142,18 +2151,135 @@ tickets:
     goals:
       - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "agent sees case id + remedy in skt", local_signal: "plugin: uv run pytest skills/skt/tests -q -k wta"}
 
-  # ------------------------------------------- step 3, waves 18-20: migrate every caller
+  # ------------------------------------------- step 2b, wave 18: fix what the step-2 review found
+  - id: MRC-42
+    github_issue: TBD
+    title: "wta loses nothing it did not judge: lock before read, close-out judges every git dir, adopt keeps registrations, tracking refs are not proof of publication"
+    status: planned
+    role: implementation
+    schedule_revision: 10
+    wave: 18
+    depends_on: ["MRC-30", "MRC-31"]
+    blocks: ["MRC-34", "MRC-40"]
+    promotion_order: 34
+    promotion_predecessor: MRC-33
+    feature_branch: feature/mrc-42-engine-fixes
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42
+    objective: >
+      Step-2 review §3 E1-E6. (E1) close-out judges every git dir it finds in
+      the home (worktree gitfiles, separate-git-dir clones, submodule gitfiles)
+      and refuses with a catalog case on any it cannot account for; it never
+      rmtree's an unjudged checkout. (E2) every mutating verb, close-out
+      included, takes the store lock before it reads the store and judges what
+      it read under that lock. (E3) adopt never removes an existing
+      registration without the same custody check remove gives it. (E4) a
+      refs/remotes ref counts as published only when the remote confirms it
+      (ls-remote or a recorded fetch); otherwise its commits are held and
+      removing the store refuses. (E5) every rev-list runs with
+      GIT_NO_REPLACE_OBJECTS. (E6) the env scrub covers every GIT_* variable
+      that relocates objects, refs or namespaces; move-detect --repair runs
+      under the journal, the lock and custody; an adopt query failure rolls
+      back. Every reviewer reproduction in the step-2 review becomes a regression test that fails on 9db5bbe4 and passes after. The property harness gains rules for a checkout
+      moved into a home, a separate-git-dir clone, a concurrent writer between
+      read and act, a re-clone at a registered path, a locally written
+      tracking ref, and copied units; the engine runs at 20 seeds x 40.
+    slice: "Engine and its harness rules only; no caller migrated."
+    desired_actions: ["WtaCloseOut", "WtaRelease", "WtaRemove", "WtaPrune", "WtaAdopt"]
+    implementation_scope: ["wta/src/wta", "wta/tests", "wta/catalog/cases.yaml"]
+    conflict_keys: {production: ["wta/core", "wta/adopt"], tla: [], adapters: ["adapters/wta"], test_graph: [], workflow: []}
+    validation:
+      when: step
+      repository_unit: "uv run --project wta pytest wta/tests -q"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-42/
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "E1-E4 repros refuse; 0 violations at 20x40 with the new rules", local_signal: "uv run --project wta pytest wta/tests -q -k regression"}
+
+  - id: MRC-43
+    github_issue: TBD
+    title: "Every wta outcome reaches the agent intact, and skt status stays read-only and fast"
+    status: planned
+    role: implementation
+    schedule_revision: 10
+    wave: 18
+    depends_on: ["MRC-32", "MRC-33"]
+    blocks: ["MRC-34", "MRC-35", "MRC-40"]
+    promotion_order: 35
+    promotion_predecessor: MRC-42
+    feature_branch: feature/mrc-43-client-faithful
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-43
+    objective: >
+      Step-2 review §3 C1-C8. skt: status never crashes on a partial or
+      unexpected wta document (C1); any non-ok outcome whose case is not a
+      risky-worktree case is shown as an error, never "none at risk" (C2);
+      status is read-only: no move-detect, no lock, no write (C4); one total
+      time budget across all wta calls, and a measured session-start cost on
+      a large home (C3); discovery finds wta in the release layout
+      (<stage>/share/wta) as well as a checkout (C5). Java: a protocol
+      failure (timeout, crash, non-JSON) is exit 21 with a named case;
+      exitCode never returns 0 for a failed RunWta; a document with an
+      unknown case id keeps every known case and its remedy and names the
+      unknown one (C6); no user.dir fallback, and a timeout kills the whole
+      process tree (C7); WtaRefusalLint catches messages built in variables,
+      text blocks, factories, System.err and ParameterException, and a
+      WtaCase reference exempts only its own literal (C8). Every reviewer reproduction in the step-2 review becomes a regression test that fails on 9db5bbe4 and passes after.
+    slice: "Plugin repository (second_repository_rule) for skt; Java client here. The plugin PR is named in this ticket's PR body."
+    desired_actions: []
+    implementation_scope: ["src/main/java/dev/skillmanager/wta", "src/test/java/dev/skillmanager/wta", "plugin: skills/skt/src/skt/wta.py", "plugin: skills/skt/src/skt/status.py", "plugin: skills/skt/tests"]
+    conflict_keys: {production: ["effects/wta", "plugin/skt-wta"], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation:
+      when: step
+      repository_unit: "jbang RunTests.java && plugin: uv run --project skills/skt pytest skills/skt/tests -q"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-43/
+    goals:
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "C1, C2, C6 repros carry case, remedy and exit code to the agent", local_signal: "jbang RunTests.java; plugin: pytest -k wta"}
+
+  - id: MRC-44
+    github_issue: TBD
+    title: "A released skill-manager ships wta at its own version, and a tarball smoke runs it"
+    status: planned
+    role: implementation
+    schedule_revision: 10
+    wave: 18
+    depends_on: ["MRC-30", "MRC-32"]
+    blocks: ["MRC-34", "MRC-40"]
+    promotion_order: 36
+    promotion_predecessor: MRC-43
+    feature_branch: feature/mrc-44-release-wta
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-44
+    objective: >
+      Step-2 review §3 C9, DEF-MRC32-001 and DEF-MRC32-002. The release
+      workflow copies wta/ to share/wta; the cli_changed filter includes wta/;
+      release-please bumps wta/pyproject.toml and wta/uv.lock with
+      skill-manager's version; a CI job unpacks the built tarball into a
+      scratch prefix and runs the bundled `wta list` and `skill-manager`'s
+      WtaClient against it, with no checkout on the path. No release is
+      published by this ticket.
+    slice: "Release packaging only."
+    desired_actions: []
+    implementation_scope: [".github/workflows/release.yml", "release-please-config.json", ".release-please-manifest.json", "wta/pyproject.toml", ".github/workflows/ci.yml"]
+    conflict_keys: {production: ["release/wta"], tla: [], adapters: [], test_graph: [], workflow: ["ci/release-smoke"]}
+    validation:
+      when: step
+      repository_unit: "the tarball smoke job, run locally with act or its script"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-44/
+    goals:
+      - {goal: GOAL-errors-are-cataloged-effects, contribution: enabling, expected_effect: "a released install finds wta", local_signal: "tarball smoke"}
+
+  # ------------------------------------------- step 3, waves 19-21: migrate every caller
   - id: MRC-34
     github_issue: https://github.com/haydenrear/skill-manager/issues/523
     title: "Every unit in the root home is a worktree of the repo store: install, uninstall, sync and publish go through wta"
     status: planned
     role: implementation
     schedule_revision: 8
-    wave: 18
-    depends_on: ["MRC-31", "MRC-32"]
+    wave: 19
+    depends_on: ["MRC-31", "MRC-32", "MRC-42", "MRC-43", "MRC-44"]
     blocks: ["MRC-36", "MRC-40"]
-    promotion_order: 34
-    promotion_predecessor: MRC-33
+    promotion_order: 37
+    promotion_predecessor: MRC-44
     feature_branch: feature/mrc-34-units-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-34
     objective: >
@@ -2184,10 +2310,10 @@ tickets:
     status: planned
     role: implementation
     schedule_revision: 8
-    wave: 18
-    depends_on: ["MRC-33"]
+    wave: 20
+    depends_on: ["MRC-33", "MRC-43"]
     blocks: ["MRC-38", "MRC-39", "MRC-40"]
-    promotion_order: 35
+    promotion_order: 38
     promotion_predecessor: MRC-34
     feature_branch: feature/mrc-35-skt-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-35
@@ -2210,10 +2336,10 @@ tickets:
     status: planned
     role: implementation
     schedule_revision: 8
-    wave: 19
+    wave: 20
     depends_on: ["MRC-34"]
     blocks: ["MRC-37", "MRC-40"]
-    promotion_order: 36
+    promotion_order: 39
     promotion_predecessor: MRC-35
     feature_branch: feature/mrc-36-monorepo-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-36
@@ -2237,10 +2363,10 @@ tickets:
     status: planned
     role: implementation
     schedule_revision: 8
-    wave: 20
+    wave: 21
     depends_on: ["MRC-36"]
     blocks: ["MRC-38", "MRC-40"]
-    promotion_order: 37
+    promotion_order: 40
     promotion_predecessor: MRC-36
     feature_branch: feature/mrc-37-child-homes-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-37
@@ -2266,10 +2392,10 @@ tickets:
     status: planned
     role: implementation
     schedule_revision: 8
-    wave: 21
+    wave: 22
     depends_on: ["MRC-37", "MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 38
+    promotion_order: 41
     promotion_predecessor: MRC-37
     feature_branch: feature/mrc-38-tsd-moon
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-38
@@ -2297,10 +2423,10 @@ tickets:
     held: "Owner 2026-12-11: evals skipped until the owner says. Not dispatched; GOAL-evals-pass is undecided until then."
     role: implementation
     schedule_revision: 8
-    wave: 21
+    wave: 22
     depends_on: ["MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 39
+    promotion_order: 42
     promotion_predecessor: MRC-38
     feature_branch: feature/mrc-39-wta-evals
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-39
@@ -2327,10 +2453,10 @@ tickets:
     role: evaluation
     owns_goals: ["GOAL-no-silent-loss", "GOAL-errors-are-cataloged-effects", "GOAL-child-home-shares-units", "GOAL-evals-pass", "GOAL-moon-cache-savings"]
     schedule_revision: 8
-    wave: 22
-    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39", "MRC-41"]
+    wave: 23
+    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39", "MRC-41", "MRC-42", "MRC-43", "MRC-44"]
     blocks: []
-    promotion_order: 40
+    promotion_order: 43
     promotion_predecessor: MRC-39
     feature_branch: feature/mrc-40-evaluate-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-40
