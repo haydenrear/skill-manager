@@ -2199,7 +2199,8 @@ tickets:
   - id: MRC-43
     github_issue: https://github.com/haydenrear/skill-manager/issues/541
     title: "Every wta outcome reaches the agent intact, and skt status stays read-only and fast"
-    status: planned
+    status: merged
+    merged: "0ef22038 (PR #544; plugin #322 -> e574b17a)"
     role: implementation
     schedule_revision: 10
     wave: 18
