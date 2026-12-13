@@ -1,0 +1,34 @@
+findings:
+  - id: DEF-MRC42-001
+    severity: medium
+    kind: read-only-probe-writes
+    disposition: fixed-inline (engine side only)
+    owner: MRC-42
+    summary: "`wta move-detect` without --repair took the store lock and wrote `wta.lock` (step-2 review C4)."
+    detail: >
+      C4 is a client finding (skt status is not read-only), but its engine half is in wta/src: move-detect
+      took the store's flock and rewrote `<store>/wta.lock` even when it only reports, so a concurrent `wta remove`
+      in another session got WTA-STORE-BUSY. While making `--repair` a full mutating verb (lock, journal, custody;
+      E6) the read-only form now takes no lock. skt status's own behaviour (its probe budget, C3) is MRC-43's and
+      is left.
+    reproduction: >
+      wta add ...; (flock <store>/wta.lock sleep 30 &); wta move-detect --store <store> --search <dir>
+      -> on 7bc786fe: WTA-STORE-BUSY; now: ok, wta.lock untouched.
+    action: None. Fixed in this PR.
+  - id: DEF-MRC42-002
+    severity: low
+    kind: model-catalog-gap
+    disposition: recorded for the epic agent (specs/ is the epic agent's)
+    owner: epic agent
+    summary: "The catalog gains WTA-WT-UNACCOUNTED; specs/program_model/WorktreeEngine.tla does not name it yet."
+    detail: >
+      close-out now refuses a checkout in the home that no registration is at. A worktree moved into the home
+      (its registration names a missing directory elsewhere) is WTA-WT-MOVED, whose effect text now says so; any
+      other unregistered git dir (a --separate-git-dir clone, a copy of a live worktree, a submodule git file) is
+      the new WTA-WT-UNACCOUNTED. The model's interim name for this state (WTA-WORK-NESTED-REPO) should become
+      these two. WTA-WT-MOVED also gains the `move` operation (move-detect --repair refuses copies) and four work
+      cases gain `adopt` (adopt judges an existing registration it replaces).
+    reproduction: >
+      git clone --separate-git-dir /tmp/sep.git <remote> <home>/repo; wta close-out --home <home>
+      -> WTA-WT-UNACCOUNTED (test_regression_e1_close_out_refuses_a_separate_git_dir_clone).
+    action: Align the model's case list at the step boundary.

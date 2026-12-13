@@ -328,8 +328,7 @@ def racy(st):
     if not fired:
         fired.append(True)
         p = subprocess.run([sys.executable, "-m", "wta", *racer], capture_output=True, text=True)
-        sys.stderr.write("racer exit %d: %s
-" % (p.returncode, p.stdout[-1500:]))
+        sys.stderr.write("racer exit %d: %s\n" % (p.returncode, p.stdout[-1500:]))
     with real(st):
         yield
 
