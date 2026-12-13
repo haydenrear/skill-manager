@@ -26,6 +26,15 @@ worktree, and every pbt-skill (and a private home's mono-repo) is a clone of its
                      worktrees of its own, or one already adopted are what they are)
                      wta adopt C --store-root <world>/wta-stores --url <mono remote> --home-id H
                      (a pbt-skill clone named into the mono-repo's store: the wrong store)
+                     wta adopt C --store <root mono-repo> --home-id H   (MRC-42, E3: a home's mono
+                     checkout that is a clone, adopted into the store that may still hold the
+                     registration of the worktree that was deleted and re-cloned there)
+                     wta adopt D --store-root <world>/wta-stores --home-id H-copy-N --branch copy-N
+                         --source <skill remote> --commit <sha>   (MRC-42: a copied unit, its provenance)
+    wta-race         MRC-42 (E2): wta release C / wta close-out --home H, where ANOTHER wta process
+                     (wta adopt of a second home's clone of the same unit) wins the store's lock
+                     just before the verb's own lock is granted -- a deterministic interleaving
+                     of a concurrent writer between the verb's read and its act
 
 A refusal's reasons are the case ids the engine printed (refusals.classify tags them as they
 are). Every call goes through the sandbox: the guard checks its environment first.
@@ -34,6 +43,7 @@ are). Every call goes through the sandbox: the guard checks its environment firs
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -44,8 +54,16 @@ MONO = "hello-mono-repo"
 SKILL = "pbt-skill"
 
 
+def _engine_env() -> dict[str, str] | None:
+    """WTA_PBT_ENGINE_SRC: run another engine source tree (a sensitivity check: the rules run
+    against the engine before a fix must find what the fix removed)."""
+    src = os.environ.get("WTA_PBT_ENGINE_SRC")
+    return {"PYTHONPATH": src} if src else None
+
+
 def wta(world: Any, *args: str) -> tuple[Any, dict]:
-    p = world.sb.run([sys.executable, "-m", "wta", *args], cwd=world.live, home=world.root.path)
+    p = world.sb.run([sys.executable, "-m", "wta", *args], cwd=world.live, home=world.root.path,
+                     extra=_engine_env())
     try:
         doc = json.loads(p.stdout)
     except ValueError:
@@ -266,14 +284,112 @@ class WtaAdopt(Adapter):
                 if rel.startswith("skills/") and (c / ".git").is_dir():
                     out.append(Target(f"wta adopt {world.rel(c)} --url <mono remote> ({h.name}, wrong store)",
                                       (h.name, str(c), "mismatch")))
+                if rel.startswith("repos/") and (c / ".git").is_dir() and h.kind != "root" \
+                        and (world.root.path / "repos" / MONO / ".git").is_dir():
+                    out.append(Target(f"wta adopt {world.rel(c)} --store <root {MONO}> ({h.name})",
+                                      (h.name, str(c), "root-store")))
+            for d, (src, sha) in sorted(world.copies.items()):
+                if Path(d).is_dir() and not (Path(d) / ".git").exists() and Path(d).is_relative_to(h.path):
+                    out.append(Target(f"wta adopt {world.rel(d)} --source skill.git --commit {sha[:8]} ({h.name}, copied)",
+                                      (h.name, d, "copied")))
         return out
 
     def run(self, world: Any, target: Target) -> Outcome:
         name, c, how = target.args
+        home = ["--home", str(world.homes[name].path)]
+        if how == "copied":
+            src, sha = world.copies[c]
+            tag = Path(c).name.rsplit("-", 1)[-1]
+            p, doc = wta(world, "adopt", c, "--store-root", str(world.live / "wta-stores"), "--home-id",
+                         f"{name}-copy-{tag}", "--branch", f"copy-{tag}", "--source", src, "--commit", sha, *home)
+            return outcome(self.name, target, p, doc)
+        if how == "root-store":
+            p, doc = wta(world, "adopt", c, "--store", str(world.root.path / "repos" / MONO), "--home-id", name, *home)
+            return outcome(self.name, target, p, doc)
         extra = ["--url", str(world.live / "remotes" / "mono.git")] if how == "mismatch" else []
         p, doc = wta(world, "adopt", c, "--store-root", str(world.live / "wta-stores"), "--home-id", name,
-                     "--home", str(world.homes[name].path), *extra)
+                     *home, *extra)
         return outcome(self.name, target, p, doc)
 
 
-ENGINE: list[Adapter] = [WtaAdd(), WtaRemove(), WtaRelease(), WtaPrune(), WtaMoveDetect(), WtaCloseOut(), WtaAdopt()]
+#: Runs one wta verb in-process with the store lock wrapped: the FIRST time the verb asks for
+#: a store's lock, another wta process (argv in sys.argv[1], JSON) runs to completion first --
+#: it wins the lock -- and only then is the verb's lock granted. Whatever the verb read before
+#: asking for its lock is stale by then; whatever it reads after is not.
+RACE = r"""
+import contextlib, json, subprocess, sys
+from wta import cli, ops
+racer = json.loads(sys.argv[1])
+real = ops.store_lock
+fired = []
+
+@contextlib.contextmanager
+def racy(st):
+    if not fired:
+        fired.append(True)
+        p = subprocess.run([sys.executable, "-m", "wta", *racer], capture_output=True, text=True)
+        sys.stderr.write("racer exit %d: %s\n" % (p.returncode, p.stdout[-1500:]))
+    with real(st):
+        yield
+
+ops.store_lock = racy
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+
+def _adopted(world: Any, c: Path) -> bool:
+    gf = c / ".git"
+    try:
+        return gf.is_file() and str(world.live / "wta-stores") in gf.read_text()
+    except OSError:
+        return False
+
+
+class WtaRace(Adapter):
+    name = "wta-race"
+    operation = "release"
+
+    def targets(self, world: Any) -> list[Target]:
+        out: list[Target] = []
+        homes = world.present_homes()
+        for rel in (f"skills/{SKILL}", f"repos/{MONO}"):
+            for h in homes:
+                c = h.path / rel
+                if not _adopted(world, c):
+                    continue
+                for g in homes:
+                    other = g.path / rel
+                    if g is h or not (other / ".git").is_dir():
+                        continue
+                    out.append(Target(f"wta release {world.rel(c)} while wta adopt {world.rel(other)} takes the lock "
+                                      f"first ({h.name})", (h.name, "release", str(c), str(other), g.name)))
+                    if h.kind != "root":
+                        out.append(Target(f"wta close-out {h.name} while wta adopt {world.rel(other)} takes the lock "
+                                          f"first ({h.name})", (h.name, "close-out", str(c), str(other), g.name)))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        name, verb, c, other, gname = target.args
+        h = world.homes[name]
+        racer = ["adopt", other, "--store-root", str(world.live / "wta-stores"), "--home-id", gname,
+                 "--home", str(world.homes[gname].path)]
+        if verb == "release":
+            argv = ["release", "--checkout", c]
+        else:
+            argv = ["close-out", "--home", str(h.path), "--manifest", str(WtaCloseOut()._manifest(world, name))]
+        p = world.sb.run([sys.executable, "-c", RACE, json.dumps(racer), *argv], cwd=world.live, home=world.root.path,
+                         extra=_engine_env())
+        try:
+            doc = json.loads(p.stdout)
+        except ValueError:
+            doc = {"outcome": "crash", "exit_code": p.exit_code, "cases": [], "result": {}}
+        o = outcome(self.name, target, p, doc)
+        if verb == "close-out" and p.exit_code == 0 and not h.path.exists():
+            world._forget_under(h.path)
+            h.state = "deleted"
+            o.followed_by = f"wta removed {world.rel(h.path)}"
+        return o
+
+
+ENGINE: list[Adapter] = [WtaAdd(), WtaRemove(), WtaRelease(), WtaPrune(), WtaMoveDetect(), WtaCloseOut(), WtaAdopt(),
+                         WtaRace()]

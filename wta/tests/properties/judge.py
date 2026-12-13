@@ -37,6 +37,7 @@ The MAN3 path a loss reproduces is decided from the case AND the mechanism:
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -232,8 +233,9 @@ def triggers(world: World, snap: Snapshot, adapter: str, target_home: str | None
         if any(x.kind == "head" and x.detached and x.worktree in dirs and x.sha not in snap.published
                for x in roots):
             out.add("WTA-WORK-DETACHED-COMMITS")
+        # MRC-42 (E4): a remote-tracking ref is a ref like any other; only a remote publishes.
         branch_named = closure(v.parents, [x.sha for x in roots if x.kind == "ref" and not x.damaged
-                                           and x.name.startswith(("refs/heads/", "refs/tags/"))])
+                                           and x.name.startswith(("refs/heads/", "refs/tags/", "refs/remotes/"))])
         if branch_named - snap.published:
             out.add("WTA-WORK-UNPUSHED-BRANCH")
             if adapter == "sync-to":
@@ -268,6 +270,27 @@ def triggers(world: World, snap: Snapshot, adapter: str, target_home: str | None
                 out.add("WTA-WT-ORPHANED")
         except (OSError, IndexError):
             pass
+    # MRC-42 (E1): checkouts in the home that no registration is at -- a worktree moved in
+    # from elsewhere (its registration names another, missing, directory) or a clone whose git
+    # dir lives elsewhere (--separate-git-dir). Only close-out walks a whole home.
+    if adapter in ("wta-close-out", "wta-race", "close-out", "skt-sweep") and h.path.is_dir():
+        for dirpath, dirnames, filenames in os.walk(h.path):
+            if ".git" in filenames:
+                gf = Path(dirpath) / ".git"
+                try:
+                    target = Path(gf.read_text().split("gitdir:", 1)[1].strip())
+                except (OSError, IndexError):
+                    continue
+                if target.parent.name != "worktrees":
+                    out.add("WTA-WT-UNACCOUNTED")
+                else:
+                    try:
+                        recorded = (target / "gitdir").read_text().strip()
+                    except OSError:
+                        recorded = ""
+                    if recorded and Path(recorded) != gf and not Path(recorded).exists():
+                        out.add("WTA-WT-MOVED")
+            dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", ".venv")]
     # The records the operation reads.
     for u in UNITS:
         if unit is not None and u != unit:

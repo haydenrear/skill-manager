@@ -72,6 +72,12 @@ WEIGHTS: dict[str, float] = {
     "git_corrupt_ref": 5,
     "fs_corrupt_record": 1,
     "fs_move_or_delete_home": 4,
+    # MRC-42: the step-2 review's reproductions as operator ingredients
+    "fs_move_checkout_into_home": 1.5,
+    "git_separate_git_dir_clone": 1.5,
+    "fs_reclone_checkout": 2,
+    "git_local_tracking_ref": 3,
+    "fs_copy_unit": 1.5,
 }
 PRODUCT_WEIGHT = 3.0
 #: probability the operator acts again in the checkout it last touched
@@ -236,6 +242,9 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                     continue
                 if name == "fs_move_or_delete_home" and not w.child_homes():
                     continue
+                if name == "fs_reclone_checkout" and not self._scope(w.reclone_targets(),
+                                                                     lambda c: w.home_of(c) or "root", strict=True):
+                    continue
                 table.append((name, weight, getattr(self, name)))
             # Each product operation on each target is its own entry, weighted by the work in
             # what it acts on: in a world with no operator work yet, operations are rare and
@@ -309,6 +318,25 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                 self._step(self.world.move_home(h))
             else:
                 self._step(self.world.delete_home(self._child(present_only=False)))
+
+        # ------------------------------------------------------------ MRC-42 operator
+
+        def fs_move_checkout_into_home(self) -> None:
+            self._step(self.world.move_checkout_into_home(self._child() or self._home()))
+
+        def git_separate_git_dir_clone(self) -> None:
+            self._step(self.world.separate_git_dir_clone(self._child() or self._home()))
+
+        def fs_reclone_checkout(self) -> None:
+            w = self.world
+            self._step(w.reclone(self._pick(self._scope(w.reclone_targets(), lambda c: w.home_of(c) or "root",
+                                                        strict=True))))
+
+        def git_local_tracking_ref(self) -> None:
+            self._step(self.world.local_tracking_ref(self._checkout(), self._pick(["head", "only"])))
+
+        def fs_copy_unit(self) -> None:
+            self._step(self.world.copy_unit(self._home()))
 
         # ------------------------------------------------------------ product
 
