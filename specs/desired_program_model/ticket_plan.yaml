@@ -2240,7 +2240,8 @@ tickets:
   - id: MRC-44
     github_issue: https://github.com/haydenrear/skill-manager/issues/542
     title: "A released skill-manager ships wta at its own version, and a tarball smoke runs it"
-    status: planned
+    status: merged
+    merged: "975e6663 (PR #543)"
     role: implementation
     schedule_revision: 10
     wave: 18
