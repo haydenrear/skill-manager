@@ -24,6 +24,16 @@
           "jsonpath": "$.package[?(@.name.value == 'virtual-mcp-gateway')].version"
         },
         {
+          "type": "toml",
+          "path": "wta/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "wta/uv.lock",
+          "jsonpath": "$.package[?(@.name.value == 'wta')].version"
+        },
+        {
           "type": "generic",
           "path": "virtual-mcp-gateway/gateway/observability.py"
         }

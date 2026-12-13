@@ -135,7 +135,10 @@ public final class CliMetadata {
             command("unit"),
             command("unit publish"),
             command("unit validate"),
-            command("upgrade")
+            command("upgrade"),
+            // MRC-44 (#542): hidden diagnostic; runs the bundled wta through WtaClient
+            // so the release smoke can prove an install finds $SKILL_MANAGER_INSTALL_DIR/wta.
+            command("wta")
     );
 
     /**

@@ -62,8 +62,10 @@ on:
     branches:
       - main
       - "epic/**"
+    # release.yml is NOT ignored here (it is under push): release-tarball-smoke
+    # builds the tarball release.yml ships, so a release.yml-only PR must run it
+    # (MRC-44, #542).
     paths-ignore:
-      - ".github/workflows/release.yml"
       - ".github/workflows/lint-pr-title.yml"
       - "CHANGELOG.md"
       - "version.txt"
@@ -440,6 +442,57 @@ jobs:
 
       - name: Run the wta test suite
         run: uv run --project wta pytest wta/tests -q
+
+  # ---------------------------------------------------------------------------
+  # The release tarball, built and installed the way a user gets it (MRC-44,
+  # #542). Step-2 review C9: release.yml copied only virtual-mcp-gateway into
+  # share/, so a brew or tarball install had no wta and WtaClient's
+  # $SKILL_MANAGER_INSTALL_DIR/wta probe found nothing -- and no job built the
+  # tarball before a release, so nothing could have noticed.
+  #
+  # This job runs .github/scripts/release-tarball-smoke.sh, which builds the
+  # tarball with stage-release-tarball.sh (the script release.yml's
+  # publish-cli job runs), unpacks it read-only into a scratch prefix and, with
+  # HOME/SKILL_MANAGER_HOME/uv cache in scratch, the cwd outside the checkout
+  # and PATH holding only java, uv and git: runs the bundled wta through the
+  # same `uv run --frozen --no-dev --project <prefix>/share/wta` WtaClient
+  # uses, then `<prefix>/bin/skill-manager wta list --store ...` so the jar's
+  # WtaClient resolves share/wta. It builds; it publishes nothing.
+  # ---------------------------------------------------------------------------
+  release-tarball-smoke:
+    name: release tarball smoke (bundled wta)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install JBang
+        uses: jbangdev/setup-jbang@main
+
+      - name: Cache JBang + Maven (release tarball)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.jbang
+            ~/.m2/repository
+          key: jbang-release-${{ runner.os }}-${{ hashFiles('SkillManager.java') }}
+          restore-keys: jbang-release-${{ runner.os }}-
+
+      - name: Resolve JBang dependencies (waits out Maven Central throttling)
+        run: bash .github/scripts/jbang-prefetch.sh SkillManager.java
+
+      - name: Build, install into a scratch prefix and run the bundled wta
+        run: bash .github/scripts/release-tarball-smoke.sh
 
   # ---------------------------------------------------------------------------
   # The graph matrix. Re-enabled by ARTI-12 (#113).

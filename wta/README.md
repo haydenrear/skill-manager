@@ -130,3 +130,54 @@ or says why it is not a worktree case.
 ```
 uv run --project wta pytest wta/tests -q
 ```
+
+## Shipped with skill-manager (MRC-44)
+
+A release tarball (and so a brew install, which unpacks it under `libexec/`)
+carries this project at `share/wta/` — `pyproject.toml`, `uv.lock`, `README.md`
+and `src/`; `tests/` and `tools/` are development-only and not shipped. The one
+staging recipe is `.github/scripts/stage-release-tarball.sh`, which
+`release.yml` runs to publish and `ci.yml`'s `release-tarball-smoke` job runs,
+unpacks and exercises on every PR (`.github/scripts/release-tarball-smoke.sh`;
+run it locally the same way).
+
+**Version.** wta is pinned to skill-manager's version: release-please bumps
+`wta/pyproject.toml` and the `wta` entry of `wta/uv.lock` with
+`SkillManagerCli.RELEASE` (`release-please-config.json` `extra-files`).
+`WtaClientTest` fails when the two differ, and the staging script refuses to
+build a tarball whose wta says another version.
+
+**How it runs.** The launcher exports `SKILL_MANAGER_INSTALL_DIR=<prefix>/share`;
+`WtaClient` finds `share/wta` there and runs
+
+```
+uv run --frozen --no-dev --quiet --project <prefix>/share/wta wta <verb> ...
+```
+
+with the home's uv (bundled under `<home>/pm`, else `PATH`; brew depends on
+`uv`) and `UV_PROJECT_ENVIRONMENT=<home>/cache/wta/<version>/venv`. Nothing is
+written under `share/` — the smoke runs it against a read-only prefix.
+`skill-manager wta <args>` (hidden) runs exactly that and prints the document,
+naming on stderr which probe answered.
+
+**The first wta call on a fresh install** creates that venv. Dependencies
+resolve with uv at first run; nothing is vendored, because there is nothing to
+vendor: wta has no runtime dependencies (`dependencies = []`; `--no-dev` skips
+the test group), and uv builds the project itself with its built-in `uv_build`
+backend, so the build fetches nothing. What it does need is a Python >= 3.11:
+
+- a system or uv-managed Python >= 3.11 is found → the venv is built offline in
+  well under a second, and later calls reuse it;
+- none is found and the network is up → uv downloads a managed CPython once
+  (into uv's own Python directory, shared by every home), then builds the venv;
+- none is found and there is no network (or `UV_PYTHON_DOWNLOADS=never`) → uv
+  exits 2 before wta starts, and skill-manager reports it with uv's own reason:
+  `wta: could not run: wta printed nothing on stdout (exit 2) ... -- stderr:
+  error: No interpreter found for Python >=3.11 in managed installations / hint:
+  A managed Python download is available for Python >=3.11, but uv is set to
+  offline mode`. Install a Python >= 3.11 (or reconnect) and re-run; nothing is
+  left half-built.
+
+An install with no `share/wta` (a pre-MRC-44 tarball) refuses with every probe
+it tried: `no wta for home <home> -- tried: SKILL_MANAGER_WTA: unset; ...;
+<prefix>/share/wta: no pyproject.toml`.

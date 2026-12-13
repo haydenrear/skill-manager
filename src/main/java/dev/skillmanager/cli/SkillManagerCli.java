@@ -30,6 +30,7 @@ import dev.skillmanager.commands.UnbindCommand;
 import dev.skillmanager.commands.UninstallCommand;
 import dev.skillmanager.commands.UnitCommand;
 import dev.skillmanager.commands.UpgradeCommand;
+import dev.skillmanager.commands.WtaCommand;
 import dev.skillmanager.observability.CliObservability;
 import dev.skillmanager.store.GitCloneAuthException;
 import dev.skillmanager.store.GitFetcherException;
@@ -82,7 +83,8 @@ import picocli.CommandLine.Option;
                 ProjectCommand.class,
                 SandboxCommand.class,
                 UnitCommand.class,
-                UnitCommand.RemovedPublishCmd.class
+                UnitCommand.RemovedPublishCmd.class,
+                WtaCommand.class
         })
 public final class SkillManagerCli implements Runnable {
 
