@@ -37,6 +37,15 @@ def _admin(c: Path) -> Path:
     return Path(text[len("gitdir:"):].strip())
 
 
+def push_untracked(w: W, c: Path, branch: str) -> None:
+    """Publish HEAD as ``branch`` on the remote WITHOUT a local remote-tracking ref: since git
+    2.55 a push to a URL that matches a configured remote also updates
+    `refs/remotes/<remote>/<branch>` (CI's git 2.56.1 does), which would hold the commit locally."""
+    g(c, "push", "-q", str(w.remote), f"HEAD:refs/heads/{branch}")
+    for ref in g(c, "for-each-ref", "--format=%(refname)", f"refs/remotes/*/{branch}").split():
+        g(c, "update-ref", "-d", ref)
+
+
 def _after_judgement(monkeypatch: pytest.MonkeyPatch, writer) -> list[bool]:
     """A non-wta writer runs while the verb waits on its remote: right after the engine asked
     the remotes what they hold (the reviewer's 5 s upload-pack), before anything is deleted."""
@@ -112,7 +121,7 @@ def test_regression_r2b_e2_release_refuses_a_commit_made_while_it_judged(
     w.add("h2")  # the store is kept: another home uses it
     c = w.checkout("h1")
     w.commit("h1")
-    g(c, "push", "-q", str(w.remote), "HEAD:refs/heads/h1")
+    push_untracked(w, c, "h1")
     made: dict[str, str] = {}
 
     def writer() -> None:

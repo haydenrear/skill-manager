@@ -20,6 +20,7 @@ import pytest
 
 from .test_engine import W, assert_refused, g, ids, run, scratch_env  # noqa: F401 - scratch_env is autouse
 from .test_regression_step2 import _exists, _named
+from .test_regression_step2b import push_untracked
 
 
 @pytest.fixture()
@@ -69,7 +70,7 @@ def test_trash_release_moves_namespace_refs_and_restore_puts_them_back(w: W) -> 
     w.add("h2")
     c = w.checkout("h1")
     w.commit("h1")
-    g(c, "push", "-q", str(w.remote), "HEAD:refs/heads/h1")
+    push_untracked(w, c, "h1")
     tip = g(c, "rev-parse", "HEAD")
     doc = run(["release", "--checkout", str(c)])
     assert doc["outcome"] == "ok", doc
@@ -196,7 +197,7 @@ def test_trash_offline_check_asks_no_remote_and_counts_unconfirmed_as_at_risk(w:
     w.add("h2")
     c = w.checkout("h1")
     w.commit("h1")
-    g(c, "push", "-q", str(w.remote), "HEAD:refs/heads/elsewhere")  # published, but the store has no ref for it
+    push_untracked(w, c, "elsewhere")  # published, but the store has no ref for it
     online = run(["close-out", "--home", str(w.home("h1")), "--check"])
     assert online["outcome"] == "ok", online
     packs = _files(w.store / "objects")
