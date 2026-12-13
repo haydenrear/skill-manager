@@ -1,0 +1,4 @@
+   → 13 passed, 0 failed
+   → 14 passed, 0 failed
+ALL PASSED
+[PASS] lines: 2206; the one [FAIL] line is RealHomeGuardTest's expected inner failure

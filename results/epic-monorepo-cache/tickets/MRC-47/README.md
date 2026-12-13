@@ -1,0 +1,40 @@
+# MRC-47 evidence: the trash judges what it drops; destructive acts are journaled
+
+Issue #550, epic `monorepo-cache` (branch `epic/monorepo-cache`), plan revision 12.
+
+| file | what |
+| --- | --- |
+| `regression-red.txt` | the new regression file against 4ae9b7ba's engine: 32 failed, 1 passed (commit 40e7477c, tests only) |
+| `wta-tests.txt` | `uv run --project wta pytest wta/tests -q` after the fix |
+| `local-signal.txt` | the issue's local signal, `-k 'regression or trash'` |
+| `runtests.txt` | `jbang RunTests.java` summary (WtaCase.java regenerated) |
+| `repros/` | the step-2c review's engine repros (R2C-E1..E6, e3-control), re-pointed at a scratch folder through `env.sh` |
+| `repros-before.txt` / `repros-after.txt` | the repros against 4ae9b7ba's wta and against this branch |
+| `repros-after-followup.txt` | E6 continued: the older entry restored after the store came back |
+| `fast-timing.txt` | `close-out --check --fast` on MRC-43's 60-unit fixture |
+| `wta-pbt/` | the property run, 20 seeds x 40 examples, with the MRC-47 generators |
+
+## Repros, before and after
+
+| repro | 4ae9b7ba | this branch |
+| --- | --- | --- |
+| E1 close-out --home-id X over a live outside worktree | ok, branch deleted, LOST | refused WTA-WT-BRANCH-CHECKED-OUT |
+| E2 trash root inside the home via /tmp symlink | STEP-FAILED half way, LOST | refused WTA-OP-PRECONDITION-FAILED (both spellings) |
+| E2b read-only home parent | --check safe, act STEP-FAILED, LOST | --check and act refuse WTA-OP-PRECONDITION-FAILED |
+| E3 commit between load and print | ok, commit unreachable, LOST | refused WTA-WORK-DETACHED-COMMITS; the commit is HEAD of the live checkout (the script's final `exit 1` is its fall-through, no LOST line) |
+| E4 decoy remote with uploadpack | ok, unpushed commit trashed | refused WTA-WORK-UNPUSHED-BRANCH (as the plain control) |
+| E5 symlinked cross-device trash root (real HFS+ disk image, detached after) | STEP-FAILED half way, LOST | refused WTA-TRASH-CROSS-DEVICE |
+| E6 restore into a store a later op removed | ok, fabricated store dirs, LOST | refused RESTORE-BLOCKED; the later entry restores the real store. The script's last line still prints its old LOST text because it checks H1/wt, which the (correctly) refused restore did not bring back; `repros-after-followup.txt` shows the follow-up |
+
+Re-running E6 after the fix found one more case: restoring the OLDER remove after the store came back
+put back a worktree whose branch a later `release --home-id h1` had taken (a checkout with no HEAD,
+reported ok). Restore now refuses it, naming the trash entry that holds the branch; covered in
+`test_regression_r2c_e6_restore_into_a_store_a_later_op_removed_refuses_and_fabricates_nothing`.
+
+## --fast
+
+Target under 8 s; measured 3.2-3.4 s (MRC-46 measured 29.4 s for `--check --offline` on the same fixture).
+Three changes: `--fast` skips `cache/`; under `--check` the home is walked and located once (nothing is
+locked, so a second walk proved nothing); stores are loaded and judged in a thread pool (read-only). Offline
+judges commits once instead of twice, and `locate` asks git once per checkout. Same findings as the
+sequential run (compared). `--fast --offline` is accepted (MRC-48's skt passes both).

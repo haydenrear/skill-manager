@@ -1,0 +1,58 @@
+findings:
+  - id: DEF-MRC47-001
+    severity: low
+    kind: model-catalog-gap
+    disposition: recorded for the epic agent (specs/ is the epic agent's)
+    owner: epic agent
+    summary: "The catalog gains WTA-OP-PRECONDITION-FAILED, WTA-TRASH-HOLDS-WORK and WTA-CACHE-NOT-JUDGED, and client cases gain per-client remedies; specs/program_model names none of them."
+    detail: >
+      OperationsAreAtomic now has a journaled act (plan written before the first step; resume completes,
+      abandon rolls back) and a precondition refusal. The trash is judged before prune deletes it
+      (WTA-TRASH-HOLDS-WORK; --force overrides and reports). --fast is a check-only mode whose answer
+      omits the home's cache (WTA-CACHE-NOT-JUDGED). The model's NoSilentLoss should count trash-held
+      work as lost when prune would delete it (the property oracle now does).
+    reproduction: "uv run --project wta python wta/tools/gen_catalog.py --check -> 61 cases, 6 client cases"
+    action: Align the model's case list at the step boundary.
+  - id: DEF-MRC47-002
+    severity: low
+    kind: catalog-shape
+    disposition: decided here, recorded
+    owner: epic agent
+    summary: "WTA-CACHE-NOT-JUDGED is class `warning`: the catalog has no `advisory` class."
+    detail: >
+      The ticket calls it an advisory. The catalog's classes are refusal, error, warning and adopted;
+      a warning rides on the verdict without changing it, which is what --fast needs. Clients (MRC-48)
+      read it by id.
+    reproduction: "grep -n 'WTA-CACHE-NOT-JUDGED' -A 4 wta/catalog/cases.yaml"
+    action: None unless an advisory class is wanted.
+  - id: DEF-MRC47-003
+    severity: low
+    kind: design-note
+    disposition: decided here, recorded
+    owner: epic agent
+    summary: "core.sshCommand and GIT_SSH* disqualify only ssh/scp URLs; a file:// or https remote in the same repository still confirms."
+    detail: >
+      R2C-E4 asked that a remote with core.sshCommand or GIT_SSH* not confirm. Those settings replace
+      only the ssh transport; refusing every remote whenever an operator has a global sshCommand (a common
+      setup) would make every https remote unconfirmable. uploadpack, receivepack, vcs and `x::` helper URLs
+      disqualify any remote.
+    reproduction: "wta/tests/test_regression_step2c.py -k e4"
+    action: None unless the epic wants the stricter reading.
+  - id: DEF-MRC47-004
+    severity: low
+    kind: residue
+    disposition: deferred
+    owner: epic agent
+    summary: "A journaled act abandoned after its home move rolls the home back from the trash, but a client that already acted on the green verdict (skill-manager's close-out consumer) is not told."
+    detail: >
+      close-out writes <home>/.wta-journal.json before its first step. A failure before the home move leaves the
+      home with the marker; a re-run of close-out resumes it. After abandon the marker is cleared. A client that
+      reads only the exit code sees WTA-OP-STEP-FAILED (exit 21) and must not treat the home as closed; MRC-48
+      maps the case.
+    reproduction: "wta/tests/test_regression_step2c.py -k 'journal'"
+    action: MRC-48 maps WTA-OP-STEP-FAILED / WTA-OP-INTERRUPTED in both clients.
+resolved_inline:
+  - id: DEF-MRC45-002
+    how: "`wta prune --trash` sweeps `.<name>.wta-creating-<pid>-*` whose pid is gone (result key `swept`); test_regression_step2c.py::test_trash_prune_sweeps_a_stale_creating_dir_whose_pid_is_gone."
+  - id: DEF-MRC45-003
+    how: "Partly: an unmanaged bare store keeps its trash under its own git dir (`<git-dir>/wta/trash`), never beside it in a directory the engine does not own. A non-bare store's trash still lives in its git dir; deleting the repository by hand deletes its trash."
