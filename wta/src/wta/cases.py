@@ -77,11 +77,11 @@ class WtaCase(enum.Enum):
         CaseClass.REFUSAL,
         Severity.DATA_LOSS,
         'a local branch or tag holds commits no remote and no merge target has',
-        "`git rev-list <branch-or-tag> --not --remotes <merge-target>` is non-empty for some local branch or tag -- including a branch in this home's refs/heads/home/<home-id>/ namespace, or any branch of a private clone with its own object store.",
+        "`git rev-list <branch-or-tag> --not <what the remotes advertise> <merge-target>` is non-empty for some local branch or tag -- including a branch in this home's refs/heads/home/<home-id>/ namespace, any branch of a private clone with its own object store, or a remote-tracking ref (`refs/remotes/*`) whose commits no remote confirms: published means advertised by `git ls-remote <remote>` when the operation decides, never the store's own tracking refs (`git update-ref refs/remotes/origin/wip HEAD` writes one locally).",
         'NoSilentLoss',
         'Refuse. Nothing is removed; the branches and their first unique commit are named. This is a removal case: a sync never deletes a branch, and commits a sync would strand on HEAD are WTA-SYNC-PIN-DISCARDS-COMMITS.',
         'Push each named branch (`git -C <checkout> push <remote> <branch>`), or merge it into the merge target, or -- if it is not wanted -- delete it yourself (`git -C <checkout> branch -D <branch>`, `git tag -d <tag>`). Then re-run.',
-        ('remove', 'prune', 'release', 'close-out'),
+        ('remove', 'prune', 'release', 'close-out', 'adopt'),
         ('MAN2-2', 'REVIEW-8iw2_xqs-1'),
     )
     WORK_STASH = (
@@ -105,7 +105,7 @@ class WtaCase(enum.Enum):
         'NoSilentLoss',
         "Refuse. Every reflog (HEAD's and each branch's) is read; the commit and the reflog entry holding it are named.",
         'Keep it on a branch (`git -C <checkout> branch rescue/<sha> <sha>`, then push), or -- if it is not wanted -- expire it: `git -C <checkout> reflog delete <ref>@{n}` (or `git reflog expire --expire-unreachable=now <ref>`). `git branch -D` does not clear a reflog entry.',
-        ('remove', 'prune', 'release', 'close-out'),
+        ('remove', 'prune', 'release', 'close-out', 'adopt'),
         ('MAN3-6', 'MAN3-14', 'git:reflog-only-commits'),
     )
     WORK_DETACHED_COMMITS = (
@@ -115,9 +115,9 @@ class WtaCase(enum.Enum):
         "a worktree's detached HEAD holds commits on no branch",
         'A worktree (this one, or another worktree of the same store) has a detached HEAD whose commits are reachable from no branch, tag or remote: `git -C <worktree> commit` after `git checkout --detach`.',
         'NoSilentLoss',
-        'Refuse. The HEAD of EVERY registered worktree of the store is read, not only the current one; the worktree and its commit are named. This is a removal case: a sync that would move a detached HEAD off its commits names WTA-SYNC-PIN-DISCARDS-COMMITS.',
+        'Refuse. The HEAD of EVERY registered worktree of the store is read, not only the current one; the worktree and its commit are named. `adopt` judges a registration already recorded for the directory it adopts (a worktree whose directory was deleted and re-cloned) the same way before it replaces it. This is a removal case: a sync that would move a detached HEAD off its commits names WTA-SYNC-PIN-DISCARDS-COMMITS.',
         'Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.',
-        ('remove', 'release', 'close-out', 'prune'),
+        ('remove', 'release', 'close-out', 'prune', 'adopt'),
         ('MAN2-3',),
     )
     WORK_UNCOMMITTED = (
@@ -235,10 +235,10 @@ class WtaCase(enum.Enum):
         'a registered worktree is not where git recorded it',
         '`.git/worktrees/<name>/gitdir` names a directory that does not exist, and a directory elsewhere has a `.git` file pointing back at `<store>/.git/worktrees/<name>` (a home was moved with `mv`).',
         'NoSilentLoss',
-        "Refuse to remove the store or prune that registration; it is a live worktree that moved. The registration is never pruned on the engine's own initiative.",
+        "Refuse to remove the store or prune that registration; it is a live worktree that moved. The registration is never pruned on the engine's own initiative. close-out refuses a worktree moved INTO the home it closes (its registration names a directory elsewhere): it is judged, never deleted unjudged. `move-detect --repair` refuses when two or more directories point back at one registration (copies), naming them all: the engine does not pick one.",
         "From the worktree's new location run `git -C <new-path> worktree repair` (or `git -C <store> worktree repair <new-path>`), then re-run.",
-        ('remove', 'prune', 'release', 'close-out'),
-        ('MAN2-3', 'MAN3-2', 'git:moved-worktree-dir'),
+        ('remove', 'move', 'prune', 'release', 'close-out'),
+        ('MAN2-3', 'MAN3-2', 'git:moved-worktree-dir', 'design:step-2-review'),
     )
     WT_MISSING = (
         'WTA-WT-MISSING',
@@ -249,7 +249,7 @@ class WtaCase(enum.Enum):
         'NoSilentLoss',
         'Refuse to remove the store, and refuse to remove, release or prune that registration unless the operator names it gone (`--gone <recorded-path>`); even then its HEAD and HEAD reflog are judged like any other ref first. The worktree and its HEAD commit are named. A missing registration the operation does NOT target is never this case: it is left in place and named by WTA-PRUNE-SIBLING-KEPT.',
         'Decide. If it moved, find and repair it (`wta move-detect --store <store> --search <dir> --repair`). If it is gone for good, re-run naming it gone (`wta prune --store <store> --gone <checkout>`); the engine still refuses if its HEAD holds the only name of a commit.',
-        ('add', 'remove', 'prune', 'release', 'close-out'),
+        ('add', 'remove', 'prune', 'release', 'close-out', 'move'),
         ('MAN3-2', 'git:deleted-worktree-dir'),
     )
     PRUNE_SIBLING_KEPT = (
@@ -276,6 +276,18 @@ class WtaCase(enum.Enum):
         ('remove', 'move', 'prune', 'adopt', 'sync', 'release', 'close-out', 'show'),
         ('MAN3-2',),
     )
+    WT_UNACCOUNTED = (
+        'WTA-WT-UNACCOUNTED',
+        CaseClass.REFUSAL,
+        Severity.DATA_LOSS,
+        'a checkout in the home that the engine cannot account for',
+        "close-out finds a `.git` (file or directory) in the home whose repository has no registration at that directory: a clone made with `git clone --separate-git-dir <dir>` (its `.git` is a file naming a git dir that is not a worktree registration), a submodule's git file, or a copy of a worktree whose registered directory still exists.",
+        'NoSilentLoss',
+        "Refuse; nothing is deleted. The checkout, its git dir and whatever its working tree holds (WTA-WORK-* cases) are named. The engine deletes only what it judged; a checkout it cannot tie to a registration is not judged as anyone's.",
+        'Look at it (`git -C <checkout> rev-parse --git-dir`). Move it out of the home if you want it kept, or bring its git dir inside (`rm <checkout>/.git && mv <git-dir> <checkout>/.git`, then `git -C <checkout> config --unset core.worktree`) so the engine judges it as a clone; delete it yourself only if nothing in it is wanted. Then re-run.',
+        ('close-out',),
+        ('design:step-2-review',),
+    )
     WT_LOCKED = (
         'WTA-WT-LOCKED',
         CaseClass.REFUSAL,
@@ -285,7 +297,7 @@ class WtaCase(enum.Enum):
         'NoSilentLoss',
         'Refuse to remove, move or prune it; the lock reason is printed. The engine never passes `--force --force`.',
         'Read the reason; if it no longer applies, `git -C <store> worktree unlock <path>`, then re-run.',
-        ('remove', 'move', 'prune', 'release', 'close-out'),
+        ('remove', 'move', 'prune', 'release', 'close-out', 'adopt'),
         ('git:locked',),
     )
     WT_RELATIVE_GITDIR = (

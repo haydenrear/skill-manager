@@ -30,7 +30,10 @@ uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) 
   "subject", "detail", "remedy"}], "result": {...}}`. The exit code is the case class's
   (0, 20 refused, 21 error); a bad command line is `WTA-USAGE-INVALID`, an engine fault
   `WTA-OP-STEP-FAILED`.
-- **Read whole, judge, then act.** A mutating verb reads every registration of the store
+- **Lock, then read whole, judge, then act.** A mutating verb takes the store's lock
+  (`<store>/wta.lock`; another holder is `WTA-STORE-BUSY`) before it reads anything, and holds
+  it through the act (MRC-42); `close-out` locks every store a checkout in the home belongs
+  to. It reads every registration of the store
   (present, moved or missing: a registration's HEAD and reflog live in the store), every ref
   from its file (an unreadable one is named, `WTA-REF-UNREADABLE`), every reflog and the
   store-wide stash, then computes what the operation would drop. Nothing changes unless
@@ -43,6 +46,17 @@ uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) 
   `move-detect --search` finds the directory pointing back (`WTA-WT-MOVED`, `--repair`).
   No verb runs a store-wide `git worktree prune`; registrations it does not target are
   left and named (`WTA-PRUNE-SIBLING-KEPT`).
+- **Published means a remote says so now** (MRC-42). A commit counts as published only when
+  it is reachable from a tip some configured remote advertises to `git ls-remote` at decision
+  time (a tip the store lacks is fetched as objects only, no ref changes). `refs/remotes/*`
+  are the store's own files -- anyone can `git update-ref` one, and a fetch can be old -- so
+  they are judged like any other ref the operation drops (`WTA-WORK-UNPUSHED-BRANCH`). The
+  remotes are asked only when something would otherwise be lost; a remote that does not
+  answer confirms nothing. Every git call runs with `GIT_NO_REPLACE_OBJECTS=1` and without
+  any caller `GIT_*` variable that relocates objects, refs, namespaces or config.
+- **close-out judges every git dir in the home** (MRC-42). A worktree moved into the home is
+  `WTA-WT-MOVED`; any other checkout no registration is at (a `--separate-git-dir` clone, a
+  copy of a live worktree) is `WTA-WT-UNACCOUNTED`. Nothing unjudged is deleted.
 - **The stash is store-wide** (git keeps one `refs/stash` per repository). Removing a
   worktree keeps it; only deleting the store can drop it, and then it refuses
   `WTA-WORK-STASH`.

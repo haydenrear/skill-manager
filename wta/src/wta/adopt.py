@@ -50,7 +50,7 @@ from typing import Any
 
 from wta import git
 from wta.cases import CaseClass, WtaCase
-from wta.custody import _present
+from wta.custody import _present, commit_losses, registration_custody
 from wta.outcome import Finding, Report, Stop, refuse
 from wta.ops import _busy, finish_interrupted, journal, store_lock, store_path_for
 from wta.store import NAMESPACE, OP_IN_PROGRESS, SHA, ZERO, Store, load, norm, write_record
@@ -279,13 +279,13 @@ def _adopt_worktree(args: Any, report: Report, d: Path) -> None:
     if st.common != common:
         raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"a worktree of {common}, not of the store {st.common}: adopt "
                      "or remove it through its own repository first", checkout=str(d), store=str(st.common))
-    finish_interrupted(st, report, args.replay)
-    st = load(st.common)
-    reg = st.registration_id(admin.name)
-    if reg is None:
-        raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"{admin} is not a registration git can read",
-                     checkout=str(d), store=str(st.common))
-    with store_lock(st):
+    with store_lock(common):  # MRC-42 (E2): lock, then read
+        finish_interrupted(st, report, args.replay)
+        st = load(st.common)
+        reg = st.registration_id(admin.name)
+        if reg is None:
+            raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"{admin} is not a registration git can read",
+                         checkout=str(d), store=str(st.common))
         _busy(st, str(d))
         rec = st.records.get(args.home_id)
         if rec is not None and rec.data is None:
@@ -297,9 +297,9 @@ def _adopt_worktree(args: Any, report: Report, d: Path) -> None:
                              f"{reg.path}, which still exists: this directory is a copy", checkout=str(d),
                              store=str(st.common))
             moved_from = str(reg.path) if reg.path else None
-            from wta.ops import _step
+            from wta.ops import relink
             with journal(st, "adopt", args.argv):
-                _step(["worktree", "repair"], d, f"re-register the worktree at {d}")
+                relink(admin, d, f"re-register the worktree at {d}")
         with journal(st, "adopt", args.argv):
             _finish_worktree(st, args, d, admin, report)
     report.result.update({"store": str(st.common), "home_id": args.home_id, "checkout": str(d),
@@ -415,11 +415,11 @@ def _adopt_clone(args: Any, report: Report, d: Path) -> None:
         if created:
             shutil.rmtree(st.common, ignore_errors=True)
         raise
-    if _finished_by_replay(st, report, args, d):
-        return
-    st = load(st.common)
     hid = args.home_id
-    with store_lock(st):
+    with store_lock(st.common):  # MRC-42 (E2): lock, then read
+        if _finished_by_replay(st, report, args, d):
+            return
+        st = load(st.common)
         _busy(st, str(d))
         rec = st.records.get(hid)
         if rec is not None and rec.data is None:
@@ -427,6 +427,7 @@ def _adopt_clone(args: Any, report: Report, d: Path) -> None:
         if rec is not None and rec.checkout is not None and rec.checkout != d:
             raise refuse(WtaCase.WT_BRANCH_CHECKED_OUT, str(rec.checkout), f"home {hid} already holds this repository "
                          f"at {rec.checkout}", store=str(st.common), checkout=str(rec.checkout))
+        _judge_existing_registration(st, d)
         heads, tags, others = _plan_names(c, hid)
         existing = {n: s for n, s in st.refs.items() if n.startswith(f"{NAMESPACE}{hid}/")}
         clash = sorted(n for n in existing if not n.startswith(f"{NAMESPACE}{hid}/{PIN}/")
@@ -456,6 +457,22 @@ def _stop_findings(findings: list[Finding]) -> None:
         raise Stop(findings)
 
 
+def _judge_existing_registration(st: Store, d: Path) -> None:
+    """MRC-42 (E3): a registration already recorded for this directory (an earlier worktree
+    whose directory was deleted and re-cloned, or an interrupted adopt's half-built one) is
+    removed by the act phase, so it is judged first exactly as `remove` judges a registration
+    it drops: its lock, and every commit only its HEAD, HEAD reflog or per-worktree refs hold."""
+    stale = _existing_admin(st, d)
+    if stale is None:
+        return
+    reg = st.registration_id(stale.name)
+    if reg is None:
+        raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"{stale} claims this directory but is not a registration "
+                     "git can read", checkout=str(d), store=str(st.common))
+    findings = registration_custody(st, reg) + commit_losses(st, {reg.owner}, label=str(d))
+    _stop_findings(findings)
+
+
 class _Undo:
     """The rollback of an adopt's act phase: run in reverse on a failed step."""
 
@@ -481,8 +498,18 @@ def _fail(undo: _Undo, what: str, detail: str) -> Stop:
 
 def _carry_clone(st: Store, c: Store, d: Path, args: Any, report: Report, heads: dict[str, str],
                  tags: list[tuple[str, str]], others: dict[str, str]) -> None:
-    hid = args.home_id
     undo = _Undo()
+    try:
+        _carry_clone_steps(st, c, d, args, report, heads, tags, others, undo)
+    except Stop:
+        # MRC-42 (E6): a query that fails mid-act refuses -- after the rollback, like a failed step.
+        undo.run()
+        raise
+
+
+def _carry_clone_steps(st: Store, c: Store, d: Path, args: Any, report: Report, heads: dict[str, str],
+                       tags: list[tuple[str, str]], others: dict[str, str], undo: "_Undo") -> None:
+    hid = args.home_id
     common = str(st.common)
     # a. objects: everything the clone reaches from a ref, HEAD, a reflog entry or its index.
     _import_objects(c, st, d)
@@ -667,7 +694,10 @@ def _existing_admin(st: Store, d: Path) -> Path | None:
 def _make_admin(st: Store, c: Store, d: Path, head: str, undo: _Undo) -> Path:
     stale = _existing_admin(st, d)
     if stale is not None:
-        shutil.rmtree(stale)  # an interrupted adopt's half-built registration: copies only
+        # ANY registration already recorded at this directory: an interrupted adopt's half-built
+        # one, or an earlier worktree whose directory was deleted and re-cloned. The judge phase
+        # (_judge_existing_registration, under the same lock) proved dropping it loses nothing.
+        shutil.rmtree(stale)
     admin = st.common / "worktrees" / _admin_id(st, d)
     admin.mkdir(parents=True)
     undo.add(f"remove {admin}", lambda: shutil.rmtree(admin, ignore_errors=True))
@@ -795,12 +825,12 @@ def provenance(args: Any, d: Path) -> tuple[str, str]:
 def _adopt_copied(args: Any, report: Report, d: Path, orphan: str | None = None) -> None:
     src, commit = provenance(args, d)
     st, created = _open_or_create(args, src, need_fetch=False, subject=str(d))
-    if _finished_by_replay(st, report, args, d):
-        return
-    st = load(st.common)
     hid = args.home_id
     branch = f"{NAMESPACE}{hid}/{args.branch}"
-    with store_lock(st):
+    with store_lock(st.common):  # MRC-42 (E2): lock, then read
+        if _finished_by_replay(st, report, args, d):
+            return
+        st = load(st.common)
         _busy(st, str(d))
         rec = st.records.get(hid)
         if rec is not None and rec.data is None:
@@ -827,36 +857,42 @@ def _adopt_copied(args: Any, report: Report, d: Path, orphan: str | None = None)
         if holder is not None:
             raise refuse(WtaCase.WT_BRANCH_CHECKED_OUT, holder.label, f"{branch} is checked out at {holder.label}",
                          store=str(st.common), checkout=holder.label)
+        if not (d / ".git").is_file():
+            _judge_existing_registration(st, d)
         undo = _Undo()
         with journal(st, "adopt", args.argv):
-            if cur is None:
-                from wta.ops import _step
-                _step(["--git-dir", str(st.common), "update-ref", "-m", f"wta adopt: {d}", branch, sha, ""],
-                      None, f"create {branch}")
-                undo.add(f"delete {branch}", lambda: git.effect(["--git-dir", str(st.common), "update-ref", "-d",
-                                                                 branch, sha]))
-            stale = _existing_admin(st, d)
-            if stale is not None and not (d / ".git").is_file():
-                shutil.rmtree(stale)
-            admin = st.common / "worktrees" / _admin_id(st, d)
-            admin.mkdir(parents=True)
-            undo.add(f"remove {admin}", lambda: shutil.rmtree(admin, ignore_errors=True))
-            _write(admin / "gitdir", str(d / ".git") + "\n")
-            _write(admin / "commondir", "../..\n")
-            _write(admin / "HEAD", f"ref: {branch}\n")
-            _write(admin / "wta-copied-unit", f"{src} {sha}\n")
-            dotgit = d / ".git"
-            old = _read(dotgit) if dotgit.is_file() else None
             try:
-                _write(dotgit, f"gitdir: {admin}\n")
-            except OSError as exc:
-                raise _fail(undo, f"write {dotgit}", str(exc))
-            undo.add(f"restore {dotgit}", lambda: (_write(dotgit, old) if old is not None else dotgit.unlink(missing_ok=True)))
-            r = git.run(["read-tree", branch], cwd=d)
-            if r.code != 0:
-                raise _fail(undo, f"read {branch} into the index", r.err.strip()[:400])
-            git.run(["update-index", "-q", "--refresh"], cwd=d)
-            _finish_worktree(st, args, d, admin, report, copied=True)
+                if cur is None:
+                    from wta.ops import _step
+                    _step(["--git-dir", str(st.common), "update-ref", "-m", f"wta adopt: {d}", branch, sha, ""],
+                          None, f"create {branch}")
+                    undo.add(f"delete {branch}", lambda: git.effect(["--git-dir", str(st.common), "update-ref", "-d",
+                                                                     branch, sha]))
+                stale = _existing_admin(st, d)
+                if stale is not None and not (d / ".git").is_file():
+                    shutil.rmtree(stale)  # judged above (_judge_existing_registration), under this lock
+                admin = st.common / "worktrees" / _admin_id(st, d)
+                admin.mkdir(parents=True)
+                undo.add(f"remove {admin}", lambda: shutil.rmtree(admin, ignore_errors=True))
+                _write(admin / "gitdir", str(d / ".git") + "\n")
+                _write(admin / "commondir", "../..\n")
+                _write(admin / "HEAD", f"ref: {branch}\n")
+                _write(admin / "wta-copied-unit", f"{src} {sha}\n")
+                dotgit = d / ".git"
+                old = _read(dotgit) if dotgit.is_file() else None
+                try:
+                    _write(dotgit, f"gitdir: {admin}\n")
+                except OSError as exc:
+                    raise _fail(undo, f"write {dotgit}", str(exc))
+                undo.add(f"restore {dotgit}", lambda: (_write(dotgit, old) if old is not None else dotgit.unlink(missing_ok=True)))
+                r = git.run(["read-tree", branch], cwd=d)
+                if r.code != 0:
+                    raise _fail(undo, f"read {branch} into the index", r.err.strip()[:400])
+                git.run(["update-index", "-q", "--refresh"], cwd=d)
+                _finish_worktree(st, args, d, admin, report, copied=True)
+            except Stop:
+                undo.run()  # MRC-42 (E6): a failed query rolls back like a failed step
+                raise
     report.add(WtaCase.ADOPT_COPIED_UNIT, str(d), f"a worktree at {sha[:12]} ({src}); the directory's files kept as "
                "they were", checkout=str(d), store=str(st.common))
     report.result.update({"store": str(st.common), "home_id": hid, "checkout": str(d), "adopted_from": "copied-unit",
