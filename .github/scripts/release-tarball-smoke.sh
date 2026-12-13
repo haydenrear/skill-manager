@@ -85,6 +85,17 @@ pass "tarball ships bin/, lib/, share/virtual-mcp-gateway and share/wta"
 SHIPPED_WTA="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$PREFIX/share/wta/pyproject.toml" | head -1)"
 [ "$SHIPPED_WTA" = "$VERSION" ] || fail "share/wta is version $SHIPPED_WTA, release is $VERSION"
 pass "share/wta is pinned to $VERSION"
+# The bundled engine is THIS tree's engine, not a stale copy: share/wta/src is
+# byte-identical to wta/src (bytecode aside), and so are the project files uv
+# resolves from.
+if ! diff -r -x __pycache__ -x '*.pyc' "$REPO/wta/src" "$PREFIX/share/wta/src" >/dev/null; then
+  diff -r -x __pycache__ -x '*.pyc' "$REPO/wta/src" "$PREFIX/share/wta/src" | head -20 >&2 || true
+  fail "share/wta/src differs from the checkout's wta/src"
+fi
+for f in pyproject.toml uv.lock; do
+  cmp -s "$REPO/wta/$f" "$PREFIX/share/wta/$f" || fail "share/wta/$f differs from the checkout's"
+done
+pass "share/wta is the checkout's engine (src/, pyproject.toml, uv.lock identical)"
 chmod -R a-w "$PREFIX"
 
 # --- the sealed environment ----------------------------------------------------
