@@ -204,9 +204,9 @@ refuse. `WTA-WORK-NESTED-REPO` names a repository nested inside a checkout,
 which the model reaches since the step-2c debt (`alien = "gitlink"`, R2B-E3). MRC-42 also corrected the
 `adopt.py` comment the step-2 review flagged (E3).
 
-Fourteen switches select the design; the first value is the engine, the second what
+Fifteen switches select the design; the first value is the engine, the second what
 shipped and lost work. Since MRC-45 (#549, 6c4b187f) the merged engine takes the
-first value of every switch (MRC-42, #545, 00714eac, took all but `ActRejudges`, `RemoteTrust` and
+first value of every switch but `FailedStepJournaled`, which MRC-47 owes (MRC-42, #545, 00714eac, took all but `ActRejudges`, `RemoteTrust` and
 `GitlinkJudged`). Under `ActRejudges = "YES"` the act's refusal is `WTA-CHANGED-DURING-OP`
 (MRC-45's fingerprint check). The model has no trash: `NoSilentLoss` demands no loss at all, which
 is stronger than "recoverable from the trash", so `WTA-TRASH-*` are not modelled.
@@ -227,6 +227,7 @@ is stronger than "recoverable from the trash", so `WTA-TRASH-*` are not modelled
 | `ActRejudges` | `YES` | `NO` | R2B-E2 under the lock, the act deletes what a user's git changed since the read | `_regression_actblind` |
 | `RemoteTrust` | `OUTSIDE` | `ANY` | R2B-E1 a remote that is the store itself confirms every commit it names | `_regression_selfremote` |
 | `GitlinkJudged` | `YES` | `NO` | R2B-E3 close-out deletes a repo nested at a gitlink path, unjudged (`WTA-WORK-NESTED-REPO` under `YES`) | `_regression_gitlink` |
+| `FailedStepJournaled` | `YES` | `NO` | R2C-E2/E5 a release step fails part-way and no journal names the half-released home (`NoUnjournaledPartialAct`; `WTA-OP-STEP-FAILED` rolls back under `YES`); **MRC-47 owes the code** | `_regression_failedstep` |
 
 `TrackOp` (default `FALSE`) records the operation's name in `last`, for
 `_probe_twohome` only.
@@ -235,7 +236,7 @@ is stronger than "recoverable from the trash", so `WTA-TRASH-*` are not modelled
 | --- | --- | --- |
 | `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,975,054 states, 508 s after the step-2c model debt (1,766,999 states, 454 s before the gitlink switch; 1,667,262 states, 531 s after the step-2 debt; 663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
 | `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits: 12,088,943 states, 5,574 s (93 min, 1 worker). Measured before the step-2 debt and not re-run since; expect it to be larger now. The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
-| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All fourteen switches as shipped. |
+| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All fifteen switches as shipped. |
 | `WorktreeEngine_regression_<path>.cfg` | `regression-fails:NoSilentLoss` | One switch as shipped; the counterexample is that path. |
 | `WorktreeEngine_probe_reach.cfg` | `probe-14-violations` | Run with `-continue`, one home. The engine reaches every refusal, removes a store, refuses missing, uncommitted, stash and `fix` losses, and is interrupted and resumes. |
 | `WorktreeEngine_probe_twohome.cfg` | `probe-2-violations` | Run with `-continue`, two homes. `WtaRemove` and `WtaPrune(h)` each return ok. |

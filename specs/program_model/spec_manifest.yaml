@@ -494,6 +494,7 @@ slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_actblind.cfg,       expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_selfremote.cfg,     expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_gitlink.cfg,        expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_failedstep.cfg,     expectation: "regression-fails:NoUnjournaledPartialAct"}
 
 notes:
   direction: >-
