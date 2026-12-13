@@ -491,6 +491,8 @@ slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_trackingref.cfg,    expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unregistered.cfg,   expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_adoptreplace.cfg,   expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_actblind.cfg,       expectation: "regression-fails:NoSilentLoss"}
+  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_selfremote.cfg,     expectation: "regression-fails:NoSilentLoss"}
 
 notes:
   direction: >-

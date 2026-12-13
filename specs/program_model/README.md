@@ -204,9 +204,9 @@ refuse. `WTA-WORK-NESTED-REPO` stays in `CatalogCases` for a repository nested
 inside a checkout, which the model does not reach. MRC-42 also corrected the
 `adopt.py` comment the step-2 review flagged (E3).
 
-Eleven switches select the design; the first value is the engine, the second what
+Thirteen switches select the design; the first value is the engine, the second what
 shipped and lost work. Since MRC-42 (#545, 00714eac) the merged engine takes the
-first value of every switch:
+first value of every switch but `ActRejudges` and `RemoteTrust`, which MRC-45 owes:
 
 | switch | engine | shipped | lost-work path | configuration |
 | --- | --- | --- | --- | --- |
@@ -221,15 +221,17 @@ first value of every switch:
 | `PublishedBy` | `REMOTE` | `TRACKING_REF` | E4 a local `refs/remotes` ref counts as published | `_regression_trackingref` |
 | `CloseOutJudges` | `ALL_GITDIRS` | `REGISTERED` | E1 close-out deletes an unregistered checkout | `_regression_unregistered` |
 | `AdoptReplaces` | `CHECKED` | `BLIND` | E3 adopt drops an existing registration | `_regression_adoptreplace` |
+| `ActRejudges` | `YES` | `NO` | R2B-E2 under the lock, the act deletes what a user's git changed since the read | `_regression_actblind` |
+| `RemoteTrust` | `OUTSIDE` | `ANY` | R2B-E1 a remote that is the store itself confirms every commit it names | `_regression_selfremote` |
 
 `TrackOp` (default `FALSE`) records the operation's name in `last`, for
 `_probe_twohome` only.
 
 | configuration | expectation | what it shows |
 | --- | --- | --- |
-| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,667,262 states, 531 s after the step-2 model debt (663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
+| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,766,999 states, 454 s after the step-2c model debt (1,667,262 states, 531 s after the step-2 debt ; 663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
 | `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits: 12,088,943 states, 5,574 s (93 min, 1 worker). Measured before the step-2 debt and not re-run since; expect it to be larger now. The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
-| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All eleven switches as shipped. |
+| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All thirteen switches as shipped. |
 | `WorktreeEngine_regression_<path>.cfg` | `regression-fails:NoSilentLoss` | One switch as shipped; the counterexample is that path. |
 | `WorktreeEngine_probe_reach.cfg` | `probe-14-violations` | Run with `-continue`, one home. The engine reaches every refusal, removes a store, refuses missing, uncommitted, stash and `fix` losses, and is interrupted and resumes. |
 | `WorktreeEngine_probe_twohome.cfg` | `probe-2-violations` | Run with `-continue`, two homes. `WtaRemove` and `WtaPrune(h)` each return ok. |
