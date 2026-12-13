@@ -200,13 +200,13 @@ Catalog note (closed at the step-2b review). MRC-42 (#545) added
 `WTA-WT-UNACCOUNTED` for an unregistered git dir in a home, which is what the
 model's `alien` checkout names; the engine names a worktree moved in from
 elsewhere `WTA-WT-MOVED` instead, a split the model does not draw because both
-refuse. `WTA-WORK-NESTED-REPO` stays in `CatalogCases` for a repository nested
-inside a checkout, which the model does not reach. MRC-42 also corrected the
+refuse. `WTA-WORK-NESTED-REPO` names a repository nested inside a checkout,
+which the model reaches since the step-2c debt (`alien = "gitlink"`, R2B-E3). MRC-42 also corrected the
 `adopt.py` comment the step-2 review flagged (E3).
 
-Thirteen switches select the design; the first value is the engine, the second what
+Fourteen switches select the design; the first value is the engine, the second what
 shipped and lost work. Since MRC-42 (#545, 00714eac) the merged engine takes the
-first value of every switch but `ActRejudges` and `RemoteTrust`, which MRC-45 owes:
+first value of every switch but `ActRejudges`, `RemoteTrust` and `GitlinkJudged`, which MRC-45 owes:
 
 | switch | engine | shipped | lost-work path | configuration |
 | --- | --- | --- | --- | --- |
@@ -223,19 +223,20 @@ first value of every switch but `ActRejudges` and `RemoteTrust`, which MRC-45 ow
 | `AdoptReplaces` | `CHECKED` | `BLIND` | E3 adopt drops an existing registration | `_regression_adoptreplace` |
 | `ActRejudges` | `YES` | `NO` | R2B-E2 under the lock, the act deletes what a user's git changed since the read | `_regression_actblind` |
 | `RemoteTrust` | `OUTSIDE` | `ANY` | R2B-E1 a remote that is the store itself confirms every commit it names | `_regression_selfremote` |
+| `GitlinkJudged` | `YES` | `NO` | R2B-E3 close-out deletes a repo nested at a gitlink path, unjudged (`WTA-WORK-NESTED-REPO` under `YES`) | `_regression_gitlink` |
 
 `TrackOp` (default `FALSE`) records the operation's name in `last`, for
 `_probe_twohome` only.
 
 | configuration | expectation | what it shows |
 | --- | --- | --- |
-| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,766,999 states, 454 s after the step-2c model debt (1,667,262 states, 531 s after the step-2 debt; 663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
+| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,975,054 states, 508 s after the step-2c model debt (1,766,999 states, 454 s before the gitlink switch; 1,667,262 states, 531 s after the step-2 debt; 663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
 | `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits: 12,088,943 states, 5,574 s (93 min, 1 worker). Measured before the step-2 debt and not re-run since; expect it to be larger now. The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
-| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All thirteen switches as shipped. |
+| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All fourteen switches as shipped. |
 | `WorktreeEngine_regression_<path>.cfg` | `regression-fails:NoSilentLoss` | One switch as shipped; the counterexample is that path. |
 | `WorktreeEngine_probe_reach.cfg` | `probe-14-violations` | Run with `-continue`, one home. The engine reaches every refusal, removes a store, refuses missing, uncommitted, stash and `fix` losses, and is interrupted and resumes. |
 | `WorktreeEngine_probe_twohome.cfg` | `probe-2-violations` | Run with `-continue`, two homes. `WtaRemove` and `WtaPrune(h)` each return ok. |
-| `WorktreeEngine_probe_debt.cfg` | `probe-5-violations` | Run with `-continue`, one home, `TrackOp`. The engine reaches `WTA-STORE-BUSY`, an act that refuses what the read allowed, a refusal for a commit named only by a tracking ref, `WTA-WT-UNACCOUNTED`, and an adopt refusal. |
+| `WorktreeEngine_probe_debt.cfg` | `probe-6-violations` | Run with `-continue`, one home, `TrackOp`. The engine reaches `WTA-STORE-BUSY`, an act that refuses what the read allowed, a refusal for a commit named only by a tracking ref, `WTA-WT-UNACCOUNTED`, `WTA-WORK-NESTED-REPO`, and an adopt refusal. |
 
 `bash run_tlc.sh WorktreeEngine` runs every row and judges each against its
 expectation in `spec_manifest.yaml`. Add `RUN_TLC_SLOW=1` to include
