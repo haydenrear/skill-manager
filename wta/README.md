@@ -16,6 +16,8 @@ uv run --project wta wta prune       --store S [--gone P ...]
 uv run --project wta wta move-detect --store S [--search DIR ...] [--repair]
 uv run --project wta wta close-out   --home DIR [--manifest M] [--home-id H] [--check]
 uv run --project wta wta manifest    --root DIR [--out FILE]
+uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--home DIR]
+                                     [--record F | --source U --commit C] [--branch main]
 ```
 
 - **One store per source repository.** `add` creates a bare store (`--store-root` + `--url`
@@ -50,7 +52,42 @@ uv run --project wta wta manifest    --root DIR [--out FILE]
 - **Interrupted operations** leave `<store>/wta/journal.json`; the next mutating verb on that
   store re-runs it first (judged again from scratch) and reports `WTA-OP-INTERRUPTED`.
 
-Tests: `wta/tests/test_engine.py` (each verb and case on real git in a temp dir); the
+## Adopt (MRC-31)
+
+`wta adopt <dir>` turns a directory into a worktree of the store AT THE SAME PATH
+(`wta/src/wta/adopt.py`):
+
+- **A full clone** (`<dir>/.git` is a directory; WTA-ADOPT-FULL-CLONE). Every object the clone
+  reaches from a ref, HEAD, a reflog entry or its index is copied into the store first; then
+  every branch is named `refs/heads/home/<home-id>/<branch>`, tags stay tags (one the store holds
+  differently becomes `refs/tags/home/<home-id>/<tag>`), any other ref the store does not already
+  reach, and the tips of commits only a reflog holds, are named under
+  `refs/heads/home/<home-id>/wta-adopted/`, the stash entries are appended to the store's one
+  stash, and the reflogs are copied beside their refs. Only once every root of the clone is
+  proven named in the store is the registration built (HEAD, index, HEAD reflog, per-worktree
+  refs, sparse-checkout, config.worktree) and `<dir>/.git` swapped for a `.git` file. The working
+  tree is never touched: staged, edited, untracked, ignored files and nested repositories stay
+  as they were. The old git dir is kept at `<store>/wta/adopted/<home-id>-<stamp>.gitdir`
+  (config, hooks, info); only its objects are dropped, after the proof.
+- **A copied unit** (no `.git`; WTA-ADOPT-COPIED-UNIT) with provenance (`--record` an installed
+  JSON with `origin` + `gitHash`, or `--source` + `--commit`): a worktree on
+  `refs/heads/home/<home-id>/<branch>` at that commit whose index is the commit and whose files
+  are the directory's, so every difference shows as a change. An orphaned `.git` file is
+  recovered the same way.
+- **A worktree of the store** (`.git` file): already adopted (finished, if an adopt stopped), or
+  moved (`git worktree repair`, the model's `WtaAdopt`).
+
+It refuses, changing nothing, on: another repository's clone or provenance
+(WTA-ADOPT-REMOTE-MISMATCH), a clone with worktrees of its own (WTA-STORE-HAS-DEPENDENTS),
+absorbed submodule git dirs, alternates, an incomplete shallow history, the store's own
+checkout or a copy of a live worktree (WTA-ADOPT-CANNOT-CARRY), an in-progress git operation,
+a git lock, an unreadable ref or reflog, no provenance (WTA-ADOPT-NO-PROVENANCE), a commit the
+remote does not have (WTA-ADOPT-COMMIT-UNKNOWN), or a home id already holding a checkout in
+the store (WTA-WT-BRANCH-CHECKED-OUT). A failed step rolls back what adopt wrote; an
+interrupted adopt leaves the journal, and the next run (of adopt, or any mutating verb on the
+store) resumes from the step it reached.
+
+Tests: `wta/tests/test_adopt.py`; `wta/tests/test_engine.py` (each verb and case on real git in a temp dir); the
 property harness drives the engine through `tests/properties/adapters/wta_engine.py`.
 
 ## The case catalog

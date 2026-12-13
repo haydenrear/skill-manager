@@ -69,7 +69,7 @@ class WtaCase(enum.Enum):
         'CannotSayRefuses',
         "Refuse. The ref's commits are counted as possibly held nowhere else; nothing is removed, pruned or released. `show` prints 'cannot say' for the ref, never '(detached)' or 'no branches'.",
         'Make the ref readable again (`chmod u+r <checkout>/.git/refs/heads/<b>`), or inspect it (`git -C <checkout> fsck`) and, only if you decide its commits are not wanted, delete it with `git -C <checkout> update-ref -d <ref>`. Then re-run.',
-        ('add', 'remove', 'prune', 'sync', 'release', 'close-out', 'show'),
+        ('add', 'remove', 'prune', 'sync', 'release', 'close-out', 'show', 'adopt'),
         ('MAN3-1', 'MAN3-15', 'git:unreadable-ref'),
     )
     WORK_UNPUSHED_BRANCH = (
@@ -345,7 +345,7 @@ class WtaCase(enum.Enum):
         'NoSilentLoss',
         'Refuse; the dependents are named. Dependents are read from the store itself (registrations, records written into the store), not from a registry of homes.',
         'Release each named dependent from its own home (`skill-manager repo release <repo> --home <home>`), or repair a moved one (WTA-WT-MOVED); then re-run.',
-        ('remove', 'release', 'close-out'),
+        ('remove', 'release', 'close-out', 'adopt'),
         ('MAN2-3', 'MAN3-2', 'DEF-MRC12-002', 'REVIEW-be7kuo4r-5'),
     )
     STORE_BUSY = (
@@ -417,7 +417,7 @@ class WtaCase(enum.Enum):
         'NoSilentLoss',
         'Refuse; the in-progress operation is named. The engine never aborts it.',
         'Finish it (`git -C <checkout> rebase --continue`, `merge --continue`, ...) or abort it yourself (`git -C <checkout> rebase --abort`, `merge --abort`, `bisect reset`), then re-run.',
-        ('remove', 'move', 'sync', 'publish', 'release', 'close-out'),
+        ('remove', 'move', 'sync', 'publish', 'release', 'close-out', 'adopt'),
         ('git:interrupted-operation',),
     )
     OP_STEP_FAILED = (
@@ -660,6 +660,30 @@ class WtaCase(enum.Enum):
         ('adopt',),
         ('design:worktree_engine',),
     )
+    ADOPT_REMOTE_MISMATCH = (
+        'WTA-ADOPT-REMOTE-MISMATCH',
+        CaseClass.REFUSAL,
+        Severity.UNTRUE_RECORD,
+        'the clone (or provenance) names a different source repository than the store',
+        "`wta adopt <dir>` where the clone's origin URL (or the provenance's source, or `--url`) differs, after normalising `git+`, `file://`, a trailing `/` and `.git`, from the store's recorded URL (`wta/store.json`, else its `remote.origin.url`).",
+        'RecordsTellTheTruth',
+        "Refuse; nothing is fetched, written or moved. One store holds one source repository, so another repository's branches are never filed under it.",
+        "Adopt into the store for the clone's own URL (`wta adopt <checkout> --store-root <dir> --home-id <id>` derives it), or, if the clone really is of this store's repository, point its origin there (`git -C <checkout> remote set-url origin <url>`). Then re-run.",
+        ('adopt',),
+        ('design:worktree_engine',),
+    )
+    ADOPT_CANNOT_CARRY = (
+        'WTA-ADOPT-CANNOT-CARRY',
+        CaseClass.REFUSAL,
+        Severity.DATA_LOSS,
+        'the clone holds git state that adopt cannot carry into a worktree',
+        "`wta adopt <dir>` on a clone whose git dir holds something a linked worktree of the store cannot hold as it is: absorbed submodule git dirs (`.git/modules/`), shallow history the store cannot complete, borrowed objects (`objects/info/alternates`), or a directory that is the store's own checkout, a worktree of a different repository, or a second directory claiming a registration whose recorded directory still exists.",
+        'NoSilentLoss',
+        "Refuse before anything is fetched or moved; the state is named. Removing the clone's git dir would strand or drop it.",
+        'Resolve the named state by hand (`git -C <checkout> submodule deinit` after pushing submodule work, `git -C <checkout> fetch --unshallow`, `git -C <checkout> repack -a -d` then delete `objects/info/alternates`), or keep this directory as an independent clone. Then re-run.',
+        ('adopt',),
+        ('design:worktree_engine',),
+    )
     NOT_INSTALLED = (
         'WTA-NOT-INSTALLED',
         CaseClass.REFUSAL,
@@ -669,7 +693,7 @@ class WtaCase(enum.Enum):
         'CannotSayRefuses',
         'Refuse; nothing changes. The names the engine does know for that store are listed.',
         'Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists.',
-        ('add', 'remove', 'move', 'prune', 'sync', 'publish', 'release', 'close-out', 'show'),
+        ('add', 'remove', 'move', 'prune', 'sync', 'publish', 'release', 'close-out', 'show', 'adopt'),
         ('design:worktree_engine',),
     )
     USAGE_INVALID = (
