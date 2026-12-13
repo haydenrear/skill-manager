@@ -375,6 +375,7 @@ public final class CommandHomeAccess {
         m.put("repo publish", WRITE);       // MRC-12: commits, restates the member records
         m.put("repo release", WRITE);       // MRC-12: removes a checkout and its records
         m.put("upgrade", WRITE);
+        m.put("wta", WRITE);                // MRC-44: hidden; builds <home>/cache/wta/<version>/venv
 
         return Map.copyOf(m);
     }
