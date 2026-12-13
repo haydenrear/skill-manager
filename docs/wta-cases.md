@@ -41,7 +41,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `OperatorCheckoutUntouched` | The engine never commits onto, merges into or moves a checkout the operator works in directly (the project checkout) unless told to name it. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (54 cases)
+## Index (55 cases)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -63,6 +63,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-WT-MISSING`](#wta-wt-missing) | refusal | data-loss | a registered worktree's directory is gone and the engine cannot tell moved from deleted |
 | [`WTA-PRUNE-SIBLING-KEPT`](#wta-prune-sibling-kept) | warning | data-loss | other worktrees' stale registrations were left alone |
 | [`WTA-WT-ORPHANED`](#wta-wt-orphaned) | refusal | data-loss | a worktree's .git file points at a registration that no longer exists |
+| [`WTA-WT-UNACCOUNTED`](#wta-wt-unaccounted) | refusal | data-loss | a checkout in the home that the engine cannot account for |
 | [`WTA-WT-LOCKED`](#wta-wt-locked) | refusal | data-loss | the worktree is locked |
 | [`WTA-WT-RELATIVE-GITDIR`](#wta-wt-relative-gitdir) | adopted | confusing | worktree links are relative paths |
 | [`WTA-WT-BRANCH-CHECKED-OUT`](#wta-wt-branch-checked-out) | refusal | data-loss | the branch is already checked out in another worktree |
@@ -116,10 +117,10 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 
 **a local branch or tag holds commits no remote and no merge target has** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
 
-- **Trigger:** `git rev-list <branch-or-tag> --not --remotes <merge-target>` is non-empty for some local branch or tag -- including a branch in this home's refs/heads/home/<home-id>/ namespace, or any branch of a private clone with its own object store.
+- **Trigger:** `git rev-list <branch-or-tag> --not <what the remotes advertise> <merge-target>` is non-empty for some local branch or tag -- including a branch in this home's refs/heads/home/<home-id>/ namespace, any branch of a private clone with its own object store, or a remote-tracking ref (`refs/remotes/*`) whose commits no remote confirms: published means advertised by `git ls-remote <remote>` when the operation decides, never the store's own tracking refs (`git update-ref refs/remotes/origin/wip HEAD` writes one locally).
 - **Effect:** Refuse. Nothing is removed; the branches and their first unique commit are named. This is a removal case: a sync never deletes a branch, and commits a sync would strand on HEAD are WTA-SYNC-PIN-DISCARDS-COMMITS.
 - **Remedy:** Push each named branch (`git -C <checkout> push <remote> <branch>`), or merge it into the merge target, or -- if it is not wanted -- delete it yourself (`git -C <checkout> branch -D <branch>`, `git tag -d <tag>`). Then re-run.
-- **Operations:** `remove`, `prune`, `release`, `close-out`
+- **Operations:** `remove`, `prune`, `release`, `close-out`, `adopt`
 - **Seeded by:** `MAN2-2`, `REVIEW-8iw2_xqs-1`
 
 ### WTA-WORK-STASH
@@ -139,7 +140,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** A commit appears in `git reflog show HEAD` or `git reflog show <branch>` and is reachable from no ref: e.g. `git reset --hard HEAD~1` after committing, or `git update-ref refs/heads/<b> <older>`.
 - **Effect:** Refuse. Every reflog (HEAD's and each branch's) is read; the commit and the reflog entry holding it are named.
 - **Remedy:** Keep it on a branch (`git -C <checkout> branch rescue/<sha> <sha>`, then push), or -- if it is not wanted -- expire it: `git -C <checkout> reflog delete <ref>@{n}` (or `git reflog expire --expire-unreachable=now <ref>`). `git branch -D` does not clear a reflog entry.
-- **Operations:** `remove`, `prune`, `release`, `close-out`
+- **Operations:** `remove`, `prune`, `release`, `close-out`, `adopt`
 - **Seeded by:** `MAN3-6`, `MAN3-14`, `git:reflog-only-commits`
 
 ### WTA-WORK-DETACHED-COMMITS
@@ -147,9 +148,9 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 **a worktree's detached HEAD holds commits on no branch** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
 
 - **Trigger:** A worktree (this one, or another worktree of the same store) has a detached HEAD whose commits are reachable from no branch, tag or remote: `git -C <worktree> commit` after `git checkout --detach`.
-- **Effect:** Refuse. The HEAD of EVERY registered worktree of the store is read, not only the current one; the worktree and its commit are named. This is a removal case: a sync that would move a detached HEAD off its commits names WTA-SYNC-PIN-DISCARDS-COMMITS.
+- **Effect:** Refuse. The HEAD of EVERY registered worktree of the store is read, not only the current one; the worktree and its commit are named. `adopt` judges a registration already recorded for the directory it adopts (a worktree whose directory was deleted and re-cloned) the same way before it replaces it. This is a removal case: a sync that would move a detached HEAD off its commits names WTA-SYNC-PIN-DISCARDS-COMMITS.
 - **Remedy:** Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.
-- **Operations:** `remove`, `release`, `close-out`, `prune`
+- **Operations:** `remove`, `release`, `close-out`, `prune`, `adopt`
 - **Seeded by:** `MAN2-3`
 
 ### WTA-WORK-UNCOMMITTED
@@ -247,10 +248,10 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 **a registered worktree is not where git recorded it** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
 
 - **Trigger:** `.git/worktrees/<name>/gitdir` names a directory that does not exist, and a directory elsewhere has a `.git` file pointing back at `<store>/.git/worktrees/<name>` (a home was moved with `mv`).
-- **Effect:** Refuse to remove the store or prune that registration; it is a live worktree that moved. The registration is never pruned on the engine's own initiative.
+- **Effect:** Refuse to remove the store or prune that registration; it is a live worktree that moved. The registration is never pruned on the engine's own initiative. close-out refuses a worktree moved INTO the home it closes (its registration names a directory elsewhere): it is judged, never deleted unjudged. `move-detect --repair` refuses when two or more directories point back at one registration (copies), naming them all: the engine does not pick one.
 - **Remedy:** From the worktree's new location run `git -C <new-path> worktree repair` (or `git -C <store> worktree repair <new-path>`), then re-run.
-- **Operations:** `remove`, `prune`, `release`, `close-out`
-- **Seeded by:** `MAN2-3`, `MAN3-2`, `git:moved-worktree-dir`
+- **Operations:** `remove`, `move`, `prune`, `release`, `close-out`
+- **Seeded by:** `MAN2-3`, `MAN3-2`, `git:moved-worktree-dir`, `design:step-2-review`
 
 ### WTA-WT-MISSING
 
@@ -259,7 +260,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** The registration an operation targets (the worktree it removes or releases, a registration it would prune, or any registration of a store it would delete) has no directory at its recorded path, and no directory pointing back at it is known to the engine. git cannot tell a moved checkout from a deleted one, and neither can the engine; it does not guess.
 - **Effect:** Refuse to remove the store, and refuse to remove, release or prune that registration unless the operator names it gone (`--gone <recorded-path>`); even then its HEAD and HEAD reflog are judged like any other ref first. The worktree and its HEAD commit are named. A missing registration the operation does NOT target is never this case: it is left in place and named by WTA-PRUNE-SIBLING-KEPT.
 - **Remedy:** Decide. If it moved, find and repair it (`wta move-detect --store <store> --search <dir> --repair`). If it is gone for good, re-run naming it gone (`wta prune --store <store> --gone <checkout>`); the engine still refuses if its HEAD holds the only name of a commit.
-- **Operations:** `add`, `remove`, `prune`, `release`, `close-out`
+- **Operations:** `add`, `remove`, `prune`, `release`, `close-out`, `move`
 - **Seeded by:** `MAN3-2`, `git:deleted-worktree-dir`
 
 ### WTA-PRUNE-SIBLING-KEPT
@@ -282,6 +283,16 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Operations:** `remove`, `move`, `prune`, `adopt`, `sync`, `release`, `close-out`, `show`
 - **Seeded by:** `MAN3-2`
 
+### WTA-WT-UNACCOUNTED
+
+**a checkout in the home that the engine cannot account for** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
+
+- **Trigger:** close-out finds a `.git` (file or directory) in the home whose repository has no registration at that directory: a clone made with `git clone --separate-git-dir <dir>` (its `.git` is a file naming a git dir that is not a worktree registration), a submodule's git file, or a copy of a worktree whose registered directory still exists.
+- **Effect:** Refuse; nothing is deleted. The checkout, its git dir and whatever its working tree holds (WTA-WORK-* cases) are named. The engine deletes only what it judged; a checkout it cannot tie to a registration is not judged as anyone's.
+- **Remedy:** Look at it (`git -C <checkout> rev-parse --git-dir`). Move it out of the home if you want it kept, or bring its git dir inside (`rm <checkout>/.git && mv <git-dir> <checkout>/.git`, then `git -C <checkout> config --unset core.worktree`) so the engine judges it as a clone; delete it yourself only if nothing in it is wanted. Then re-run.
+- **Operations:** `close-out`
+- **Seeded by:** `design:step-2-review`
+
 ### WTA-WT-LOCKED
 
 **the worktree is locked** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
@@ -289,7 +300,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** `<store>/.git/worktrees/<name>/locked` exists (`git worktree lock`, often on removable media); `git worktree list --porcelain` shows `locked`.
 - **Effect:** Refuse to remove, move or prune it; the lock reason is printed. The engine never passes `--force --force`.
 - **Remedy:** Read the reason; if it no longer applies, `git -C <store> worktree unlock <path>`, then re-run.
-- **Operations:** `remove`, `move`, `prune`, `release`, `close-out`
+- **Operations:** `remove`, `move`, `prune`, `release`, `close-out`, `adopt`
 - **Seeded by:** `git:locked`
 
 ### WTA-WT-RELATIVE-GITDIR

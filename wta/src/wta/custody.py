@@ -2,8 +2,10 @@
 
 Commits (the MRC-27 model's NoSilentLoss, specs/program_model/WorktreeEngine.tla):
 
-  named  reachable from a ref, a stash entry, a worktree HEAD, or a remote-tracking ref
-         (taken as published: the remote holds it whether or not this store survives);
+  named  reachable from a ref, a stash entry or a worktree HEAD; a remote-tracking ref is a
+         ref like any other (MRC-42, E4: it is a file anyone can write);
+  published  reachable from a commit a remote advertises when the operation decides
+         (``git ls-remote``; confirmed_published) -- held whether or not this store survives;
   held   named, or reachable from a reflog entry (git keeps it until the reflog expires).
 
 An operation is the set of root *owners* it drops (store.Root.owner). It loses a commit when
@@ -35,7 +37,7 @@ from pathlib import Path
 from wta import git
 from wta.cases import WtaCase
 from wta.outcome import Finding, Stop, refuse
-from wta.store import OP_IN_PROGRESS, Registration, Root, Store, norm
+from wta.store import OP_IN_PROGRESS, SHA, Registration, Root, Store, norm
 
 ROOT_CASE = {
     "stash": WtaCase.WORK_STASH,
@@ -131,27 +133,86 @@ def _rev_list(store: Store, include: list[str], exclude: list[str]) -> list[str]
     return r.out.split()
 
 
+#: seconds one remote may take to answer ``git ls-remote`` before it counts as not confirming
+LS_REMOTE_TIMEOUT = 30.0
+
+
+def _remotes(store: Store) -> list[str]:
+    r = git.run(["config", "--file", str(store.common / "config"), "--get-regexp", r"^remote\..*\.url$"])
+    names = []
+    for line in r.out.splitlines():
+        key = line.split(" ", 1)[0]
+        if key.startswith("remote.") and key.endswith(".url"):
+            names.append(key[len("remote."):-len(".url")])
+    return sorted(set(names))
+
+
+def confirmed_published(store: Store) -> tuple[set[str], dict[str, str]]:
+    """What the store's remotes confirm they hold, asked at decision time (MRC-42, E4).
+
+    A ``refs/remotes/*`` ref is the store's own file: anyone can write one (``git update-ref``)
+    and a fetch can be arbitrarily old. So "published" is not read from those refs. Each
+    configured remote is asked with ``git ls-remote`` now; every commit it advertises (a branch
+    or tag tip, peeled) is a published root. A tip the store does not have yet is fetched as
+    OBJECTS ONLY (no ref, no FETCH_HEAD, no gc), so ancestry can be computed locally; a tip
+    that still cannot be read confirms nothing. Returns (advertised commits present in the
+    store, remote -> why it confirmed nothing). A remote that does not answer confirms nothing:
+    its commits are held, and removing the store refuses with the holder's case."""
+    advertised: dict[str, set[str]] = {}
+    silent: dict[str, str] = {}
+    for name in _remotes(store):
+        r = git.run(["--git-dir", str(store.common), "ls-remote", "--heads", "--tags", name],
+                    timeout=LS_REMOTE_TIMEOUT)
+        if r.code != 0:
+            silent[name] = f"`git ls-remote {name}` exited {r.code}: {r.err.strip()[:200]}"
+            continue
+        shas = {ln.split()[0] for ln in r.out.splitlines() if ln.split() and SHA.match(ln.split()[0])}
+        advertised[name] = shas
+    out: set[str] = set()
+    for name, shas in advertised.items():
+        missing = sorted(shas - _present(store, shas))
+        if missing:
+            git.run(["--git-dir", str(store.common), "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch",
+                     "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", name, *missing],
+                    timeout=LS_REMOTE_TIMEOUT * 4)
+        out |= _present(store, shas)
+    return out, silent
+
+
 def commit_losses(store: Store, dropped: set[str], *, label: str = "") -> list[Finding]:
     """The findings for every commit dropping ``dropped`` owners would lose. Refuses when a
-    dropped ref, or any reflog, cannot be read."""
+    dropped ref, or any reflog, cannot be read.
+
+    Published commits are the ones a remote confirms at decision time (confirmed_published):
+    a ``refs/remotes/*`` ref is judged like any other ref the operation drops. The remotes are
+    asked only when something would be lost without them, so an operation that keeps the
+    store never reaches the network."""
     bad_dropped = [n for n in store.bad_refs if _owner_of_bad(n, store) in dropped or "(all)" in dropped]
     if bad_dropped:
         raise Stop([Finding(WtaCase.REF_UNREADABLE, n, store.bad_refs[n], store.remedy_fill(label)) for n in bad_dropped])
     if store.bad_logs:
         raise Stop([Finding(WtaCase.GIT_QUERY_FAILED, f, f"reflog unreadable: {e}", store.remedy_fill(label))
                     for f, e in store.bad_logs.items()])
+    findings = _losses(store, dropped, set(), label, {})
+    if not findings:
+        return []
+    published, silent = confirmed_published(store)
+    return _losses(store, dropped, published, label, silent)
+
+
+def _losses(store: Store, dropped: set[str], published: set[str], label: str,
+            silent: dict[str, str]) -> list[Finding]:
     everything = "(all)" in dropped
     gone = [r for r in store.roots if everything or r.owner in dropped]
     kept = [r for r in store.roots if not (everything or r.owner in dropped)]
-    published = [r for r in store.roots if r.kind == "remote"]
     present = _present(store, {r.sha for r in store.roots})
     missing_named = [r for r in gone if r.named and r.sha not in present and r.kind != "remote"]
     if missing_named:
         raise Stop([Finding(WtaCase.GIT_QUERY_FAILED, r.name, f"names {r.sha}, an object the store does not have",
                             store.remedy_fill(label)) for r in missing_named])
-    named_after = sorted({r.sha for r in [*kept, *published] if r.named and r.sha in present})
+    named_after = sorted({r.sha for r in kept if r.named and r.sha in present} | published)
     held_after = sorted(set(named_after) | {r.sha for r in kept if r.sha in present})
-    gone = [r for r in gone if r.sha in present and r.kind != "remote"]
+    gone = [r for r in gone if r.sha in present]
     if not gone:
         return []
     # One query first: most operations lose nothing.
@@ -162,7 +223,10 @@ def commit_losses(store: Store, dropped: set[str], *, label: str = "") -> list[F
     seen: set[tuple[str, str]] = set()
     # A commit some ref, stash or HEAD named before is a named loss, attributed to that holder;
     # a reflog root is charged only with commits nothing named (CaseFor in the model).
-    named_before = sorted({r.sha for r in store.roots if r.named and r.sha in present})
+    named_before = sorted({r.sha for r in store.roots if r.named and r.sha in present} | published)
+    unconfirmed = ""
+    if silent:
+        unconfirmed = "; not confirmed: " + "; ".join(silent.values())
     for r in gone:
         base = named_after if r.named else sorted(set(held_after) | set(named_before))
         lost = _rev_list(store, [r.sha], base)
@@ -176,10 +240,13 @@ def commit_losses(store: Store, dropped: set[str], *, label: str = "") -> list[F
         detail = f"{len(lost)} commit(s) held nowhere else, first {lost[-1][:12]}"
         if r.kind == "reflog":
             detail = f"commit {lost[-1][:12]} is held only by this reflog"
+        elif r.kind == "remote":
+            detail = (f"a remote-tracking ref no remote confirms: {len(lost)} commit(s) no remote advertises, "
+                      f"first {lost[-1][:12]}")
         fill = store.remedy_fill(label)
-        if r.kind == "ref":
+        if r.kind in ("ref", "remote"):
             fill["ref"] = r.name
-        findings.append(Finding(case, r.name, detail, fill))
+        findings.append(Finding(case, r.name, detail + unconfirmed, fill))
     return findings
 
 

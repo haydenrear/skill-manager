@@ -192,6 +192,8 @@ class World:
     sides: dict[str, list[str]] = field(default_factory=dict)
     #: original container of each moved home -> home name
     moved_from: dict[str, str] = field(default_factory=dict)
+    #: copied units (MRC-42): directory -> (source remote, commit it was copied at)
+    copies: dict[str, tuple[str, str]] = field(default_factory=dict)
     log: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -419,6 +421,7 @@ class World:
         self.file_kind = {moved(k): v for k, v in self.file_kind.items()}
         self.edits = {moved(k): v for k, v in self.edits.items()}
         self.damaged = {(moved(g), r): s for (g, r), s in self.damaged.items()}
+        self.copies = {moved(k): v for k, v in self.copies.items()}
 
     def _forget_under(self, d: Path) -> None:
         pre = str(d) + "/"
@@ -427,6 +430,7 @@ class World:
         self.file_kind = {k: v for k, v in self.file_kind.items() if not k.startswith(pre)}
         self.edits = {k: v for k, v in self.edits.items() if not k.startswith(pre)}
         self.damaged = {(g, r): s for (g, r), s in self.damaged.items() if not (g + "/").startswith(pre)}
+        self.copies = {k: v for k, v in self.copies.items() if not (k + "/").startswith(pre)}
 
     def move_home(self, h: Home) -> str:
         old = h.container
@@ -461,6 +465,118 @@ class World:
         self.git(u, "commit", "-q", "-m", f"upstream-{n}")
         p = self.git(u, "push", "-q", "origin", "main")
         return f"publish upstream commit upstream-{n} to {which} [exit {p.exit_code}]"
+
+    # ------------------------------------------------------------------ MRC-42 rules
+    # The step-2 review's reproductions, as operator vocabulary (no scenario: which home, which
+    # checkout and what follows are still drawn).
+
+    def _untracked_in(self, d: Path, n: int) -> str:
+        f = d / f"notes-{n}.md"
+        f.write_text(f"operator notes {n}\n")
+        self.files[str(f)] = f.read_text()
+        self.file_kind[str(f)] = "untracked"
+        return f.name
+
+    def move_checkout_into_home(self, h: Home) -> str:
+        """E1: the operator makes a worktree of the root mono-repo OUTSIDE every home
+        (`git worktree add`), drops a file in it, and moves it into home ``h`` with `mv`."""
+        n = self.next()
+        primary = self.root.path / "repos" / MONO
+        if not (primary / ".git").is_dir():
+            return f"move a checkout into home {h.name}: the root {MONO} is not a clone"
+        out = self.live / "outside" / f"wt-{n}"
+        out.parent.mkdir(exist_ok=True)
+        p = self.git(primary, "worktree", "add", "-q", "--detach", str(out))
+        if p.exit_code != 0:
+            return f"move a checkout into home {h.name}: git worktree add refused [exit {p.exit_code}]"
+        name = self._untracked_in(out, n)
+        dest = h.path / f"moved-in-{n}"
+        os.rename(out, dest)
+        self._repath(out, dest)
+        return f"git worktree add {self.rel(out)} (root {MONO}), drop {name}, mv it into home {h.name} as {self.rel(dest)}"
+
+    def separate_git_dir_clone(self, h: Home) -> str:
+        """E1: a clone in home ``h`` whose git dir lives outside it (`--separate-git-dir`), with
+        an unpushed commit and an untracked file."""
+        n = self.next()
+        gd = self.live / "gitdirs" / f"sep-{n}.git"
+        gd.parent.mkdir(exist_ok=True)
+        dest = h.path / f"sep-{n}"
+        p = self.git(self.live, "clone", "-q", "--separate-git-dir", str(gd), str(self.live / "remotes" / "skill.git"),
+                     str(dest))
+        if p.exit_code != 0:
+            return f"separate-git-dir clone in home {h.name}: clone failed [exit {p.exit_code}]"
+        self.commit(dest)
+        name = self._untracked_in(dest, n)
+        return f"git clone --separate-git-dir {self.rel(gd)} skill.git {self.rel(dest)}; one commit and {name} in it"
+
+    def reclone_targets(self) -> list[Path]:
+        t1 = self.homes.get("t1")
+        skip = {self.proj, t1.container if t1 else None}
+        return [c for c in self.checkouts() if c not in skip and (c / ".git").is_file()]
+
+    def reclone(self, c: Path) -> str:
+        """E3: a linked worktree's directory is deleted and its unit re-cloned at the same path:
+        the store still holds the old registration (its HEAD, HEAD reflog)."""
+        unit = MONO if f"/repos/{MONO}" in str(c) else SKILL
+        remote = self.live / "remotes" / ("mono.git" if unit == MONO else "skill.git")
+        subprocess.run(["chmod", "-R", "u+rwX", str(c)], capture_output=True)
+        shutil.rmtree(c, ignore_errors=True)
+        self._forget_under(c)
+        p = self.git(self.live, "clone", "-q", str(remote), str(c))
+        return f"rm -rf {self.rel(c)} and git clone {remote.name} there again [exit {p.exit_code}]"
+
+    def local_tracking_ref(self, c: Path, mode: str) -> str:
+        """E4: a remote-tracking ref written locally (`git update-ref refs/remotes/origin/...`):
+        no remote holds its commit. ``only``: the commit's branch is deleted, so the tracking
+        ref (and HEAD's reflog) are all that name it; ``head``: it is also on HEAD's branch."""
+        n = self.next()
+        ref = f"refs/remotes/origin/wip-{n}"
+        if mode == "head":
+            line = self.commit(c)
+            p = self.git(c, "update-ref", ref, "HEAD")
+            return f"{line}; git update-ref {ref} HEAD [exit {p.exit_code}]"
+        b = f"wip-{n}"
+        if self.git(c, "switch", "-q", "-c", b).exit_code != 0:
+            return f"tracking ref {ref} in {self.rel(c)}: switch refused"
+        f = c / f"wip-{n}.txt"
+        f.write_text(f"wip {n}\n")
+        self.git(c, "add", f.name)
+        self.git(c, "commit", "-q", "-m", b, "--", f.name)
+        self._made(c)
+        p = self.git(c, "update-ref", ref, "HEAD")
+        self.git(c, "switch", "-q", "-")
+        self.git(c, "branch", "-q", "-D", b)
+        return (f"commit wip-{n} on a new branch in {self.rel(c)}, git update-ref {ref} to it [exit {p.exit_code}], "
+                f"delete the branch")
+
+    def copy_unit(self, h: Home) -> str:
+        """Copied units with provenance: pbt-skill's files at a published commit, copied into
+        home ``h`` with no .git (as a copy install leaves them), then edited."""
+        import tarfile
+        n = self.next()
+        shas = self.skill_shas()
+        if not shas:
+            return f"copy a unit into home {h.name}: no published commits"
+        which = "A" if n % 2 else "B"
+        sha = shas[which]
+        dest = h.path / "skills" / f"{SKILL}-copy-{n}"
+        tar = self.sb.root / "tmp" / f"copy-{n}.tar"
+        tar.parent.mkdir(exist_ok=True)
+        p = self.git(self.live / "remotes" / "skill.git", "archive", "-o", str(tar), sha)
+        if p.exit_code != 0:
+            return f"copy a unit into home {h.name}: git archive failed"
+        dest.mkdir(parents=True)
+        with tarfile.open(tar) as tf:
+            tf.extractall(dest, filter="data")
+        tar.unlink()
+        with (dest / "SKILL.md").open("a") as fh:
+            fh.write(f"\nlocal edit {n}\n")
+        self.edits[str(dest / "SKILL.md")] = (dest / "SKILL.md").read_text()
+        self.file_kind[str(dest / "SKILL.md")] = "edit"
+        name = self._untracked_in(dest, n)
+        self.copies[str(dest)] = (str(self.live / "remotes" / "skill.git"), sha)
+        return f"copy {SKILL} at {which} into {self.rel(dest)} (no .git), edit SKILL.md, drop {name}"
 
     def skill_shas(self) -> dict[str, str]:
         """The published commits of pbt-skill: A (first) and B (second)."""

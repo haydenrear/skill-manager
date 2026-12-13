@@ -30,20 +30,35 @@ class Result:
     err: str
 
 
+#: The GIT_* variables a caller may pass through: identity, transport, credentials, tracing
+#: and the config FILES (never config values). Every other GIT_* variable is dropped: GIT_DIR,
+#: GIT_WORK_TREE, GIT_COMMON_DIR, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY,
+#: GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_NAMESPACE, GIT_REPLACE_REF_BASE, GIT_SHALLOW_FILE,
+#: GIT_GRAFT_FILE, GIT_QUARANTINE_PATH, GIT_CONFIG_PARAMETERS / GIT_CONFIG_COUNT/KEY/VALUE
+#: (a `-c` from the caller), GIT_CEILING_DIRECTORIES ... each relocates objects, refs,
+#: namespaces or the repository a query reads, and the engine names its repositories itself.
+_PASS = re.compile(r"^GIT_(?:AUTHOR_|COMMITTER_|SSH|ASKPASS$|TRACE|HTTP_|SSL_|PROXY_|CURL_|EXEC_PATH$|"
+                   r"CONFIG_GLOBAL$|CONFIG_SYSTEM$|CONFIG_NOSYSTEM$|EDITOR$|PAGER$|TEMPLATE_DIR$|"
+                   r"ALLOW_PROTOCOL$|PROTOCOL_FROM_USER$)")
+
+
 def _env() -> dict[str, str]:
-    env = dict(os.environ)
-    env.update({"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"})
-    # A caller's GIT_DIR / GIT_WORK_TREE would redirect every query; the engine names its
-    # repositories explicitly.
-    for var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
-        env.pop(var, None)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or _PASS.match(k)}
+    # GIT_NO_REPLACE_OBJECTS: custody reads the real history; a refs/replace/* object must not
+    # make an unpushed commit read as an ancestor of a published one.
+    env.update({"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
+                "GIT_NO_REPLACE_OBJECTS": "1"})
     return env
 
 
-def run(args: list[str], cwd: Path | str | None = None, stdin: str | None = None) -> Result:
+def run(args: list[str], cwd: Path | str | None = None, stdin: str | None = None, *,
+        timeout: float | None = None) -> Result:
     argv = ["git", *args]
-    p = subprocess.run(argv, cwd=str(cwd) if cwd else None, input=stdin, capture_output=True,
-                       text=True, errors="replace", env=_env())
+    try:
+        p = subprocess.run(argv, cwd=str(cwd) if cwd else None, input=stdin, capture_output=True,
+                           text=True, errors="replace", env=_env(), timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return Result(argv, 124, "", f"timed out after {timeout:g}s")
     return Result(argv, p.returncode, p.stdout, p.stderr)
 
 

@@ -32,7 +32,7 @@ public final class WtaRealEngineTest {
                         assertTrue(uv != null, "uv on PATH (the bundled wta runs under uv)");
                         Path repo = WtaFixtures.repoRoot();
                         WtaClient client = WtaClient.locate(
-                                n -> WtaClient.ENV_INSTALL_DIR.equals(n) ? repo.toString() : null, home, null, uv);
+                                n -> WtaClient.ENV_INSTALL_DIR.equals(n) ? repo.toString() : null, home, uv);
                         assertEquals(List.of(uv, "run", "--frozen", "--no-dev", "--quiet", "--project",
                                 repo.resolve("wta").toString(), "wta"), client.command(), "the bundled project via uv");
 

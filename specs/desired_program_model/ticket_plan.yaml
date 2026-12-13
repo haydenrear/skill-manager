@@ -2155,7 +2155,8 @@ tickets:
   - id: MRC-42
     github_issue: https://github.com/haydenrear/skill-manager/issues/540
     title: "wta loses nothing it did not judge: lock before read, close-out judges every git dir, adopt keeps registrations, tracking refs are not proof of publication"
-    status: planned
+    status: merged
+    merged: "00714eac (PR #545)"
     role: implementation
     schedule_revision: 10
     wave: 18
@@ -2198,7 +2199,8 @@ tickets:
   - id: MRC-43
     github_issue: https://github.com/haydenrear/skill-manager/issues/541
     title: "Every wta outcome reaches the agent intact, and skt status stays read-only and fast"
-    status: planned
+    status: merged
+    merged: "0ef22038 (PR #544; plugin #322 -> e574b17a)"
     role: implementation
     schedule_revision: 10
     wave: 18
