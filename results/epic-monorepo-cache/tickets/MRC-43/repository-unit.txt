@@ -1,0 +1,13 @@
+# jbang RunTests.java  (skill-manager a4a0d98f, feature/mrc-43-client-faithful)
+ALL PASSED, exit 0; suite totals: 2193 passed, 1 failed (the 1 is RealHomeGuardTest/inner, the expected inner FAIL)
+WtaCaseTest:    → 4 passed, 0 failed
+WtaClientTest:    → 12 passed, 0 failed
+WtaEffectsTest:    → 9 passed, 0 failed
+WtaRealEngineTest:    → 1 passed, 0 failed
+WtaRefusalLintTest:    → 4 passed, 0 failed
+WtaFaithfulTest:    → 13 passed, 0 failed
+
+# plugin: uv run --project skills/skt pytest skills/skt/tests -q  (plugin e4ad94bc)
+749 passed, 3 skipped in 463.65s (0:07:43)
+# plugin baseline at 4c4fe16d (same command, before any change)
+728 passed, 3 skipped in 470.93s

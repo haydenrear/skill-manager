@@ -1,0 +1,7 @@
+{"label": "before-4c4fe16d", "risky_worktrees_s": 19.51, "status_collect_s": 19.53, "items": 10, "error_cases": 0, "error": "wta close-out did not answer within 15s"}
+{"label": "before-4c4fe16d", "risky_worktrees_s": 19.27, "status_collect_s": 19.41, "items": 10, "error_cases": 0, "error": "wta close-out did not answer within 15s"}
+{"label": "before-4c4fe16d", "risky_worktrees_s": 19.13, "status_collect_s": 20.13, "items": 10, "error_cases": 0, "error": "wta close-out did not answer within 15s"}
+{"label": "after-default-budget-8s", "risky_worktrees_s": 8.01, "status_collect_s": 8.21, "items": 10, "error_cases": 0, "error": "not answered within the status budget of 8s (SKT_STATUS_WTA_BUDGET): wta close-out /private/tmp/claude-501/s/781985507452/scratchpad/mrc43/big/project/.skill-manager"}
+{"label": "after-default-budget-8s", "risky_worktrees_s": 8.01, "status_collect_s": 8.2, "items": 10, "error_cases": 0, "error": "not answered within the status budget of 8s (SKT_STATUS_WTA_BUDGET): wta close-out /private/tmp/claude-501/s/781985507452/scratchpad/mrc43/big/project/.skill-manager"}
+{"label": "after-default-budget-8s", "risky_worktrees_s": 8.01, "status_collect_s": 8.21, "items": 10, "error_cases": 0, "error": "not answered within the status budget of 8s (SKT_STATUS_WTA_BUDGET): wta close-out /private/tmp/claude-501/s/781985507452/scratchpad/mrc43/big/project/.skill-manager"}
+{'label': 'wta-block-off', 'status_collect_s': 0.19}
