@@ -565,6 +565,31 @@ def do_prune(args: Any, report: Report) -> None:
 # ---------------------------------------------------------------------- move-detect
 
 
+def relink(admin: Path, new: Path, what: str) -> None:
+    """Re-link a moved worktree: its ``.git`` file already names ``admin``; point
+    ``admin/gitdir`` back at ``new/.git`` (relative when the registration was relative).
+
+    This is the one link `git worktree repair` fixes for a moved worktree, written directly:
+    `git worktree repair` also checks every OTHER registration of the store and exits 1 when
+    any is broken (a sibling directory re-cloned, its `.git` no longer a file) -- after it has
+    already fixed this one, so its exit code says neither yes nor no about the target (found
+    by the MRC-42 property run). Verified afterwards; on failure the old link is put back."""
+    gitdir_file = admin / "gitdir"
+    old = gitdir_file.read_text() if gitdir_file.exists() else None
+    target = new / ".git"
+    value = os.path.relpath(target, admin) if (old and not Path(old.strip()).is_absolute()) else str(target)
+    tmp = admin / ".gitdir.wta-tmp"
+    tmp.write_text(value + "\n")
+    os.replace(tmp, gitdir_file)
+    gd = git.run(["rev-parse", "--path-format=absolute", "--git-dir"], cwd=new)
+    if gd.code != 0 or norm(gd.out.strip()) != norm(admin):
+        if old is not None:
+            gitdir_file.write_text(old)
+        raise refuse(WtaCase.OP_STEP_FAILED, what, f"after re-linking, git in {new} answers "
+                     f"{gd.out.strip() or gd.err.strip()[:200]}, not {admin}")
+
+
+
 def _gitfiles(roots: list[str], max_depth: int = 8) -> Iterator[Path]:
     for root in roots:
         base = norm(root)
@@ -654,7 +679,7 @@ def _move_detect(st: Store, args: Any, report: Report) -> None:
         return
     with journal(st, "move-detect", args.argv):
         for reg, new, e in repairs:
-            _step(["worktree", "repair"], new, f"repair the worktree at {new}")
+            relink(reg.admin, new, f"repair the worktree at {new}")
             e["repaired"] = True
             rec = st.record_for(reg)
             if rec is not None and rec.data is not None:

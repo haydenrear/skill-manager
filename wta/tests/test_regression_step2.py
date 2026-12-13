@@ -310,14 +310,23 @@ def test_regression_e6_move_detect_repair_refuses_a_busy_store(w: W) -> None:
 def test_regression_e6_move_detect_repair_runs_under_the_journal(w: W, monkeypatch: pytest.MonkeyPatch) -> None:
     _, new = _moved(w)
     seen: list[bool] = []
-    real = ops._step
+    real = getattr(ops, "relink", None)
 
-    def watching(args, cwd, what, rollback=None):
-        if args[:2] == ["worktree", "repair"]:
-            seen.append((w.store / "wta" / "journal.json").exists())
-        return real(args, cwd, what, rollback)
+    def watching(admin, new, what):
+        seen.append((w.store / "wta" / "journal.json").exists())
+        return real(admin, new, what)
 
-    monkeypatch.setattr(ops, "_step", watching)
+    if real is not None:  # the re-link step (it was `git worktree repair` via ops._step on 7bc786fe)
+        monkeypatch.setattr(ops, "relink", watching)
+    else:
+        real_step = ops._step
+
+        def watching_step(args, cwd, what, rollback=None):
+            if args[:2] == ["worktree", "repair"]:
+                seen.append((w.store / "wta" / "journal.json").exists())
+            return real_step(args, cwd, what, rollback)
+
+        monkeypatch.setattr(ops, "_step", watching_step)
     doc = run(["move-detect", "--store", str(w.store), "--search", str(w.tmp), "--repair"])
     assert doc["outcome"] == "ok", doc
     assert seen == [True], "repair ran outside a journal"
@@ -342,3 +351,20 @@ def test_regression_e6_an_adopt_query_failure_rolls_back(w: W, monkeypatch: pyte
     assert sorted(load(w.store).refs.items()) == before, "the refs adopt created were left behind"
     assert (d / ".git").is_dir()
     assert not (w.store / "wta" / "journal.json").exists()
+
+
+def test_regression_mrc42_pbt_move_detect_repairs_beside_a_broken_sibling(w: W) -> None:
+    """Found by the MRC-42 property run: `git worktree repair` exits 1 when ANY other
+    registration is broken (a sibling's directory re-cloned, its .git a directory), after it
+    has already re-linked the target -- so move-detect --repair reported WTA-OP-STEP-FAILED
+    for a repair that had happened."""
+    w.add("h2")
+    sib = w.checkout("h2")
+    shutil.rmtree(sib)
+    g(w.tmp, "clone", "-q", str(w.remote), str(sib))
+    _, new = _moved(w)
+    doc = run(["move-detect", "--store", str(w.store), "--search", str(w.tmp / "moved"), "--repair"])
+    assert doc["outcome"] == "ok", doc
+    assert [e["repaired"] for e in doc["result"]["registrations"] if e["state"] == "moved"] == [True]
+    reg = load(w.store).registration_at(new)
+    assert reg is not None and reg.exists

@@ -297,9 +297,9 @@ def _adopt_worktree(args: Any, report: Report, d: Path) -> None:
                              f"{reg.path}, which still exists: this directory is a copy", checkout=str(d),
                              store=str(st.common))
             moved_from = str(reg.path) if reg.path else None
-            from wta.ops import _step
+            from wta.ops import relink
             with journal(st, "adopt", args.argv):
-                _step(["worktree", "repair"], d, f"re-register the worktree at {d}")
+                relink(admin, d, f"re-register the worktree at {d}")
         with journal(st, "adopt", args.argv):
             _finish_worktree(st, args, d, admin, report)
     report.result.update({"store": str(st.common), "home_id": args.home_id, "checkout": str(d),

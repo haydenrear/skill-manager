@@ -110,3 +110,10 @@ FAILED wta/tests/test_regression_step2.py::test_regression_e6_move_detect_repair
 FAILED wta/tests/test_regression_step2.py::test_regression_e6_move_detect_repair_runs_under_the_journal
 FAILED wta/tests/test_regression_step2.py::test_regression_e6_an_adopt_query_failure_rolls_back
 16 failed, 1 passed, 117 deselected in 13.67s
+
+# Addendum: the regression found by the MRC-42 property run, against the 7bc786fe engine (PYTHONPATH=<git archive 7bc786fe wta/src>): expected RED
+$ PYTHONPATH=<7bc786fe wta/src> uv run --project wta pytest wta/tests -q -k 'mrc42_pbt' -rA --tb=line
+E   AssertionError: {'wta': 1, 'verb': 'move-detect', 'outcome': 'error', 'exit_code': 21, ...}
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:367: AssertionError: {'wta': 1, 'verb': 'move-detect', 'outcome': 'error', 'exit_code': 21, ...}
+FAILED wta/tests/test_regression_step2.py::test_regression_mrc42_pbt_move_detect_repairs_beside_a_broken_sibling
+1 failed, 136 deselected in 2.51s
