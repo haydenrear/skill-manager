@@ -174,6 +174,10 @@ BREWBIN="$SCRATCH/brew-bin"
 mkdir -p "$BREWBIN"
 ln -s "$PREFIX/bin/skill-manager" "$BREWBIN/skill-manager"
 SM_ERR="$SCRATCH/sm-wta.stderr"
+# `skill-manager wta` creates no home (MRC-46, R2B-C8): an empty directory is
+# refused SKM-WTA-UNAVAILABLE rather than given a venv. Lay the home out first.
+(cd "$RUNDIR" && sealed "$BREWBIN/skill-manager" home describe --init >/dev/null 2>"$SCRATCH/sm-init.stderr") \
+  || { cat "$SCRATCH/sm-init.stderr" >&2; fail "skill-manager home describe --init failed"; }
 OUT="$(cd "$RUNDIR" && sealed "$BREWBIN/skill-manager" wta list --store "$STORE" 2>"$SM_ERR")" \
   || { cat "$SM_ERR" >&2; fail "skill-manager wta list exited non-zero: $OUT"; }
 cat "$SM_ERR"

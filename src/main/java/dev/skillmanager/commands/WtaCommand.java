@@ -8,7 +8,6 @@ import dev.skillmanager.wta.WtaUnavailableException;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Unmatched;
 
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -25,8 +24,8 @@ import java.util.concurrent.Callable;
  * (R2B-C7). The exit code is wta's.
  *
  * <p>MRC-46 (R2B-C8, C10): it <b>scaffolds no home</b> -- it is classified READ, and the
- * bundled engine's venv needs an existing home, so a missing one is SKM-WTA-UNAVAILABLE with
- * the remedy to name or create one. wta runs in the caller's working directory. A wta that
+ * bundled engine's venv goes only into a path that is already a home ({@link SkillStore#isHome});
+ * anything else is SKM-WTA-UNAVAILABLE with the remedy to name or create one. wta runs in the caller's working directory. A wta that
  * cannot be located or run, or whose answer cannot be read, is not caught here: it reaches
  * the CLI's handler, which prints its SKM-WTA client case (and, under {@code --json}, one
  * document carrying that id) and exits 21.
@@ -43,7 +42,7 @@ public final class WtaCommand implements Callable<Integer> {
     public Integer call() throws Exception {
         SkillStore store = SkillStore.defaultStore();
         WtaClient client = WtaClient.forStore(store);
-        if (client.isBundled() && !Files.isDirectory(store.root())) {
+        if (client.isBundled() && !store.isHome()) {
             throw new WtaUnavailableException("no skill-manager home at " + store.root()
                     + " for the bundled wta's venv (cache/wta/" + WtaClient.version() + "/venv)",
                     "Point SKILL_MANAGER_HOME at an existing home, or create this one "
