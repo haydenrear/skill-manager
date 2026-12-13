@@ -1,0 +1,63 @@
+# Deferred findings filed by MRC-31 (#520). Append-only; the epic owner edits `disposition`.
+# Duplicate search done first: results/epic-monorepo-cache/deferred/ for "adopt", "info/exclude",
+# "WtaAdopt" and "copied unit" -- no earlier record.
+
+findings:
+  - id: DEF-MRC31-001
+    found_by: MRC-31 implementing wta adopt
+    found_at_commit: c8802ff7
+    severity: low
+    kind: product-limitation
+    maps_to: "wta/src/wta/adopt.py (wta/adopt) -- recorded, not fixed"
+    summary: >
+      A full clone's repository-local settings are kept, not applied. Its .git/info/exclude,
+      local config (branch upstreams, extra remotes, user.*, core.hooksPath) and hooks go to
+      <store>/wta/adopted/<home-id>-<stamp>.gitdir with the rest of the old git dir; the new
+      worktree reads the store's. Nothing is lost (files and commits are all kept), but a file
+      ignored only by the clone's info/exclude shows as untracked after adopt, and the clone's
+      hooks stop running. git has no per-worktree info/exclude, so carrying it means a
+      per-worktree core.excludesFile (worktreeConfig) or merging it into the store's.
+    reproduction: >
+      git clone R c; echo secret.txt >> c/.git/info/exclude; touch c/secret.txt;
+      wta adopt c --store S --home-id h; git -C c status --short  -> "?? secret.txt"
+    action: decide whether adopt carries info/exclude (per-worktree core.excludesFile) and
+      hooks (per-worktree core.hooksPath to the kept copy), or reports them as a warning.
+    disposition: recorded
+
+  - id: DEF-MRC31-002
+    found_by: MRC-31 running the property harness with the adopt adapter
+    found_at_commit: c8802ff7
+    severity: low
+    kind: instrument
+    maps_to: "wta/tests/properties/world.py (harness) -- recorded, not fixed"
+    summary: >
+      The world holds no copied unit (a unit directory without .git beside its installed
+      record), so generation never reaches WTA-ADOPT-COPIED-UNIT, WTA-ADOPT-NO-PROVENANCE or
+      WTA-ADOPT-COMMIT-UNKNOWN; those paths are exercised by wta/tests/test_adopt.py only.
+      Also, "reached" counts refusals and losses only, so an `adopted`-class case
+      (WTA-ADOPT-FULL-CLONE) can never count as reached however often it is met.
+    reproduction: >
+      WTA_PBT=engine uv run --project wta pytest wta/tests/properties -q -k adopt -s;
+      grep ADOPT results/epic-monorepo-cache/tickets/MRC-31/wta-pbt/README.md
+    action: give the world an operator action that copies a unit out of a checkout (cp -R
+      without .git), and let coverage count an adopted/warning case the engine reported.
+      Owner: the harness (MRC-41), before MRC-40 reads the goal.
+    disposition: recorded
+
+  - id: DEF-MRC31-003
+    found_by: MRC-31 comparing wta adopt with WorktreeEngine.tla
+    found_at_commit: c8802ff7
+    severity: medium
+    kind: model-gap
+    maps_to: "specs/program_model/WorktreeEngine.tla (epic-owned model) -- recorded, not changed"
+    summary: >
+      WtaAdopt(h) only re-registers a moved checkout (wt := here, reg := TRUE). The engine's
+      adopt also takes a clone with its own object store and a copied unit into the store,
+      and the model has no second object store, no carrying of refs into a home namespace, no
+      stash merge between repositories, no provenance, no remote identity, and no interrupted
+      adopt (WtaResume models release only). NoSilentLoss for those paths is checked by the
+      property harness and the unit tests, not by TLC.
+    reproduction: grep -n "WtaAdopt" specs/program_model/WorktreeEngine.tla
+    action: model a private clone (its own refs, reflogs, stash) and WtaAdoptClone /
+      WtaAdoptCopied / an interrupted adopt, with WTA-ADOPT-* refusals in CaseFor.
+    disposition: recorded

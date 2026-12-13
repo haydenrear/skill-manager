@@ -20,6 +20,12 @@ worktree, and every pbt-skill (and a private home's mono-repo) is a clone of its
     wta-close-out    wta close-out --home H --manifest M, M = the files the fixture build wrote
                      (the home as restored from its template); on a green verdict the engine
                      itself has removed the home
+    wta-adopt        wta adopt C --store-root <world>/wta-stores --home-id H   (MRC-31: any home's
+                     checkout of either unit -- a full clone is carried into the store derived
+                     from its origin; a linked worktree of another repository, a clone with
+                     worktrees of its own, or one already adopted are what they are)
+                     wta adopt C --store-root <world>/wta-stores --url <mono remote> --home-id H
+                     (a pbt-skill clone named into the mono-repo's store: the wrong store)
 
 A refusal's reasons are the case ids the engine printed (refusals.classify tags them as they
 are). Every call goes through the sandbox: the guard checks its environment first.
@@ -242,4 +248,32 @@ class WtaAdd(Adapter):
         return outcome(self.name, target, p, doc)
 
 
-ENGINE: list[Adapter] = [WtaAdd(), WtaRemove(), WtaRelease(), WtaPrune(), WtaMoveDetect(), WtaCloseOut()]
+class WtaAdopt(Adapter):
+    """MRC-31. The stores live under the world, so the oracle reads them like any repository:
+    a commit the adopted clone held must be named in the store afterwards."""
+
+    name = "wta-adopt"
+    operation = "adopt"
+
+    def targets(self, world: Any) -> list[Target]:
+        out: list[Target] = []
+        for h in world.present_homes():
+            for rel in (f"repos/{MONO}", f"skills/{SKILL}"):
+                c = h.path / rel
+                if not (c / ".git").exists():
+                    continue
+                out.append(Target(f"wta adopt {world.rel(c)} ({h.name})", (h.name, str(c), "own")))
+                if rel.startswith("skills/") and (c / ".git").is_dir():
+                    out.append(Target(f"wta adopt {world.rel(c)} --url <mono remote> ({h.name}, wrong store)",
+                                      (h.name, str(c), "mismatch")))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        name, c, how = target.args
+        extra = ["--url", str(world.live / "remotes" / "mono.git")] if how == "mismatch" else []
+        p, doc = wta(world, "adopt", c, "--store-root", str(world.live / "wta-stores"), "--home-id", name,
+                     "--home", str(world.homes[name].path), *extra)
+        return outcome(self.name, target, p, doc)
+
+
+ENGINE: list[Adapter] = [WtaAdd(), WtaRemove(), WtaRelease(), WtaPrune(), WtaMoveDetect(), WtaCloseOut(), WtaAdopt()]
