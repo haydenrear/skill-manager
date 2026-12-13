@@ -5,7 +5,7 @@
 | run | where | result | file |
 | --- | --- | --- | --- |
 | tarball smoke | macOS (Darwin 27.2.0, java 21, uv 0.13.7), local | PASS, 9 checks | `smoke-local-macos.log` |
-| tarball smoke | ubuntu-latest, CI job `release-tarball-smoke` on the PR | recorded in the PR body | — |
+| tarball smoke | ubuntu-latest, CI job `release-tarball-smoke`, run 49050988964 | PASS, 9 checks | `smoke-ci-ubuntu.log` |
 | smoke on a tarball with no `share/wta` | macOS, local | red: `SMOKE FAIL: tarball has no share/wta/pyproject.toml` | `negative-and-first-run.txt` §1 |
 | WtaClient, install without `share/wta` | macOS, local | exit 21, every probe named | `negative-and-first-run.txt` §2 |
 | first wta call, cold cache, offline, Python present | macOS, local | ok, venv built offline | `negative-and-first-run.txt` §3 |
