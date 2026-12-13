@@ -73,7 +73,7 @@ public final class WtaFaithfulTest {
                     try (TestHarness h = TestHarness.create()) {
                         Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("prune", WtaCase.PRUNE_SIBLING_KEPT), 0);
                         WtaClient client = WtaClient.locate(n -> WtaClient.ENV_WTA.equals(n) ? fake.toString() : null,
-                                h.store().root(), null, null);
+                                h.store().root(), null);
                         WtaCaseHandlers handlers = WtaCaseHandlers.defaultHandlers().with(WtaCase.PRUNE_SIBLING_KEPT,
                                 (f, r, ctx) -> { throw new java.io.IOException("disk full"); });
                         EffectReceipt r = WtaEffects.run(new SkillEffect.RunWta(List.of("prune")), List.of("prune"),
@@ -130,7 +130,7 @@ public final class WtaFaithfulTest {
                                 + "\"title\":\"t\",\"subject\":\"\",\"detail\":\"\",\"remedy\":\"r\"}],\"result\":{}}";
                         Path fake = WtaFixtures.fakeWta(dir, bad, 20);
                         WtaResult r = WtaClient.locate(n -> WtaClient.ENV_WTA.equals(n) ? fake.toString() : null,
-                                dir, null, null).run("remove");
+                                dir, null).run("remove");
                         assertEquals(20, r.exitCode(), "20");
                         assertContains(WtaCaseRendering.headline(r), "WTA-NO-SUCH-CASE", "named");
                     } finally { WtaFixtures.delete(dir); }
@@ -152,7 +152,7 @@ public final class WtaFaithfulTest {
                                 """);
                         Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
                         WtaClient client = WtaClient.locate(n -> WtaClient.ENV_WTA.equals(n) ? script.toString() : null,
-                                h.store().root(), null, null).withTimeout(Duration.ofMillis(1500));
+                                h.store().root(), null).withTimeout(Duration.ofMillis(1500));
                         EffectReceipt r = WtaEffects.run(new SkillEffect.RunWta(List.of("list")), List.of("list"),
                                 client, WtaCaseHandlers.defaultHandlers(), h.context());
                         assertEquals(EffectStatus.FAILED, r.status(), "failed");

@@ -19,14 +19,41 @@ import java.util.Optional;
  *  "result": {...verb-specific...}}
  * </pre>
  *
- * <p>Decoding is strict, because everything downstream trusts it: every case id must be a
- * {@link WtaCase} of the generated catalog, its class and severity must be the catalog's,
- * and the outcome and exit code must be the ones the catalog fixes for the cases reported
- * (any refusal: refused/20; else any error: error/21; else ok/0). A document that breaks
- * any of these is a {@link WtaProtocolException}, never a guessed outcome.
+ * <p>Decoding is strict, because everything downstream trusts it: a known case's class and
+ * severity must be the catalog's, and the outcome and exit code must be the ones the
+ * catalog fixes for the cases reported (any refusal: refused/20; else any error: error/21;
+ * else ok/0). A document that breaks any of these is a {@link WtaProtocolException}
+ * ({@link WtaClientFailure#DISAGREES}), never a guessed outcome.
+ *
+ * <p><b>A case id the catalog lacks</b> (a newer wta) does not discard the document
+ * (MRC-43, C6): every known case is kept with its remedy, and the unknown one is kept as an
+ * {@link UnknownCase} with what wta said about it, named by
+ * {@link WtaClientFailure#UNKNOWN_CASE}. The document's outcome must still be at least what
+ * its known cases make it; the result is never ok -- skill-manager cannot call clean an
+ * outcome it could not read -- so an ok document with an unknown case reads as error/21.
  */
 public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFinding> cases,
-                        Map<String, Object> result) {
+                        Map<String, Object> result, List<UnknownCase> unknownCases) {
+
+    /**
+     * A case wta reported whose id is not in this build's catalog, as wta described it. Its
+     * class is wta's word for it ({@code refusal}, {@code error}, ...), not checked.
+     */
+    public record UnknownCase(String id, String caseClass, String severity, String title,
+                              String subject, String detail, String remedy) {
+        public Map<String, Object> toJson() {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("id", id);
+            out.put("class", caseClass);
+            out.put("severity", severity);
+            out.put("title", title);
+            out.put("subject", subject);
+            out.put("detail", detail);
+            out.put("remedy", remedy);
+            out.put("client_case", WtaClientFailure.UNKNOWN_CASE.id());
+            return out;
+        }
+    }
 
     /** The document schema this build reads. */
     public static final int SCHEMA = 1;
@@ -49,10 +76,19 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
     public WtaResult {
         cases = cases == null ? List.of() : List.copyOf(cases);
         result = result == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(result));
+        unknownCases = unknownCases == null ? List.of() : List.copyOf(unknownCases);
     }
 
-    /** Whether the operation completed (warnings and adoptions included). */
-    public boolean ok() { return outcome == Outcome.OK; }
+    /** A result every case of which the catalog knows. */
+    public WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFinding> cases, Map<String, Object> result) {
+        this(verb, outcome, exitCode, cases, result, List.of());
+    }
+
+    /**
+     * Whether the operation completed (warnings and adoptions included) -- and every case it
+     * reported is one this build can read.
+     */
+    public boolean ok() { return outcome == Outcome.OK && unknownCases.isEmpty(); }
 
     /** The case that stopped the operation -- the first refusal, else the first error. */
     public Optional<WtaFinding> stopping() {
@@ -105,70 +141,99 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
      */
     @SuppressWarnings("unchecked")
     public static WtaResult decode(String stdout, Integer processExit) throws WtaProtocolException {
+        // No document at all: a crash when the process failed, otherwise "not wta's answer".
+        WtaClientFailure noDoc = processExit != null && processExit != 0
+                ? WtaClientFailure.CRASHED : WtaClientFailure.NOT_JSON;
         if (stdout == null || stdout.isBlank()) {
-            throw new WtaProtocolException("wta printed nothing on stdout (exit " + processExit + ")");
+            throw new WtaProtocolException(noDoc, "wta printed nothing on stdout (exit " + processExit + ")");
         }
         JsonNode root;
         try {
             root = JSON.readTree(stdout.strip());
         } catch (Exception e) {
-            throw new WtaProtocolException("wta's stdout is not one JSON document: " + clip(stdout), e);
+            throw new WtaProtocolException(noDoc, "wta's stdout is not one JSON document: " + clip(stdout), e);
         }
         if (root == null || !root.isObject()) {
-            throw new WtaProtocolException("wta's stdout is not a JSON object: " + clip(stdout));
+            throw new WtaProtocolException(noDoc, "wta's stdout is not a JSON object: " + clip(stdout));
         }
+        WtaClientFailure bad = WtaClientFailure.DISAGREES;
         if (!root.path("wta").canConvertToInt() || root.path("wta").asInt() != SCHEMA) {
-            throw new WtaProtocolException("wta document schema " + root.path("wta")
+            throw new WtaProtocolException(bad, "wta document schema " + root.path("wta")
                     + " is not the schema this skill-manager reads (" + SCHEMA + ")");
         }
         String verb = root.path("verb").asText("");
         Outcome outcome = Outcome.of(root.path("outcome").asText(""))
-                .orElseThrow(() -> new WtaProtocolException("wta outcome " + root.path("outcome")
+                .orElseThrow(() -> new WtaProtocolException(bad, "wta outcome " + root.path("outcome")
                         + " is not ok, refused or error"));
         if (!root.path("exit_code").canConvertToInt()) {
-            throw new WtaProtocolException("wta document has no integer exit_code");
+            throw new WtaProtocolException(bad, "wta document has no integer exit_code");
         }
         int exit = root.path("exit_code").asInt();
         List<WtaFinding> cases = new ArrayList<>();
+        List<UnknownCase> unknown = new ArrayList<>();
         JsonNode arr = root.path("cases");
         if (!arr.isMissingNode() && !arr.isArray()) {
-            throw new WtaProtocolException("wta document's cases is not a list");
+            throw new WtaProtocolException(bad, "wta document's cases is not a list");
         }
         for (JsonNode c : arr) {
             String id = c.path("id").asText("");
-            WtaCase wc = WtaCase.byId(id).orElseThrow(() -> new WtaProtocolException(
-                    "wta reported case " + (id.isEmpty() ? "(no id)" : id)
-                            + ", which is not in this skill-manager's catalog"
-                            + " (wta/catalog/cases.yaml and WtaCase.java disagree with the engine)"));
             String cls = c.path("class").asText("");
+            String sev = c.path("severity").asText("");
+            var known = WtaCase.byId(id);
+            if (known.isEmpty()) {
+                unknown.add(new UnknownCase(id.isEmpty() ? "(no id)" : id, cls, sev, c.path("title").asText(""),
+                        c.path("subject").asText(""), c.path("detail").asText(""), c.path("remedy").asText("")));
+                continue;
+            }
+            WtaCase wc = known.get();
             if (!wc.caseClass().label().equals(cls)) {
-                throw new WtaProtocolException(id + ": wta says class '" + cls + "', the catalog says '"
+                throw new WtaProtocolException(bad, id + ": wta says class '" + cls + "', the catalog says '"
                         + wc.caseClass().label() + "'");
             }
-            String sev = c.path("severity").asText("");
             if (!sev.isEmpty() && !wc.severity().label().equals(sev)) {
-                throw new WtaProtocolException(id + ": wta says severity '" + sev + "', the catalog says '"
+                throw new WtaProtocolException(bad, id + ": wta says severity '" + sev + "', the catalog says '"
                         + wc.severity().label() + "'");
             }
             cases.add(new WtaFinding(wc, c.path("subject").asText(""), c.path("detail").asText(""),
                     c.path("remedy").asText("")));
         }
         Outcome expected = outcomeOf(cases);
-        if (outcome != expected) {
-            throw new WtaProtocolException("wta says outcome '" + outcome.label() + "' but its cases make it '"
+        if (unknown.isEmpty() ? outcome != expected : rank(outcome) < rank(expected)) {
+            throw new WtaProtocolException(bad, "wta says outcome '" + outcome.label() + "' but its cases make it '"
                     + expected.label() + "'");
         }
-        if (exit != exitCodeOf(cases)) {
-            throw new WtaProtocolException("wta says exit_code " + exit + " but the catalog fixes "
-                    + exitCodeOf(cases) + " for its cases");
+        int fixed = unknown.isEmpty() ? exitCodeOf(cases) : exitCodeOf(outcome);
+        if (exit != fixed) {
+            throw new WtaProtocolException(bad, "wta says exit_code " + exit + " but the catalog fixes "
+                    + fixed + " for its " + (unknown.isEmpty() ? "cases" : "outcome"));
         }
         if (processExit != null && processExit != exit) {
-            throw new WtaProtocolException("wta exited " + processExit + " but its document says exit_code " + exit);
+            throw new WtaProtocolException(bad, "wta exited " + processExit + " but its document says exit_code " + exit);
         }
         Map<String, Object> result = root.has("result") && root.get("result").isObject()
                 ? JSON.convertValue(root.get("result"), Map.class)
                 : Map.of();
-        return new WtaResult(verb, outcome, exit, cases, result);
+        if (!unknown.isEmpty() && outcome == Outcome.OK) {
+            // Completed, by wta's word -- but with a case this build cannot read. Not clean.
+            return new WtaResult(verb, Outcome.ERROR, WtaClientFailure.UNKNOWN_CASE.exitCode(), cases, result, unknown);
+        }
+        return new WtaResult(verb, outcome, exit, cases, result, unknown);
+    }
+
+    private static int rank(Outcome o) {
+        return switch (o) {
+            case OK -> 0;
+            case ERROR -> 1;
+            case REFUSED -> 2;
+        };
+    }
+
+    private static int exitCodeOf(Outcome o) {
+        return switch (o) {
+            case REFUSED -> WtaCase.CaseClass.REFUSAL.exitCode();
+            case ERROR -> WtaCase.CaseClass.ERROR.exitCode();
+            case OK -> 0;
+        };
     }
 
     /** The document this result decodes from, in wta's own shape (the --json payload). */
@@ -182,6 +247,11 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
         for (WtaFinding f : cases) cs.add(f.toJson());
         out.put("cases", cs);
         out.put("result", result);
+        if (!unknownCases.isEmpty()) {
+            List<Map<String, Object>> us = new ArrayList<>();
+            for (UnknownCase u : unknownCases) us.add(u.toJson());
+            out.put("unknown_cases", us);
+        }
         return out;
     }
 

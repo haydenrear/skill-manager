@@ -26,7 +26,7 @@ public final class WtaClientTest {
                     Path dir = WtaFixtures.tmp("wta-fake-");
                     try {
                         Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("list"), 0);
-                        WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir.resolve("home"), null, null);
+                        WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir.resolve("home"), null);
                         WtaResult r = c.run("list", "--store", "/s");
                         assertTrue(r.ok(), "ok outcome");
                         assertEquals(0, r.exitCode(), "exit 0");
@@ -40,7 +40,7 @@ public final class WtaClientTest {
                     Path dir = WtaFixtures.tmp("wta-fake-");
                     try {
                         Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.WORK_STASH), 20);
-                        WtaResult r = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null, null).run("remove");
+                        WtaResult r = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null).run("remove");
                         assertEquals(WtaResult.Outcome.REFUSED, r.outcome(), "refused");
                         assertEquals(20, r.exitCode(), "catalog exit code");
                         assertEquals(List.of(WtaCase.WORK_STASH), r.wtaCases(), "the case");
@@ -53,7 +53,7 @@ public final class WtaClientTest {
                     Path dir = WtaFixtures.tmp("wta-fake-");
                     try {
                         Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.OP_STEP_FAILED), 21);
-                        WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null, null);
+                        WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null);
                         try {
                             c.runOrThrow(List.of("remove"));
                             throw new AssertionError("expected WtaCaseException");
@@ -64,16 +64,19 @@ public final class WtaClientTest {
                     } finally { WtaFixtures.delete(dir); }
                 })
 
-                .test("an id the catalog does not have is a protocol error, never a guessed refusal", () -> {
-                    Path dir = WtaFixtures.tmp("wta-fake-");
-                    try {
-                        String bad = "{\"wta\":1,\"verb\":\"remove\",\"outcome\":\"refused\",\"exit_code\":20,"
-                                + "\"cases\":[{\"id\":\"WTA-NO-SUCH-CASE\",\"class\":\"refusal\",\"severity\":\"data-loss\","
-                                + "\"title\":\"t\",\"subject\":\"\",\"detail\":\"\",\"remedy\":\"r\"}],\"result\":{}}";
-                        Path fake = WtaFixtures.fakeWta(dir, bad, 20);
-                        expectProtocol(() -> WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null, null).run("remove"),
-                                "WTA-NO-SUCH-CASE");
-                    } finally { WtaFixtures.delete(dir); }
+                .test("an id the catalog does not have is kept and named, never a guessed refusal (C6)", () -> {
+                    String bad = "{\"wta\":1,\"verb\":\"remove\",\"outcome\":\"refused\",\"exit_code\":20,"
+                            + "\"cases\":[{\"id\":\"WTA-NO-SUCH-CASE\",\"class\":\"refusal\",\"severity\":\"data-loss\","
+                            + "\"title\":\"t\",\"subject\":\"\",\"detail\":\"\",\"remedy\":\"r\"}],\"result\":{}}";
+                    WtaResult r = WtaResult.decode(bad, 20);
+                    assertTrue(r.cases().isEmpty(), "no catalog case is invented for it");
+                    assertEquals("WTA-NO-SUCH-CASE", r.unknownCases().get(0).id(), "kept as an unknown case");
+                    assertEquals(WtaResult.Outcome.REFUSED, r.outcome(), "wta's outcome");
+                    assertTrue(r.stopping().isEmpty(), "no catalog case stops it");
+                    String doc = WtaFixtures.doc("remove", WtaCase.WORK_STASH).replace("\"refused\"", "\"ok\"")
+                            .replace("\"exit_code\":20", "\"exit_code\":0");
+                    expectProtocol(() -> WtaResult.decode(doc.replace("\"cases\":[", "\"cases\":[{\"id\":\"WTA-X-Y\"},")),
+                            "outcome");
                 })
 
                 .test("class, outcome and exit code must be the catalog's", () -> {
@@ -93,14 +96,14 @@ public final class WtaClientTest {
                     Path dir = WtaFixtures.tmp("wta-fake-");
                     try {
                         Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("list"), 3);
-                        expectProtocol(() -> WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null, null).run("list"),
+                        expectProtocol(() -> WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null).run("list"),
                                 "fake wta on stderr");
                     } finally { WtaFixtures.delete(dir); }
                 })
 
                 .test("an explicit pin that is not executable is refused, not skipped", () -> {
                     try {
-                        WtaClient.locate(env(WtaClient.ENV_WTA, "/no/such/wta"), Path.of("/tmp/h"), null, "uv");
+                        WtaClient.locate(env(WtaClient.ENV_WTA, "/no/such/wta"), Path.of("/tmp/h"), "uv");
                         throw new AssertionError("expected WtaUnavailableException");
                     } catch (WtaUnavailableException e) {
                         assertContains(e.getMessage(), "/no/such/wta", "names the pin");
@@ -113,7 +116,7 @@ public final class WtaClientTest {
                         Files.createDirectories(install.resolve("wta"));
                         Files.writeString(install.resolve("wta/pyproject.toml"), "[project]\nname = \"wta\"\n");
                         Path home = install.resolve("home");
-                        WtaClient c = WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, install.toString()), home, null, "/opt/uv");
+                        WtaClient c = WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, install.toString()), home, "/opt/uv");
                         assertEquals(List.of("/opt/uv", "run", "--frozen", "--no-dev", "--quiet", "--project",
                                 install.resolve("wta").toString(), "wta"), c.command(), "uv run --project <install>/wta wta");
                         assertEquals(home.resolve("cache/wta/" + WtaClient.version() + "/venv").toString(),
@@ -121,19 +124,20 @@ public final class WtaClientTest {
                     } finally { WtaFixtures.delete(install); }
                 })
 
-                .test("a source checkout as working directory is the last probe; a stranger's wta/ is not", () -> {
+                .test("a source checkout is found only through SKILL_MANAGER_INSTALL_DIR (C7: no cwd probe)", () -> {
                     Path checkout = WtaFixtures.tmp("wta-checkout-");
                     try {
                         Files.createDirectories(checkout.resolve("wta"));
                         Files.writeString(checkout.resolve("wta/pyproject.toml"), "[project]\nname = \"wta\"\n");
-                        try {
-                            WtaClient.locate(env(), checkout.resolve("home"), checkout, "uv");
-                            throw new AssertionError("a directory with wta/ but no SkillManager.java is not a checkout");
-                        } catch (WtaUnavailableException e) {
-                            assertContains(e.getMessage(), "not a skill-manager source checkout", "probe reported");
-                        }
                         Files.writeString(checkout.resolve("SkillManager.java"), "// marker\n");
-                        WtaClient c = WtaClient.locate(env(), checkout.resolve("home"), checkout, "uv");
+                        try {
+                            WtaClient.locate(env(), checkout.resolve("home"), "uv");
+                            throw new AssertionError("with no launcher variable there is no wta, whatever the cwd");
+                        } catch (WtaUnavailableException e) {
+                            assertContains(e.getMessage(), WtaClient.ENV_INSTALL_DIR + ": unset", "probe reported");
+                        }
+                        WtaClient c = WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, checkout.toString()),
+                                checkout.resolve("home"), "uv");
                         assertContains(c.describedAs(), checkout.resolve("wta").toString(), "the checkout's wta");
                     } finally { WtaFixtures.delete(checkout); }
                 })
@@ -141,7 +145,7 @@ public final class WtaClientTest {
                 .test("no wta anywhere: refused, naming every probe and the remedy", () -> {
                     Path empty = WtaFixtures.tmp("wta-none-");
                     try {
-                        WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, empty.toString()), empty, empty, null);
+                        WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, empty.toString()), empty, null);
                         throw new AssertionError("expected WtaUnavailableException");
                     } catch (WtaUnavailableException e) {
                         assertContains(e.getMessage(), WtaClient.ENV_WTA + ": unset", "explicit probe");
@@ -155,7 +159,7 @@ public final class WtaClientTest {
                     try {
                         Files.createDirectories(install.resolve("wta"));
                         Files.writeString(install.resolve("wta/pyproject.toml"), "[project]\n");
-                        WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, install.toString()), install, null, null);
+                        WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, install.toString()), install, null);
                         throw new AssertionError("expected WtaUnavailableException");
                     } catch (WtaUnavailableException e) {
                         assertContains(e.getMessage(), "no uv", "names the missing uv");

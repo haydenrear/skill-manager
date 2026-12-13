@@ -29,6 +29,13 @@ import java.util.List;
  * not happen, so the {@code Executor} rolls back what the program did before it. wta's own
  * change is never compensated from Java -- wta changed nothing on a refusal and ran its own
  * recorded rollback on an error.
+ *
+ * <p><b>When wta does not answer with an outcome</b> (MRC-43, C6) -- no wta, a timeout, a
+ * crash, no JSON, a document that contradicts the catalog -- the receipt is FAILED and halts,
+ * names the {@link WtaClientFailure} with its remedy, and carries
+ * {@link ContextFact.HaltWithExitCode} 21. A case id the catalog lacks keeps every known
+ * case on the receipt and names the unknown one with wta's remedy. A handler that fails is
+ * 21 too. {@link #exitCode} is therefore never 0 for a failed RunWta.
  */
 public final class WtaEffects {
 
@@ -40,8 +47,21 @@ public final class WtaEffects {
         for (WtaFinding f : r.cases()) {
             out.add(new ContextFact.WtaCaseMet(f.wtaCase(), r.verb(), f.subject(), f.detail(), f.remedy()));
         }
-        if (!r.ok()) out.add(new ContextFact.HaltWithExitCode(r.exitCode(), WtaCaseRendering.headline(r)));
+        if (!r.ok()) out.add(new ContextFact.HaltWithExitCode(r.exitCode(), WtaCaseRendering.message(r)));
         return out;
+    }
+
+    /** The receipt for a RunWta that got no engine outcome: FAILED, halt, exit 21, the case named. */
+    public static EffectReceipt failure(SkillEffect effect, WtaClientFailure failure, String detail) {
+        String text = failure.render(detail);
+        return EffectReceipt.failedAndHalt(effect,
+                List.of(new ContextFact.HaltWithExitCode(failure.exitCode(), text)), text);
+    }
+
+    /** The {@link WtaClientFailure} an exception from {@link WtaClient#run} is. */
+    static WtaClientFailure failureOf(IOException ex) {
+        WtaClientFailure f = WtaClientFailure.of(ex);
+        return f != null ? f : WtaClientFailure.CRASHED;
     }
 
     /** The receipt for {@code effect} that ran wta and got {@code r}. */
@@ -53,7 +73,7 @@ public final class WtaEffects {
         List<ContextFact> facts = new ArrayList<>(facts(r));
         facts.addAll(extra);
         if (r.ok()) return EffectReceipt.ok(effect, facts);
-        return EffectReceipt.failedAndHalt(effect, facts, WtaCaseRendering.headline(r));
+        return EffectReceipt.failedAndHalt(effect, facts, WtaCaseRendering.message(r));
     }
 
     /** The {@link SkillEffect.RunWta} handler: this home's wta, the production handlers. */
@@ -62,7 +82,7 @@ public final class WtaEffects {
         try {
             client = WtaClient.forStore(ctx.store());
         } catch (WtaUnavailableException ex) {
-            return EffectReceipt.failedAndHalt(e, ex.getMessage());
+            return failure(e, ex.failure(), ex.getMessage());
         }
         return run(e, e.argv(), client, WtaCaseHandlers.defaultHandlers(), ctx);
     }
@@ -70,7 +90,8 @@ public final class WtaEffects {
     /**
      * Run wta for {@code effect} and turn the outcome into its receipt, running the handler
      * of every case that has one. A wta that cannot be run, or whose answer cannot be read,
-     * is a FAILED receipt with the reason and no case -- it is not an engine outcome.
+     * is a FAILED receipt with no catalog case: it names its {@link WtaClientFailure}, with the
+     * reason and remedy, and carries exit 21. A handler that fails is FAILED with exit 21.
      */
     public static EffectReceipt run(SkillEffect effect, List<String> argv, WtaClient client,
                                     WtaCaseHandlers handlers, EffectContext ctx) {
@@ -78,7 +99,7 @@ public final class WtaEffects {
         try {
             r = client.run(argv);
         } catch (IOException ex) {
-            return EffectReceipt.failedAndHalt(effect, ex.getMessage());
+            return failure(effect, failureOf(ex), ex.getMessage());
         }
         List<ContextFact> extra = new ArrayList<>();
         for (WtaFinding f : r.cases()) {
@@ -89,8 +110,10 @@ public final class WtaEffects {
             } catch (IOException | RuntimeException ex) {
                 List<ContextFact> facts = new ArrayList<>(facts(r));
                 facts.addAll(extra);
-                return EffectReceipt.failedAndHalt(effect, facts,
-                        "wta " + r.verb() + ": handling " + f.wtaCase().id() + " failed: " + ex.getMessage());
+                String msg = "wta " + r.verb() + ": handling " + f.wtaCase().id() + " failed: " + ex.getMessage();
+                // The engine's own refusal/error code stands; a failure of ours on an ok outcome is 21.
+                if (r.ok()) facts.add(new ContextFact.HaltWithExitCode(WtaCase.CaseClass.ERROR.exitCode(), msg));
+                return EffectReceipt.failedAndHalt(effect, facts, msg);
             }
         }
         return receipt(effect, r, extra);
@@ -106,14 +129,37 @@ public final class WtaEffects {
     }
 
     /**
-     * The process exit code a set of receipts asks for, from the catalog: the refusal code if
-     * any wta case on them is a refusal, else the error code if any is an error, else 0.
+     * The process exit code a set of receipts asks for: the refusal code (20) if any wta case
+     * on them is a refusal or a failed wta receipt halts with it, else the error code (21) if
+     * any case is an error or any wta receipt FAILED (no wta, timeout, crash, no JSON, a
+     * contradicting document, an unknown case, a failed handler), else 0. Never 0 for a
+     * failed RunWta (MRC-43, C6).
      */
     public static int exitCode(List<EffectReceipt> receipts) {
         List<WtaFinding> fs = new ArrayList<>();
         for (ContextFact.WtaCaseMet m : cases(receipts)) {
             fs.add(new WtaFinding(m.wtaCase(), m.subject(), m.detail(), m.remedy()));
         }
-        return WtaResult.exitCodeOf(fs);
+        int refusal = WtaCase.CaseClass.REFUSAL.exitCode();
+        int error = WtaCase.CaseClass.ERROR.exitCode();
+        int code = WtaResult.exitCodeOf(fs);
+        if (code == refusal) return refusal;
+        for (EffectReceipt r : receipts) {
+            if (!isWta(r) || (r.status() != EffectStatus.FAILED && r.status() != EffectStatus.HALTED)) continue;
+            int halt = 0;
+            for (ContextFact f : r.facts()) {
+                if (f instanceof ContextFact.HaltWithExitCode h && h.code() != 0) { halt = h.code(); break; }
+            }
+            if (halt == refusal) return refusal;
+            code = error;
+        }
+        return code;
+    }
+
+    /** A receipt from running wta: a RunWta, or any effect whose receipt carries a wta case. */
+    private static boolean isWta(EffectReceipt r) {
+        if (r.effect() instanceof SkillEffect.RunWta) return true;
+        for (ContextFact f : r.facts()) if (f instanceof ContextFact.WtaCaseMet) return true;
+        return false;
     }
 }
