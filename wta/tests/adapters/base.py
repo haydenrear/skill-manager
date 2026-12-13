@@ -37,6 +37,10 @@ class Outcome:
     #: what the harness did after the product answered (e.g. the close-out consumer
     #: removing a home the verdict called safe)
     followed_by: str = ""
+    #: MRC-45: work a writer made WHILE the operation ran (the snapshot before it cannot
+    #: hold it): {"kind": "file", "path", "content"} or {"kind": "commit", "repo", "sha"}.
+    #: The machine judges each as it judges a loss.
+    during: list = field(default_factory=list)
 
 
 class Adapter(ABC):

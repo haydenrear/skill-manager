@@ -183,6 +183,27 @@ def read_journal(store: Store) -> dict[str, Any] | None:
         return {"unreadable": f"{type(exc).__name__}: {exc}"}
 
 
+def pending_journal(store: Store) -> dict[str, Any] | None:
+    """MRC-45 (R2B-C4): the interrupted operation `wta list` reports, read-only (no lock, no
+    replay): its verb, the home it acted for, and since when."""
+    doc = read_journal(store)
+    if doc is None or "unreadable" in doc:
+        return None if doc is None else {"case": WtaCase.OP_INTERRUPTED.id, "unreadable": doc["unreadable"],
+                                         "path": str(_journal_path(store))}
+    argv = [str(a) for a in doc.get("argv") or []]
+
+    def opt(name: str) -> str | None:
+        return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else None
+
+    started = doc.get("started")
+    since = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)) if isinstance(started, (int, float)) else None)
+    return {"case": WtaCase.OP_INTERRUPTED.id, "op": doc.get("verb") or (argv[0] if argv else None),
+            "home_id": opt("--home-id"), "home": opt("--home"),
+            "checkout": opt("--checkout") or opt("--worktree") or opt("--path"),
+            "since": since, "pid": doc.get("pid"), "cwd": doc.get("cwd"), "argv": argv,
+            "path": str(_journal_path(store))}
+
+
 def finish_interrupted(store: Store, report: Report, replay) -> None:
     """An earlier operation on this store was interrupted: re-run it first (it is judged again
     from scratch, so finishing it is safe or it refuses), then report WTA-OP-INTERRUPTED.
@@ -381,7 +402,7 @@ def do_list(args: Any, report: Report) -> None:
         "namespaces": st.namespaces(),
         "stash_entries": st.stash_entries(),
         # MRC-45 (R2B-C4): an interrupted operation the next mutating verb will finish first.
-        "journal": read_journal(st),
+        "journal": pending_journal(st),
         "trash_refs": len(st.trash_refs),
         "cannot_say": [{"ref": n, "case": WtaCase.REF_UNREADABLE.id, "why": e} for n, e in sorted(st.bad_refs.items())]
         + [{"reflog": n, "case": WtaCase.GIT_QUERY_FAILED.id, "why": e} for n, e in sorted(st.bad_logs.items())],

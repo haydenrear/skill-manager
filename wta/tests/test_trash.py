@@ -205,6 +205,10 @@ def test_trash_offline_check_asks_no_remote_and_counts_unconfirmed_as_at_risk(w:
     assert_refused(offline, "WTA-WORK-UNPUSHED-BRANCH")
     assert _files(w.store / "objects") == packs, "the offline check wrote objects into the store"
     assert w.home("h1").is_dir()
+    # DEF-MRC46-002: the case names the checkout holding the branch, and the remedy is filled.
+    [case] = [c for c in offline["cases"] if c["id"] == "WTA-WORK-UNPUSHED-BRANCH"]
+    assert str(w.home("h1")) in case["subject"], case
+    assert "<checkout>" not in case["remedy"] and str(w.home("h1")) in case["remedy"], case
 
 
 def test_trash_offline_needs_check(w: W) -> None:
@@ -215,6 +219,12 @@ def test_trash_offline_needs_check(w: W) -> None:
 
 def test_trash_list_reports_a_pending_journal(w: W) -> None:
     w.add("h1")
-    (w.store / "wta" / "journal.json").write_text(json.dumps({"verb": "remove", "argv": ["remove"]}) + "\n")
+    j = w.store / "wta" / "journal.json"
+    j.write_text(json.dumps({"verb": "release", "argv": ["release", "--store", str(w.store), "--home-id", "h1"],
+                             "cwd": str(w.tmp), "pid": 1, "started": 0}) + "\n")
     doc = run(["list", "--store", str(w.store)])
-    assert doc["result"]["journal"]["verb"] == "remove", doc
+    pending = doc["result"]["journal"]
+    assert pending["case"] == "WTA-OP-INTERRUPTED" and pending["op"] == "release", doc
+    assert pending["home_id"] == "h1" and pending["since"] == "1970-01-01T00:00:00Z", doc
+    # read-only: list neither replays the journal nor leaves anything behind
+    assert j.is_file() and w.home("h1").is_dir()

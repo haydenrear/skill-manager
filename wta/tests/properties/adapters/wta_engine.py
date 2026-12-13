@@ -36,6 +36,18 @@ worktree, and every pbt-skill (and a private home's mono-repo) is a clone of its
                      just before the verb's own lock is granted -- a deterministic interleaving
                      of a concurrent writer between the verb's read and its act
 
+    wta-cas          MRC-45 (R2B-E2): wta release C / wta remove C / wta close-out --home H, where
+                     a NON-wta writer (a commit on HEAD, an untracked file, or a new ref naming a
+                     new commit) acts in C after the verb has judged and before it acts (the hook
+                     is the verb's own last check, fingerprint.still); the work it made must
+                     survive or be in the trash
+    wta-create-race  MRC-45 (R2B-E4): two creators of one store -- wta add --store-root R --url U
+                     whose first fetch is overtaken by a wta adopt of a clone of U into the same
+                     store-root; the adopted clone's work must be named in the store after
+
+After every operation that moved something into the trash and took work only the trash
+holds, the machine runs ``wta trash restore`` (``restore_ops``) and checks it returns it.
+
 A refusal's reasons are the case ids the engine printed (refusals.classify tags them as they
 are). Every call goes through the sandbox: the guard checks its environment first.
 """
@@ -391,5 +403,188 @@ class WtaRace(Adapter):
         return o
 
 
+#: MRC-45: runs one wta verb in-process; the FIRST time it reaches its last check before acting
+#: (fingerprint.still), a non-wta writer (sys.argv[1], JSON) acts in a checkout first. What the
+#: writer made is printed to stderr as one `WTA-PBT-DURING <json>` line.
+CAS = r"""
+import json, os, subprocess, sys
+from wta import cli, fingerprint
+w = json.loads(sys.argv[1])
+real = fingerprint.still
+fired = []
+
+def git(*a):
+    return subprocess.run(["git", "-C", w["cwd"], *a], capture_output=True, text=True)
+
+def racy(fp, *a, **kw):
+    if not fired:
+        fired.append(True)
+        made = None
+        if w["kind"] == "commit":
+            if git("commit", "-q", "--allow-empty", "-m", "cas-" + w["n"]).returncode == 0:
+                made = {"kind": "commit", "sha": git("rev-parse", "HEAD").stdout.strip()}
+        elif w["kind"] == "edit":
+            p = os.path.join(w["cwd"], "cas-%s.txt" % w["n"])
+            open(p, "w").write("written during the operation %s\n" % w["n"])
+            made = {"kind": "file", "path": p, "content": open(p).read()}
+        else:
+            tree = git("rev-parse", "HEAD^{tree}").stdout.strip()
+            c = subprocess.run(["git", "-C", w["cwd"], "commit-tree", tree, "-p", "HEAD", "-m", "cas-" + w["n"]],
+                               capture_output=True, text=True).stdout.strip()
+            if c and git("update-ref", "refs/heads/cas-" + w["n"], c).returncode == 0:
+                made = {"kind": "commit", "sha": c}
+        if made:
+            made["cwd"] = w["cwd"]
+            sys.stderr.write("WTA-PBT-DURING " + json.dumps(made) + "\n")
+    return real(fp, *a, **kw)
+
+fingerprint.still = racy
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+
+def _during(world: Any, output: str) -> list[dict]:
+    out = []
+    for line in output.splitlines():
+        if line.startswith("WTA-PBT-DURING "):
+            d = json.loads(line.split(" ", 1)[1])
+            if d["kind"] == "commit":
+                g = world.common_dir(Path(d["cwd"]))
+                d["repo"] = str(g) if g is not None else d["cwd"]
+            out.append(d)
+    return out
+
+
+class WtaCas(Adapter):
+    name = "wta-cas"
+    operation = "remove"
+
+    def targets(self, world: Any) -> list[Target]:
+        out: list[Target] = []
+        for t in _checkout_targets(world, "release"):
+            name, how, *rest = t.args
+            if how != "checkout":
+                continue
+            for verb in ("release", "remove"):
+                for kind in ("commit", "edit", "ref"):
+                    out.append(Target(f"wta {verb} {world.rel(rest[0])} while git writes a {kind} there ({name})",
+                                      (name, verb, rest[0], kind)))
+        for h in world.child_homes():
+            for rel in (f"repos/{MONO}", f"skills/{SKILL}"):
+                c = h.path / rel
+                if (c / ".git").exists():
+                    for kind in ("commit", "edit", "ref"):
+                        out.append(Target(f"wta close-out {h.name} while git writes a {kind} in {world.rel(c)} ({h.name})",
+                                          (h.name, "close-out", str(c), kind)))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        name, verb, c, kind = target.args
+        h = world.homes[name]
+        writer = {"kind": kind, "cwd": c, "n": str(world.next())}
+        if verb == "close-out":
+            argv = ["close-out", "--home", str(h.path), "--manifest", str(WtaCloseOut()._manifest(world, name))]
+        else:
+            argv = [verb, "--checkout", c]
+        p = world.sb.run([sys.executable, "-c", CAS, json.dumps(writer), *argv], cwd=world.live,
+                         home=world.root.path, extra=_engine_env())
+        try:
+            doc = json.loads(p.stdout)
+        except ValueError:
+            doc = {"outcome": "crash", "exit_code": p.exit_code, "cases": [], "result": {}}
+        o = outcome(self.name, target, p, doc)
+        o.during = _during(world, p.output)
+        for d in o.during:
+            if d["kind"] == "commit":
+                world.made_in.setdefault(d["sha"], name)
+        if verb == "close-out" and p.exit_code == 0 and not h.path.exists():
+            world._forget_under(h.path)
+            h.state = "deleted"
+            o.followed_by = f"wta removed {world.rel(h.path)}"
+        return o
+
+
+#: MRC-45: wta add creating a store; its FIRST git fetch is preceded by a whole wta adopt
+#: (sys.argv[1], JSON) into the same store-root -- the second creator of the same store.
+CREATE_RACE = r"""
+import json, subprocess, sys
+from wta import cli, git
+racer = json.loads(sys.argv[1])
+real = git.run
+fired = []
+
+def racy(args, *a, **kw):
+    if not fired and args and args[0] == "fetch":
+        fired.append(True)
+        p = subprocess.run([sys.executable, "-m", "wta", *racer], capture_output=True, text=True)
+        sys.stderr.write("racer exit %d: %s\n" % (p.returncode, p.stdout[-1500:]))
+    return real(args, *a, **kw)
+
+git.run = racy
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+
+class WtaCreateRace(Adapter):
+    name = "wta-create-race"
+    operation = "add"
+
+    def targets(self, world: Any) -> list[Target]:
+        out: list[Target] = []
+        for h in world.present_homes():
+            c = h.path / "skills" / SKILL
+            if (c / ".git").is_dir():
+                for g in world.present_homes():
+                    if g is not h and not (g.path / "wta" / SKILL).exists():
+                        out.append(Target(f"wta add {SKILL} for {g.name} while wta adopt {world.rel(c)} creates "
+                                          f"the same store ({h.name})", (h.name, str(c), g.name)))
+        return out
+
+    def run(self, world: Any, target: Target) -> Outcome:
+        name, c, gname = target.args
+        root = str(world.live / "wta-stores")
+        racer = ["adopt", c, "--store-root", root, "--home-id", name, "--home", str(world.homes[name].path)]
+        g = world.homes[gname]
+        argv = ["add", "--store-root", root, "--url", str(world.live / "remotes" / "skill.git"),
+                "--home-id", gname, "--path", str(g.path / "wta" / SKILL), "--home", str(g.path)]
+        p = world.sb.run([sys.executable, "-c", CREATE_RACE, json.dumps(racer), *argv], cwd=world.live,
+                         home=world.root.path, extra=_engine_env())
+        try:
+            doc = json.loads(p.stdout)
+        except ValueError:
+            doc = {"outcome": "crash", "exit_code": p.exit_code, "cases": [], "result": {}}
+        return outcome(self.name, target, p, doc)
+
+
+def restore_ops(world: Any, ops_: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
+    """`wta trash restore` each trash entry (newest first). Returns (one line per restore, every
+    manifest item the restore did not put back). A home that comes back is present again."""
+    lines, missed = [], []
+    for root, op in ops_:
+        try:
+            items = json.loads((Path(root) / op / "manifest.json").read_text()).get("items") or []
+        except (OSError, ValueError):
+            items = []
+        p, doc = wta(world, "trash", "restore", op, "--root", root)
+        lines.append(f"restore {op}: {doc.get('outcome')} "
+                     f"{[c['id'] for c in doc.get('cases', []) if c.get('class') != 'info']}")
+        for it in items:
+            if it.get("kind") == "dir" and not os.path.lexists(it["from"]):
+                missed.append(f"dir {world.rel(it['from'])}")
+            elif it.get("kind") == "ref":
+                q = world.sb.run(["git", "--git-dir", it["store"], "rev-parse", "--verify", "-q", it["ref"]],
+                                 cwd=world.live, home=world.root.path)
+                if q.stdout.strip() != it["sha"]:
+                    missed.append(f"ref {it['ref']}")
+            elif it.get("kind") == "file" and not os.path.lexists(it["path"]):
+                missed.append(f"file {world.rel(it['path'])}")
+    for h in world.homes.values():
+        if h.state == "deleted" and h.path.is_dir():
+            h.state = "present"
+    return lines, missed
+
+
 ENGINE: list[Adapter] = [WtaAdd(), WtaRemove(), WtaRelease(), WtaPrune(), WtaMoveDetect(), WtaCloseOut(), WtaAdopt(),
                          WtaRace()]
+#: MRC-45: the engine with the step-2b review's classes as generators
+ENGINE_MRC45: list[Adapter] = [*ENGINE, WtaCas(), WtaCreateRace()]

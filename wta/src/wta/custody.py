@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import re
+from typing import Any
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -332,11 +333,33 @@ def _losses(store: Store, dropped: set[str], published: set[str], label: str,
         elif r.kind == "remote":
             detail = (f"a remote-tracking ref no remote confirms: {len(lost)} commit(s) no remote advertises, "
                       f"first {lost[-1][:12]}")
-        fill = store.remedy_fill(label)
+        # MRC-45 (DEF-MRC46-002): with no checkout given (close-out, prune), name the checkout
+        # -- or the git dir -- that holds the ref, in the subject and the remedy.
+        where = label or _holder(store, r)
+        fill = store.remedy_fill(where)
         if r.kind in ("ref", "remote"):
             fill["ref"] = r.name
-        findings.append(Finding(case, r.name, detail + unconfirmed, fill))
+        subject = r.name if label or r.name.endswith(where) else f"{r.name} in {where}"
+        findings.append(Finding(case, subject, detail + unconfirmed, fill))
     return findings
+
+
+def _holder(store: Store, r: Any) -> str:
+    """The directory an operator runs `git -C` in for root ``r``: the worktree it belongs to,
+    else a present worktree on that branch, else the main checkout, else the git dir."""
+    regs = store.registrations
+    if r.owner.startswith("wt:"):
+        for reg in regs:
+            if reg.owner == r.owner and reg.path is not None:
+                return str(reg.path)
+    name = r.name.removeprefix("logs/")
+    on = [g for g in regs if g.branch == name and g.path is not None]
+    for reg in sorted(on, key=lambda g: (not g.exists, not g.main)):
+        return str(reg.path)
+    main = next((g for g in regs if g.main and g.path is not None and g.exists), None)
+    if main is not None and not store.bare:
+        return str(main.path)
+    return str(store.common)
 
 
 def _owner_of_bad(name: str, store: Store) -> str:

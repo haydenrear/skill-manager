@@ -57,11 +57,20 @@ class Recorder:
     tag_samples: dict[str, str] = field(default_factory=dict)  # "adapter row" -> a refusal text
     #: examples that ran no product operation (rejected: not counted against the budget)
     discarded: int = 0
+    #: MRC-45: operations whose taken work only the trash held; restores run; restores that missed
+    trash: Counter = field(default_factory=Counter)
 
     def op(self, rec: OpRecord, example: ExampleRecord) -> None:
         self.ops[rec.adapter] += 1
         for c in rec.triggered:
             self.triggered[c] += 1
+        if getattr(rec, "recovered", 0):
+            self.trash["ops_with_recoverable_work"] += 1
+            self.trash["items_recoverable"] += rec.recovered
+        if getattr(rec, "restore_checked", False):
+            self.trash["restores_checked"] += 1
+            if not rec.restore_returned:
+                self.trash["restores_missed"] += 1
         if rec.refused:
             self.refusals[rec.adapter] += 1
             for row, case, label in rec.tags:
@@ -144,6 +153,7 @@ def run_baseline(adapters: list[Adapter], *, examples: int, seeds: list[int], st
             total.tags += rec.tags
             total.triggered += rec.triggered
             total.discarded += rec.discarded
+            total.trash += rec.trash
             for k, v in rec.tag_samples.items():
                 total.tag_samples.setdefault(k, v)
             for k, v in rec.unmapped.items():
@@ -232,6 +242,8 @@ def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
         "per_adapter": per_adapter,
         "man3": found,
         "coverage": coverage,
+        "trash": {k: total.trash.get(k, 0) for k in ("ops_with_recoverable_work", "items_recoverable",
+                                                       "restores_checked", "restores_missed")},
         "refusal_samples": dict(sorted(total.tag_samples.items())),
         "unmapped_refusals": [{"adapter": a, "text": t, "count": n} for (a, t), n in sorted(total.unmapped.items())],
         "reproductions": [{k: v for k, v in e.items()} for e in shrunk.values()],
@@ -286,6 +298,10 @@ def render_markdown(r: dict) -> str:
            f"- examples run: {r['examples_run']} (each ran at least one product operation); "
            f"{r.get('examples_discarded', 0)} examples ran none and were rejected, not counted; "
            f"wall clock {r['seconds']} s", "",
+           *([f"- trash (MRC-45): {r['trash']['ops_with_recoverable_work']} operations took work only the trash "
+              f"then held ({r['trash']['items_recoverable']} items); `wta trash restore` ran after "
+              f"{r['trash']['restores_checked']} of them and missed {r['trash']['restores_missed']}", ""]
+             if "trash" in r else []),
            "Attribution is by cause (`judge.py`): the holder of the lost commit in the repository "
            "it was lost from, and the operation's mechanism. Losses are judged per repository "
            "(`oracle.py`).", "",

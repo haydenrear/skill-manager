@@ -583,3 +583,71 @@ class World:
         p = self.git(self.live / "remotes" / "skill.git", "rev-list", "--reverse", "main")
         shas = p.stdout.split()
         return {"A": shas[0], "B": shas[1]} if len(shas) >= 2 else {}
+
+    # ------------------------------------------------------------------ MRC-45 rules
+    # The step-2b review's classes, as operator vocabulary (again no scenario: which checkout,
+    # which home and what follows are drawn). The non-wta writer between judge and act and the
+    # two creators of one store are adapters (wta_engine.py: wta-cas, wta-create-race).
+
+    def local_remote(self, c: Path, where: str) -> str:
+        """R2B-E1: a remote whose URL is a local path inside what an operation judges: the
+        store itself, this checkout, its home, or (file://) this checkout."""
+        n = self.next()
+        common = self.common_dir(c)
+        if common is None:
+            return f"local remote in {self.rel(c)}: not a repository"
+        home = self.home_of(c)
+        hpath = self.homes[home].path if home in self.homes else c
+        url = {"store": str(common), "checkout": str(c), "home": str(hpath), "file": f"file://{c}"}[where]
+        p = self.git(c, "remote", "add", f"self-{n}", url)
+        return f"git remote add self-{n} <{where}: {self.rel(url.removeprefix('file://'))}> in {self.rel(c)} [exit {p.exit_code}]"
+
+    def gitlink_nested(self, c: Path) -> str:
+        """R2B-E3: a repository nested at a gitlink path of checkout ``c`` (the gitlink committed,
+        no .gitmodules, never `submodule init`), with private work on a side branch: `git status`
+        in ``c`` is clean."""
+        n = self.next()
+        sub = f"lib-{n}"
+        d = c / sub
+        p = self.git(self.live, "clone", "-q", str(self.live / "remotes" / "skill.git"), str(d))
+        if p.exit_code != 0:
+            return f"gitlink {sub} in {self.rel(c)}: clone failed"
+        self.git(d, "switch", "-q", "-c", f"private-{n}")
+        f = d / f"private-{n}.txt"
+        f.write_text(f"private {n}\n")
+        self.git(d, "add", f.name)
+        self.git(d, "commit", "-q", "-m", f"private-{n}")
+        self._made(d)
+        self.git(d, "switch", "-q", "main")
+        sha = self.git(d, "rev-parse", "HEAD").stdout.strip()
+        self.git(c, "update-index", "--add", "--cacheinfo", f"160000,{sha},{sub}")
+        q = self.git(c, "commit", "-q", "-m", f"gitlink {sub}", "--", sub)
+        self._made(c)
+        return f"clone skill.git into {self.rel(d)}, private-{n} commit there, commit it as a gitlink in {self.rel(c)} [exit {q.exit_code}]"
+
+    def stray_swap_dir(self, c: Path) -> str:
+        """R2B-E5: a directory named like adopt's swap dir (`.wta-adopting.git`) in a checkout,
+        holding an operator file -- not a git dir an interrupted adopt set aside."""
+        n = self.next()
+        d = c / ".wta-adopting.git"
+        d.mkdir(exist_ok=True)
+        f = d / f"notes-{n}.md"
+        f.write_text(f"operator notes {n}\n")
+        self.files[str(f)] = f.read_text()
+        self.file_kind[str(f)] = "untracked"
+        return f"mkdir {self.rel(d)} with {f.name} in it"
+
+    def stale_journal(self, gd: Path, target: Path, mode: str) -> str:
+        """R2B-E6: a journal an interrupted wta left in ``store``, naming ``target`` RELATIVE to
+        the directory the harness runs wta from (``old``: no cwd recorded, as before MRC-45),
+        or relative to another directory it records (``cwd``)."""
+        j = gd / "wta" / "journal.json"
+        if j.exists():
+            return f"stale journal in {self.rel(gd)}: one is already there"
+        j.parent.mkdir(parents=True, exist_ok=True)
+        rel = os.path.relpath(target, self.live)
+        doc = {"verb": "release", "argv": ["release", "--checkout", rel], "pid": 1, "started": 0}
+        if mode == "cwd":
+            doc["cwd"] = str(self.live / "elsewhere")
+        j.write_text(__import__("json").dumps(doc) + "\n")
+        return f"journal in {self.rel(gd)}: an interrupted `release --checkout {rel}` ({mode})"
