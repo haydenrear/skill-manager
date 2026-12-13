@@ -55,7 +55,7 @@ hand-edited files. The generated files are never edited by hand.
 
 ## Goal contribution (GOAL-errors-are-cataloged-effects)
 
-- (b) every case mapped and rendered: 52/52 catalog cases map to a receipt, a fact and an
+- (b) every case mapped and rendered: 54/54 catalog cases (52 at c8802ff7; 54 after merging MRC-31) map to a receipt, a fact and an
   exit code, and render in text and --json (`WtaEffectsTest` loops `WtaCase.values()`, so a
   generated case is covered on generation). In skill-manager; skt is MRC-33.
 - (c) add-a-case touches 2 hand-edited files (3 with a new effect), shown by the script.

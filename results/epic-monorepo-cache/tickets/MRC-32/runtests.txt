@@ -11,3 +11,8 @@ MRC-32 suites (30 cases, all pass):
    → 1 passed, 0 failed
 == WtaRefusalLintTest (4 cases)
    → 4 passed, 0 failed
+
+After merging origin/epic/monorepo-cache af2a0d13 (MRC-31, catalog 52 -> 54) at merge commit 0e1dbe68:
+gen_catalog.py --check: 54 cases; 3 generated files current
+jbang RunMrc32.java: 30/30 (WtaRealEngineTest green against the merged wta)
+jbang RunTests.java: ALL PASSED, exit 0, 7:26 wall; 2180 [PASS]; the only [FAIL] is RealHomeGuardTest's deliberate inner case
