@@ -81,8 +81,14 @@
 (*                                    path drops that registration's HEAD  *)
 (*                                    and HEAD reflog unjudged             *)
 (*                                                                         *)
+(* Since MRC-42 (#545, 00714eac) the merged engine takes the first value *)
+(* of every switch; the second stays as the regression it must not regain.*)
+(*                                                                         *)
 (* Case names are ids from wta/catalog/cases.yaml (MRC-26, #515; MRC-30   *)
-(* added WTA-NOT-INSTALLED); UncatalogedCases is empty.                    *)
+(* added WTA-NOT-INSTALLED; MRC-42 added WTA-WT-UNACCOUNTED, which the    *)
+(* model's alien checkout names: the engine names a worktree moved in from *)
+(* elsewhere WTA-WT-MOVED instead, a split the model does not draw).      *)
+(* UncatalogedCases is empty.                                              *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
@@ -156,8 +162,8 @@ CatalogCases ==
            "WTA-OP-INTERRUPTED",            \* (warning) an interrupted operation was resumed
            "WTA-NOT-INSTALLED",             \* no record; under RecordRead = "ABSENT" also a corrupt one (MAN3-3)
            "WTA-STORE-BUSY",                \* (error) another engine run holds the store lock (E2)
-           "WTA-WORK-NESTED-REPO" }         \* a git dir in the home nothing registers (E1; the catalog
-                                            \* trigger says "inside the checkout": see README)
+           "WTA-WORK-NESTED-REPO",          \* a repository nested inside a checkout (not modelled)
+           "WTA-WT-UNACCOUNTED" }           \* a git dir in the home nothing registers (E1, MRC-42)
 \* Ids the catalog lacks. Empty since MRC-30 (#535) catalogued WTA-NOT-INSTALLED.
 UncatalogedCases == {}
 Cases == CatalogCases \cup UncatalogedCases
@@ -304,7 +310,7 @@ PDetachedHeld == AncOf(UNION {IF Sees(hs[g]) /\ hs[g].reg THEN {hs[g].detached} 
 \* The catalog case a perceived loss names. A commit held several ways names
 \* the first that applies: stash, then detached HEAD, then a branch.
 CaseFor(l) ==
-  IF l.alien # {} THEN "WTA-WORK-NESTED-REPO"
+  IF l.alien # {} THEN "WTA-WT-UNACCOUNTED"
   ELSE IF l.files \cap PTreeFilesNow # {} THEN "WTA-WORK-UNTRACKED-FILE"
   ELSE IF l.work # {} THEN "WTA-WORK-UNCOMMITTED"
   ELSE IF l.files # {} THEN "WTA-HOME-OPERATOR-FILE"
@@ -945,7 +951,7 @@ ProbeNeverRefusesTracked     == ~(Refused("WTA-WORK-UNPUSHED-BRANCH") /\ fix = N
                                   /\ \A g \in Homes : \A r \in Refs :
                                        hs[g].ref[r] \in Published \cup {NoCommit})
 \* E1: close-out refuses an unregistered checkout in the home.
-ProbeNeverRefusesNestedRepo  == ~Refused("WTA-WORK-NESTED-REPO")
+ProbeNeverRefusesUnaccounted == ~Refused("WTA-WT-UNACCOUNTED")
 \* E3: adopt of a clone refuses to drop the registration it would replace.
 ProbeAdoptNeverRefuses       == ~(last.outcome = "refused" /\ last.op = "adopt")
 
