@@ -233,6 +233,12 @@ def _do_adopt(args: Any, report: Report) -> None:
         # An interrupted swap: the clone's git dir was set aside; finish (or undo) it.
         _resume_swap(args, report, d)
         return
+    if os.path.lexists(aside):
+        # MRC-45: a clone with a directory of the swap's name beside its .git (an operator's, or
+        # a leftover): the swap cannot set .git aside there, and nothing in it is moved for it.
+        raise refuse(WtaCase.ADOPT_CANNOT_CARRY, str(d), f"{aside} already exists beside .git; adopt sets the "
+                     "clone's git dir aside under that name. Move it out of the way yourself, then re-run",
+                     checkout=str(d))
     if dotgit.is_dir():
         _adopt_clone(args, report, d)
     elif dotgit.is_file():

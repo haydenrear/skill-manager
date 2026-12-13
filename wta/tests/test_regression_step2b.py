@@ -249,6 +249,19 @@ def test_regression_r2b_e5_a_stray_swap_dir_never_drops_a_registration_unjudged(
     assert (c / ".git").is_file(), "the worktree's .git file was replaced"
 
 
+def test_regression_r2b_e5_a_clone_beside_a_stray_swap_dir_is_refused_not_a_fault(w: W) -> None:
+    """MRC-45 property run (fs_stray_swap_dir): a clone whose .git is a directory and beside it an
+    operator's `.wta-adopting.git` -- the swap's rename hit ENOTEMPTY, an internal fault."""
+    w.add("h1")
+    d = w.tmp / "clone"
+    g(w.tmp, "clone", "-q", str(w.remote), str(d))
+    (d / ".wta-adopting.git").mkdir()
+    (d / ".wta-adopting.git" / "notes.md").write_text("operator notes\n")
+    doc = run(["adopt", str(d), "--store", str(w.store), "--home-id", "h9"])
+    assert_refused(doc, "WTA-ADOPT-CANNOT-CARRY")
+    assert (d / ".git").is_dir() and (d / ".wta-adopting.git" / "notes.md").read_text() == "operator notes\n"
+
+
 # ---------------------------------------------------------------------- R2B-E6: the journal is replayed where it was written
 
 
