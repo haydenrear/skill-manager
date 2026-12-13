@@ -1,0 +1,45 @@
+# Deferred findings filed by MRC-32 (#521). Append-only; the epic owner edits `disposition`.
+# Duplicate search done first: results/epic-monorepo-cache/deferred/ for "release.yml",
+# "release-please", "share/wta" and "pyproject" -- no earlier record.
+
+findings:
+  - id: DEF-MRC32-001
+    found_by: MRC-32 writing WtaClient's install-dir probe
+    found_at_commit: c8802ff7
+    severity: medium
+    kind: packaging
+    maps_to: ".github/workflows/release.yml (outside conflict key effects/wta) -- recorded, not fixed"
+    summary: >
+      The release tarball (and so the Homebrew formula, which installs it) ships
+      virtual-mcp-gateway/ under <prefix>/share but not wta/. Every launcher exports
+      SKILL_MANAGER_INSTALL_DIR=<prefix>/share, and WtaClient looks for the bundled engine at
+      $SKILL_MANAGER_INSTALL_DIR/wta, so from a released install WtaClient refuses with
+      WtaUnavailableException ("<prefix>/share/wta: no pyproject.toml"). A source checkout
+      (./skill-manager) works. Nothing calls wta yet, so nothing is broken today; MRC-34 is
+      the first command that would be.
+    reproduction: >
+      grep -n "virtual-mcp-gateway\|wta" .github/workflows/release.yml   # only the gateway is rsynced to share/
+    action: >
+      rsync wta/ (excluding .venv, __pycache__, .pytest_cache, tests) into "${STAGE}/share/"
+      beside virtual-mcp-gateway, and add wta/ to the release trigger's path filter. Owner:
+      the epic agent, before MRC-34 promotes.
+    disposition: recorded
+
+  - id: DEF-MRC32-002
+    found_by: MRC-32 writing the version-pin test (WtaClientTest "pinned to this skill-manager's version")
+    found_at_commit: c8802ff7
+    severity: low
+    kind: release
+    maps_to: "release-please-config.json (outside conflict key effects/wta) -- recorded, not fixed"
+    summary: >
+      wta is "shipped with skill-manager and pinned to its version" (definitions.worktree_engine),
+      and wta/pyproject.toml says 0.30.0 = SkillManagerCli.RELEASE today, but
+      release-please-config.json's extra-files bump virtual-mcp-gateway/pyproject.toml and its
+      uv.lock, not wta/pyproject.toml or wta/uv.lock. The next release PR moves RELEASE alone,
+      and WtaClientTest's pin case goes red on that PR -- by design: the test is the alarm.
+    reproduction: >
+      jq '.packages["."]["extra-files"][].path' release-please-config.json   # no wta/ entry
+    action: >
+      add {"type":"toml","path":"wta/pyproject.toml","jsonpath":"$.project.version"} and the
+      matching wta/uv.lock entry to extra-files. Owner: the epic agent.
+    disposition: recorded

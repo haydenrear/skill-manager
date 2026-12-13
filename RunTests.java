@@ -158,6 +158,11 @@ public class RunTests {
 
         // MRC-26 (#515): the generated worktree-engine case enum is the catalog.
         failures += dev.skillmanager.wta.WtaCaseTest.run();
+        // MRC-32 (#521): the wta client, cases as effect outcomes, the refusal check.
+        failures += dev.skillmanager.wta.WtaClientTest.run();
+        failures += dev.skillmanager.wta.WtaEffectsTest.run();
+        failures += dev.skillmanager.wta.WtaRealEngineTest.run();
+        failures += dev.skillmanager.wta.WtaRefusalLintTest.run();
 
         failures += PluginParserTest.run();
         failures += PluginParserDriftWarnsTest.run();

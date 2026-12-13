@@ -76,6 +76,11 @@ public final class ConsoleProgramRenderer implements ProgramRenderer {
      * lifted from a sub-program onto its parent receipt is listed once.
      */
     private final Map<String, ContextFact.CliRefused> cliRefused = new LinkedHashMap<>();
+    /**
+     * MRC-32: worktree-engine catalog cases met this run, keyed by (id, subject, detail) so
+     * a case lifted from a sub-program onto its parent receipt is listed once.
+     */
+    private final Map<String, ContextFact.WtaCaseMet> wtaCases = new LinkedHashMap<>();
     private final Map<String, java.util.LinkedHashMap<InstalledUnit.ErrorKind, String>> outstandingErrors =
             new LinkedHashMap<>();
 
@@ -149,6 +154,9 @@ public final class ConsoleProgramRenderer implements ProgramRenderer {
                 // (Log.error "✋ halted: ..."). The exit code is for the
                 // decoder; no extra user-visible line needed.
             }
+            // Collected, printed by onComplete with its id, explanation and
+            // remedy (printWtaCases), where it cannot scroll past as an aside.
+            case ContextFact.WtaCaseMet x -> wtaCases.putIfAbsent(wtaKey(x), x);
             case ContextFact.GatewayAlreadyRunning ignored -> { /* silent: not noteworthy */ }
             case ContextFact.GatewayStarted x -> Log.ok("gateway up at %s:%d", x.host(), x.port());
             case ContextFact.GatewayUnreachable x -> Log.warn(
@@ -518,6 +526,7 @@ public final class ConsoleProgramRenderer implements ProgramRenderer {
         // last line contradicts its own findings costs a round trip anyway.
         printMarkdownImportViolations();
         printCliRefusals();
+        printWtaCases();
         printAgentConfigSummary();
         printOutstandingErrors();
     }
@@ -539,6 +548,7 @@ public final class ConsoleProgramRenderer implements ProgramRenderer {
             }
             case ContextFact.MarkdownImportViolation x -> markdownImportViolations.add(x);
             case ContextFact.CliRefused x -> cliRefused.putIfAbsent(x.message(), x);
+            case ContextFact.WtaCaseMet x -> wtaCases.putIfAbsent(wtaKey(x), x);
             case ContextFact.CantReadUnit ignored -> {}
             default -> {}
         }
@@ -591,7 +601,40 @@ public final class ConsoleProgramRenderer implements ProgramRenderer {
         out.put("markdownImportViolations", markdownImportViolations);
         out.put("outstandingErrors", outstandingErrors);
         out.put("cliRefused", new ArrayList<>(cliRefused.values()));
+        List<Map<String, Object>> wta = new ArrayList<>();
+        for (ContextFact.WtaCaseMet x : wtaCases.values()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("verb", x.verb());
+            m.putAll(new dev.skillmanager.wta.WtaFinding(x.wtaCase(), x.subject(), x.detail(), x.remedy()).toJson());
+            wta.add(m);
+        }
+        out.put("wtaCases", wta);
         return out;
+    }
+
+    private static String wtaKey(ContextFact.WtaCaseMet x) {
+        return x.wtaCase().id() + "\u0000" + x.subject() + "\u0000" + x.detail();
+    }
+
+    /**
+     * MRC-32: every worktree-engine case this run met, as case id, one-line explanation
+     * and remedy ({@link dev.skillmanager.wta.WtaCaseRendering}). Refusals and errors as
+     * errors, warnings as warnings, adoptions as information -- by the catalog class, so
+     * a new case renders without a change here.
+     */
+    private void printWtaCases() {
+        for (ContextFact.WtaCaseMet x : wtaCases.values()) {
+            List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(
+                    x.wtaCase(), x.subject(), x.detail(), x.remedy());
+            for (int i = 0; i < lines.size(); i++) {
+                String line = i == 0 ? "wta " + x.verb() + ": " + lines.get(i) : lines.get(i);
+                switch (x.wtaCase().caseClass()) {
+                    case REFUSAL, ERROR -> Log.error("%s", line);
+                    case WARNING -> Log.warn("%s", line);
+                    case ADOPTED -> Log.ok("%s", line);
+                }
+            }
+        }
     }
 
     private void printCliRefusals() {

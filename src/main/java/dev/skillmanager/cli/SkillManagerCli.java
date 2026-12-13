@@ -421,6 +421,14 @@ public final class SkillManagerCli implements Runnable {
             return completeExecution(rootCommand(pr), pr,
                     dev.skillmanager.sandbox.ConfinementEscapeException.EXIT_CODE);
         }
+        // A worktree-engine outcome raised outside a program (MRC-32): the
+        // cases are printed as the program renderer prints them -- id,
+        // one-line explanation, remedy -- and the exit code is the catalog's.
+        dev.skillmanager.wta.WtaCaseException wta =
+                unwrapCause(ex, dev.skillmanager.wta.WtaCaseException.class);
+        if (wta != null) {
+            return completeExecution(rootCommand(pr), pr, printWtaCaseFailure(wta));
+        }
         // Everything else, which is where the REFUSALS live. This used to
         // `throw ex` into picocli's default handler.
         return completeExecution(rootCommand(pr), pr, printFailure(ex, c, pr));
@@ -522,7 +530,45 @@ public final class SkillManagerCli implements Runnable {
         if (unwrapCause(ex, dev.skillmanager.sandbox.ConfinementEscapeException.class) != null) {
             return dev.skillmanager.sandbox.ConfinementEscapeException.ERROR_CODE;
         }
+        dev.skillmanager.wta.WtaCaseException wta =
+                unwrapCause(ex, dev.skillmanager.wta.WtaCaseException.class);
+        if (wta != null) return "wta_" + wta.result().outcome().label();
         return null;
+    }
+
+    /**
+     * MRC-32: a {@link dev.skillmanager.wta.WtaCaseException} reaching the CLI.
+     *
+     * <p>Text: one block per case, the same lines {@code ConsoleProgramRenderer} prints
+     * (case id, one-line explanation, subject, remedy). {@code --json}: one document,
+     * {@code {"error":"wta_refused","message":...,"exitCode":20,"wta":{...wta's own document...}}},
+     * so the agent reads every case's id, class, title and remedy, not a sentence. The exit
+     * code is the catalog's for the case that stopped the operation.
+     */
+    public static int printWtaCaseFailure(dev.skillmanager.wta.WtaCaseException wta) {
+        dev.skillmanager.wta.WtaResult r = wta.result();
+        for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
+            java.util.List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(f);
+            for (int i = 0; i < lines.size(); i++) {
+                String line = i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i);
+                if (f.stops()) Log.error("%s", line);
+                else Log.warn("%s", line);
+            }
+        }
+        if (Log.isJsonMode()) {
+            java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
+            doc.put("error", "wta_" + r.outcome().label());
+            doc.put("message", dev.skillmanager.wta.WtaCaseRendering.headline(r));
+            doc.put("exitCode", r.exitCode());
+            doc.put("wta", r.toJson());
+            try {
+                System.out.println(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(doc));
+                System.out.flush();
+            } catch (java.io.IOException io) {
+                Log.warn("failed to emit wta JSON: %s", io.getMessage());
+            }
+        }
+        return r.exitCode();
     }
 
     static int printFailure(Exception ex, CommandLine c, CommandLine.ParseResult pr) {
