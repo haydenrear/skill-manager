@@ -89,10 +89,10 @@
 (*                                    path drops that registration's HEAD  *)
 (*                                    and HEAD reflog unjudged             *)
 (*                                                                         *)
-(* Since MRC-42 (#545, 00714eac) the merged engine takes the first value *)
-(* of every switch but ActRejudges, RemoteTrust and GitlinkJudged,     *)
-(* which MRC-45 owes;                                                    *)
-(* the second value stays as the regression it must not regain.        *)
+(* Since MRC-45 (#549, 6c4b187f) the merged engine takes the first     *)
+(* value of every switch (MRC-42, #545, took all but ActRejudges,      *)
+(* RemoteTrust and GitlinkJudged); the second value stays as the       *)
+(* regression it must not regain.                                      *)
 (*                                                                         *)
 (* Case names are ids from wta/catalog/cases.yaml (MRC-26, #515; MRC-30   *)
 (* added WTA-NOT-INSTALLED; MRC-42 added WTA-WT-UNACCOUNTED, which the    *)
@@ -179,7 +179,11 @@ CatalogCases ==
            "WTA-NOT-INSTALLED",             \* no record; under RecordRead = "ABSENT" also a corrupt one (MAN3-3)
            "WTA-STORE-BUSY",                \* (error) another engine run holds the store lock (E2)
            "WTA-WORK-NESTED-REPO",          \* a repo nested in a checkout (R2B-E3 gitlink)
-           "WTA-WT-UNACCOUNTED" }           \* a git dir in the home nothing registers (E1, MRC-42)
+           "WTA-WT-UNACCOUNTED",            \* a git dir in the home nothing registers (E1, MRC-42)
+           "WTA-CHANGED-DURING-OP" }        \* the act's re-judgement differs from the read (R2B-E2, MRC-45)
+\* Not modelled: WTA-TRASH-CROSS-DEVICE and WTA-TRASH-RESTORE-BLOCKED (MRC-45).
+\* The model has no trash; NoSilentLoss demands no loss at all, which is
+\* stronger than "recoverable from the trash", so the trash only adds margin.
 \* Ids the catalog lacks. Empty since MRC-30 (#535) catalogued WTA-NOT-INSTALLED.
 UncatalogedCases == {}
 Cases == CatalogCases \cup UncatalogedCases
@@ -396,6 +400,16 @@ GatedTo(G, T, j, op) ==
      ELSE IF ~IsEmpty(pl) THEN Refuse(CaseFor(pl), op)
      ELSE Goto(T, j, "", op)
 Gated(G, T, op) == GatedTo(G, T, NoHome, op)
+\* The act's re-judgement under the lock (ActRejudges = "YES"). MRC-45
+\* compares a fingerprint of everything the read judged and refuses
+\* WTA-CHANGED-DURING-OP on any difference (fingerprint.py); the model
+\* refuses it when the re-judgement would see a loss, a subset of those.
+ActGatedTo(G, T, j, op) ==
+  LET cs == CannotSay(G)
+      pl == PerceivedLoss(G)
+  IN IF cs # "" THEN Refuse(cs, op)
+     ELSE IF ~IsEmpty(pl) THEN Refuse("WTA-CHANGED-DURING-OP", op)
+     ELSE Goto(T, j, "", op)
 
 \* No interrupted operation is pending: an engine run with one pending
 \* resumes it first (WtaResume) and only then does what it was asked.
@@ -623,7 +637,7 @@ WtaReleaseAct(h) ==
   /\ pend' = NoPend
   /\ IF ReleaseRefusal(x) # "" THEN Refuse(ReleaseRefusal(x), "release-act")
      ELSE IF LockScope = "READ_AND_ACT" /\ ActRejudges = "YES"
-     THEN LET G == ReleasePost(h) IN Gated(G, WithSiblingPrune(G), "release-act")
+     THEN LET G == ReleasePost(h) IN ActGatedTo(G, WithSiblingPrune(G), NoHome, "release-act")
      ELSE Apply(WithSiblingPrune(ActPlan(h)), "release-act")
 
 \* The same act, killed after step 1 when there is a step 2: worktree,
@@ -634,7 +648,7 @@ WtaReleaseActInterrupted(h) ==
   /\ pend' = NoPend
   /\ IF LockScope = "READ_AND_ACT" /\ ActRejudges = "YES"
      THEN /\ ~KeepsStore(h)
-          /\ GatedTo(ReleasePost(h), WithSiblingPrune(InStore(ReleaseStep1(h))), h,
+          /\ ActGatedTo(ReleasePost(h), WithSiblingPrune(InStore(ReleaseStep1(h))), h,
                      "release-act")
      ELSE /\ ~pend.keep
           /\ Goto(WithSiblingPrune(InStore(ReleaseStep1(h))), h, "", "release-act")
@@ -990,11 +1004,7 @@ ProbePruneNeverSucceeds      == ~(last.outcome = "ok" /\ last.op = "prune")
 \* E2: another run meets the held lock; the act, judging again under it,
 \* refuses what the read let through (a commit made in the gap).
 ProbeNeverBusy               == ~Refused("WTA-STORE-BUSY")
-ProbeActNeverRefusesLoss     == ~(last.outcome = "refused" /\ last.op = "release-act"
-                                  /\ last.case \in {"WTA-WORK-STASH", "WTA-WORK-DETACHED-COMMITS",
-                                                    "WTA-WORK-UNPUSHED-BRANCH", "WTA-WORK-REFLOG-ONLY",
-                                                    "WTA-WORK-UNCOMMITTED", "WTA-WORK-UNTRACKED-FILE",
-                                                    "WTA-HOME-OPERATOR-FILE"})
+ProbeActNeverRefusesChanged  == ~(Refused("WTA-CHANGED-DURING-OP") /\ last.op = "release-act")
 \* E4: an unpushed-branch refusal while every namespace ref is published
 \* and fix is unset: the commit it protects is named only by a local
 \* refs/remotes ref.
