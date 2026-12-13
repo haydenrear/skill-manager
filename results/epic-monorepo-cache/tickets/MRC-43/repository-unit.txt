@@ -11,3 +11,12 @@ WtaFaithfulTest:    → 13 passed, 0 failed
 749 passed, 3 skipped in 463.65s (0:07:43)
 # plugin baseline at 4c4fe16d (same command, before any change)
 728 passed, 3 skipped in 470.93s
+
+# --- after merging origin/epic/monorepo-cache (MRC-42 #545 at 00714eac; 07086a17 docs) ---
+# uv run --project wta python wta/tools/gen_catalog.py --check
+gen_catalog: 55 cases; 3 generated files current
+# uv run --project wta pytest wta/tests -q
+122 passed, 15 skipped in 92.89s
+# jbang RunTests.java (merge 523bd2f9; 65bf0804 adds only a ticket_plan.yaml line)
+ALL PASSED, exit 0; 2193 passed, 1 failed (RealHomeGuardTest/inner, by design); Wta* suites 4/12/9/1/4/13 green
+# plugin edb5ad4e: WTA-WT-UNACCOUNTED (new in MRC-42) added to skt RISKY_CASES; test_wta.py 44 passed
