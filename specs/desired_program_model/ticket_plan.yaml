@@ -2061,7 +2061,8 @@ tickets:
   - id: MRC-31
     github_issue: https://github.com/haydenrear/skill-manager/issues/520
     title: "wta adopts an existing clone into the repo store without losing anything in it"
-    status: planned
+    status: merged
+    merged: "af2a0d13 (PR #539)"
     role: implementation
     schedule_revision: 8
     wave: 17
@@ -2087,7 +2088,8 @@ tickets:
   - id: MRC-32
     github_issue: https://github.com/haydenrear/skill-manager/issues/521
     title: "skill-manager reaches wta through one client, and every case is an effect outcome the agent reads"
-    status: planned
+    status: merged
+    merged: "b1bbae45 (PR #538)"
     role: implementation
     schedule_revision: 8
     wave: 17
@@ -2115,7 +2117,8 @@ tickets:
   - id: MRC-33
     github_issue: https://github.com/haydenrear/skill-manager/issues/522
     title: "skt wta: the agent's front door to the engine, and refusals shown where the agent is working"
-    status: planned
+    status: merged
+    merged: "9db5bbe4 (PR #537; plugin #321 -> 4c4fe16d)"
     role: implementation
     schedule_revision: 8
     wave: 17
