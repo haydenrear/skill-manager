@@ -2153,7 +2153,7 @@ tickets:
 
   # ------------------------------------------- step 2b, wave 18: fix what the step-2 review found
   - id: MRC-42
-    github_issue: TBD
+    github_issue: https://github.com/haydenrear/skill-manager/issues/540
     title: "wta loses nothing it did not judge: lock before read, close-out judges every git dir, adopt keeps registrations, tracking refs are not proof of publication"
     status: planned
     role: implementation
@@ -2196,7 +2196,7 @@ tickets:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "E1-E4 repros refuse; 0 violations at 20x40 with the new rules", local_signal: "uv run --project wta pytest wta/tests -q -k regression"}
 
   - id: MRC-43
-    github_issue: TBD
+    github_issue: https://github.com/haydenrear/skill-manager/issues/541
     title: "Every wta outcome reaches the agent intact, and skt status stays read-only and fast"
     status: planned
     role: implementation
@@ -2236,7 +2236,7 @@ tickets:
       - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "C1, C2, C6 repros carry case, remedy and exit code to the agent", local_signal: "jbang RunTests.java; plugin: pytest -k wta"}
 
   - id: MRC-44
-    github_issue: TBD
+    github_issue: https://github.com/haydenrear/skill-manager/issues/542
     title: "A released skill-manager ships wta at its own version, and a tarball smoke runs it"
     status: planned
     role: implementation
