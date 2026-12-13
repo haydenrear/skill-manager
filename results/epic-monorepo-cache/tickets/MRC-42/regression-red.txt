@@ -1,0 +1,112 @@
+# MRC-42 regression tests on 7bc786fe (engine unfixed): expected RED
+$ uv run --project wta pytest wta/tests -q -k regression -rA --tb=line
+FFFFFFFFF.FFFFFFF                                                        [100%]
+=================================== FAILURES ===================================
+E   AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:106: AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:106: AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:106: AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: release removed a store another home had just started using
+    assert False
+     +  where False = is_dir()
+     +    where is_dir = PosixPath('<tmp>/test_regression_e2_release_rer0/stores/repo.git').is_dir
+     +      where PosixPath('<tmp>/test_regression_e2_release_rer0/stores/repo.git') = <tests.test_engine.W object at 0x10b48cb00>.store
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:121: AssertionError: release removed a store another home had just started using
+E   AssertionError: close-out removed a store another home had just started using
+    assert False
+     +  where False = is_dir()
+     +    where is_dir = PosixPath('<tmp>/test_regression_e2_close_out_j0/stores/repo.git').is_dir
+     +      where PosixPath('<tmp>/test_regression_e2_close_out_j0/stores/repo.git') = <tests.test_engine.W object at 0x10aac4b00>.store
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:137: AssertionError: close-out removed a store another home had just started using
+E   AssertionError: prune dropped a registration that came back with a commit
+    assert False
+     +  where False = _named(PosixPath('<tmp>/test_regression_e2_prune_rerea0/stores/repo.git'), 'ab9cb821637e494d4eed879cca403f46772e7494')
+     +    where PosixPath('<tmp>/test_regression_e2_prune_rerea0/stores/repo.git') = <tests.test_engine.W object at 0x10b427410>.store
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:161: AssertionError: prune dropped a registration that came back with a commit
+E   AssertionError: {'wta': 1, 'verb': 'adopt', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:106: AssertionError: {'wta': 1, 'verb': 'adopt', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'adopt', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:106: AssertionError: {'wta': 1, 'verb': 'adopt', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:106: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: [{'id': 'WTA-WORK-UNPUSHED-BRANCH', 'class': 'refusal', 'severity': 'data-loss', 'title': 'a local branch or tag holds commits no remote and no merge target has', ...}]
+    assert 'refs/heads/home/h1/main' in ['refs/replace/cb2b68079f1f7180e4bb947b4d232bbd1f1fbfd2']
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:245: AssertionError: [{'id': 'WTA-WORK-UNPUSHED-BRANCH', 'class': 'refusal', 'severity': 'data-loss', 'title': 'a local branch or tag holds commits no remote and no merge target has', ...}]
+E   AssertionError: assert ['GIT_OBJECT_...FT_FILE', ...] == []
+      
+      Left contains 13 more items, first extra item: 'GIT_OBJECT_DIRECTORY'
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:263: AssertionError: assert ['GIT_OBJECT_...FT_FILE', ...] == []
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'refused', 'exit_code': 20, ...}
+    assert 'WTA-WORK-UNPUSHED-BRANCH' in ['WTA-GIT-QUERY-FAILED']
+     +  where ['WTA-GIT-QUERY-FAILED'] = ids({'wta': 1, 'verb': 'release', 'outcome': 'refused', 'exit_code': 20, ...})
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:108: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'refused', 'exit_code': 20, ...}
+E   AssertionError: {'wta': 1, 'verb': 'move-detect', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_engine.py:106: AssertionError: {'wta': 1, 'verb': 'move-detect', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'move-detect', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert ('WTA-STORE-BUSY' in [])
+     +  where [] = ids({'wta': 1, 'verb': 'move-detect', 'outcome': 'ok', 'exit_code': 0, ...})
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:306: AssertionError: {'wta': 1, 'verb': 'move-detect', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: repair ran outside a journal
+    assert [False] == [True]
+      
+      At index 0 diff: False != True
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:323: AssertionError: repair ran outside a journal
+E   AssertionError: the refs adopt created were left behind
+    assert [('refs/heads...de8d042611e')] == [('refs/heads...de8d042611e')]
+      
+      At index 1 diff: ('refs/heads/home/h1/main', '2407bd1915fdb57cfa8d70cf02046de8d042611e') != ('refs/remotes/origin/main', '2407bd1915fdb57cfa8d70cf02046de8d042611e')
+      Left contains 2 more items, first extra item: ('refs/heads/home/h1/side', '2407bd1915fdb57cfa8d70cf02046de8d042611e')
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-42/wta/tests/test_regression_step2.py:342: AssertionError: the refs adopt created were left behind
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED wta/tests/test_regression_step2.py::test_regression_e4_a_tracking_ref_the_remote_moved_past_still_counts
+FAILED wta/tests/test_regression_step2.py::test_regression_e1_close_out_refuses_a_worktree_moved_into_the_home
+FAILED wta/tests/test_regression_step2.py::test_regression_e1_close_out_refuses_a_separate_git_dir_clone[outside]
+FAILED wta/tests/test_regression_step2.py::test_regression_e1_close_out_refuses_a_separate_git_dir_clone[inside]
+FAILED wta/tests/test_regression_step2.py::test_regression_e2_release_rereads_the_store_under_its_lock
+FAILED wta/tests/test_regression_step2.py::test_regression_e2_close_out_judges_under_the_lock
+FAILED wta/tests/test_regression_step2.py::test_regression_e2_prune_rereads_the_store_under_its_lock
+FAILED wta/tests/test_regression_step2.py::test_regression_e3_adopt_of_a_reclone_keeps_the_registrations_detached_commit
+FAILED wta/tests/test_regression_step2.py::test_regression_e3_adopt_of_a_copied_unit_keeps_the_registrations_detached_commit
+FAILED wta/tests/test_regression_step2.py::test_regression_e4_a_locally_written_tracking_ref_is_not_published
+FAILED wta/tests/test_regression_step2.py::test_regression_e5_a_replace_ref_cannot_hide_an_unpushed_commit
+FAILED wta/tests/test_regression_step2.py::test_regression_e6_the_env_scrub_drops_every_relocating_git_variable
+FAILED wta/tests/test_regression_step2.py::test_regression_e6_a_callers_object_directory_does_not_redirect_custody
+FAILED wta/tests/test_regression_step2.py::test_regression_e6_move_detect_repair_refuses_two_copies
+FAILED wta/tests/test_regression_step2.py::test_regression_e6_move_detect_repair_refuses_a_busy_store
+FAILED wta/tests/test_regression_step2.py::test_regression_e6_move_detect_repair_runs_under_the_journal
+FAILED wta/tests/test_regression_step2.py::test_regression_e6_an_adopt_query_failure_rolls_back
+16 failed, 1 passed, 117 deselected in 13.67s
