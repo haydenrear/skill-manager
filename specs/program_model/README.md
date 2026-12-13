@@ -104,11 +104,14 @@ store-wide stash (`refs/stash` is a shared ref), locks, install records
 checkout, and operator files inside the checkout or elsewhere in the home.
 Engine operations: `WtaAdd`, `WtaRemove`, `WtaPruneAll` (store-wide prune),
 `WtaPrune(h)` (prune one registration the agent decided is gone), `WtaAdopt`,
-`WtaSyncPlain`, `WtaSyncPin`, `WtaPublish`, `WtaRelease`,
-`WtaReleaseInterrupted`, `WtaResume`, `WtaCloseOut`. `WtaMove` is a user's `mv`
+`WtaAdoptClone`, `WtaSyncPlain`, `WtaSyncPin`, `WtaPublish`, `WtaReleaseRead`,
+`WtaReleaseAct`, `WtaReleaseActInterrupted`, `WtaBusy`, `WtaResume`,
+`WtaCloseOut`. `WtaMove` is a user's `mv`
 of a home, outside the engine, like the other bounded environment steps
 (commit, detach, commit on `fix`, edit, stash, reset, reflog expiry, corrupting
-a ref or a record, dropping a file, deleting a checkout, locking).
+a ref or a record, dropping a file, deleting a checkout, locking, writing a
+local `refs/remotes` ref, moving a checkout into a home, re-cloning at a
+registered path).
 
 `NoSilentLoss`: a successful engine step leaves every commit reachable that was
 (from a ref, the stash, a worktree HEAD, a published commit, or a reflog), every
@@ -159,7 +162,50 @@ Model debt paid after the step-1 review
   succeed with two homes. `_probe_reach` reaches every new case. `_budget4`
   runs the engine at four user steps.
 
-Seven switches select the design; the first value is the engine, the second what
+Model debt paid after the step-2 review
+(`results/epic-monorepo-cache/review/step-2/review.md` §3 E1-E4, §4 "Model
+corrections owed"). Before this the model could express none of the four
+losses the reviewer reproduced:
+
+- **E2, read before the lock.** Release is a read step (`WtaReleaseRead`:
+  judge, and record in `pend` whether another home uses the store) and an act
+  step (`WtaReleaseAct`, or `WtaReleaseActInterrupted` after step 1). Between
+  them user steps interleave and, under `ACT_ONLY`, other homes' engine runs.
+  `READ_AND_ACT` (engine) holds the lock from read to act, so another run
+  stops with `WTA-STORE-BUSY` (`WtaBusy`), and the act judges again under the
+  lock, because a user's git does not take wta's lock. `ACT_ONLY` (shipped)
+  acts on the read's answers. Only release is split, to keep the state space
+  affordable; add, remove, prune, adopt and close-out stay atomic, although
+  the shipped code reads before the lock in each of them as well.
+- **E4, published.** `remote` is what the remote has; `tracking` is the set of
+  commits a local `refs/remotes/*` ref names, a ref in the store
+  (`UserWriteTrackingRef`). The engine counts those as store refs, so removing
+  the store refuses `WTA-WORK-UNPUSHED-BRANCH`. `TRACKING_REF` (shipped) takes
+  them as the remote's word (`PSurvives`).
+- **E1, unregistered checkouts in a home.** `alien` per home
+  (`UserMoveInCheckout`: a worktree moved in, a `--separate-git-dir` clone,
+  with work in it). The loss record gains an `alien` part. Close-out under
+  `ALL_GITDIRS` refuses with `WTA-WORK-NESTED-REPO`; `REGISTERED` (shipped)
+  deletes it.
+- **E3, adopt over a registration.** `clone` per home (`UserReclone`: a full
+  clone where a deleted, still registered checkout was). `WtaAdoptClone`
+  writes a fresh registration there. `CHECKED` judges the registration it
+  replaces like remove (`WTA-WORK-DETACHED-COMMITS`, `-REFLOG-ONLY`,
+  `WTA-WT-LOCKED`); `BLIND` (shipped, `adopt.py` `_make_admin`) drops it.
+  Not modelled: a clone with commits of its own (DEF-MRC31-003). The clone is
+  made from the remote and carries only published commits.
+- **Probes.** `_probe_debt` reaches each new refusal in the engine.
+
+Two catalog notes. `WTA-WORK-NESTED-REPO` is the closest catalog case for an
+unregistered git dir in a home, but its trigger says "inside the checkout",
+and the E1 dir sits in the home outside any checkout. A worktree moved in from
+elsewhere also matches `WTA-WT-MOVED`'s trigger. MRC-42 owns the catalog and
+should widen the trigger or add a case. The model will follow. Second,
+`adopt.py:670`'s comment says the admin directory it removes is "an
+interrupted adopt's half-built registration". That is the documented
+behaviour. The code removes any registration for that path (E3).
+
+Eleven switches select the design; the first value is the engine, the second what
 shipped and lost work:
 
 | switch | engine | shipped | lost-work path | configuration |
@@ -171,25 +217,32 @@ shipped and lost work:
 | `CloseOutScope` | `HOME` | `UNITS` | MAN3-5 operator files outside close-out | `_regression_unitsscope` |
 | `ReflogScope` | `ALL` | `HEAD` | MAN3-6 non-HEAD reflog ignored | `_regression_headreflog` |
 | `BranchScope` | `ALL` | `NAMESPACE` | MRC-28 uninstall loses a non-namespace branch | `_regression_ownbranch` |
+| `LockScope` | `READ_AND_ACT` | `ACT_ONLY` | E2 release acts on a snapshot read before the lock | `_regression_lockafterread` |
+| `PublishedBy` | `REMOTE` | `TRACKING_REF` | E4 a local `refs/remotes` ref counts as published | `_regression_trackingref` |
+| `CloseOutJudges` | `ALL_GITDIRS` | `REGISTERED` | E1 close-out deletes an unregistered checkout | `_regression_unregistered` |
+| `AdoptReplaces` | `CHECKED` | `BLIND` | E3 adopt drops an existing registration | `_regression_adoptreplace` |
 
 `TrackOp` (default `FALSE`) records the operation's name in `last`, for
 `_probe_twohome` only.
 
 | configuration | expectation | what it shows |
 | --- | --- | --- |
-| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 663,522 states, 270 s (was 552,997 states, 197 s before the model debt). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
-| `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits: 12,088,943 states, 5,574 s (93 min, 1 worker). The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
-| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All seven switches as shipped. |
+| `WorktreeEngine.cfg` | `pass` | The engine. Two homes (symmetric), at most 3 user steps and 3 fresh commits per behaviour, engine steps unbounded: 1,667,262 states, 531 s after the step-2 model debt (663,522 states, 270 s after the step-1 debt; 552,997 states, 197 s before it). Also checks `OperationsAreAtomic` and `ResumeComesFirst`. |
+| `WorktreeEngine_budget4.cfg` | `pass`, slow | The same at 4 user steps and 4 fresh commits: 12,088,943 states, 5,574 s (93 min, 1 worker). Measured before the step-2 debt and not re-run since; expect it to be larger now. The row carries `slow:`, so `run_tlc.sh` skips it unless `RUN_TLC_SLOW=1`. |
+| `WorktreeEngine_regression.cfg` | `regression-fails:NoSilentLoss` | All eleven switches as shipped. |
 | `WorktreeEngine_regression_<path>.cfg` | `regression-fails:NoSilentLoss` | One switch as shipped; the counterexample is that path. |
 | `WorktreeEngine_probe_reach.cfg` | `probe-14-violations` | Run with `-continue`, one home. The engine reaches every refusal, removes a store, refuses missing, uncommitted, stash and `fix` losses, and is interrupted and resumes. |
 | `WorktreeEngine_probe_twohome.cfg` | `probe-2-violations` | Run with `-continue`, two homes. `WtaRemove` and `WtaPrune(h)` each return ok. |
+| `WorktreeEngine_probe_debt.cfg` | `probe-5-violations` | Run with `-continue`, one home, `TrackOp`. The engine reaches `WTA-STORE-BUSY`, an act that refuses what the read allowed, a refusal for a commit named only by a tracking ref, `WTA-WORK-NESTED-REPO`, and an adopt refusal. |
 
 `bash run_tlc.sh WorktreeEngine` runs every row and judges each against its
 expectation in `spec_manifest.yaml`. Add `RUN_TLC_SLOW=1` to include
 `_budget4`. Counterexamples, state counts and times:
 - MRC-27: `results/epic-monorepo-cache/tickets/MRC-27/`;
 - after the model debt:
-  `results/epic-monorepo-cache/review/step-1/model-debt/`.
+  `results/epic-monorepo-cache/review/step-1/model-debt/`;
+- after the step-2 model debt:
+  `results/epic-monorepo-cache/review/step-2/model-debt/`.
 
 Case adapters over real git are MRC-28's property harness
 (`results/epic-monorepo-cache/baseline/wta-pbt/`).

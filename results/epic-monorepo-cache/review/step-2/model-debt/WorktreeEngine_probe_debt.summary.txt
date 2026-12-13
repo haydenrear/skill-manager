@@ -1,0 +1,24 @@
+Summary of WorktreeEngine_probe_debt.out (20895332 bytes, TLC -continue; full output not kept, >1 MB).
+
+Violations reported per invariant (one per violating state):
+     302  ProbeActNeverRefusesLoss
+      11  ProbeAdoptNeverRefuses
+    2145  ProbeNeverBusy
+     296  ProbeNeverRefusesNestedRepo
+      68  ProbeNeverRefusesTracked
+
+Progress(9) at 2026-12-12 20:17:24: 71,387 states generated (71,387 s/min), 15,472 distinct states found (15,472 ds/min), 4,191 states left on queue.
+117431 states generated, 21025 distinct states found, 0 states left on queue.
+Finished in 05s at (2026-12-12 20:17:27)
+
+First (shortest) trace per invariant: actions, then the final `last`:
+- ProbeNeverRefusesNestedRepo: Initial -> UserMoveInCheckout -> WtaCloseOut
+    last = [ op |-> "close-out", outcome |-> "refused", case |-> "WTA-WORK-NESTED-REPO", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverBusy: Initial -> WtaAdd -> WtaReleaseRead -> WtaBusy
+    last = [ op |-> "busy", outcome |-> "refused", case |-> "WTA-STORE-BUSY", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeActNeverRefusesLoss: Initial -> WtaAdd -> WtaReleaseRead -> UserCommit -> WtaReleaseAct
+    last = [ op |-> "release-act", outcome |-> "refused", case |-> "WTA-WORK-UNPUSHED-BRANCH", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeAdoptNeverRefuses: Initial -> WtaAdd -> UserCommitDetached -> UserDeleteCheckout -> UserReclone -> WtaAdoptClone
+    last = [ op |-> "adopt", outcome |-> "refused", case |-> "WTA-WORK-DETACHED-COMMITS", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
+- ProbeNeverRefusesTracked: Initial -> WtaAdd -> UserCommitDetached -> UserWriteTrackingRef -> WtaRemove -> WtaReleaseRead
+    last = [ op |-> "release", outcome |-> "refused", case |-> "WTA-WORK-UNPUSHED-BRANCH", lost |-> [alien |-> {}, commits |-> {}, files |-> {}, work |-> {}] ]
