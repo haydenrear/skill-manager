@@ -99,42 +99,40 @@ public final class WtaCaseRendering {
         out.add(r.outcome() == WtaResult.Outcome.ANNOUNCED
                 ? "wta " + r.verb() + " announced: nothing was deleted. Confirming deletes exactly this set:"
                 : "wta " + r.verb() + " " + r.outcome().label() + ": nothing was deleted. The set is now this (a new plan):");
-        int before = out.size();
-        for (String w : a.worktrees()) out.add(row("worktree", w));
-        for (WtaAnnouncement.Branch b : a.branches()) out.add(row("branch", b.ref() + " at " + b.sha()));
-        for (String st : a.stores()) out.add(row("store", st));
-        for (String f : a.files()) out.add(row("file", f));
-        if (out.size() == before) out.add("  (nothing: the set is empty)");
-        for (WtaAnnouncement.Kept k : a.kept()) {
-            out.add(row("kept", k.subject() + (k.why().isBlank() ? "" : " — " + k.why())));
+        for (WtaAnnouncement.Worktree w : a.worktrees()) {
+            out.add(row("worktree", w.path() + (w.missing() ? " (missing)" : "")
+                    + (w.locked() == null ? "" : " (locked: " + w.locked() + ")")));
         }
+        for (WtaAnnouncement.Branch b : a.branches()) {
+            out.add(row("branch", b.ref() + " at " + b.sha() + (b.withStore() ? " (with its store)" : "")
+                    + (b.store() == null ? "" : "  [" + b.store() + "]")));
+        }
+        for (String st : a.stores()) out.add(row("store", st));
+        for (WtaAnnouncement.Record rec : a.records()) {
+            out.add(row("record", "home " + rec.homeId() + (rec.store() == null ? "" : "  [" + rec.store() + "]")));
+        }
+        for (String d : a.directories()) out.add(row("directory", d));
+        if (a.empty()) out.add("  (nothing: the set is empty)");
+        for (WtaAnnouncement.Kept k : a.kept()) {
+            out.add(row("kept", k.ref() + (k.sha() == null ? "" : " at " + k.sha())
+                    + (k.why().isBlank() ? "" : " — " + k.why())));
+        }
+        for (String n : a.notes()) out.add(row("note", n));
         out.add("WARNING: " + a.warning());
         if (!a.information().isEmpty()) {
-            out.add("For information only, not a guarantee -- git's own status, which wta did not judge:");
+            out.add(a.informationNote() != null ? a.informationNote()
+                    : "For information only, not a guarantee -- git's own status, which wta did not judge:");
             for (WtaAnnouncement.Information i : a.information()) {
-                out.add("  " + i.worktree());
-                if (i.status().isEmpty()) {
-                    out.add("    git status --short: (nothing)");
-                } else {
-                    out.add("    git status --short:");
-                    for (String l : i.status()) out.add("      " + l);
-                }
-                if (i.unpushed() == null) {
-                    out.add("    git log @{u}..: no upstream");
-                } else {
-                    String label = "    git log --oneline @{u}.." + (i.upstream() == null ? "" : " (" + i.upstream() + ")");
-                    if (i.unpushed().isEmpty()) {
-                        out.add(label + ": (nothing)");
-                    } else {
-                        out.add(label + ":");
-                        for (String c : i.unpushed()) out.add("      " + c);
-                    }
-                }
+                out.add("  " + i.path());
+                out.add("    git status --short:" + (i.status().isEmpty() ? " (clean)" : ""));
+                for (String l : i.status()) out.add("      " + l);
+                out.add("    git log --oneline @{u}..:" + (i.unpushed().isEmpty() ? " (none)" : ""));
+                for (String c : i.unpushed()) out.add("      " + c);
             }
         }
         out.add("To delete exactly this set, run:");
-        out.add("  " + (command == null ? "<the same command> --yes --plan " + a.digest()
-                : confirmCommand(command, a.digest())));
+        out.add("  " + (command == null ? "<the same command> --yes --plan " + a.plan()
+                : confirmCommand(command, a.plan())));
         return out;
     }
 

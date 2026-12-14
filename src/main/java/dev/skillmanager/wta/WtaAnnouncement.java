@@ -8,31 +8,44 @@ import java.util.List;
 /**
  * MRC-50: what a destructive wta verb announces before it deletes anything (design
  * {@code results/epic-monorepo-cache/design/announce-then-delete.md} §2.1, §7). Run without
- * {@code --yes --plan <digest>}, {@code close-out}, {@code release}, {@code remove} and
- * {@code uninstall} delete nothing and answer outcome {@code announced}, exit 0, with:
+ * {@code --yes --plan <plan>}, {@code close-out}, {@code release} and {@code remove} delete
+ * nothing and answer outcome {@code announced}, exit 0. WTA-PLAN-CHANGED (a refusal) carries the
+ * NEW announcement in the same keys. The shape is MRC-49's engine ({@code wta/src/wta/plan.py},
+ * {@code announcement}), read strictly:
  *
  * <pre>
- * "result": {"digest": "&lt;plan digest&gt;",
- *            "delete": {"worktrees": [path], "branches": [{"ref", "sha"}], "stores": [path], "files": [path]},
- *            "kept": [{"subject", "why"}],                                     (optional)
+ * "result": {"plan": "&lt;digest: the value of --plan&gt;",
+ *            "delete": {"worktrees":   [{"path", "state", "locked", ...}],
+ *                       "branches":    [{"store", "ref", "sha", "with_store"}],
+ *                       "stores":      [path],
+ *                       "records":     [{"store", "home_id"}],
+ *                       "directories": [path]},
+ *            "kept": [{"store", "ref", "sha", "why"}], "notes": [text],
  *            "warning": "&lt;the owner's warning, verbatim&gt;",
- *            "information": [{"worktree", "status": [line], "unpushed": [line] | null, "upstream"}]}  (optional)
+ *            "information": {"note": "&lt;for information only ...&gt;",
+ *                            "worktrees": [{"path", "status": text, "unpushed": text}]},
+ *            "confirm": ..., "text": ...}
  * </pre>
  *
- * <p>{@code digest} may also be given as {@code "plan": "<digest>"}, {@code delete} as
- * {@code deletion_set}, and every field nested under {@code "plan": {...}}. The same reader is
- * skt's ({@code skt.wta.announcement_of}). {@code information} is git's own {@code status
- * --short} and {@code log --oneline @{u}..} per worktree: printed, never judged. A null
- * {@code unpushed} means the worktree has no upstream.
+ * <p>{@code plan}, {@code delete} and {@code warning} are required. {@code information} is git's
+ * own {@code status --short} and {@code log --oneline @{u}..} per worktree: printed, never judged.
+ * The same reader is skt's ({@code skt.wta.announcement_of}).
  */
-public record WtaAnnouncement(String digest, List<String> worktrees, List<Branch> branches, List<String> stores,
-                              List<String> files, List<Kept> kept, String warning, List<Information> information) {
+public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch> branches, List<String> stores,
+                              List<Record> records, List<String> directories, List<Kept> kept, List<String> notes,
+                              String warning, String informationNote, List<Information> information) {
 
-    public record Branch(String ref, String sha) {}
+    /** {@code locked} is the lock reason, or null. */
+    public record Worktree(String path, boolean missing, String locked) {}
 
-    public record Kept(String subject, String why) {}
+    /** {@code sha} is the tip the branch will be deleted at (G1: {@code update-ref -d <ref> <sha>}). */
+    public record Branch(String store, String ref, String sha, boolean withStore) {}
 
-    public record Information(String worktree, List<String> status, List<String> unpushed, String upstream) {}
+    public record Record(String store, String homeId) {}
+
+    public record Kept(String ref, String sha, String why) {}
+
+    public record Information(String path, List<String> status, List<String> unpushed) {}
 
     /** An announcement that is not one: its message names what is missing. */
     static final class Unreadable extends Exception {
@@ -49,58 +62,72 @@ public record WtaAnnouncement(String digest, List<String> worktrees, List<Branch
             return null;
         }
         JsonNode plan = result.path("plan");
-        JsonNode base = result;
-        if (plan.isObject()) {
-            com.fasterxml.jackson.databind.node.ObjectNode merged = plan.deepCopy();
-            result.fields().forEachRemaining(e -> { if (!e.getKey().equals("plan")) merged.set(e.getKey(), e.getValue()); });
-            base = merged;
-        }
-        JsonNode digest = base.path("digest");
-        if (digest.isMissingNode() && plan.isTextual()) digest = plan;
-        JsonNode delete = base.has("delete") ? base.path("delete") : base.path("deletion_set");
-        if (!required && digest.isMissingNode() && delete.isMissingNode()) return null;
-        if (!digest.isTextual() || digest.asText().isBlank()) throw new Unreadable("has no plan digest (result.digest)");
+        JsonNode delete = result.path("delete");
+        if (!required && delete.isMissingNode()) return null;
+        if (!plan.isTextual() || plan.asText().isBlank()) throw new Unreadable("has no plan digest (result.plan)");
         if (!delete.isObject()) {
             throw new Unreadable(delete.isMissingNode() ? "has no deletion set (result.delete)"
                     : "has a deletion set that is not an object (result.delete)");
         }
-        JsonNode warning = base.path("warning");
+        JsonNode warning = result.path("warning");
         if (!warning.isTextual() || warning.asText().isBlank()) throw new Unreadable("has no warning (result.warning)");
+
+        List<Worktree> worktrees = new ArrayList<>();
+        for (JsonNode w : list(delete.path("worktrees"), "delete.worktrees")) {
+            String path = w.isTextual() ? w.asText() : text(w, "path");
+            if (path == null) throw new Unreadable("has a worktree to delete with no path");
+            worktrees.add(new Worktree(path, "missing".equals(text(w, "state")), text(w, "locked")));
+        }
         List<Branch> branches = new ArrayList<>();
         for (JsonNode b : list(delete.path("branches"), "delete.branches")) {
-            if (!b.isObject()) throw new Unreadable("has a branch to delete that is not an object");
-            String ref = firstText(b, "ref", "branch", "name");
-            String sha = firstText(b, "sha", "tip");
+            String ref = text(b, "ref");
+            String sha = text(b, "sha");
             if (ref == null) throw new Unreadable("has a branch to delete with no ref");
             if (sha == null) throw new Unreadable("has a branch to delete (" + ref + ") with no tip sha");
-            branches.add(new Branch(ref, sha));
+            branches.add(new Branch(text(b, "store"), ref, sha, b.path("with_store").asBoolean(false)));
+        }
+        List<Record> records = new ArrayList<>();
+        for (JsonNode r : list(delete.path("records"), "delete.records")) {
+            String home = text(r, "home_id");
+            if (home == null) throw new Unreadable("has a record to delete with no home_id");
+            records.add(new Record(text(r, "store"), home));
         }
         List<Kept> kept = new ArrayList<>();
-        for (JsonNode k : list(base.path("kept"), "kept")) {
-            String subject = firstText(k, "subject", "ref", "path");
-            kept.add(new Kept(subject == null ? "" : subject, k.path("why").asText("")));
+        for (JsonNode k : list(result.path("kept"), "kept")) {
+            kept.add(new Kept(String.valueOf(text(k, "ref")), text(k, "sha"), k.path("why").asText("")));
         }
-        List<Information> info = new ArrayList<>();
-        for (JsonNode i : list(base.path("information"), "information")) {
-            String wt = firstText(i, "worktree", "path");
-            if (wt == null) throw new Unreadable("has an information entry with no worktree");
-            JsonNode unpushed = i.path("unpushed");
-            info.add(new Information(wt, lines(i.path("status"), "information.status"),
-                    unpushed.isMissingNode() || unpushed.isNull() ? null : lines(unpushed, "information.unpushed"),
-                    i.path("upstream").isTextual() ? i.path("upstream").asText() : null));
+        JsonNode info = result.path("information");
+        String note = null;
+        List<Information> information = new ArrayList<>();
+        if (!info.isMissingNode() && !info.isNull()) {
+            if (!info.isObject()) throw new Unreadable("has information that is not an object (result.information)");
+            note = text(info, "note");
+            for (JsonNode i : list(info.path("worktrees"), "information.worktrees")) {
+                String path = text(i, "path");
+                if (path == null) throw new Unreadable("has an information entry with no path");
+                information.add(new Information(path, lines(i.path("status")), lines(i.path("unpushed"))));
+            }
         }
-        return new WtaAnnouncement(digest.asText(), paths(delete.path("worktrees"), "delete.worktrees"), branches,
-                paths(delete.path("stores"), "delete.stores"), paths(delete.path("files"), "delete.files"), kept,
-                warning.asText().strip(), info);
+        return new WtaAnnouncement(plan.asText(), worktrees, branches,
+                strings(delete.path("stores"), "delete.stores"), records,
+                strings(delete.path("directories"), "delete.directories"), kept,
+                strings(result.path("notes"), "notes"), warning.asText().strip(), note, information);
     }
 
     public WtaAnnouncement {
         worktrees = List.copyOf(worktrees);
         branches = List.copyOf(branches);
         stores = List.copyOf(stores);
-        files = List.copyOf(files);
+        records = List.copyOf(records);
+        directories = List.copyOf(directories);
         kept = List.copyOf(kept);
+        notes = List.copyOf(notes);
         information = List.copyOf(information);
+    }
+
+    /** True when confirming would delete nothing. */
+    public boolean empty() {
+        return worktrees.isEmpty() && branches.isEmpty() && stores.isEmpty() && records.isEmpty() && directories.isEmpty();
     }
 
     private static List<JsonNode> list(JsonNode n, String what) throws Unreadable {
@@ -111,27 +138,28 @@ public record WtaAnnouncement(String digest, List<String> worktrees, List<Branch
         return out;
     }
 
-    private static List<String> paths(JsonNode n, String what) throws Unreadable {
+    private static List<String> strings(JsonNode n, String what) throws Unreadable {
         List<String> out = new ArrayList<>();
         for (JsonNode p : list(n, what)) {
-            String s = p.isObject() ? firstText(p, "path") : (p.isTextual() ? p.asText() : null);
-            if (s == null || s.isBlank()) throw new Unreadable("has an entry of " + what + " that is not a path");
-            out.add(s);
+            if (!p.isTextual() || p.asText().isBlank()) throw new Unreadable("has an entry of " + what + " that is not text");
+            out.add(p.asText());
         }
         return out;
     }
 
-    private static List<String> lines(JsonNode n, String what) throws Unreadable {
+    /** git's output as wta passes it: one newline-joined string (a list is taken as lines too). */
+    private static List<String> lines(JsonNode n) {
         List<String> out = new ArrayList<>();
-        for (JsonNode l : list(n, what)) out.add(l.asText(l.toString()));
+        if (n.isArray()) {
+            n.forEach(l -> out.add(l.asText(l.toString())));
+        } else if (n.isTextual()) {
+            for (String l : n.asText().split("\n", -1)) if (!l.isBlank()) out.add(l);
+        }
         return out;
     }
 
-    private static String firstText(JsonNode n, String... fields) {
-        for (String f : fields) {
-            JsonNode v = n.path(f);
-            if (v.isTextual() && !v.asText().isBlank()) return v.asText();
-        }
-        return null;
+    private static String text(JsonNode n, String field) {
+        JsonNode v = n.path(field);
+        return v.isTextual() && !v.asText().isBlank() ? v.asText() : null;
     }
 }

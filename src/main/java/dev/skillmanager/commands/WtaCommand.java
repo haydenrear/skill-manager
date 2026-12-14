@@ -59,6 +59,10 @@ public final class WtaCommand implements Callable<Integer> {
         List<String> self = new ArrayList<>(List.of("skill-manager", "wta"));
         self.addAll(args);
         for (String line : WtaCaseRendering.announcement(r, self)) System.err.println(line);
+        // A warning on a completed deletion (WTA-BRANCH-KEPT: a moved branch was kept) is reported, not a failure.
+        if (r.ok()) for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
+            for (String line : WtaCaseRendering.lines(f)) System.err.println(line);
+        }
         return r.exitCode();
     }
 }

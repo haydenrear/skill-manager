@@ -38,27 +38,38 @@ import static dev.skillmanager._lib.test.Tests.assertTrue;
  *       RunWta program at once with exit 0 -- it never prompts or waits.</li>
  * </ul>
  *
- * <p>Tests that need MRC-49's catalog (WTA-PLAN-CHANGED, WTA-PLAN-REQUIRED) or its engine say
- * {@code [PENDING MRC-49]} and pass vacuously until that ticket merges.
+ * <p>The announcement is in MRC-49's keys ({@code wta/src/wta/plan.py}, {@code announcement}):
+ * {@code plan} is the digest, the deletion set has {@code records} and {@code directories}, and
+ * {@code information} is an object carrying its own "not a guarantee" note.
  */
 public final class WtaAnnounceTest {
 
-    static final String DIGEST = "sha256:7d3c0ffee";
+    static final String DIGEST = "7d3c0ffee0123456";
     static final String WARNING = "This will permanently delete everything listed below. Nothing is kept and nothing "
             + "can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does "
             + "not check this for you.";
 
-    /** An announcement in the design's shape (§2.1). */
+    static final String NOTE = "For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` "
+            + "for each worktree, printed for you to read. wta does not judge them.";
+
+    /** An announcement in MRC-49's shape (PR #557, wta/src/wta/plan.py announcement). */
     static String announced(String verb) {
         return "{\"wta\":1,\"verb\":\"" + verb + "\",\"outcome\":\"announced\",\"exit_code\":0,\"cases\":[],"
-                + "\"result\":{\"digest\":\"" + DIGEST + "\","
-                + "\"delete\":{\"worktrees\":[\"/h/skills/a\"],"
-                + "\"branches\":[{\"ref\":\"refs/heads/home/h1/main\",\"sha\":\"0123456789abcdef\"}],"
-                + "\"stores\":[\"/h/repos/a.git\"],\"files\":[\"/h/installed/a.json\"]},"
-                + "\"kept\":[{\"subject\":\"refs/heads/home/h2/main\",\"why\":\"in use by /other/skills/a\"}],"
+                + "\"result\":{\"verb\":\"" + verb + "\",\"plan\":\"" + DIGEST + "\","
+                + "\"delete\":{\"worktrees\":[{\"path\":\"/h/skills/a\",\"store\":\"/h/repos/a.git\",\"id\":\"a\","
+                + "\"main\":false,\"state\":\"present\",\"locked\":null,\"branch\":\"refs/heads/home/h1/main\"}],"
+                + "\"branches\":[{\"store\":\"/h/repos/a.git\",\"ref\":\"refs/heads/home/h1/main\",\"sha\":\"0123456789abcdef\",\"with_store\":true}],"
+                + "\"stores\":[\"/h/repos/a.git\"],"
+                + "\"records\":[{\"store\":\"/shared/repos/b.git\",\"home_id\":\"h1\"}],"
+                + "\"directories\":[\"/h\"]},"
+                + "\"kept\":[{\"store\":\"/shared/repos/b.git\",\"ref\":\"refs/heads/home/h2/main\",\"sha\":\"fedcba9876543210\","
+                + "\"why\":\"in use by /other/skills/a\"}],"
+                + "\"notes\":[\"a note from the planner\"],"
                 + "\"warning\":\"" + WARNING + "\","
-                + "\"information\":[{\"worktree\":\"/h/skills/a\",\"status\":[\" M SKILL.md\",\"?? notes.txt\"],"
-                + "\"unpushed\":[\"abc1234 wip\"],\"upstream\":\"origin/main\"}]}}";
+                + "\"information\":{\"note\":\"" + NOTE + "\",\"worktrees\":[{\"path\":\"/h/skills/a\","
+                + "\"status\":\" M SKILL.md\\n?? notes.txt\",\"unpushed\":\"abc1234 wip\"}]},"
+                + "\"confirm\":\"pass `--yes --plan " + DIGEST + "` to confirm you read what will be deleted\","
+                + "\"text\":\"(the engine's own text)\"}}";
     }
 
     public static int run() throws Exception {
@@ -139,7 +150,9 @@ public final class WtaAnnounceTest {
                     WtaResult r = WtaResult.decode(announced("close-out"), 0, "close-out");
                     String text = WtaCaseRendering.message(r);
                     for (String s : List.of("/h/skills/a", "refs/heads/home/h1/main", "0123456789abcdef",
-                            "/h/repos/a.git", "/h/installed/a.json", "in use by /other/skills/a", WARNING,
+                            "/h/repos/a.git", "record", "home h1", "/shared/repos/b.git", "directory", "/h",
+                            "refs/heads/home/h2/main at fedcba9876543210", "in use by /other/skills/a",
+                            "a note from the planner", WARNING,
                             " M SKILL.md", "?? notes.txt", "abc1234 wip", "information", "not a guarantee",
                             "--yes --plan " + DIGEST)) {
                         assertContains(text, s, "the announcement names " + s);
@@ -156,10 +169,12 @@ public final class WtaAnnounceTest {
                             "the exact next command, quoted, --yes once");
                 })
 
-                .test("announce: an announcement with no digest or no deletion set is DISAGREES", () -> {
+                .test("announce: an announcement with no plan, no deletion set or no warning is DISAGREES", () -> {
                     String doc = announced("close-out");
-                    disagrees(doc.replace("\"digest\":\"" + DIGEST + "\",", ""), "digest");
-                    disagrees(doc.replaceFirst("\"delete\":\\{.*?\\]\\},", ""), "delet");
+                    disagrees(doc.replace("\"plan\":\"" + DIGEST + "\",", ""), "plan");
+                    disagrees(doc.replace("\"information\":{", "\"information\":[{").replace("}]},\"confirm", "}]}],\"confirm"),
+                            "information");
+                    disagrees(doc.replaceFirst("\"delete\":\\{.*?\"directories\":\\[\"/h\"\\]\\},", ""), "delet");
                     disagrees(doc.replace("\"warning\":\"" + WARNING + "\",", ""), "warning");
                 })
 
@@ -186,7 +201,8 @@ public final class WtaAnnounceTest {
                     Path dir = WtaFixtures.tmp("wta-ann-");
                     try {
                         // A wta that would block on stdin if the client offered it one.
-                        Path fake = script(dir.resolve("wta"), "read -r answer || true\necho '" + announced("close-out") + "'\n");
+                        Files.writeString(dir.resolve("answer.json"), announced("close-out"));
+                        Path fake = script(dir.resolve("wta"), "read -r answer || true\ncat '" + dir.resolve("answer.json") + "'\n");
                         WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null)
                                 .withTimeout(Duration.ofSeconds(10));
                         long t0 = System.nanoTime();
@@ -196,11 +212,10 @@ public final class WtaAnnounceTest {
                     } finally { WtaFixtures.delete(dir); }
                 })
 
-                // ------------------------------------------------------------------ pending MRC-49
+                // ------------------------------------------------------------------ MRC-49 cases
 
-                .test("[MRC-49] WTA-PLAN-CHANGED maps like any case: refused 20, the new announcement rendered", () -> {
-                    var changed = WtaCase.byId("WTA-PLAN-CHANGED");
-                    if (changed.isEmpty()) { pending(); return; }
+                .test("WTA-PLAN-CHANGED maps like any case: refused 20, the new announcement rendered", () -> {
+                    var changed = java.util.Optional.of(WtaCase.PLAN_CHANGED);
                     String doc = announced("close-out")
                             .replace("\"outcome\":\"announced\",\"exit_code\":0,\"cases\":[]",
                                     "\"outcome\":\"" + outcomeFor(changed.get()) + "\",\"exit_code\":"
@@ -212,9 +227,8 @@ public final class WtaAnnounceTest {
                     assertContains(WtaCaseRendering.message(r), "--yes --plan " + DIGEST, "the NEW key is named");
                 })
 
-                .test("[MRC-49] WTA-PLAN-REQUIRED maps like any case", () -> {
-                    var required = WtaCase.byId("WTA-PLAN-REQUIRED");
-                    if (required.isEmpty()) { pending(); return; }
+                .test("WTA-PLAN-REQUIRED maps like any case", () -> {
+                    var required = java.util.Optional.of(WtaCase.PLAN_REQUIRED);
                     String doc = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"" + outcomeFor(required.get())
                             + "\",\"exit_code\":" + required.get().exitCode() + ",\"cases\":[{\"id\":\"WTA-PLAN-REQUIRED\","
                             + "\"class\":\"" + required.get().caseClass().label() + "\"}],\"result\":{}}";
@@ -223,8 +237,36 @@ public final class WtaAnnounceTest {
                     assertEquals(required.get(), r.stopping().orElseThrow().wtaCase(), "the case");
                 })
 
-                .test("[MRC-49] the real engine announces close-out of a scratch home, exit 0, through the client", () -> {
-                    if (WtaCase.byId("WTA-PLAN-REQUIRED").isEmpty()) { pending(); return; }
+                .test("WTA-STEP-FAILED (MRC-49): a step of a confirmed deletion failed -- error 21, FAILED, halt", () -> {
+                    String doc = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"error\",\"exit_code\":21,"
+                            + "\"cases\":[{\"id\":\"WTA-STEP-FAILED\",\"class\":\"error\",\"subject\":\"/h/skills/a\"}],"
+                            + "\"result\":{\"verb\":\"close-out\",\"plan\":\"" + DIGEST + "\",\"deleted\":{},\"kept\":[],\"notes\":[]}}";
+                    WtaResult r = WtaResult.decode(doc, 21, "close-out");
+                    assertFalse(r.ok(), "not ok");
+                    assertEquals(WtaCase.STEP_FAILED, r.stopping().orElseThrow().wtaCase(), "the stopping case");
+                    EffectReceipt rec = WtaEffects.receipt(new SkillEffect.RunWta(List.of("close-out")), r);
+                    assertEquals(EffectStatus.FAILED, rec.status(), "FAILED");
+                    assertEquals(21, WtaEffects.exitCode(List.of(rec)), "exit 21");
+                    assertContains(String.valueOf(rec.errorMessage()), "WTA-STEP-FAILED", "named");
+                    disagrees(doc.replace("\"outcome\":\"error\",\"exit_code\":21", "\"outcome\":\"ok\",\"exit_code\":0"), "");
+                })
+
+                .test("WTA-BRANCH-KEPT (MRC-49): a moved branch kept on a confirmed deletion is reported, not a failure", () -> {
+                    String doc = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"ok\",\"exit_code\":0,"
+                            + "\"cases\":[{\"id\":\"WTA-BRANCH-KEPT\",\"class\":\"warning\",\"subject\":\"refs/heads/home/h1/main\"}],"
+                            + "\"result\":{\"verb\":\"close-out\",\"plan\":\"" + DIGEST + "\",\"deleted\":{\"worktrees\":[\"/h/skills/a\"]},"
+                            + "\"kept\":[{\"store\":\"/h/repos/a.git\",\"ref\":\"refs/heads/home/h1/main\",\"sha\":\"1111\",\"why\":\"moved\"}],\"notes\":[]}}";
+                    WtaResult r = WtaResult.decode(doc, 0, "close-out");
+                    assertTrue(r.ok(), "ok: the deletion completed");
+                    assertTrue(r.stopping().isEmpty(), "nothing stopped it");
+                    EffectReceipt rec = WtaEffects.receipt(new SkillEffect.RunWta(List.of("close-out")), r);
+                    assertEquals(EffectStatus.OK, rec.status(), "OK, not FAILED");
+                    assertEquals(0, WtaEffects.exitCode(List.of(rec)), "exit 0");
+                    assertTrue(rec.facts().stream().anyMatch(f -> f instanceof ContextFact.WtaCaseMet m
+                            && m.wtaCase() == WtaCase.BRANCH_KEPT), "reported as a fact: " + rec.facts());
+                })
+
+                .test("the real engine announces close-out of a scratch home, exit 0, through the client", () -> {
                     Path scratch = WtaFixtures.tmp("wta-real-ann-");
                     try {
                         Path home = Files.createDirectories(scratch.resolve("home"));
@@ -239,7 +281,7 @@ public final class WtaAnnounceTest {
                         assertTrue(Files.isDirectory(home), "nothing was deleted");
                         assertContains(WtaCaseRendering.message(r), "--yes --plan ", "the confirm key");
                         WtaResult bare = client.run("close-out", "--home", home.toString(), "--yes");
-                        assertEquals(WtaCase.byId("WTA-PLAN-REQUIRED").get(), bare.stopping().orElseThrow().wtaCase(),
+                        assertEquals(WtaCase.PLAN_REQUIRED, bare.stopping().orElseThrow().wtaCase(),
                                 "a bare --yes is WTA-PLAN-REQUIRED");
                         assertTrue(Files.isDirectory(home), "still nothing deleted");
                     } finally {
@@ -260,10 +302,6 @@ public final class WtaAnnounceTest {
             case ERROR -> "error";
             default -> "ok";
         };
-    }
-
-    private static void pending() {
-        System.out.println("    [PENDING MRC-49] needs MRC-49's catalog (WTA-PLAN-CHANGED, WTA-PLAN-REQUIRED)");
     }
 
     private static void disagrees(String doc, String needle) {
