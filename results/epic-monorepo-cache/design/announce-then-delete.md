@@ -53,7 +53,7 @@ These protect other homes and the store's integrity. None needs tracing.
 | --- | --- |
 | **G1. Deleted ⊆ announced.** | The plan digest, plus `update-ref -d` at the announced SHA. |
 | **G2. Another home is never touched.** | The deletion set is computed only from this home's registrations and namespace (`refs/heads/home/<home-id>/*`). A branch checked out by another home's worktree is not in the set: it is announced as "kept: in use by <path>". |
-| **G3. A store is deleted only when no worktree is registered in it,** re-checked under the store lock at act time. | |
+| **G3. A store is deleted only when no other home holds a worktree or a branch in it.** | Planned under that condition; `wta add` takes the store lock, so nothing can join the store while an act holds it (model: `_regression_addnolock`). |
 | **G4. Two wta runs never interleave on one store.** | The store lock (kept from today). |
 | **G5. An interrupted act can be re-run.** | Each step is idempotent: a branch already gone is skipped, and so is a directory already gone. A re-run announces what is left. No journal and no trash. |
 | **G6. Creating a store never deletes a store that existed or that another run wrote to.** | Create in a temporary directory and `rename` it into place. Today's `rmtree` on a failed create goes. |

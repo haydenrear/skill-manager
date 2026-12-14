@@ -91,6 +91,31 @@ share is a reported conflict, not a reinstall), pinned by `CliPinTest`'s
 shared-CLI cases rather than by TLC. Closed as spec ticket 404-cli-version-pin
 (`../.history/desired-ticket-workflow/closed-snapshot-404-cli-version-pin/`).
 
+## Announce then delete (step 2e, #463)
+
+`AnnounceThenDelete.tla` is the design that replaces `WorktreeEngine`'s
+"prove nothing is lost" (design:
+`results/epic-monorepo-cache/design/announce-then-delete.md`). wta judges no
+work. A destructive verb announces the exact set it would delete (worktrees,
+namespace branches at their tips, stores) and returns at once. The agent
+confirms with `--yes --plan <digest>`, and wta deletes that set or nothing
+(`WTA-PLAN-CHANGED`). File contents are not modelled: what the agent left
+unsaved is the agent's. Users of every home commit, switch branches and add
+worktrees at any moment, and an act can be killed between steps.
+
+| Invariant | Guarantee | Mechanism (switch) | Regression |
+| --- | --- | --- | --- |
+| `DeletedWasAnnounced` | G1: everything deleted, at the tip it was deleted at, was announced | `PlanDigest`, `BranchCAS` (`update-ref -d <ref> <sha>`) | `_regression_baredyes`, `_regression_nocas` |
+| `OtherHomesUntouched` | G2: no other home's worktree or branch, and no branch another home has checked out | `BranchInUseRecheck` | `_regression_inuse` |
+| `StoreDeletedOnlyEmpty` | G3: a store goes only when no other home holds anything in it | `AddTakesLock` | `_regression_addnolock` |
+| `OneActAtATime` | G4: the store lock | | |
+
+G5 (a killed act re-runs to completion) and G6 (creating a store never deletes
+one) are property-test obligations. `_probe_reach` shows that PLAN-CHANGED, a
+kill, a branch kept because it moved or is in use, a store deleted and a
+finished act are all reachable. `WorktreeEngine` stays until MRC-49 removes the
+code it describes, and then moves to `specs/.history`.
+
 ## Worktree engine (MRC-27, #516)
 
 `WorktreeEngine.tla` models `wta`, the one engine that adds, removes, moves,

@@ -1,0 +1,8 @@
+AS DECLARED      AnnounceThenDelete.cfg declared=pass got=pass distinct_states=4424871 seconds=193
+AS DECLARED      AnnounceThenDelete_probe_reach.cfg declared=probe-6-violations:ProbeNeverPlanChanged got=violation (ProbeNeverFinishes,ProbeNeverKeptInUse,ProbeNeverKeptMoved,ProbeNeverKilled,ProbeNeverPlanChanged,ProbeNeverStoreGone) distinct_states=41396 seconds=26
+AS DECLARED      AnnounceThenDelete_regression_addnolock.cfg declared=regression-fails:StoreDeletedOnlyEmpty got=violation (StoreDeletedOnlyEmpty) distinct_states=42384 seconds=3
+AS DECLARED      AnnounceThenDelete_regression_baredyes.cfg declared=regression-fails:DeletedWasAnnounced got=violation (DeletedWasAnnounced) distinct_states=101 seconds=1
+AS DECLARED      AnnounceThenDelete_regression_inuse.cfg declared=regression-fails:OtherHomesUntouched got=violation (OtherHomesUntouched) distinct_states=237 seconds=1
+AS DECLARED      AnnounceThenDelete_regression_nocas.cfg declared=regression-fails:DeletedWasAnnounced got=violation (DeletedWasAnnounced) distinct_states=79 seconds=1
+SKIPPED SLOW     AnnounceThenDelete_twostore.cfg declared=pass,slow: (set RUN_TLC_SLOW=1 to run it)
+configurations run: 6; TLC logs: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T//run-tlc-AnnounceThenDelete.ou9qlF
