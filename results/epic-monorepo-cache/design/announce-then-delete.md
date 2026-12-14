@@ -174,3 +174,7 @@ These protect other homes and the store's integrity. None needs tracing.
 - **Q2:** Always two runs, and **no front end ever waits for an answer.** wta, skt and the `skill-manager` CLI all print the list and return at once (exit 0, outcome `announced`), with the key to pass: "pass `--yes --plan <digest>` to confirm you read what will be deleted". A terminal gets no y/N prompt, so an agent is never stuck waiting. A bare `--yes` without `--plan` is refused (`WTA-PLAN-REQUIRED`, and the same for skill-manager and skt). The digest is the key.
 - **Q3:** Drop `adopt`. Migration is: fetch the clone's branches into the store, add the worktree, then announce the old clone's deletion.
 - **Q4/Q5:** Go ahead: the model first, then MRC-49 and MRC-50, then a full review. `cache apply` announces too and needs `--yes --plan`.
+
+**Step-2e amendments (owner, 2026-12-14; `review/step-2e/review.md` §5):**
+- **G2 covers nested homes.** A child home nested inside a home is another home. `close-out --home` lists it as kept ("a nested home, close it out first") and never deletes it.
+- **G1/G2 cover identity.** Each worktree is announced with its state (present, missing, or a directory that is no longer it). A worktree step removes a directory only if it is still that worktree.

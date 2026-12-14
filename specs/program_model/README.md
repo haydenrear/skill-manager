@@ -108,17 +108,21 @@ worktrees at any moment, and an act can be killed between steps.
 | `DeletedWasAnnounced` | G1: everything deleted, at the tip it was deleted at, was announced | `PlanDigest`, `BranchCAS` (`update-ref -d <ref> <sha>`) | `_regression_baredyes`, `_regression_nocas` |
 | `OtherHomesUntouched` | G2: no other home's worktree or branch, and no branch another home has checked out | `BranchInUseRecheck` | `_regression_inuse` |
 | `StoreDeletedOnlyEmpty` | G3: a store goes only when no other home holds anything in it | `AddTakesLock` and `StoreRechecksRefs`: either alone keeps G3 | `_regression_addnolock` (both off) |
+| `OtherHomesUntouched` (identity) | G2 through a reused path: a worktree step removes the directory only if it is still that worktree; the announcement names each worktree's state (present, missing, foreign) (R2E-E1) | `ActVerifiesIdentity` | `_regression_pathreuse` |
 | `DeletedWasAnnounced` (store step) | G1 through a store: every ref deleted with the store is logged at its tip, and the step keeps the store unless each ref left was announced at that tip (DEF-MRC49-001) | `StoreRechecksRefs` | `_regression_storeskipscas` |
 | `OneActAtATime` | G4: the store lock | | |
 
 G5 (a killed act re-runs to completion) and G6 (creating a store never deletes
 one) are property-test obligations. `_probe_reach` shows that PLAN-CHANGED, a
 kill, a branch kept because it moved or is in use, a store deleted and a
-finished act are all reachable; `_probe_keepstore` reaches a store kept because
-a ref in it moved. (`-continue` over the probes prints millions of traces and
-TLC 2.x then throws an internal ArrayIndexOutOfBounds; the probes are read from
-the violations it reports, which is why the store-kept probe has its own
-small configuration.)
+finished act are all reachable. `_probe_storegone`, `_probe_keepstore` and
+`_probe_keptforeign` each reach one event in a small configuration of their
+own: `-continue` over the probes prints millions of traces, and TLC 2.x then
+throws an internal ArrayIndexOutOfBounds before it reaches the rarer events.
+Worktree identity (R2E-E1, step 2e): `dir[h][s]` is what sits at a
+registration's path (present, missing, or a foreign directory another home
+added there); the announcement names it, and `ActVerifiesIdentity` keeps a
+foreign directory.
 
 ## Worktree engine (MRC-27, #516): retired
 
