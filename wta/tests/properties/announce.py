@@ -426,18 +426,26 @@ class Machine:
         log: list[str] = []
         second = self.rnd.random() < 0.35
         p_agent = self.rnd.choice([0.0, 0.3, 0.6])
+        locks = self._locks(t)  # what the act locks, read before it starts (the plan changes under it)
 
         def hook(i: int, step: dict) -> None:
             nonlocal prev, second
             now = snap(self.w)
             if i > 0:
                 oracle.step(prev, now)
+            # the agent and a second run are OTHER processes: nothing they hit may raise into the engine
             if self.rnd.random() < p_agent:
-                log.append(f"[step {i} {step['op']}] " + self.agent(during=True))
                 self.cov["threat.agent-between-act-steps"] += 1
+                try:
+                    log.append(f"[step {i} {step['op']}] " + self.agent(during=True))
+                except Exception as exc:  # noqa: BLE001 - e.g. a commit into a worktree whose store just went
+                    log.append(f"[step {i} {step['op']}] agent action failed: {str(exc)[:160]}")
             if second:
                 second = False
-                log.append(f"[step {i}] " + self._second_run(t))
+                try:
+                    log.append(f"[step {i}] " + self._second_run(t, locks))
+                except Exception as exc:  # noqa: BLE001
+                    log.append(f"[step {i}] second run failed: {str(exc)[:160]}")
             prev = snap(self.w)
 
         engine_plan._before_step = hook
@@ -458,6 +466,12 @@ class Machine:
                     self.cov["G2.mechanism.kept-in-use-mid-act"] += 1
                 if "moved from" in k["why"] or "kept with its store" in k["why"]:
                     self.cov["G1.mechanism.kept-moved"] += 1
+        elif "WTA-STEP-FAILED" in ids:
+            # a failed step stops the act part way: what it deleted before must have been announced (G1),
+            # and announcing again names what is left (G5)
+            oracle.step(prev, after)
+            self.cov["act-step-failed"] += 1
+            self.killed.append(t)
         elif "WTA-PLAN-CHANGED" in ids:
             oracle.nothing(prev, after, "PLAN-CHANGED")
             self.cov["G1.mechanism.plan-changed"] += 1
@@ -469,11 +483,11 @@ class Machine:
         return (f"act {t.verb} {t.home}" + (f" after {between}" if between else "") + f" -> {doc['outcome']} {ids}"
                 + "".join("\n      " + x for x in log))
 
-    def _second_run(self, t: Target) -> str:
+    def _second_run(self, t: Target, locks: set[str]) -> str:
         """G4: a second process while this act holds its stores."""
         self.cov["G4.threat.second-run"] += 1
         h = self.rnd.choice([x for x in HOMES if x != t.home])
-        held = [r for r in REPOS if self.w.common(r) in self._locks(t)]
+        held = [r for r in REPOS if self.w.common(r) in locks]
         r = self.rnd.choice(held if held and self.rnd.random() < 0.8 else list(REPOS))
         if not self.w.store(r).is_dir():
             return "second run: no store"
@@ -488,7 +502,7 @@ class Machine:
             h = f"x{n} (add)"
         doc = wta_doc(p) or {}
         ids = [c["id"] for c in doc.get("cases", [])]
-        locked = self.w.common(r) in self._locks(t)
+        locked = self.w.common(r) in locks
         if locked and "WTA-STORE-BUSY" not in ids:
             self.ex.violations.append(f"G4 a second run acted on {r} while {t.verb} {t.home} held it: {doc.get('outcome')} {ids}")
         if locked:

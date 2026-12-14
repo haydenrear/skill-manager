@@ -1,0 +1,21 @@
+G1-nocas (-k g1): FAILED tests/test_guarantees.py::test_guarantee_g1_a_branch_that_moves_between_steps_is_kept[store-kept]
+FAILED tests/test_guarantees.py::test_guarantee_g1_a_branch_that_moves_between_steps_is_kept[store-planned]
+2 failed, 3 passed, 19 deselected in 4.76s
+G2-inuse (-k g2): FAILED tests/test_guarantees.py::test_guarantee_g2_a_branch_another_home_has_checked_out_is_announced_kept
+FAILED tests/test_guarantees.py::test_guarantee_g2_another_home_switching_onto_the_branch_mid_act_keeps_it
+2 failed, 1 passed, 21 deselected in 3.68s
+G3-others (-k g3_a_store_is_planned): FAILED tests/test_guarantees.py::test_guarantee_g3_a_store_is_planned_only_when_no_other_home_holds_anything[worktree]
+FAILED tests/test_guarantees.py::test_guarantee_g3_a_store_is_planned_only_when_no_other_home_holds_anything[branch-only]
+2 failed, 1 passed, 21 deselected in 2.50s
+G3-addnolock (-k g3_wta_add_takes): FAILED tests/test_guarantees.py::test_guarantee_g3_wta_add_takes_the_store_lock
+1 failed, 23 deselected in 1.21s
+G4-nolock (-k g4): FAILED tests/test_guarantees.py::test_guarantee_g4_a_second_run_never_acts_while_one_holds_the_store
+FAILED tests/test_guarantees.py::test_guarantee_g4_an_act_refuses_while_another_process_holds_the_lock
+2 failed, 22 deselected in 2.36s
+G5-reverse (-k g5): FAILED tests/test_guarantees.py::test_guarantee_g5_a_kill_at_every_step_re_announces_and_completes[release-last]
+FAILED tests/test_guarantees.py::test_guarantee_g5_a_kill_at_every_step_re_announces_and_completes[close-out-home]
+FAILED tests/test_guarantees.py::test_guarantee_g5_a_kill_at_every_step_re_announces_and_completes[close-out-worktree]
+3 failed, 1 passed, 20 deselected in 11.92s
+G6-inplace (-k g6): FAILED tests/test_guarantees.py::test_guarantee_g6_a_store_another_run_created_meanwhile_is_never_touched[create-fails]
+FAILED tests/test_guarantees.py::test_guarantee_g6_a_store_another_run_created_meanwhile_is_never_touched[create-loses-the-race]
+2 failed, 1 passed, 21 deselected in 1.70s
