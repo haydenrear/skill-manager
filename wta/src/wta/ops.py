@@ -309,7 +309,8 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
         branch = f"{NAMESPACE}{hid}/{args.branch}"
         if branch in st.bad_refs:
             raise refuse(WtaCase.REF_UNREADABLE, branch, st.bad_refs[branch], store=str(st.common), ref=branch)
-        holder = next((r for r in st.registrations if r.branch == branch), None)
+        # git's own "checked out": HEAD, or a rebase or bisect in progress (DEF-MRC51-002)
+        holder = next((r for r in st.registrations if branch in r.holds), None)
         if holder is not None:
             if not holder.exists:
                 raise refuse(WtaCase.WT_MISSING, holder.label, f"{branch} is checked out there",

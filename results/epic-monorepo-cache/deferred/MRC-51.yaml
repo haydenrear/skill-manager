@@ -1,0 +1,77 @@
+# Deferred findings of MRC-51 (#558): wta's plan names worktrees by identity and git's own
+# 'checked out'; release converges after a kill; nested homes are kept.
+version: 1
+epic: monorepo-cache
+ticket: MRC-51
+findings:
+  - id: DEF-MRC51-001
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: deferred
+    owner: engine (wta/src/wta/plan.py), next engine ticket or the step-2f review
+    summary: >
+      Two kill windows still converge only through a DIFFERENT entry than the one that was
+      killed. (a) `release --store S --home-id H` of the store's last home: its steps are
+      store, then worktree (MRC-51 put the worktree last, as R2E-E2 asks). A kill between them
+      leaves H's worktree directory as an orphan whose store is gone; re-running the same
+      `--store` command answers WTA-NOT-INSTALLED (no store), and the orphan is announced by
+      `release --checkout <dir>` or by the home's `close-out --home`, not by `--store`.
+      (b) `close-out --home` of a home whose worktree of an OUTSIDE store is killed between its
+      rename aside and its registration's removal: the leftover lies inside the home (it goes
+      with the home), but the stale registration in the outside store is not announced by the
+      home's re-run (the home's records went in earlier steps); `wta prune --gone <dir>` or the
+      store's next verb (WTA-PRUNE-SIBLING-KEPT) names it. Nothing of another home is touched
+      and no work outside the announced set is at stake: what remains is the killed home's own
+      directory (a) or a registration of a directory already gone (b).
+    reproduction: >
+      (a) W.add("A") alone; announce `release --store S --home-id A`; act with
+      WTA_TEST_KILL_AT_STEP=1; `release --store S --home-id A` -> refused WTA-NOT-INSTALLED;
+      `release --checkout homes/A/repos/repo` -> announced (the directory), and confirming it
+      finishes. (b) close-out --home with WTA_TEST_KILL_AFTER_RENAME on the worktree's rename
+      (n=1 in test_identity.py's kill test with a second home in the store); re-announce;
+      `git --git-dir S worktree list` still lists the gone path after the re-run's act.
+    why_deferred: >
+      Making every entry find everything after every prefix needs a link that outlives both
+      the record and the worktree (a tombstone or a journal), which design §2.3/G5 rules out
+      ("no journal"). The ticket names the `--checkout` entry; it converges, and so does the
+      home's close-out for (a).
+
+  - id: DEF-MRC51-002
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: fixed-inline
+    owner: MRC-51 (wta/src/wta/ops.py)
+    summary: >
+      `wta add`'s own "is this branch checked out" check (ops._add_locked) read HEAD only, the
+      same gap as R2E-E3 in the planner: a home's namespace branch another worktree is
+      rebasing (HEAD detached) was not seen as checked out, so the add went on to git, which
+      refuses it with its own message instead of WTA-WT-BRANCH-CHECKED-OUT.
+    reproduction: >
+      test_identity.py::test_identity_add_sees_a_branch_being_rebased_as_checked_out: home B's
+      worktree rebases home/A/main (stopped on a conflict); `wta add --home-id A --branch main`
+      at a new path. Before: WTA-STEP-FAILED from git; after: refused WTA-WT-BRANCH-CHECKED-OUT.
+    fix: "ops._add_locked reads Registration.holds (git's branch_checked_out) instead of HEAD."
+
+  - id: DEF-MRC51-003
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: deferred
+    owner: engine (wta/src/wta/plan.py), step-2f review
+    summary: >
+      Found by the MRC-51 property run (seed 3, example 26). A whole-store `release --checkout P`
+      is killed after its store step renamed the store aside; then another home's `wta add`
+      creates a NEW store at the same path, whose first worktree takes the same admin id. P's
+      `.git` now points at that new registration's admin dir, so the re-run of
+      `release --checkout P` refuses WTA-WT-MOVED ("registered at <the other path>") instead of
+      announcing P as an orphan. Nothing is deleted (the oracle checked); the leftover of the old
+      store is announced and removed by the new store's next destructive verb (the run's sweep
+      did so). Only P stays, refused, for the agent to look at.
+    reproduction: >
+      WTA_PBT=announce WTA_PBT_SEEDS=3 WTA_PBT_EXAMPLES=27 ... (example 26), or by hand: W.add("A")
+      alone; release --checkout A's worktree with WTA_TEST_KILL_AFTER_RENAME=0; W.add("B") with
+      a worktree path whose basename equals A's; `release --checkout <A's worktree>` -> WTA-WT-MOVED.
+    why_deferred: >
+      Telling "the old store's orphan" from "a copy of the new store's worktree" needs a store
+      identity the engine does not keep (no new mechanism in this ticket). The refusal loses
+      nothing and names the path; the harness counts it as
+      `G5.refused-path-taken-by-another-registration`.
