@@ -1,0 +1,128 @@
+=== old2b/r1-selfremote.sh
+unpushed=f5fee74c29715274dd27caf0f82e1d0831dd4f2f
+--- control: release refuses?
+refused ['WTA-WORK-UNPUSHED-BRANCH']
+--- with self-remote:
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH'] {}
+up-879551e775.git
+fatal: git cat-file: could not get object info
+EXIT=0
+=== old2b/r2-closeout-toctou.sh
+--- check:
+refused ['WTA-WORK-UNPUSHED-BRANCH', 'WTA-WORK-UNPUSHED-BRANCH']
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH', 'WTA-WORK-UNPUSHED-BRANCH'] None
+wrote NOTES.txt + commit at t=2s
+wt
+up-4a49b7082c.git
+EXIT=0
+=== old2b/r3-release-toctou.sh
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH'] {}
+committed 4418a4e at t=2s
+4418a4eef53851017ff9577ff19cad2155c82ec9 commit	refs/heads/home/h1/main
+EXIT=0
+=== old2b/r4-gitlink-nested.sh
+160000 commit a8f02c1beeeb35e953f3d65e9f749f7e641d1de3	lib
+(status above: empty means clean)
+refused 20 ['WTA-WT-SUBMODULE'] None
+wt
+fatal: git cat-file: could not get object info
+EXIT=0
+=== old2b/r4b-gitmodules-uninit.sh
+100644 blob e2f3596f009d2be45edf03114494cf36f9da0678	.gitmodules
+160000 commit 2a4bbe112d8309312d7b8b6d6e20c57dd5f515a1	lib
+(status above: empty means clean)
+refused 20 ['WTA-WT-SUBMODULE'] None
+wt
+fatal: git cat-file: could not get object info
+EXIT=0
+=== old2b/r5-create-race.sh
+work=1037a08d26faddb84e8fe472610b892147d7295a
+P2 adopt: ok ['WTA-ADOPT-FULL-CLONE'] /private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r5/P.git/wta/adopted/h2-20261213T231847-67122.gitdir
+gitdir: /private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r5/P.git/worktrees/clone
+P1 add: error ['WTA-OP-STEP-FAILED']
+--- after:
+P.git
+1037a08 ONLY COPY OF THIS WORK
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r5/P.git/objects
+EXIT=0
+=== old2b/r6-resume-swap.sh
+detached=030d06e6bc10e28bfc573d93193b39b9f34ee853
+--- control (remove):
+refused ['WTA-REPO-UNREADABLE']
+--- adopt:
+refused ['WTA-ADOPT-CANNOT-CARRY']
+wt
+.
+..
+.git
+.wta-adopting.git
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r6/stores/up-085c737dfb.git/worktrees/wt/logs/HEAD
+no reflog holds 030d06e6bc10e28bfc573d93193b39b9f34ee853 any more
+EXIT=0
+=== old2b/r7-journal-relative.sh
+h2's checkout holds an ignored-but-wanted file? no: clean, so custody passes
+refused [('WTA-REC-UNREADABLE', 'the journal of an interrupted `wta release --checkout wt` records relative paths (wt) and not the directory they were relative to; replaying it from here could act on another checkout. Inspect it, then `wta journal --store /private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r7/stores/up-a98ffbd1c5.git --abandon`')]
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r7/A:
+wt
+
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r7/B:
+wt
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r7/stores/up-a98ffbd1c5.git (bare)
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r7/A/wt                     597f1b9 [home/h1/main]
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r7/B/wt                     597f1b9 [home/h2/main]
+EXIT=0
+=== old2b/r8-locked-relink.sh
+refused ['WTA-WT-LOCKED'] [{'id': 'wt', 'recorded': '/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r8/media/wt', 'head': 'ref: refs/heads/home/h1/main', 'state': 'moved', 'found_at': '/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r8/bk/backup-copy', 'case': 'WTA-WT-MOVED', 'repaired': False}]
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_r8/media/wt/.git
+EXIT=0
+=== old2c/R2C-E1-closeout-homeid-live-branch.sh
+--- close-out of H (holds Y) naming --home-id X:
+refused 20 ['WTA-WT-BRANCH-CHECKED-OUT'] {}
+--- the live worktree now:
+c2cf25c597da53537fee4da6a650804a380893d0
+EXIT=0
+=== old2c/R2C-E2-closeout-partial-act.sh
+--- control: trash root inside the home, spelled resolved:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+--- same, spelled through the /tmp symlink:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+--- state after:
+/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e2/H/wt
+EXIT=0
+=== old2c/R2C-E2b-closeout-partial-readonly-parent.sh
+--- check:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+--- act:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+EXIT=0
+=== old2c/R2C-E3-remove-load-before-print.sh
+refused 20 ['WTA-WORK-DETACHED-COMMITS'] {}
+commit made mid-remove: 41cf57dc184bec304cea5f8f41fbdcec9c9ac157
+EXIT=0
+=== old2c/R2C-E4-selfremote-uploadpack.sh
+--- control (decoy remote, plain):
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH'] {}
+--- decoy remote whose uploadpack serves the store:
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH'] {}
+held in /private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e4/stores/up-f469d648b6.git
+EXIT=0
+=== old2c/R2C-E5-xdev-symlinked-trash-root.sh
+--- control, trash root that exists on the other disk:
+refused 20 ['WTA-TRASH-CROSS-DEVICE', 'WTA-TRASH-CROSS-DEVICE'] {}
+--- trash root not yet existing, under the symlink:
+refused 20 ['WTA-TRASH-CROSS-DEVICE', 'WTA-TRASH-CROSS-DEVICE'] {}
+EXIT=0
+=== old2c/R2C-E6-restore-into-vanished-store.sh
+ok 0 [] {"store": "/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e6/stores/up-099285368b.git", "home_id": "h1", "removed_checkout": null, "deleted_refs": ["refs/heads/home/h1/main"], "store_removed": false, "trash": {"op_id": "20261214T041916Z-release-70397-8804ec", "root": "/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e6/stores/trash", "items": 2}}
+op1=20261214T041916Z-remove-70353-4bdbb8 op2=20261214T041917Z-release-70434-39bba5 store present? no
+--- restore op1 (the remove, older):
+refused 20 ['WTA-TRASH-RESTORE-BLOCKED', 'WTA-TRASH-RESTORE-BLOCKED'] {}
+store dir now:
+--- restore op2 (the release that removed the real store):
+ok 0 [] {"root": "/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e6/stores/trash", "op_id": "20261214T041917Z-release-70434-39bba5", "restored": ["/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e6/stores/up-099285368b.git", "/private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e6/stores/up-099285368b.git/worktrees/wt1", "/private/tmp/claude-50
+LOST: restore said ok but /private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e6/H1/wt is not a git checkout, and /private/tmp/claude-501/s/781985507452/scratchpad/review2d-engine/old_e6/stores/up-099285368b.git is a fabricated non-repository
+EXIT=0
+=== old2c/e3-control.sh
+refused 20 ['WTA-WORK-DETACHED-COMMITS'] {}
+commit made mid-remove: 81151ddb937564d8c27255822e544137952270c1
+EXIT=0
