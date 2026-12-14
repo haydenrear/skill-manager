@@ -16,7 +16,7 @@ Post-merge commits:
 | skill-manager | ed5a33df | the Java client stops naming retired cases; the TIMEOUT remedy no longer points at the journal |
 | skill-manager | 47829d0d | **the 29 `retired: true` entries are deleted in one commit**; regenerated with 36 cases, 0 retired; coverage.md and MRC-49's retired-case tests updated |
 | skill-manager | b08a554f | the Java announce reader uses MRC-49's keys; STEP-FAILED and BRANCH-KEPT are mapped |
-| skill-manager | (next) | the property harness refusal table names no deleted case; deferred file |
+| skill-manager | c3f8f00a | the property harness refusal table names no deleted case; deferred file |
 | plugin | 2e5e679c | skt: status announces and drops `--check --fast --offline`, the advisory and the journal; reader on MRC-49's keys; STEP-FAILED and BRANCH-KEPT; tests un-skipped |
 
 How the clients treat MRC-49's two extra cases:
