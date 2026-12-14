@@ -32,6 +32,10 @@ DOC_OUT = REPO / "docs" / "wta-cases.md"
 ID_RE = re.compile(r"^WTA-[A-Z0-9]+(?:-[A-Z0-9]+)+$")
 CLIENT_ID_RE = re.compile(r"^SKM-WTA-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
 CLIENT_FIELDS = ("id", "title", "trigger", "remedy")
+#: the clients a client case's remedy names, in the order they are emitted (MRC-47, R2C-C6)
+CLIENTS = ("java", "skt")
+#: each client's own override variable; a remedy may name only its own
+CLIENT_OVERRIDE = {"java": "SKILL_MANAGER_WTA", "skt": "SKT_WTA"}
 # A seed is a finding id from the manual passes or attribution.yaml, a git rough edge, or a design source.
 SEED_RE = re.compile(r"^(?:git:[a-z0-9-]+|design:[a-z0-9_-]+|[A-Z][A-Za-z0-9_-]*-[A-Za-z0-9_-]+)$")
 CASE_FIELDS = ("id", "class", "severity", "title", "trigger", "invariant", "effect", "remedy", "operations", "seeded_by")
@@ -67,11 +71,16 @@ class ClientCase:
     id: str
     title: str
     trigger: str
-    remedy: str
+    #: MRC-47 (R2C-C6): one remedy per client, {"java": ..., "skt": ...}: each client reads its own
+    #: override variable (Java SKILL_MANAGER_WTA, skt SKT_WTA), so one text cannot serve both.
+    remedies: tuple[tuple[str, str], ...]
 
     @property
     def member(self) -> str:
         return self.id.removeprefix("SKM-WTA-").replace("-", "_")
+
+    def remedy(self, client: str) -> str:
+        return dict(self.remedies)[client]
 
 
 @dataclass(frozen=True)
@@ -196,11 +205,24 @@ def _load_client(raw: object, classes: dict, problems: list[str]) -> tuple[str, 
         if cid in seen:
             problems.append(f"{where}: duplicate id")
         seen.add(cid)
-        for text_field in ("title", "trigger", "remedy"):
+        for text_field in ("title", "trigger"):
             if "\n" in str(entry[text_field]).strip():
                 problems.append(f"{where}: {text_field} must be one line")
-        out.append(ClientCase(cid, str(entry["title"]).strip(), str(entry["trigger"]).strip(),
-                              str(entry["remedy"]).strip()))
+        rem = entry["remedy"]
+        if not isinstance(rem, dict) or sorted(rem) != sorted(CLIENTS):
+            problems.append(f"{where}: remedy must be a mapping with exactly the keys {', '.join(CLIENTS)} "
+                            "(one remedy per client)")
+            continue
+        remedies = []
+        for client in CLIENTS:
+            text = str(rem.get(client) or "").strip()
+            if not text or "\n" in text:
+                problems.append(f"{where}: remedy.{client} must be one non-empty line")
+            for other, var in CLIENT_OVERRIDE.items():
+                if other != client and re.search(rf"\b{var}\b", text):
+                    problems.append(f"{where}: remedy.{client} names {var}, which only the {other} client reads")
+            remedies.append((client, text))
+        out.append(ClientCase(cid, str(entry["title"]).strip(), str(entry["trigger"]).strip(), tuple(remedies)))
     if not out:
         problems.append("client: no cases")
     return cls, out
@@ -337,16 +359,27 @@ def render_python_client(cat: Catalog) -> list[str]:
             f"        {c.id!r},",
             f"        {c.title!r},",
             f"        {c.trigger!r},",
-            f"        {c.remedy!r},",
+            f"        {c.remedy('java')!r},",
+            f"        {c.remedy('skt')!r},",
             "    )",
         ]
     out += [
         "",
-        "    def __init__(self, case_id: str, title: str, trigger: str, remedy: str) -> None:",
+        "    def __init__(self, case_id: str, title: str, trigger: str, remedy_java: str, remedy_skt: str) -> None:",
         "        self.id = case_id",
         "        self.title = title",
         "        self.trigger = trigger",
-        "        self.remedy = remedy",
+        "        #: MRC-47 (R2C-C6): one remedy per client (cases.yaml `remedy: {java, skt}`)",
+        "        self.remedies = {\"java\": remedy_java, \"skt\": remedy_skt}",
+        "",
+        "    @property",
+        "    def remedy(self) -> str:",
+        "        \"\"\"skt's remedy: the Python client is skt (it reads SKT_WTA).\"\"\"",
+        "        return self.remedies[\"skt\"]",
+        "",
+        "    def remedy_for(self, client: str) -> str:",
+        "        \"\"\"The remedy for ``client`` (\"java\" or \"skt\").\"\"\"",
+        "        return self.remedies[client]",
         "",
         "    @property",
         "    def case_class(self) -> CaseClass:",
@@ -436,27 +469,41 @@ def render_java(cat: Catalog) -> str:
             f"                {_j(c.id)},",
             f"                {_j(c.title)},",
             f"                {_j(c.trigger)},",
-            f"                {_j(c.remedy)}){term}",
+            f"                {_j(c.remedy('java'))},",
+            f"                {_j(c.remedy('skt'))}){term}",
         ]
     out += [
         "",
         "        private final String id;",
         "        private final String title;",
         "        private final String trigger;",
-        "        private final String remedy;",
+        "        private final String remedyJava;",
+        "        private final String remedySkt;",
         "",
-        "        ClientCase(String id, String title, String trigger, String remedy) {",
+        "        ClientCase(String id, String title, String trigger, String remedyJava, String remedySkt) {",
         "            this.id = id;",
         "            this.title = title;",
         "            this.trigger = trigger;",
-        "            this.remedy = remedy;",
+        "            this.remedyJava = remedyJava;",
+        "            this.remedySkt = remedySkt;",
         "        }",
         "",
         "        /** The catalog id, e.g. {@code SKM-WTA-TIMEOUT}. */",
         "        public String id() { return id; }",
         "        public String title() { return title; }",
         "        public String trigger() { return trigger; }",
-        "        public String remedy() { return remedy; }",
+        "        /** This (Java) client's remedy: it names SKILL_MANAGER_WTA (MRC-47, R2C-C6). */",
+        "        public String remedy() { return remedyJava; }",
+        "        /** skt's remedy for the same case: it names SKT_WTA. */",
+        "        public String remedySkt() { return remedySkt; }",
+        "        /** The remedy for {@code client}, {@code \"java\"} or {@code \"skt\"}. */",
+        "        public String remedyFor(String client) {",
+        "            return switch (client) {",
+        "                case \"java\" -> remedyJava;",
+        "                case \"skt\" -> remedySkt;",
+        "                default -> throw new IllegalArgumentException(\"no wta client \" + client);",
+        "            };",
+        "        }",
         f"        public CaseClass caseClass() {{ return CaseClass.{_const(cat.client_class)}; }}",
         "        /** The process exit code for every client case, fixed by its class. */",
         "        public int exitCode() { return caseClass().exitCode(); }",
@@ -638,7 +685,8 @@ def render_doc(cat: Catalog) -> str:
             f"**{c.title}** — `{cat.client_class}` (exit {code}).",
             "",
             f"- **Trigger:** {c.trigger}",
-            f"- **Remedy:** {c.remedy}",
+            f"- **Remedy (skill-manager, Java):** {c.remedy('java')}",
+            f"- **Remedy (skt):** {c.remedy('skt')}",
             "",
         ]
     return "\n".join(out)

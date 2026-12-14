@@ -41,7 +41,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `OperatorCheckoutUntouched` | The engine never commits onto, merges into or moves a checkout the operator works in directly (the project checkout) unless told to name it. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (58 cases)
+## Index (61 cases)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -78,8 +78,11 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-GIT-OP-IN-PROGRESS`](#wta-git-op-in-progress) | refusal | data-loss | a git merge, rebase, cherry-pick, revert or bisect is in progress |
 | [`WTA-OP-STEP-FAILED`](#wta-op-step-failed) | error | untrue-record | a step of the operation failed; earlier steps were rolled back |
 | [`WTA-CHANGED-DURING-OP`](#wta-changed-during-op) | refusal | data-loss | something changed what the engine judged before it acted; nothing was deleted |
+| [`WTA-OP-PRECONDITION-FAILED`](#wta-op-precondition-failed) | refusal | stranded-work | the act could not complete as judged: a path it must rename through is unusable |
 | [`WTA-TRASH-CROSS-DEVICE`](#wta-trash-cross-device) | refusal | data-loss | moving what the operation deletes into the trash would cross filesystems |
 | [`WTA-TRASH-RESTORE-BLOCKED`](#wta-trash-restore-blocked) | refusal | data-loss | a trashed item cannot be restored: its original place is taken |
+| [`WTA-TRASH-HOLDS-WORK`](#wta-trash-holds-work) | refusal | data-loss | a trash entry holds the only copy of something; prune --trash keeps it |
+| [`WTA-CACHE-NOT-JUDGED`](#wta-cache-not-judged) | warning | confusing | close-out --check --fast did not judge the home's shared cache |
 | [`WTA-SYNC-NEEDS-MERGE`](#wta-sync-needs-merge) | refusal | data-loss | the checkout holds local work; sync moves it only with --merge |
 | [`WTA-SYNC-PIN-DISCARDS-COMMITS`](#wta-sync-pin-discards-commits) | refusal | data-loss | moving to the pin would leave authored commits on no branch |
 | [`WTA-SYNC-MANIFEST-REFUSED`](#wta-sync-manifest-refused) | error | untrue-record | the target commit's manifest was refused; the checkout was put back |
@@ -320,10 +323,10 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 
 **the branch is already checked out in another worktree** — `refusal` (exit 20), severity `data-loss`, invariant `OwnNamespaceOnly`.
 
-- **Trigger:** `git worktree add <path> <branch>` (or a switch) fails with '<branch> is already used by worktree at <other>'; or two homes would share one refs/heads/home/<home-id>/ namespace.
+- **Trigger:** `git worktree add <path> <branch>` (or a switch) fails with '<branch> is already used by worktree at <other>'; or two homes would share one refs/heads/home/<home-id>/ namespace; or (MRC-47, R2C-E1) close-out or release would drop a namespace branch a worktree it does not remove has checked out.
 - **Effect:** Refuse; never `--force`/`--ignore-other-worktrees`. Each home checks out a branch in its own namespace refs/heads/home/<home-id>/...
-- **Remedy:** Use this home's own branch (the engine names it), or detach (`git -C <checkout> switch --detach <commit>`); if two homes share a home id, give one a new id.
-- **Operations:** `add`, `sync`, `adopt`, `move`
+- **Remedy:** Use this home's own branch (the engine names it), or detach (`git -C <checkout> switch --detach <commit>`); if two homes share a home id, give one a new id. When close-out or release names it, the branch it would drop is checked out at <checkout>: remove or release that checkout first, or switch it to another branch.
+- **Operations:** `add`, `sync`, `adopt`, `move`, `close-out`, `release`
 - **Seeded by:** `git:branch-checked-out-twice`
 
 ### WTA-WT-PER-WORKTREE-CONFIG
@@ -436,6 +439,16 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Operations:** `remove`, `release`, `prune`, `close-out`, `move`
 - **Seeded by:** `design:step2b-review`
 
+### WTA-OP-PRECONDITION-FAILED
+
+**the act could not complete as judged: a path it must rename through is unusable** — `refusal` (exit 20), severity `stranded-work`, invariant `OperationsAreAtomic`.
+
+- **Trigger:** Before a destructive act (and in `close-out --check`), the engine tests what every step needs: the trash root, resolved (realpath on both sides), lies inside a directory the act deletes; a directory the act moves sits in a parent the engine cannot write (a read-only home parent); or the trash root cannot be created where it is named (its nearest existing ancestor is not writable).
+- **Effect:** Refuse before anything changes, naming the path and the reason. `--check` refuses the same way, so it never says safe for an act that would fail half way (MRC-47, R2C-E2/E2b).
+- **Remedy:** Fix the named path (make its parent writable, or name a --trash-root outside what is deleted and on the same filesystem), then re-run.
+- **Operations:** `remove`, `release`, `prune`, `close-out`, `adopt`
+- **Seeded by:** `design:step2c-review`
+
 ### WTA-TRASH-CROSS-DEVICE
 
 **moving what the operation deletes into the trash would cross filesystems** — `refusal` (exit 20), severity `data-loss`, invariant `OperationsAreAtomic`.
@@ -455,6 +468,26 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Remedy:** Move aside what now occupies the named path (or restore the store first: `wta trash list --root <trash-root>`), then re-run `wta trash restore <op-id>`.
 - **Operations:** `trash`
 - **Seeded by:** `design:step2b-review`
+
+### WTA-TRASH-HOLDS-WORK
+
+**a trash entry holds the only copy of something; prune --trash keeps it** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
+
+- **Trigger:** `wta prune --trash` (without --force) reaches an entry old enough to delete that holds work no surviving repository or remote holds: a commit reachable only from the entry's refs or directories (a branch, a detached HEAD, a stash, a reflog entry), an uncommitted, untracked or ignored file in a trashed checkout, or an operator file in a trashed home.
+- **Effect:** Keep the entry whole and name what it holds (paths and commits). Entries that hold nothing unique are still deleted. With --force the entry is deleted anyway and the result says what was dropped.
+- **Remedy:** See what it holds (`wta trash list --root <trash-root>`), restore it (`wta trash restore <op-id> --root <trash-root>`) and push or copy the work out, then re-run; or delete it anyway: `wta prune --trash --root <trash-root> --force`.
+- **Operations:** `trash`, `prune`
+- **Seeded by:** `design:step2c-review`
+
+### WTA-CACHE-NOT-JUDGED
+
+**close-out --check --fast did not judge the home's shared cache** — `warning` (exit 0), severity `confusing`, invariant `NoSilentLoss`.
+
+- **Trigger:** `wta close-out --check --fast` (the status check, MRC-47): the home's `cache/` directory is not walked, so a checkout or operator file inside it is not judged.
+- **Effect:** The check runs offline (as --offline), skips the cache, and reports this case naming the cache directory. The verdict covers everything else in the home. A close-out that acts never runs --fast.
+- **Remedy:** Nothing for a status check. Before deleting the home, run `wta close-out --home <home> --check` (no --fast) to judge the cache too.
+- **Operations:** `close-out`
+- **Seeded by:** `design:step2c-review`
 
 ### WTA-SYNC-NEEDS-MERGE
 
@@ -706,39 +739,45 @@ outcome above. Their ids are `SKM-WTA-*`; every one is class `error` (exit 21).
 **no wta could be found or started for this home** — `error` (exit 21).
 
 - **Trigger:** The client cannot locate the engine it ships (no launcher-exported install dir, no bundled share/wta, no uv to build its environment), or the process cannot be started.
-- **Remedy:** Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable; install uv if the detail says it is missing. Then re-run.
+- **Remedy (skill-manager, Java):** Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable; install uv if the detail says it is missing. Then re-run.
+- **Remedy (skt):** Point SKT_WTA at a skill-manager checkout's wta/ directory (export SKT_WTA=<skill-manager>/wta), or re-pin the home's CLI to a build that ships wta (`skill-manager home shims --home <home>`); install uv if the detail says it is missing. Then re-run.
 
 ### SKM-WTA-TIMEOUT
 
 **wta did not answer in time; it and every process it started were killed** — `error` (exit 21).
 
 - **Trigger:** The engine ran longer than the client's budget for this verb (a slow remote, a huge home).
-- **Remedy:** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
+- **Remedy (skill-manager, Java):** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
+- **Remedy (skt):** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
 
 ### SKM-WTA-CRASHED
 
 **wta exited without its answer** — `error` (exit 21).
 
 - **Trigger:** The engine exited non-zero with no JSON document on stdout (an interpreter error, a missing dependency, a signal).
-- **Remedy:** Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output.
+- **Remedy (skill-manager, Java):** Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output.
+- **Remedy (skt):** Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output.
 
 ### SKM-WTA-NOT-JSON
 
 **wta's stdout is not exactly one JSON document** — `error` (exit 21).
 
 - **Trigger:** The engine exited but its stdout does not parse as one JSON document, or carries anything after it.
-- **Remedy:** Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, SKILL_MANAGER_WTA), then re-run.
+- **Remedy (skill-manager, Java):** Something other than wta answered, or wrote to wta's stdout. Check which wta runs (SKILL_MANAGER_WTA, else the launcher's install dir), then re-run.
+- **Remedy (skt):** Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, SKT_WTA), then re-run.
 
 ### SKM-WTA-DISAGREES
 
 **wta's answer contradicts this client's catalog (schema, class, outcome or exit code)** — `error` (exit 21).
 
 - **Trigger:** The document's schema is not 1, a case's class or the outcome disagrees with this catalog, or the process exit code is not the outcome's.
-- **Remedy:** wta and the client are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled wta is the one that runs, then re-run.
+- **Remedy (skill-manager, Java):** wta and the client are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled wta is the one that runs, then re-run.
+- **Remedy (skt):** wta and the catalog skt read are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) so its own wta runs (or unset SKT_WTA), then re-run.
 
 ### SKM-WTA-UNKNOWN-CASE
 
 **wta reported a case this client's catalog does not have** — `error` (exit 21).
 
 - **Trigger:** A case id in the engine's answer is not in the client's generated catalog (the engine is newer than the client).
-- **Remedy:** wta is newer than this client. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.
+- **Remedy (skill-manager, Java):** wta is newer than this client. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.
+- **Remedy (skt):** wta is newer than the catalog skt read. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.

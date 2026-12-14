@@ -575,7 +575,7 @@ def test_a_failed_step_clears_its_journal(w: W, monkeypatch: pytest.MonkeyPatch)
     w.add("h1")
     w.add("h2")
 
-    def failing(self, src, what):
+    def failing(self, src, what, **kw):
         from wta.outcome import refuse
         raise refuse(WtaCase.OP_STEP_FAILED, f"move {src} into the trash", "simulated")
 

@@ -5,12 +5,14 @@
     wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
     wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
     wta prune       --store S [--gone P ...]
-    wta prune       --trash (--store S | --root T) [--older-than DAYS]     (the only verb that empties the trash)
+    wta prune       --trash (--store S | --root T) [--older-than DAYS] [--force]   (the only verb that empties the
+                                                                                  trash; it keeps an entry holding
+                                                                                  the only copy of anything)
     wta move-detect --store S [--search DIR ...] [--repair]
-    wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline]] [--trash-root T]
+    wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline] [--fast]] [--trash-root T]
     wta trash       list (--store S | --root T)
     wta trash       restore OP_ID (--store S | --root T)
-    wta journal     --store S [--abandon]
+    wta journal     --store S [--abandon | --resume]
     wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--record F | --source U --commit C]
     wta manifest    --root DIR [--out FILE]
 
@@ -82,6 +84,8 @@ def _parser() -> _Parser:
     s.add_argument("--trash-root", help="where what is deleted goes (default: the store's trash root)")
     s.add_argument("--trash", action="store_true", help="delete trash entries older than --older-than days")
     s.add_argument("--older-than", type=float, help="with --trash: days (default 14)")
+    s.add_argument("--force", action="store_true",
+                   help="with --trash: delete entries that hold the only copy of something too (and say what went)")
     s.add_argument("--root", help="with --trash: a trash root (default: the store's)")
 
     s = sub.add_parser("move-detect", help="find moved worktrees among stale registrations; --repair re-links them")
@@ -96,6 +100,8 @@ def _parser() -> _Parser:
     s.add_argument("--check", action="store_true")
     s.add_argument("--offline", action="store_true",
                    help="with --check: ask no remote and fetch nothing; a commit local data does not prove held is at risk")
+    s.add_argument("--fast", action="store_true",
+                   help="with --check: --offline, and the home's cache/ is not judged (WTA-CACHE-NOT-JUDGED); for status")
     s.add_argument("--trash-root", help="where the home and what it held go (default: beside its first store)")
 
     s = sub.add_parser("trash", help="list or restore what destructive verbs moved into the trash")
@@ -107,6 +113,7 @@ def _parser() -> _Parser:
     s = sub.add_parser("journal", help="show an interrupted operation's journal; --abandon drops it (kept in the trash)")
     s.add_argument("--store", required=True)
     s.add_argument("--abandon", action="store_true")
+    s.add_argument("--resume", action="store_true", help="finish an interrupted act from its journal (MRC-47)")
     s.add_argument("--trash-root")
 
     s = sub.add_parser("adopt", help="take an existing clone, or a copied unit with provenance, into the store as "

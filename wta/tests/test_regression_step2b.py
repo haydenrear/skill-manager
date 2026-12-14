@@ -287,23 +287,14 @@ def test_regression_r2b_e6_the_journal_records_absolute_paths(w: W, monkeypatch:
     w.add("h2")
     monkeypatch.chdir(w.home("h1"))
     seen: list[dict] = []
-    real = ops.journal
+    # MRC-47: remove journals through its Act (before the first step), not journal().
+    real = ops._run_steps
 
-    def peek(store, verb, argv):
-        cm = real(store, verb, argv)
+    def peek(doc, tr, **kw):
+        seen.append(json.loads((w.store / "wta" / "journal.json").read_text()))
+        return real(doc, tr, **kw)
 
-        class _Peek:
-            def __enter__(self):
-                out = cm.__enter__()
-                seen.append(json.loads((store.common / "wta" / "journal.json").read_text()))
-                return out
-
-            def __exit__(self, *exc):
-                return cm.__exit__(*exc)
-
-        return _Peek()
-
-    monkeypatch.setattr(ops, "journal", peek)
+    monkeypatch.setattr(ops, "_run_steps", peek)
     doc = run(["remove", "--checkout", "repos/repo"])
     assert doc["outcome"] == "ok", doc
     assert seen, "remove journaled nothing"

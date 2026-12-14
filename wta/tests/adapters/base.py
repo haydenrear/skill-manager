@@ -41,6 +41,9 @@ class Outcome:
     #: hold it): {"kind": "file", "path", "content"} or {"kind": "commit", "repo", "sha"}.
     #: The machine judges each as it judges a loss.
     during: list = field(default_factory=list)
+    #: MRC-47: what an adapter itself saw go wrong that is not a loss the snapshot can see (a
+    #: restore that said ok and left a checkout git cannot read): (case, item, why)
+    violations: list = field(default_factory=list)
 
 
 class Adapter(ABC):
