@@ -2430,7 +2430,8 @@ tickets:
   - id: MRC-47
     github_issue: https://github.com/haydenrear/skill-manager/issues/550
     title: "The trash is a judge: prune keeps the only copy; acts are journaled; remotes trusted only when outside and plain; status gets a fast check"
-    status: planned
+    status: merged
+    merged: "deb886ec (PR #553)"
     role: implementation
     schedule_revision: 12
     wave: 20

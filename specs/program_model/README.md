@@ -206,7 +206,7 @@ which the model reaches since the step-2c debt (`alien = "gitlink"`, R2B-E3). MR
 
 Fifteen switches select the design; the first value is the engine, the second what
 shipped and lost work. Since MRC-45 (#549, 6c4b187f) the merged engine takes the
-first value of every switch but `FailedStepJournaled`, which MRC-47 owes (MRC-42, #545, 00714eac, took all but `ActRejudges`, `RemoteTrust` and
+first value of every switch but `FailedStepJournaled`, which MRC-47 (#553, deb886ec) paid by keeping the journal, so the merged engine now takes every first value (MRC-42, #545, 00714eac, took all but `ActRejudges`, `RemoteTrust` and
 `GitlinkJudged`). Under `ActRejudges = "YES"` the act's refusal is `WTA-CHANGED-DURING-OP`
 (MRC-45's fingerprint check). The model has no trash: `NoSilentLoss` demands no loss at all, which
 is stronger than "recoverable from the trash", so `WTA-TRASH-*` are not modelled.
@@ -227,7 +227,7 @@ is stronger than "recoverable from the trash", so `WTA-TRASH-*` are not modelled
 | `ActRejudges` | `YES` | `NO` | R2B-E2 under the lock, the act deletes what a user's git changed since the read | `_regression_actblind` |
 | `RemoteTrust` | `OUTSIDE` | `ANY` | R2B-E1 a remote that is the store itself confirms every commit it names | `_regression_selfremote` |
 | `GitlinkJudged` | `YES` | `NO` | R2B-E3 close-out deletes a repo nested at a gitlink path, unjudged (`WTA-WORK-NESTED-REPO` under `YES`) | `_regression_gitlink` |
-| `FailedStepJournaled` | `YES` | `NO` | R2C-E2/E5 a release step fails part-way and no journal names the half-released home (`NoUnjournaledPartialAct`; `WTA-OP-STEP-FAILED` rolls back under `YES`); **MRC-47 owes the code** | `_regression_failedstep` |
+| `FailedStepJournaled` | `YES` | `NO` | R2C-E2/E5 a release step fails part-way and no journal names the half-released home (`NoUnjournaledPartialAct`; the model rolls back under `YES`, MRC-47 keeps a journal that `wta journal --resume` finishes; both satisfy it); paid by MRC-47 (#553) | `_regression_failedstep` |
 
 `TrackOp` (default `FALSE`) records the operation's name in `last`, for
 `_probe_twohome` only.
