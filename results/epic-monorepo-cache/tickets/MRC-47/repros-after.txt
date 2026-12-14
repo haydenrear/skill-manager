@@ -1,0 +1,51 @@
+=== R2C-E1-closeout-homeid-live-branch.sh (after: mrc-47)
+--- close-out of H (holds Y) naming --home-id X:
+refused 20 ['WTA-WT-BRANCH-CHECKED-OUT'] {}
+--- the live worktree now:
+94529d0fe3afaed1d0ed9edb7b7ea61ee4742eb2
+exit 0
+=== R2C-E2-closeout-partial-act.sh (after: mrc-47)
+--- control: trash root inside the home, spelled resolved:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+--- same, spelled through the /tmp symlink:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+--- state after:
+<scratch>/rep/run/e2/H/wt
+exit 0
+=== R2C-E2b-closeout-partial-readonly-parent.sh (after: mrc-47)
+--- check:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+--- act:
+refused 20 ['WTA-OP-PRECONDITION-FAILED'] {}
+exit 0
+=== R2C-E3-remove-load-before-print.sh (after: mrc-47)
+refused 20 ['WTA-WORK-DETACHED-COMMITS'] {}
+commit made mid-remove: 63fa90ad3d4b2176f5a1d8ecb9a36d011e19923d
+exit 1
+=== R2C-E4-selfremote-uploadpack.sh (after: mrc-47)
+--- control (decoy remote, plain):
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH'] {}
+--- decoy remote whose uploadpack serves the store:
+refused 20 ['WTA-WORK-UNPUSHED-BRANCH'] {}
+held in <scratch>/rep/run/e4/stores/up-24e51012bf.git
+exit 0
+=== R2C-E5-xdev-symlinked-trash-root.sh (after: mrc-47)
+--- control, trash root that exists on the other disk:
+refused 20 ['WTA-TRASH-CROSS-DEVICE', 'WTA-TRASH-CROSS-DEVICE'] {}
+--- trash root not yet existing, under the symlink:
+refused 20 ['WTA-TRASH-CROSS-DEVICE', 'WTA-TRASH-CROSS-DEVICE'] {}
+exit 0
+=== R2C-E6-restore-into-vanished-store.sh (after: mrc-47)
+ok 0 [] {"store": "<scratch>/rep/run/e6/stores/up-3ec816a692.git", "home_id": "h1", "removed_checkout": null, "deleted_refs": ["refs/heads/home/h1/main"], "store_removed": false, "trash": {"op_id": "20261213T232740Z-release-70901-8cc47f", "root": "<scratch>/rep/run/e6/stores/trash", "items": 2}}
+op1=20261213T232740Z-remove-70806-14dfe6 op2=20261213T232741Z-release-70970-7fff53 store present? no
+--- restore op1 (the remove, older):
+refused 20 ['WTA-TRASH-RESTORE-BLOCKED', 'WTA-TRASH-RESTORE-BLOCKED'] {}
+store dir now:
+--- restore op2 (the release that removed the real store):
+ok 0 [] {"root": "<scratch>/rep/run/e6/stores/trash", "op_id": "20261213T232741Z-release-70970-7fff53", "restored": ["<scratch>/rep/run/e6/stores/up-3ec816a692.git", "<scratch>/rep/run/e6/stores/up-3ec816a692.git/worktrees/wt1", "/private/tmp/claude-501/s/781985507452/s
+LOST: restore said ok but <scratch>/rep/run/e6/H1/wt is not a git checkout, and <scratch>/rep/run/e6/stores/up-3ec816a692.git is a fabricated non-repository
+exit 1
+=== e3-control.sh (after: mrc-47)
+refused 20 ['WTA-WORK-DETACHED-COMMITS'] {}
+commit made mid-remove: db2867f2a74adf7e94f227e64753debbcbf725e5
+exit 1

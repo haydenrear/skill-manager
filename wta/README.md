@@ -13,12 +13,12 @@ uv run --project wta wta add         (--store S | --store-root R --url U) --home
 uv run --project wta wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
 uv run --project wta wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
 uv run --project wta wta prune       --store S [--gone P ...]
-uv run --project wta wta prune       --trash (--store S | --root T) [--older-than DAYS]   (default 14)
+uv run --project wta wta prune       --trash (--store S | --root T) [--older-than DAYS] [--force]   (default 14)
 uv run --project wta wta move-detect --store S [--search DIR ...] [--repair]
-uv run --project wta wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline]]
+uv run --project wta wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline] [--fast]]
 uv run --project wta wta trash       list (--store S | --root T)
 uv run --project wta wta trash       restore OP_ID (--store S | --root T)
-uv run --project wta wta journal     --store S [--abandon]
+uv run --project wta wta journal     --store S [--abandon | --resume]
 uv run --project wta wta manifest    --root DIR [--out FILE]
 uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--home DIR]
                                      [--record F | --source U --commit C] [--branch main]
@@ -98,6 +98,36 @@ uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) 
   home and refuses any other file (`WTA-HOME-OPERATOR-FILE`, `WTA-HOME-TREE-EDITED`).
 - **Interrupted operations** leave `<store>/wta/journal.json`; the next mutating verb on that
   store re-runs it first (judged again from scratch) and reports `WTA-OP-INTERRUPTED`.
+- **The trash is a judge** (MRC-47). `wta prune --trash` runs release's custody judgement on
+  every entry it would delete -- commits reachable only from the entry's refs or directories
+  (branches, detached HEADs, stashes, reflogs), uncommitted, untracked or ignored files in a
+  trashed checkout, operator files in a trashed home -- against the surviving store and its
+  remotes. An entry holding the only copy of anything is kept and named
+  (`WTA-TRASH-HOLDS-WORK`); `--force` deletes it and lists what it dropped. `wta trash list`
+  shows each entry's bytes and `holds_work`. One index per store root (`<trash root>/index.json`)
+  names every other trash root an operation on that store used, so `--store S` sees them all
+  and touches only S's entries. A bare store the engine did not make keeps its trash in its own
+  git dir. `prune --trash` also sweeps a store creator's leftover `.<name>.wta-creating-<pid>-*`
+  whose pid is gone.
+- **Destructive acts are journaled before their first step** (MRC-47). remove, release, prune
+  and close-out (its per-store steps AND its home move) write their plan into the trash entry
+  and a journal in every store they touch -- close-out also into the home
+  (`<home>/.wta-journal.json`) -- before acting. Every step is idempotent against its effect.
+  A step that fails keeps the journal (`WTA-OP-STEP-FAILED` says how to go on): re-running the
+  command (while its paths exist), `wta journal --store S --resume`, or any mutating verb on one
+  of those stores FINISHES the plan; `wta journal --store S
+  --abandon` ROLLS BACK the done steps from the trash. Before any of it, `check` tests what the
+  steps need -- the trash root RESOLVED outside everything deleted, its device by `stat` on the
+  resolved path, every directory renamable out of its parent -- and refuses
+  `WTA-OP-PRECONDITION-FAILED` (or `WTA-TRASH-CROSS-DEVICE`), under `--check` too.
+- **Publication trust** (MRC-47). A remote confirms a commit only when the URL git would use
+  (`ls-remote --get-url`) names no local path, or one outside everything the operation judges;
+  ssh/scp/file URLs naming this host are local. AND nothing replaces what answers for it:
+  `remote.<n>.uploadpack`, `receivepack`, `vcs`, a `<transport>::` URL, or (for ssh)
+  `core.sshCommand` / `GIT_SSH*`.
+- **The print comes before the load** (MRC-47) in remove, release and prune, as in close-out.
+- **`close-out --check --fast`** (MRC-47, for `skt status`): `--offline`, and the home's
+  `cache/` is not walked; one `WTA-CACHE-NOT-JUDGED` line says so.
 
 ## Adopt (MRC-31)
 

@@ -231,10 +231,10 @@ public enum WtaCase {
             Severity.DATA_LOSS,
             "OwnNamespaceOnly",
             "the branch is already checked out in another worktree",
-            "`git worktree add <path> <branch>` (or a switch) fails with '<branch> is already used by worktree at <other>'; or two homes would share one refs/heads/home/<home-id>/ namespace.",
+            "`git worktree add <path> <branch>` (or a switch) fails with '<branch> is already used by worktree at <other>'; or two homes would share one refs/heads/home/<home-id>/ namespace; or (MRC-47, R2C-E1) close-out or release would drop a namespace branch a worktree it does not remove has checked out.",
             "Refuse; never `--force`/`--ignore-other-worktrees`. Each home checks out a branch in its own namespace refs/heads/home/<home-id>/...",
-            "Use this home's own branch (the engine names it), or detach (`git -C <checkout> switch --detach <commit>`); if two homes share a home id, give one a new id.",
-            List.of("add", "sync", "adopt", "move")),
+            "Use this home's own branch (the engine names it), or detach (`git -C <checkout> switch --detach <commit>`); if two homes share a home id, give one a new id. When close-out or release names it, the branch it would drop is checked out at <checkout>: remove or release that checkout first, or switch it to another branch.",
+            List.of("add", "sync", "adopt", "move", "close-out", "release")),
     WT_PER_WORKTREE_CONFIG(
             "WTA-WT-PER-WORKTREE-CONFIG",
             CaseClass.WARNING,
@@ -345,6 +345,16 @@ public enum WtaCase {
             "Every destructive act is compare-and-swap: under the store lock, immediately before acting, the engine re-reads a fingerprint of what it judged (every ref and HEAD it drops, the reflogs, each registration, the index and files of every checkout it deletes, the home's tree and its git dirs) and compares it with the one taken before judging. Any difference refuses with the paths that changed; nothing is deleted. A ref is deleted only with its judged old value (`update-ref -d <ref> <old>`).",
             "Let the other writer finish (or stop it), then re-run the same command: it is judged again from scratch and the new work is counted.",
             List.of("remove", "release", "prune", "close-out", "move")),
+    OP_PRECONDITION_FAILED(
+            "WTA-OP-PRECONDITION-FAILED",
+            CaseClass.REFUSAL,
+            Severity.STRANDED_WORK,
+            "OperationsAreAtomic",
+            "the act could not complete as judged: a path it must rename through is unusable",
+            "Before a destructive act (and in `close-out --check`), the engine tests what every step needs: the trash root, resolved (realpath on both sides), lies inside a directory the act deletes; a directory the act moves sits in a parent the engine cannot write (a read-only home parent); or the trash root cannot be created where it is named (its nearest existing ancestor is not writable).",
+            "Refuse before anything changes, naming the path and the reason. `--check` refuses the same way, so it never says safe for an act that would fail half way (MRC-47, R2C-E2/E2b).",
+            "Fix the named path (make its parent writable, or name a --trash-root outside what is deleted and on the same filesystem), then re-run.",
+            List.of("remove", "release", "prune", "close-out", "adopt")),
     TRASH_CROSS_DEVICE(
             "WTA-TRASH-CROSS-DEVICE",
             CaseClass.REFUSAL,
@@ -365,6 +375,26 @@ public enum WtaCase {
             "Refuse before restoring anything; every blocked item is named. The trash entry is kept whole.",
             "Move aside what now occupies the named path (or restore the store first: `wta trash list --root <trash-root>`), then re-run `wta trash restore <op-id>`.",
             List.of("trash")),
+    TRASH_HOLDS_WORK(
+            "WTA-TRASH-HOLDS-WORK",
+            CaseClass.REFUSAL,
+            Severity.DATA_LOSS,
+            "NoSilentLoss",
+            "a trash entry holds the only copy of something; prune --trash keeps it",
+            "`wta prune --trash` (without --force) reaches an entry old enough to delete that holds work no surviving repository or remote holds: a commit reachable only from the entry's refs or directories (a branch, a detached HEAD, a stash, a reflog entry), an uncommitted, untracked or ignored file in a trashed checkout, or an operator file in a trashed home.",
+            "Keep the entry whole and name what it holds (paths and commits). Entries that hold nothing unique are still deleted. With --force the entry is deleted anyway and the result says what was dropped.",
+            "See what it holds (`wta trash list --root <trash-root>`), restore it (`wta trash restore <op-id> --root <trash-root>`) and push or copy the work out, then re-run; or delete it anyway: `wta prune --trash --root <trash-root> --force`.",
+            List.of("trash", "prune")),
+    CACHE_NOT_JUDGED(
+            "WTA-CACHE-NOT-JUDGED",
+            CaseClass.WARNING,
+            Severity.CONFUSING,
+            "NoSilentLoss",
+            "close-out --check --fast did not judge the home's shared cache",
+            "`wta close-out --check --fast` (the status check, MRC-47): the home's `cache/` directory is not walked, so a checkout or operator file inside it is not judged.",
+            "The check runs offline (as --offline), skips the cache, and reports this case naming the cache directory. The verdict covers everything else in the home. A close-out that acts never runs --fast.",
+            "Nothing for a status check. Before deleting the home, run `wta close-out --home <home> --check` (no --fast) to judge the cache too.",
+            List.of("close-out")),
     SYNC_NEEDS_MERGE(
             "WTA-SYNC-NEEDS-MERGE",
             CaseClass.REFUSAL,
@@ -606,50 +636,69 @@ public enum WtaCase {
                 "SKM-WTA-UNAVAILABLE",
                 "no wta could be found or started for this home",
                 "The client cannot locate the engine it ships (no launcher-exported install dir, no bundled share/wta, no uv to build its environment), or the process cannot be started.",
-                "Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable; install uv if the detail says it is missing. Then re-run."),
+                "Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable; install uv if the detail says it is missing. Then re-run.",
+                "Point SKT_WTA at a skill-manager checkout's wta/ directory (export SKT_WTA=<skill-manager>/wta), or re-pin the home's CLI to a build that ships wta (`skill-manager home shims --home <home>`); install uv if the detail says it is missing. Then re-run."),
         TIMEOUT(
                 "SKM-WTA-TIMEOUT",
                 "wta did not answer in time; it and every process it started were killed",
                 "The engine ran longer than the client's budget for this verb (a slow remote, a huge home).",
-                "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."),
+                "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.",
+                "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."),
         CRASHED(
                 "SKM-WTA-CRASHED",
                 "wta exited without its answer",
                 "The engine exited non-zero with no JSON document on stdout (an interpreter error, a missing dependency, a signal).",
+                "Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output.",
                 "Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output."),
         NOT_JSON(
                 "SKM-WTA-NOT-JSON",
                 "wta's stdout is not exactly one JSON document",
                 "The engine exited but its stdout does not parse as one JSON document, or carries anything after it.",
-                "Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, SKILL_MANAGER_WTA), then re-run."),
+                "Something other than wta answered, or wrote to wta's stdout. Check which wta runs (SKILL_MANAGER_WTA, else the launcher's install dir), then re-run.",
+                "Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, SKT_WTA), then re-run."),
         DISAGREES(
                 "SKM-WTA-DISAGREES",
                 "wta's answer contradicts this client's catalog (schema, class, outcome or exit code)",
                 "The document's schema is not 1, a case's class or the outcome disagrees with this catalog, or the process exit code is not the outcome's.",
-                "wta and the client are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled wta is the one that runs, then re-run."),
+                "wta and the client are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) or reinstall skill-manager so its bundled wta is the one that runs, then re-run.",
+                "wta and the catalog skt read are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) so its own wta runs (or unset SKT_WTA), then re-run."),
         UNKNOWN_CASE(
                 "SKM-WTA-UNKNOWN-CASE",
                 "wta reported a case this client's catalog does not have",
                 "A case id in the engine's answer is not in the client's generated catalog (the engine is newer than the client).",
-                "wta is newer than this client. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.");
+                "wta is newer than this client. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.",
+                "wta is newer than the catalog skt read. Act on the case's own remedy (wta's, shown with it), then re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match.");
 
         private final String id;
         private final String title;
         private final String trigger;
-        private final String remedy;
+        private final String remedyJava;
+        private final String remedySkt;
 
-        ClientCase(String id, String title, String trigger, String remedy) {
+        ClientCase(String id, String title, String trigger, String remedyJava, String remedySkt) {
             this.id = id;
             this.title = title;
             this.trigger = trigger;
-            this.remedy = remedy;
+            this.remedyJava = remedyJava;
+            this.remedySkt = remedySkt;
         }
 
         /** The catalog id, e.g. {@code SKM-WTA-TIMEOUT}. */
         public String id() { return id; }
         public String title() { return title; }
         public String trigger() { return trigger; }
-        public String remedy() { return remedy; }
+        /** This (Java) client's remedy: it names SKILL_MANAGER_WTA (MRC-47, R2C-C6). */
+        public String remedy() { return remedyJava; }
+        /** skt's remedy for the same case: it names SKT_WTA. */
+        public String remedySkt() { return remedySkt; }
+        /** The remedy for {@code client}, {@code "java"} or {@code "skt"}. */
+        public String remedyFor(String client) {
+            return switch (client) {
+                case "java" -> remedyJava;
+                case "skt" -> remedySkt;
+                default -> throw new IllegalArgumentException("no wta client " + client);
+            };
+        }
         public CaseClass caseClass() { return CaseClass.ERROR; }
         /** The process exit code for every client case, fixed by its class. */
         public int exitCode() { return caseClass().exitCode(); }

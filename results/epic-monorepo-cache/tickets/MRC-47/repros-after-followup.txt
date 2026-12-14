@@ -1,0 +1,5 @@
+true
+--- restore op1 again, after op2 put the store back:
+ok 0 [] {"root": "<scratch>/rep/run/e6/stores/trash", "op_id": "20261213T232740Z-remove-70806-14dfe6", "restored": ["<scratch>/rep/run/e6/stores/up-3ec816a692.git/worktrees/wt", "<scratch>/rep/run/e6/H1/wt", "<scratch>/rep/r
+fatal: Needed a single revision
+E3: mid-remove commit 63fa90ad3d4b2176f5a1d8ecb9a36d011e19923d is HEAD of the live checkout (remove refused)

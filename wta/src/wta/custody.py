@@ -149,25 +149,86 @@ def _remotes(store: Store) -> list[str]:
     return sorted(set(names))
 
 
-def _local_paths(url: str, common: Path) -> list[Path]:
-    """The local filesystem paths a remote URL can name, or [] for a network URL. git takes a
-    URL as local when it is file://, or has no scheme and no ``host:`` before its first slash."""
+#: a remote-helper URL, ``<transport>::<address>`` (``ext::<command>`` runs a command)
+_HELPER_URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*::")
+_SSH_SCHEMES = {"ssh", "git+ssh", "ssh+git"}
+
+
+def _this_host() -> set[str]:
+    """The names a URL can give this machine (MRC-47, R2C-E4): loopback, and its own host name."""
+    import socket
+    names = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback", "::1", "0.0.0.0", "[::1]"}
+    try:
+        h = socket.gethostname().lower()
+        names |= {h, h.split(".", 1)[0], f"{h.split('.', 1)[0]}.local"}
+    except OSError:
+        pass
+    return names
+
+
+def _is_this_host(host: str) -> bool:
+    """Whether a URL's authority (``[user@]host[:port]``, ``[v6]``) names this machine."""
+    h = host.strip().rsplit("@", 1)[-1]
+    if h.startswith("["):
+        h = h[1:h.index("]")] if "]" in h else h[1:]
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    h = h.lower().rstrip(".")
+    return h in _this_host() or h.startswith("127.") or h.endswith(".localhost")
+
+
+def _split_url(url: str) -> tuple[str, str, str]:
+    """(kind, host, path) of a remote URL as git reads it: kind is "helper" (``x::addr``),
+    a scheme (``ssh``, ``file``, ``https``...), "scp" (``[user@]host:path``) or "path"."""
     u = url.strip()
+    if _HELPER_URL.match(u):
+        return "helper", "", u
     if "://" in u:
         scheme, rest = u.split("://", 1)
-        if scheme.lower() != "file":
+        host, _, path = rest.partition("/")
+        if path.startswith("~"):
+            return scheme.lower(), host, "/" + path
+        return scheme.lower(), host, "/" + path.lstrip("/")
+    m = re.match(r"^((?:[^@/]+@)?(?:\[[^\]]+\]|[^:/]+)):(.*)$", u)
+    if m and not u.startswith("./") and not u.startswith("../"):
+        return "scp", m.group(1), m.group(2)
+    return "path", "", u
+
+
+def _local_paths(url: str, common: Path) -> list[Path]:
+    """The local filesystem paths a remote URL can name, or [] for a URL that names no local
+    path. git takes a URL as local when it is file://, or has no scheme and no ``host:`` before
+    its first slash. MRC-47 (R2C-E4): an ssh, scp-like or file URL naming THIS host (localhost,
+    127.x, ::1, its own host name) names a local path too."""
+    kind, host, path = _split_url(url)
+    if kind == "helper":
+        return []
+    if kind == "file":
+        if host and not _is_this_host(host):
             return []
-        if rest.startswith("localhost/"):
-            rest = rest[len("localhost"):]
-        u = rest
-    elif re.match(r"^[^/]+:", u) and not u.startswith("./") and not u.startswith("../"):
-        return []  # scp-like host:path
+        u = path
+    elif kind in _SSH_SCHEMES or kind == "scp":
+        if not _is_this_host(host):
+            return []
+        u = path
+        if kind in _SSH_SCHEMES and u.startswith("/~"):
+            u = u[1:]
+        if u.startswith("~"):
+            u = os.path.expanduser(u)
+    elif kind != "path":
+        return []
+    else:
+        u = path
     p = Path(u)
     if p.is_absolute():
         return [norm(p)]
     # git resolves a relative local URL against the process's directory; the engine runs git
-    # from its own cwd. Both readings are judged.
-    return [norm(Path.cwd() / p), norm(common / p)]
+    # from its own cwd. Both readings are judged (an ssh path relative to the login directory:
+    # that directory too).
+    out = [norm(Path.cwd() / p), norm(common / p)]
+    if kind != "path":
+        out.append(norm(Path.home() / p))
+    return out
 
 
 def _inside(p: Path, excluded: list[Path]) -> Path | None:
@@ -177,18 +238,57 @@ def _inside(p: Path, excluded: list[Path]) -> Path | None:
     return None
 
 
-def _self_confirming(store: Store, name: str, excluded: list[Path]) -> str:
-    """Why remote ``name`` cannot confirm anything for this operation, or "" (MRC-45, R2B-E1).
+def _config(store: Store, key: str) -> str:
+    r = git.run(["--git-dir", str(store.common), "config", "--get", key])
+    return r.out.strip() if r.code == 0 else ""
 
-    A remote whose URL resolves to a local path inside the store, a home or a checkout the
-    operation would remove only repeats what the operation judges -- and goes with it. Its git
-    dir, and any repository its objects borrow from, are checked too (a ``.git`` file or a
-    symlink can name the store from anywhere)."""
+
+def _transport_override(store: Store, name: str, url: str) -> str:
+    """Why remote ``name``'s answer is not the repository its URL names, or "" (MRC-47, R2C-E4).
+
+    git asks a remote through a program: ``remote.<name>.uploadpack`` / ``receivepack`` replace the
+    one at the other end, ``remote.<name>.vcs`` and a ``<transport>::`` URL run a remote helper
+    (``ext::`` runs any command), and for ssh ``core.sshCommand`` and ``GIT_SSH*`` replace ssh
+    itself. Any of them can answer with the store's own heads, so such a remote confirms nothing."""
+    for key in ("uploadpack", "receivepack", "vcs"):
+        v = _config(store, f"remote.{name}.{key}")
+        if v:
+            return f"remote {name} sets remote.{name}.{key}={v!r}"
+    kind, _, _ = _split_url(url)
+    if kind == "helper":
+        return f"remote {name} ({url}) runs a remote helper, not a repository"
+    if kind in _SSH_SCHEMES or kind == "scp":
+        v = _config(store, "core.sshCommand")
+        if v:
+            return f"remote {name} ({url}) goes through core.sshCommand={v!r}"
+        env = sorted(k for k in os.environ if k.startswith("GIT_SSH") and os.environ[k])
+        if env:
+            return f"remote {name} ({url}) goes through {', '.join(env)} from the environment"
+    return ""
+
+
+def _self_confirming(store: Store, name: str, excluded: list[Path]) -> str:
+    """Why remote ``name`` cannot confirm anything for this operation, or "" (MRC-45, R2B-E1;
+    MRC-47, R2C-E4).
+
+    A remote confirms only when BOTH hold: the URL git would use (``git ls-remote --get-url``,
+    after insteadOf) names no local path, or a local path outside the store, every home and
+    checkout the operation judges or removes; AND nothing replaces the program that answers for
+    it (_transport_override). A local remote's git dir, and any repository its objects borrow
+    from, are checked too (a ``.git`` file or a symlink can name the store from anywhere). A URL
+    naming this host whose path cannot be resolved confirms nothing."""
     r = git.run(["--git-dir", str(store.common), "ls-remote", "--get-url", "--", name])
     url = r.out.strip() if r.code == 0 and r.out.strip() else ""
     if not url:
         return f"remote {name} has no URL git can expand"
-    for p in _local_paths(url, store.common):
+    why = _transport_override(store, name, url)
+    if why:
+        return why
+    kind, host, _ = _split_url(url)
+    paths = _local_paths(url, store.common)
+    if not paths and host and kind not in ("path", "helper") and _is_this_host(host):
+        return f"remote {name} ({url}) names this host through {kind}, at a path the engine cannot resolve"
+    for p in paths:
         hit = _inside(p, excluded)
         if hit is not None:
             return f"remote {name} ({url}) resolves to {p}, inside {hit}, which this operation judges or removes"
@@ -281,11 +381,12 @@ def commit_losses(store: Store, dropped: set[str], *, label: str = "", doomed: t
     if store.bad_logs:
         raise Stop([Finding(WtaCase.GIT_QUERY_FAILED, f, f"reflog unreadable: {e}", store.remedy_fill(label))
                     for f, e in store.bad_logs.items()])
+    if offline:
+        # MRC-47 (--fast): judged once -- no remote can change the answer, only its wording.
+        return _losses(store, dropped, set(), label, {"(offline)": "--offline: no remote was asked"})
     findings = _losses(store, dropped, set(), label, {})
     if not findings:
         return []
-    if offline:
-        return _losses(store, dropped, set(), label, {"(offline)": "--offline: no remote was asked"})
     published, silent = confirmed_published(store, excluded_paths(store, doomed))
     return _losses(store, dropped, published, label, silent)
 

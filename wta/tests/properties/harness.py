@@ -67,6 +67,8 @@ class Recorder:
         if getattr(rec, "recovered", 0):
             self.trash["ops_with_recoverable_work"] += 1
             self.trash["items_recoverable"] += rec.recovered
+        if getattr(rec, "prunable", 0):
+            self.trash["items_prune_would_delete"] += rec.prunable
         if getattr(rec, "restore_checked", False):
             self.trash["restores_checked"] += 1
             if not rec.restore_returned:
@@ -243,7 +245,8 @@ def build_report(adapters: list[Adapter], total: Recorder, per_seed: list[dict],
         "man3": found,
         "coverage": coverage,
         "trash": {k: total.trash.get(k, 0) for k in ("ops_with_recoverable_work", "items_recoverable",
-                                                       "restores_checked", "restores_missed")},
+                                                       "restores_checked", "restores_missed",
+                                                       "items_prune_would_delete")},
         "refusal_samples": dict(sorted(total.tag_samples.items())),
         "unmapped_refusals": [{"adapter": a, "text": t, "count": n} for (a, t), n in sorted(total.unmapped.items())],
         "reproductions": [{k: v for k, v in e.items()} for e in shrunk.values()],
@@ -300,7 +303,9 @@ def render_markdown(r: dict) -> str:
            f"wall clock {r['seconds']} s", "",
            *([f"- trash (MRC-45): {r['trash']['ops_with_recoverable_work']} operations took work only the trash "
               f"then held ({r['trash']['items_recoverable']} items); `wta trash restore` ran after "
-              f"{r['trash']['restores_checked']} of them and missed {r['trash']['restores_missed']}", ""]
+              f"{r['trash']['restores_checked']} of them and missed {r['trash']['restores_missed']}; "
+              f"MRC-47: `prune --trash` (no --force) would have deleted "
+              f"{r['trash'].get('items_prune_would_delete', 0)} of those items (each a violation)", ""]
              if "trash" in r else []),
            "Attribution is by cause (`judge.py`): the holder of the lost commit in the repository "
            "it was lost from, and the operation's mechanism. Losses are judged per repository "

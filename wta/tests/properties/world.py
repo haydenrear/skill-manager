@@ -280,6 +280,8 @@ class World:
             return str(p)
 
     def common_dir(self, c: Path) -> Path | None:
+        if not Path(c).is_dir():
+            return None
         p = self.git(c, "rev-parse", "--path-format=absolute", "--git-common-dir", quiet=True)
         return Path(p.stdout.strip()) if p.exit_code == 0 else None
 
@@ -651,3 +653,56 @@ class World:
             doc["cwd"] = str(self.live / "elsewhere")
         j.write_text(__import__("json").dumps(doc) + "\n")
         return f"journal in {self.rel(gd)}: an interrupted `release --checkout {rel}` ({mode})"
+
+    # ------------------------------------------------------------------ MRC-47 operator
+
+    def override_remote(self, c: Path, how: str) -> str:
+        """R2C-E4: a remote whose URL is an unrelated (empty) repository outside everything, but
+        whose transport answers with THIS repository's heads: ``remote.<n>.uploadpack``, an
+        ``ext::`` URL, or ``core.sshCommand`` behind an ssh URL naming another host."""
+        n = self.next()
+        common = self.common_dir(c)
+        if common is None:
+            return f"override remote in {self.rel(c)}: not a repository"
+        decoy = self.live / "decoys" / f"decoy-{n}.git"
+        decoy.parent.mkdir(parents=True, exist_ok=True)
+        self.git(self.live, "init", "-q", "--bare", str(decoy))
+        name = f"over-{n}"
+        if how == "uploadpack":
+            self.git(c, "remote", "add", name, str(decoy))
+            p = self.git(c, "config", f"remote.{name}.uploadpack", f"git-upload-pack {common} #")
+        elif how == "ext":
+            self.git(c, "config", "protocol.ext.allow", "always")
+            p = self.git(c, "remote", "add", name, f"ext::git %s {common}")
+        else:
+            fake = self.live / "decoys" / f"fake-ssh-{n}"
+            fake.write_text(f"#!/bin/sh\nexec git-upload-pack '{common}'\n")
+            fake.chmod(0o755)
+            self.git(c, "remote", "add", name, f"ssh://git.example.invalid/srv/decoy-{n}.git")
+            p = self.git(c, "config", "core.sshCommand", str(fake))
+        return f"git remote add {name} <{how}: answers as {self.rel(common)}> in {self.rel(c)} [exit {p.exit_code}]"
+
+    def checkout_outside(self, c: Path) -> str:
+        """R2C-E1: a worktree OUTSIDE every home that checks out a home's namespace branch
+        (refs/heads/home/<id>/...) of the store ``c`` belongs to, with a commit of its own."""
+        n = self.next()
+        common = self.common_dir(c)
+        if common is None:
+            return f"outside checkout of {self.rel(c)}: not a repository"
+        p = self.git(c, "for-each-ref", "--format=%(refname)", "refs/heads/home/")
+        names = sorted(x for x in p.stdout.split() if x)
+        if not names:
+            return f"outside checkout: {self.rel(common)} has no namespace branch"
+        ref = names[n % len(names)]
+        wt = self.live / "outside" / f"wt-{n}"
+        wt.parent.mkdir(parents=True, exist_ok=True)
+        q = self.git(c, "worktree", "add", "-q", "--detach", str(wt), ref)
+        if q.exit_code != 0:
+            return f"outside checkout of {ref}: worktree add failed [exit {q.exit_code}]"
+        self.git(wt, "checkout", "-q", "--ignore-other-worktrees", ref[len("refs/heads/"):])
+        f = wt / f"outside-{n}.txt"
+        f.write_text(f"outside {n}\n")
+        self.git(wt, "add", f.name)
+        self.git(wt, "commit", "-q", "-m", f"outside-{n}")
+        self._made(wt)
+        return f"worktree {self.rel(wt)} outside every home on {ref}, one commit there"

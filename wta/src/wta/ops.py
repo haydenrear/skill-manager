@@ -150,9 +150,15 @@ def _relative_paths(argv: list[str]) -> list[str]:
 
 
 @contextmanager
-def journal(store: Store, verb: str, argv: list[str]) -> Iterator[None]:
+def journal(store: Store, verb: str, argv: list[str], *, undone_on_stop: bool = False) -> Iterator[None]:
     """The operation's journal: its argv with ABSOLUTE paths and the directory it ran from, so
-    a replay from anywhere acts on the same checkout (MRC-45, R2B-E6)."""
+    a replay from anywhere acts on the same checkout (MRC-45, R2B-E6).
+
+    MRC-47 (R2C-E5): a Stop is NOT taken to mean "rolled back". The journal is dropped only when
+    the Stop says its step was rolled back (``Stop.rolled_back``, set by _step's rollback), or
+    the caller's every Stop runs an undo first (``undone_on_stop``: adopt's _Undo). Otherwise it
+    stays for the next run to finish, or `wta journal --abandon`. The destructive verbs do not
+    use this: they run an Act (journaled plan, resumable, rolled back from the trash)."""
     p = _journal_path(store)
     p.parent.mkdir(parents=True, exist_ok=True)
     cwd = os.getcwd()
@@ -160,9 +166,8 @@ def journal(store: Store, verb: str, argv: list[str]) -> Iterator[None]:
                              "started": time.time()}) + "\n")
     try:
         yield
-    except Stop:
-        # A failed step was rolled back (or nothing had changed): there is nothing to finish.
-        if p.exists():
+    except Stop as stop:
+        if (stop.rolled_back or undone_on_stop) and p.exists():
             p.unlink()
         raise
     # Any other exception, or the process dying here, leaves the journal for the next run.
@@ -222,6 +227,10 @@ def finish_interrupted(store: Store, report: Report, replay) -> None:
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise refuse(WtaCase.REC_UNREADABLE, str(p), f"the engine's journal cannot be read: {exc}",
                      store=str(store.common))
+    if isinstance(doc.get("act"), dict):
+        # MRC-47: a journaled destructive act that stopped part way: finish its plan.
+        resume_act(doc, report, str(store.common))
+        return
     if "cwd" not in doc:
         rel = _relative_paths(argv)
         if rel:
@@ -251,6 +260,20 @@ def do_journal(args: Any, report: Report) -> None:
     --abandon, keep it in the trash and remove it, so the store is no longer held behind it.
     Nothing it names is touched: the next verb judges the store from scratch."""
     common = store_common(args.store)
+    if getattr(args, "resume", False):
+        if args.abandon:
+            raise refuse(WtaCase.USAGE_INVALID, "--resume", "--resume finishes the act, --abandon rolls it back: "
+                         "give one", store=str(common))
+        # MRC-47: finish an interrupted act (or replay an interrupted verb) without needing the
+        # paths the original command named: a failed remove may already have moved its checkout.
+        with store_lock(common):
+            st = load(common)
+            doc = read_journal(st)
+            if doc is not None:
+                finish_interrupted(st, report, args.replay)
+            report.result = {"store": str(st.common), "journal": doc, "resumed": doc is not None,
+                             "pending": read_journal(load(common))}
+        return
     if not args.abandon:
         st = load(common)
         report.result = {"store": str(st.common), "journal": read_journal(st)}
@@ -261,10 +284,258 @@ def do_journal(args: Any, report: Report) -> None:
         if doc is None:
             report.result = {"store": str(st.common), "journal": None, "abandoned": False}
             return
-        tr = trash.Trash(_trash_root(args, st), "journal", args.argv)
+        if isinstance(doc.get("act"), dict):
+            report.result = {"store": str(st.common), "journal": doc, "abandoned": True,
+                             "rolled_back": abandon_act(doc)}
+            return
+        tr = trash.Trash(_trash_root(args, st), "journal", args.argv, stores=[st.common])
         tr.keep_file(_journal_path(st), None)
         _journal_path(st).unlink()
         report.result = {"store": str(st.common), "journal": doc, "abandoned": True, "trash": tr.summary()}
+
+
+# ---------------------------------------------------------------------- journaled acts (MRC-47)
+
+
+class Act:
+    """A multi-step destructive act, journaled BEFORE its first step (MRC-47, R2C-E2/E2b/E5).
+
+    The plan (every step, in order) is written into the trash entry's manifest and into a
+    journal in every store the act touches -- and, for close-out, into the home itself
+    (``<home>/.wta-journal.json``, which the home's walk never reads as an operator file). Each
+    step is idempotent against its own effect, so:
+
+      * a step that fails keeps the journal (WTA-OP-STEP-FAILED says so). The next wta verb on
+        any of those stores -- or the same close-out again -- RESUMES the plan: the steps done
+        are skipped, the rest run (resume_act). Nothing is judged again: the plan was judged,
+        and every step lands in the trash, which judges before it deletes;
+      * ``wta journal --store S --abandon`` ROLLS BACK the completed steps from the trash entry
+        (abandon_act, the same restore as `wta trash restore`);
+      * a failure before any step completed leaves nothing to finish: the journal is dropped.
+
+    Steps: ``ref`` (move a ref to refs/wta-trash, compare-and-swap), ``dir`` (rename a directory
+    into the trash), ``drop-record`` / ``record`` (drop or rewrite a home record, kept in the
+    manifest)."""
+
+    def __init__(self, verb: str, argv: list[str], tr: "trash.Trash", stores: list[Path],
+                 home: Path | None = None) -> None:
+        self.verb = verb
+        self.argv = list(argv)
+        self.tr = tr
+        self.stores = [str(norm(s)) for s in stores]
+        self.home = str(home) if home is not None else None
+        self.steps: list[dict[str, Any]] = []
+        if not tr.stores:
+            tr.stores = list(self.stores)
+
+    def ref(self, common: Path, ref: str, old: str) -> None:
+        self.steps.append({"op": "ref", "store": str(norm(common)), "ref": ref, "sha": old})
+
+    def dir(self, src: Path, what: str, store: Path | None = None, regenerable: dict[str, str] | None = None) -> None:
+        src = Path(os.path.abspath(src))
+        step = {"op": "dir", "from": str(src), "what": what, "to": f"items/{len(self.steps)}-{src.name or 'dir'}"}
+        if store is not None:
+            step["store"] = str(norm(store))
+        if regenerable:
+            step["regenerable"] = regenerable
+        self.steps.append(step)
+
+    def drop_record(self, common: Path, home_id: str) -> None:
+        self.steps.append({"op": "drop-record", "store": str(norm(common)), "home_id": home_id})
+
+    def record(self, common: Path, home_id: str, data: dict[str, Any]) -> None:
+        self.steps.append({"op": "record", "store": str(norm(common)), "home_id": home_id, "data": data})
+
+    # ------------------------------------------------------------------ the journal
+
+    def doc(self) -> dict[str, Any]:
+        cwd = os.getcwd()
+        return {"verb": self.verb, "argv": absolute_argv(self.argv, cwd), "cwd": cwd, "pid": os.getpid(),
+                "started": time.time(),
+                "act": {"trash_root": str(self.tr.root), "op_id": self.tr.op_id, "stores": self.stores,
+                        "home": self.home, "steps": self.steps, "journals": self.journals()}}
+
+    def journals(self) -> list[str]:
+        out = [str(Path(c) / "wta" / "journal.json") for c in self.stores]
+        if self.home is not None:
+            out.append(str(Path(self.home) / trash.HOME_JOURNAL))
+        return out
+
+    def run(self) -> None:
+        if not self.steps:
+            return
+        doc = self.doc()
+        self.tr.act = {"status": "acting", "steps": self.steps, "home": self.home}
+        written: list[Path] = []
+        try:
+            self.tr._write()
+            for j in self.journals():
+                jp = Path(j)
+                jp.parent.mkdir(parents=True, exist_ok=True)
+                jp.write_text(json.dumps(doc) + "\n")
+                written.append(jp)
+        except OSError as exc:
+            for jp in written:
+                jp.unlink(missing_ok=True)
+            stop = refuse(WtaCase.OP_PRECONDITION_FAILED, self.verb, f"the act's journal cannot be written before "
+                          f"its first step: {exc}")
+            stop.rolled_back = True
+            raise stop
+        _run_steps(doc, self.tr, report=None, resumed=False)
+
+
+def _step_done(step: dict[str, Any], tr: "trash.Trash") -> bool:
+    op = step["op"]
+    if op == "dir":
+        return not os.path.lexists(step["from"]) and os.path.lexists(tr.dir / step["to"])
+    common = Path(step["store"])
+    if not common.is_dir():
+        return True  # the store itself went into the trash later in this act (its last step)
+    if op == "ref":
+        cur = trash._ref_value(common, step["ref"])
+        return cur != step["sha"] and trash._ref_value(common, f"{trash.TRASH_REFS}{tr.op_id}/{step['ref']}") == step["sha"]
+    rf = common / "wta" / "homes" / f"{step['home_id']}.json"
+    if op == "drop-record":
+        return not rf.exists()
+    try:
+        cur = json.loads(rf.read_text())
+    except (OSError, ValueError):
+        return False
+    return {k: v for k, v in cur.items() if k not in ("schema", "home_id")} == step["data"]
+
+
+def _do_step(step: dict[str, Any], tr: "trash.Trash") -> None:
+    op = step["op"]
+    if op == "dir":
+        tr.move_dir(Path(step["from"]), step["what"], dest_rel=step["to"], store=step.get("store"))
+        if step.get("regenerable"):
+            for it in tr.items:
+                if it.get("to") == step["to"]:
+                    it["regenerable"] = step["regenerable"]
+            tr._write()
+        return
+    common = Path(step["store"])
+    if op == "ref":
+        tr.move_ref(common, step["ref"], step["sha"])
+        return
+    shell = Store(common=common, bare=False, managed=False)
+    rf = common / "wta" / "homes" / f"{step['home_id']}.json"
+    if op == "drop-record":
+        if rf.exists():
+            tr.keep_file(rf, None)
+        drop_record(shell, step["home_id"])
+    else:
+        tr.rewrite_file(rf, lambda: write_record(shell, step["home_id"], step["data"]))
+
+
+def _clear_journals(doc: dict[str, Any], tr: "trash.Trash") -> None:
+    """Drop the act's journals: where they are, and where a step moved them (a store or the
+    home that went into the trash carried its journal along)."""
+    act = doc["act"]
+    for j in act.get("journals") or []:
+        jp = Path(j)
+        where = jp if jp.exists() else None
+        if where is None:
+            for step in act["steps"]:
+                if step["op"] == "dir" and jp.is_relative_to(Path(step["from"])):
+                    cand = tr.dir / step["to"] / jp.relative_to(Path(step["from"]))
+                    if cand.exists():
+                        where = cand
+        if where is not None:
+            try:
+                if json.loads(where.read_text()).get("act", {}).get("op_id") == act["op_id"]:
+                    where.unlink()
+            except (OSError, ValueError, AttributeError):
+                pass
+
+
+def _run_steps(doc: dict[str, Any], tr: "trash.Trash", report: Report | None, resumed: bool) -> int:
+    """Run every step of the act not yet done. Returns how many ran."""
+    steps = doc["act"]["steps"]
+    done_before = [_step_done(s, tr) for s in steps]
+    ran = 0
+    for i, step in enumerate(steps):
+        if _step_done(step, tr):
+            continue
+        try:
+            _do_step(step, tr)
+            ran += 1
+        except (Stop, OSError) as exc:
+            findings = exc.findings if isinstance(exc, Stop) else [
+                Finding(WtaCase.OP_STEP_FAILED, step.get("from") or step.get("ref") or step["op"], str(exc))]
+            acted = ran > 0 or any(done_before)
+            if not acted:
+                # Nothing of this act happened: there is nothing to finish or roll back.
+                _clear_journals(doc, tr)
+                tr.act = {**(tr.act or {}), "status": "stopped"}
+                if tr.items:
+                    tr._write()
+                elif tr.dir.is_dir():
+                    trash._rmtree(tr.dir)
+                if isinstance(exc, Stop):
+                    exc.rolled_back = True
+                    raise
+                raise Stop(findings, rolled_back=True)
+            stores = doc["act"]["stores"]
+            first = stores[0] if stores else ""
+            msg = (f"step {i + 1} of {len(steps)} ({step['op']} {step.get('from') or step.get('ref') or step.get('home_id')}) "
+                   f"failed after {sum(done_before) + ran} step(s) were done. The act is journaled: "
+                   f"`wta journal --store {first} --resume` (or any mutating wta verb on that store) finishes it, "
+                   f"or `wta journal --store {first} --abandon` rolls the done steps back from the trash ({tr.dir})")
+            raise Stop([Finding(WtaCase.OP_STEP_FAILED, f"wta {doc['verb']}", msg, {"store": first}), *findings])
+    _clear_journals(doc, tr)
+    tr.act = {**(tr.act or {}), "status": "done"}
+    tr._write()
+    return ran
+
+
+def _act_trash(doc: dict[str, Any]) -> "trash.Trash":
+    act = doc["act"]
+    root, op = Path(act["trash_root"]), act["op_id"]
+    if (root / op / trash.MANIFEST).is_file():
+        return trash.Trash.load(root, op)
+    tr = trash.Trash(root, doc.get("verb") or "?", doc.get("argv") or [], stores=[Path(s) for s in act["stores"]])
+    tr.op_id, tr.dir = op, root / op
+    tr.act = {"status": "acting", "steps": act["steps"], "home": act.get("home")}
+    return tr
+
+
+def resume_act(doc: dict[str, Any], report: Report, where: str) -> None:
+    """Finish an interrupted or failed act from its journal (MRC-47). Takes the lock of every
+    store it touches (re-entrant for the caller's)."""
+    act = doc["act"]
+    with ExitStack() as locks:
+        for c in sorted(set(act.get("stores") or [])):
+            if Path(c).is_dir():
+                locks.enter_context(store_lock(Path(c)))
+        tr = _act_trash(doc)
+        try:
+            ran = _run_steps(doc, tr, report, resumed=True)
+        except Stop as stop:
+            raise Stop([Finding(WtaCase.OP_INTERRUPTED, where, f"could not finish the interrupted `wta "
+                                f"{' '.join(doc.get('argv') or [])}`; it stays journaled: fix what the step names and "
+                                f"re-run, or `wta journal --store {where} --abandon` to roll it back"),
+                        *stop.findings])
+    report.add(WtaCase.OP_INTERRUPTED, where, f"finished the interrupted `wta {' '.join(doc.get('argv') or [])}` "
+               f"first: {ran} remaining step(s) of {len(act['steps'])} (trash {tr.op_id})")
+
+
+def abandon_act(doc: dict[str, Any]) -> list[str]:
+    """Roll an act's completed steps back from its trash entry, then drop its journals."""
+    act = doc["act"]
+    with ExitStack() as locks:
+        for c in sorted(set(act.get("stores") or [])):
+            if Path(c).is_dir():
+                locks.enter_context(store_lock(Path(c)))
+        root, op = Path(act["trash_root"]), act["op_id"]
+        restored: list[str] = []
+        if (root / op / trash.MANIFEST).is_file():
+            d, entry = trash._find(root, op)
+            restored = trash.restore_entry(d, entry, op, store_lock)
+        tr = trash.Trash(root, doc.get("verb") or "?", [])
+        tr.op_id, tr.dir = op, root / op
+        _clear_journals(doc, tr)
+    return restored
 
 
 def _busy(store: Store, label: str = "") -> None:
@@ -285,7 +556,9 @@ def _step(args: list[str], cwd: Path | str | None, what: str, rollback=None) -> 
     if r.code != 0:
         if rollback is not None:
             rollback()
-        raise refuse(WtaCase.OP_STEP_FAILED, what, f"`{' '.join(r.argv)}` exited {r.code}: {r.err.strip()[:400]}")
+        stop = refuse(WtaCase.OP_STEP_FAILED, what, f"`{' '.join(r.argv)}` exited {r.code}: {r.err.strip()[:400]}")
+        stop.rolled_back = True  # nothing of this step stays (git failed it; rollback undid the rest)
+        raise stop
     return r
 
 
@@ -646,7 +919,7 @@ def _trash_root(args: Any, st: Store, victims: list[Path] | None = None) -> Path
     given = getattr(args, "trash_root", None)
     if given:
         return Path(os.path.abspath(given))
-    root = trash.root_for(st.common, st.bare)
+    root = trash.root_for(st.common, st.bare, st.managed)
     for v in victims or []:
         v = norm(v)
         if root == v or root.is_relative_to(v):
@@ -664,25 +937,61 @@ def do_remove(args: Any, report: Report, *, release: bool = False) -> None:
         _remove_locked(args, report, manifest, release)
 
 
+def _regenerable(manifest: Manifest, top: Path | None) -> dict[str, str]:
+    """The manifest's files under ``top`` whose bytes still match: kept with the trashed
+    directory so the trash judge does not count them as work (MRC-47)."""
+    if top is None or not manifest.files:
+        return {}
+    t = norm(top)
+    out = {}
+    for path, want in manifest.files.items():
+        p = Path(path)
+        if p.is_relative_to(t) and digest(p) == want:
+            out[str(p.relative_to(t))] = want
+    return out
+
+
+def _held_elsewhere(st: Store, refs: list[str], mine: list[Registration]) -> list[Finding]:
+    """MRC-47 (R2C-E1): a namespace branch the act drops that a worktree it does NOT remove has
+    checked out. Dropping it would leave that worktree on an unborn branch."""
+    out = []
+    for n in refs:
+        for r in st.registrations:
+            if r.branch == n and r not in mine:
+                out.append(Finding(WtaCase.WT_BRANCH_CHECKED_OUT, r.label, f"{n} would be dropped, but the worktree "
+                                   f"at {r.label} has it checked out", st.remedy_fill(r.label)))
+    return out
+
+
 def _remove_locked(args: Any, report: Report, manifest: Manifest, release: bool) -> None:
     st, reg, hid = resolve(args)
     label = reg.label if reg else (hid or "")
     finish_interrupted(st, report, args.replay)
+    # MRC-47 (R2C-E3): the print is taken BEFORE the load it guards, so a commit made between
+    # the two is in the load (judged) or changes the print (refused); never only in the print.
+    pre = load(st.common)
+    pre_reg = (pre.registration_id(reg.id) if not reg.main else next((r for r in pre.registrations if r.main), None)) \
+        if reg is not None else None
+    trees = [pre_reg.path] if (pre_reg is not None and pre_reg.exists and pre_reg.path) else []
+    fp = fingerprint.judged([st.common], trees)
     st = load(st.common)
     if reg is not None:
         reg = st.registration_id(reg.id) if not reg.main else next(r for r in st.registrations if r.main)
+        if reg is None or (pre_reg is not None and (reg.path, reg.exists) != (pre_reg.path, pre_reg.exists)):
+            raise refuse(WtaCase.CHANGED_DURING_OP, label, "the registration changed while the engine printed it",
+                         store=str(st.common), checkout=label)
     _busy(st, label)
     verb = "release" if release else "remove"
     if reg is not None and reg.main:
         # MRC-45: judged under a print, moved (whole) into the trash.
-        fp = fingerprint.judged([st.common], [reg.path] if reg.path else [])
         findings = _whole_repo_plan(st, reg, manifest)
-        tr = trash.Trash(_trash_root(args, st, [reg.path]), verb, args.argv)
+        tr = trash.Trash(_trash_root(args, st, [reg.path]), verb, args.argv, stores=[st.common])
         findings += tr.check([reg.path])
         _stop_if_refused(findings)
         fingerprint.still(fp, reg.label, st.remedy_fill(reg.label))
-        with journal(st, verb, args.argv):
-            tr.move_dir(_remove_repo_paths(st, reg), "repository")
+        act = Act(verb, args.argv, tr, [st.common])
+        act.dir(_remove_repo_paths(st, reg), "repository", regenerable=_regenerable(manifest, reg.path))
+        act.run()
         report.findings += findings
         report.result = {"removed_repository": str(reg.path), "store_removed": True, "trash": tr.summary()}
         return
@@ -691,8 +1000,6 @@ def _remove_locked(args: Any, report: Report, manifest: Manifest, release: bool)
     if reg is None and not (release and (ns or rec is not None)):
         raise refuse(WtaCase.NOT_INSTALLED, hid or "?", "no checkout for this home; " + _known(st),
                      store=str(st.common))
-    # MRC-45 (R2B-E2): what this verb judges, printed before it is judged.
-    fp = fingerprint.judged([st.common], [reg.path] if (reg is not None and reg.exists and reg.path) else [])
     findings: list[Finding] = []
     dropped: set[str] = set()
     doomed: list[Path] = []
@@ -705,6 +1012,7 @@ def _remove_locked(args: Any, report: Report, manifest: Manifest, release: bool)
             report.add(WtaCase.WT_RELATIVE_GITDIR, reg.label, "links are relative; resolved against their files")
         if (reg.admin / "config.worktree").exists():
             report.add(WtaCase.WT_PER_WORKTREE_CONFIG, reg.label, (reg.admin / "config.worktree").read_text()[:300])
+    findings += _held_elsewhere(st, ns, [reg] if reg is not None else [])
     dropped |= {f"ref:{n}" for n in ns}
     remove_store = False
     if release:
@@ -719,33 +1027,31 @@ def _remove_locked(args: Any, report: Report, manifest: Manifest, release: bool)
     findings += commit_losses(st, dropped, label=label, doomed=doomed)
     victims = ([reg.path] if (reg is not None and reg.exists and reg.path) else []) \
         + ([reg.admin] if reg is not None and reg.admin.is_dir() else []) + ([st.common] if remove_store else [])
-    tr = trash.Trash(_trash_root(args, st, victims), verb, args.argv)
+    tr = trash.Trash(_trash_root(args, st, victims), verb, args.argv, stores=[st.common])
     findings += tr.check(victims)
     _stop_if_refused(findings)
     fingerprint.still(fp, label, st.remedy_fill(label))
-    with journal(st, verb, args.argv):
-        if not remove_store:
-            for n in ns:
-                tr.move_ref(st.common, n, st.refs[n])
-        if reg is not None:
-            if reg.exists and reg.path is not None:
-                tr.move_dir(reg.path, "checkout")
-            if reg.admin.is_dir():
-                tr.move_dir(reg.admin, "registration")
-        if release and hid and not remove_store:  # a removed store keeps its records, in the trash
-            rf = st.wta_dir / "homes" / f"{hid}.json"
-            if rf.exists():
-                tr.keep_file(rf, None)
-            drop_record(st, hid)
-        elif reg is not None and not remove_store:
-            rec = st.record_for(reg)
-            if rec is not None and rec.data is not None:
-                data = {**{k: v for k, v in rec.data.items() if k not in ("schema", "home_id")}, "checkout": None}
-                tr.rewrite_file(rec.file, lambda: write_record(st, rec.home_id, data))
+    act = Act(verb, args.argv, tr, [st.common])
+    if not remove_store:
+        for n in ns:
+            act.ref(st.common, n, st.refs[n])
+    if reg is not None:
+        if reg.exists and reg.path is not None:
+            act.dir(reg.path, "checkout", regenerable=_regenerable(manifest, reg.path))
+        if reg.admin.is_dir():
+            act.dir(reg.admin, "registration", store=st.common)
+    if release and hid and not remove_store:  # a removed store keeps its records, in the trash
+        act.drop_record(st.common, hid)
+    elif reg is not None and not remove_store:
+        rec = st.record_for(reg)
+        if rec is not None and rec.data is not None:
+            act.record(st.common, rec.home_id,
+                       {**{k: v for k, v in rec.data.items() if k not in ("schema", "home_id")}, "checkout": None})
+    if remove_store:
+        act.dir(st.common, "store")
+    act.run()
     report.findings += findings
     _siblings_kept(st, report, dropped)
-    if remove_store:
-        tr.move_dir(st.common, "store")
     report.result = {"store": str(st.common), "home_id": hid, "removed_checkout": reg.label if reg else None,
                      "deleted_refs": ns, "store_removed": remove_store, "trash": tr.summary()}
 
@@ -765,13 +1071,13 @@ def do_prune(args: Any, report: Report) -> None:
     with store_lock(common):
         st = load(common)
         finish_interrupted(st, report, args.replay)
+        gone_named = [norm(g) for g in (args.gone or [])]
+        # MRC-45 (R2B-E2): a directory named gone that comes back, or any ref, between the
+        # judgement and the act refuses. MRC-47 (R2C-E3): printed BEFORE the load it guards.
+        fp = fingerprint.judged([st.common], gone_named)
         st = load(st.common)
         _busy(st)
         stale = st.stale()
-        gone_named = [norm(g) for g in (args.gone or [])]
-        # MRC-45 (R2B-E2): a directory named gone that comes back, or any ref, between the
-        # judgement and the act refuses.
-        fp = fingerprint.judged([st.common], gone_named)
         targets: list[Registration] = []
         findings: list[Finding] = []
         for g in gone_named:
@@ -795,19 +1101,19 @@ def do_prune(args: Any, report: Report) -> None:
         _stop_if_refused(findings)
         dropped = {r.owner for r in targets}
         findings += commit_losses(st, dropped, doomed=[r.path for r in targets if r.path is not None])
-        tr = trash.Trash(_trash_root(args, st), "prune", args.argv)
+        tr = trash.Trash(_trash_root(args, st), "prune", args.argv, stores=[st.common])
         findings += tr.check([r.admin for r in targets])
         _stop_if_refused(findings)
         if targets:
             fingerprint.still(fp, str(st.common), st.remedy_fill())
-            with journal(st, "prune", args.argv):
-                for r in targets:
-                    tr.move_dir(r.admin, "registration")
-                    rec = st.record_for(r)
-                    if rec is not None and rec.data is not None:
-                        data = {**{k: v for k, v in rec.data.items() if k not in ("schema", "home_id")},
-                                "checkout": None}
-                        tr.rewrite_file(rec.file, lambda: write_record(st, rec.home_id, data))
+            act = Act("prune", args.argv, tr, [st.common])
+            for r in targets:
+                act.dir(r.admin, "registration", store=st.common)
+                rec = st.record_for(r)
+                if rec is not None and rec.data is not None:
+                    act.record(st.common, rec.home_id, {**{k: v for k, v in rec.data.items()
+                                                          if k not in ("schema", "home_id")}, "checkout": None})
+            act.run()
         report.findings += findings
         _siblings_kept(st, report, dropped)
     report.result = {"store": str(st.common), "pruned": [r.label for r in targets],
@@ -962,9 +1268,15 @@ def _looks_bare(d: Path) -> bool:
     return (d / "HEAD").is_file() and (d / "objects").is_dir() and (d / "refs").is_dir()
 
 
-def _walk_home(home: Path, manifest: Manifest) -> tuple[list[Path], list[Path], list[str], list[str]]:
+#: the home's shared cache: not walked by `close-out --check --fast` (MRC-47, DEF-MRC46-003)
+CACHE_DIR = "cache"
+
+
+def _walk_home(home: Path, manifest: Manifest, *, skip_cache: bool = False
+               ) -> tuple[list[Path], list[Path], list[str], list[str]]:
     """Every git checkout (a directory holding ``.git``, file or directory), every bare
-    repository, and the operator's and edited files of a home."""
+    repository, and the operator's and edited files of a home. ``skip_cache``: the home's
+    ``cache/`` is not walked (--fast)."""
     checkouts: list[Path] = []
     bare: list[Path] = []
     operator: list[str] = []
@@ -975,6 +1287,10 @@ def _walk_home(home: Path, manifest: Manifest) -> tuple[list[Path], list[Path], 
 
     for dirpath, dirnames, filenames in os.walk(home, onerror=onerror):
         d = Path(dirpath)
+        if d == home:
+            if skip_cache:
+                dirnames[:] = [x for x in dirnames if x != CACHE_DIR]
+            filenames = [f for f in filenames if f != trash.HOME_JOURNAL]
         if ".git" in dirnames or ".git" in filenames:
             checkouts.append(d)
             dirnames[:] = []
@@ -1026,17 +1342,48 @@ def do_close_out(args: Any, report: Report) -> None:
     before the judgement and compared immediately before the act (R2B-E2); every directory and
     ref goes to the trash; ``--offline`` (with --check) asks no remote and fetches nothing."""
     home = Path(args.home)
+    fast = bool(getattr(args, "fast", False))
     if args.offline and not args.check:
         raise refuse(WtaCase.USAGE_INVALID, "--offline", "--offline decides only: use it with --check",
                      home=args.home)
+    if fast and not args.check:
+        raise refuse(WtaCase.USAGE_INVALID, "--fast", "--fast decides only (it skips the cache): use it with --check",
+                     home=args.home)
+    if fast:
+        args.offline = True  # MRC-47: --fast implies --offline
     if not home.is_dir():
         raise refuse(WtaCase.NOT_INSTALLED, args.home, "no home directory at this path", home=args.home)
     home = norm(home)
     manifest = Manifest.load(args.manifest)
     findings: list[Finding] = []
+    marker = home / trash.HOME_JOURNAL
+    if marker.is_file():
+        # MRC-47: a close-out of this home stopped part way (its journal is in the home).
+        try:
+            doc = json.loads(marker.read_text())
+            if not isinstance(doc.get("act"), dict):
+                raise ValueError("no act")
+        except (OSError, ValueError, AttributeError) as exc:
+            raise refuse(WtaCase.REC_UNREADABLE, str(marker), f"the home's close-out journal cannot be read: {exc}",
+                         home=str(home))
+        if args.check:
+            report.add(WtaCase.OP_INTERRUPTED, str(home), f"a close-out of this home stopped part way "
+                       f"(`wta {' '.join(doc.get('argv') or [])}`); the next close-out finishes it, or "
+                       f"`wta journal --store {(doc['act'].get('stores') or ['<store>'])[0]} --abandon` rolls it back",
+                       home=str(home))
+            report.result = {"home": str(home), "verdict": "interrupted", "removed": False, "offline": bool(args.offline),
+                             "fast": fast, "journal": doc}
+            return
+        resume_act(doc, report, str(home))
+        report.result = {"home": str(home), "verdict": "safe", "removed": not home.exists(), "resumed": True,
+                         "trash": {"op_id": doc["act"]["op_id"], "root": doc["act"]["trash_root"]}}
+        return
     # Which store each checkout and bare store belongs to: found without loading any store.
-    checkouts, bare, _, _ = _walk_home(home, manifest)
-    located, bare_commons = _locate_all(checkouts, bare, [])
+    # Under --check nothing is locked, so a second walk proves nothing: walk and locate once.
+    first = _walk_home(home, manifest, skip_cache=fast)
+    checkouts, bare = first[0], first[1]
+    check_findings: list[Finding] = []
+    located, bare_commons = _locate_all(checkouts, bare, check_findings if args.check else [])
     commons = sorted({str(cm) for _, cm in located} | {str(cm) for cm in bare_commons})
     with ExitStack() as locks:
         fp = None
@@ -1044,16 +1391,22 @@ def do_close_out(args: Any, report: Report) -> None:
             for cm in commons:
                 locks.enter_context(store_lock(Path(cm)))
             fp = fingerprint.judged([Path(cm) for cm in commons], [home])
-        checkouts2, bare2, operator, edited = _walk_home(home, manifest)
+        checkouts2, bare2, operator, edited = first if args.check else _walk_home(home, manifest, skip_cache=fast)
         if (checkouts2, bare2) != (checkouts, bare):
             raise refuse(WtaCase.CHANGED_DURING_OP, str(home), "the home's git directories changed while the engine "
                          "took its locks: " + _few(sorted({str(x) for x in set(checkouts) ^ set(checkouts2)}
                                                          | {str(x) for x in set(bare) ^ set(bare2)})), home=str(home))
+        if fast and (home / CACHE_DIR).exists():
+            findings.append(Finding(WtaCase.CACHE_NOT_JUDGED, str(home / CACHE_DIR), "--fast: the home's shared cache "
+                                    "was not walked; no checkout or file in it was judged", {"home": str(home)}))
         if operator:
             findings.append(Finding(WtaCase.HOME_OPERATOR_FILE, str(home), _few(operator), {"home": str(home)}))
         if edited:
             findings.append(Finding(WtaCase.HOME_TREE_EDITED, str(home), _few(edited), {"home": str(home)}))
-        located, bare_commons = _locate_all(checkouts2, bare2, findings)
+        if args.check:
+            findings += check_findings
+        else:
+            located, bare_commons = _locate_all(checkouts2, bare2, findings)
         if not args.check and sorted({str(cm) for _, cm in located} | {str(cm) for cm in bare_commons}) != commons:
             raise refuse(WtaCase.CHANGED_DURING_OP, str(home), "a checkout in the home now belongs to another store",
                          home=str(home))
@@ -1089,7 +1442,7 @@ def _close_out_trash_root(args: Any, home: Path, stores: dict[str, Store]) -> Pa
     for key in sorted(stores):
         st = stores[key]
         if not st.common.is_relative_to(home):
-            root = trash.root_for(st.common, st.bare)
+            root = trash.root_for(st.common, st.bare, st.managed)
             if not (root == home or root.is_relative_to(home)):
                 return root
     return home.parent / ".wta-trash"
@@ -1102,6 +1455,19 @@ def _close_out_locked(args: Any, report: Report, home: Path, manifest: Manifest,
     # Group every checkout and store in the home by the store it belongs to.
     stores: dict[str, Store] = {}
     regs: dict[str, list[Registration]] = {}
+    if args.check:
+        # Read-only: load every store at once (MRC-47, --fast). A store that cannot be loaded
+        # refuses below, in order, as before.
+        from concurrent.futures import ThreadPoolExecutor
+        uniq = sorted({str(cm) for _, cm in located} | {str(cm) for cm in bare_commons})
+        if len(uniq) > 1:
+            def _try(cm: str) -> tuple[str, Store | None]:
+                try:
+                    return cm, load(Path(cm))
+                except Stop:
+                    return cm, None
+            with ThreadPoolExecutor(max_workers=min(8, len(uniq))) as pool:
+                stores.update({cm: st for cm, st in pool.map(_try, uniq) if st is not None})
     for c, common in located:
         st = stores.get(str(common)) or load(common)
         stores[str(common)] = st
@@ -1115,10 +1481,25 @@ def _close_out_locked(args: Any, report: Report, home: Path, manifest: Manifest,
         stores[str(st.common)] = st
         regs.setdefault(str(st.common), [])
     plan: list[dict[str, Any]] = []
-    for key, st in stores.items():
+    for key, st in list(stores.items()):
+        if not args.check and _journal_path(st).exists():
+            # An interrupted operation on this store is finished first (MRC-47: close-out did not).
+            finish_interrupted(st, report, args.replay)
+            st = stores[key] = load(st.common)
+            mine_ids = {r.id for r in regs.get(key, [])}
+            regs[key] = [r for r in st.registrations if r.id in mine_ids]
+        elif args.check and _journal_path(st).exists():
+            pj = pending_journal(st)
+            report.add(WtaCase.OP_INTERRUPTED, str(st.common), f"an interrupted `{(pj or {}).get('op') or 'wta'}` is "
+                       "journaled in this store; the next mutating verb finishes it first", store=str(st.common))
+
+    def judge(key: str, st: Store) -> tuple[list[Finding], dict[str, Any] | None]:
+        """One store's judgement: read-only (git queries and file reads), so --check runs the
+        stores in parallel (MRC-47, --fast)."""
+        out: list[Finding] = []
         if st.locks:
-            findings += [Finding(WtaCase.STORE_BUSY, lk, "a git lock file is present", st.remedy_fill()) for lk in st.locks]
-            continue
+            return [Finding(WtaCase.STORE_BUSY, lk, "a git lock file is present", st.remedy_fill())
+                    for lk in st.locks], None
         inside = st.common.is_relative_to(home)
         mine = regs.get(key, [])
         homes_here = [h for h, rec in st.records.items() if rec.data is not None and rec.checkout is not None
@@ -1126,26 +1507,26 @@ def _close_out_locked(args: Any, report: Report, home: Path, manifest: Manifest,
         homes_here += [h for h in ([args.home_id] if args.home_id else []) if h not in homes_here]
         bad_recs = [rec for rec in st.records.values() if rec.data is None]
         if bad_recs and (inside or not homes_here):
-            findings += [Finding(WtaCase.REC_UNREADABLE, str(r.file), r.error, {"store": str(st.common)}) for r in bad_recs]
+            out += [Finding(WtaCase.REC_UNREADABLE, str(r.file), r.error, {"store": str(st.common)}) for r in bad_recs]
         for r in mine:
-            findings += registration_custody(st, r)
+            out += registration_custody(st, r)
             if r.exists and r.path is not None:
-                findings += checkout_custody(r.path, manifest, store_label=str(st.common))
+                out += checkout_custody(r.path, manifest, store_label=str(st.common))
         if inside:
             outside = [r for r in st.registrations if r.path is None or not norm(r.path).is_relative_to(home)]
             if outside:
-                findings.append(Finding(WtaCase.STORE_HAS_DEPENDENTS, str(st.common),
-                                        "worktrees outside the home: " + ", ".join(r.label for r in outside),
-                                        st.remedy_fill()))
+                out.append(Finding(WtaCase.STORE_HAS_DEPENDENTS, str(st.common),
+                                   "worktrees outside the home: " + ", ".join(r.label for r in outside),
+                                   st.remedy_fill()))
             for r in st.registrations:
                 if not r.exists and r not in outside:
-                    findings.append(Finding(WtaCase.WT_MISSING, r.label, f"HEAD {r.head or 'unreadable'}",
-                                            st.remedy_fill(r.label)))
-            findings += commit_losses(st, {"(all)"}, doomed=[home], offline=offline)
-            plan.append({"store": str(st.common), "action": "delete with the home"})
-            continue
+                    out.append(Finding(WtaCase.WT_MISSING, r.label, f"HEAD {r.head or 'unreadable'}",
+                                       st.remedy_fill(r.label)))
+            out += commit_losses(st, {"(all)"}, doomed=[home], offline=offline)
+            return out, {"store": str(st.common), "action": "delete with the home"}
         dropped = {r.owner for r in mine}
         ns = sorted({n for h in homes_here for n in st.namespace_refs(h)})
+        out += _held_elsewhere(st, ns, mine)
         dropped |= {f"ref:{n}" for n in ns}
         users = ([r for r in st.registrations if r not in mine and not r.main]
                  or [h for h in st.records if h not in homes_here]
@@ -1153,46 +1534,69 @@ def _close_out_locked(args: Any, report: Report, home: Path, manifest: Manifest,
         remove_store = st.managed and st.bare and not users
         if remove_store:
             dropped = {"(all)"}
-        findings += commit_losses(st, dropped, doomed=[home] + ([st.common] if remove_store else []), offline=offline)
-        plan.append({"store": str(st.common), "registrations": [r.label for r in mine], "refs": ns,
-                     "homes": homes_here, "remove_store": remove_store, "_st": st, "_regs": mine})
-    tr = trash.Trash(_close_out_trash_root(args, home, stores), "close-out", args.argv)
-    if not args.check:
-        victims = [home]
-        for p in plan:
-            if p.get("_st") is not None:
-                victims += [r.admin for r in p["_regs"] if r.admin.is_dir()]
-                if p["remove_store"]:
-                    victims.append(p["_st"].common)
-        findings += tr.check(victims)
+        out += commit_losses(st, dropped, doomed=[home] + ([st.common] if remove_store else []), offline=offline)
+        return out, {"store": str(st.common), "registrations": [r.label for r in mine], "refs": ns,
+                     "homes": homes_here, "remove_store": remove_store, "_st": st, "_regs": mine}
+
+    def judged_or_stop(key: str, st: Store) -> tuple[list[Finding], dict[str, Any] | None]:
+        try:
+            return judge(key, st)
+        except Stop as stop:
+            return stop.findings, None
+
+    items = list(stores.items())
+    if args.check and len(items) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(8, len(items))) as pool:
+            results = list(pool.map(lambda kv: judged_or_stop(*kv), items))
+        for out, entry in results:
+            findings += out
+            if entry is not None:
+                plan.append(entry)
+    else:
+        for key, st in items:
+            out, entry = judge(key, st)
+            findings += out
+            if entry is not None:
+                plan.append(entry)
+    outside = [Path(p["store"]) for p in plan if p.get("_st") is not None]
+    tr = trash.Trash(_close_out_trash_root(args, home, stores), "close-out", args.argv, stores=outside)
+    # MRC-47 (R2C-E2b): the act's preconditions are checked under --check too, so --check never
+    # says safe for an act that would fail half way.
+    victims = [home]
+    for p in plan:
+        if p.get("_st") is not None:
+            victims += [r.admin for r in p["_regs"] if r.admin.is_dir()]
+            if p["remove_store"]:
+                victims.append(p["_st"].common)
+    findings += tr.check(victims)
     _stop_if_refused(findings)
     report.findings += findings
     public = [{k: v for k, v in p.items() if not k.startswith("_")} for p in plan]
     if args.check:
-        report.result = {"home": str(home), "verdict": "safe", "removed": False, "plan": public, "offline": offline}
+        report.result = {"home": str(home), "verdict": "safe", "removed": False, "plan": public, "offline": offline,
+                         "fast": bool(getattr(args, "fast", False))}
         return
     if fp is not None:
         fingerprint.still(fp, str(home), {"home": str(home)})
+    act = Act("close-out", args.argv, tr, outside, home=home)
     for p in plan:
         st = p.get("_st")
         if st is None:
             continue
-        with journal(st, "close-out", args.argv):
-            if not p["remove_store"]:
-                for n in p["refs"]:
-                    tr.move_ref(st.common, n, st.refs[n])
-            for r in p["_regs"]:
-                if r.admin.is_dir():
-                    tr.move_dir(r.admin, "registration")
-            if not p["remove_store"]:
-                for h in p["homes"]:
-                    rf = st.wta_dir / "homes" / f"{h}.json"
-                    if rf.exists():
-                        tr.keep_file(rf, None)
-                    drop_record(st, h)
+        if not p["remove_store"]:
+            for n in p["refs"]:
+                act.ref(st.common, n, st.refs[n])
+        for r in p["_regs"]:
+            if r.admin.is_dir():
+                act.dir(r.admin, "registration", store=st.common)
+        if not p["remove_store"]:
+            for h in p["homes"]:
+                act.drop_record(st.common, h)
         if p["remove_store"]:
-            tr.move_dir(st.common, "store")
-    tr.move_dir(home, "home")
+            act.dir(st.common, "store")
+    act.dir(home, "home", regenerable=_regenerable(manifest, home))
+    act.run()
     report.result = {"home": str(home), "verdict": "safe", "removed": True, "plan": public, "trash": tr.summary()}
 
 

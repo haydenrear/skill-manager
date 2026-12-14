@@ -49,7 +49,7 @@
 (* changes it. Between them other engine runs and user steps may          *)
 (* interleave (pend names the release in flight).                         *)
 (*                                                                         *)
-(* Fourteen design switches. The first value is the engine; the second is    *)
+(* Fifteen design switches.  The first value is the engine; the second is    *)
 (* the design that shipped and lost work (MAN3, see                        *)
 (* results/epic-monorepo-cache/manual-acceptance-3/; for BranchScope,      *)
 (* MRC-28's results/epic-monorepo-cache/baseline/wta-pbt/; for the last    *)
@@ -85,12 +85,16 @@
 (*                                    the store names (5066c2e0)          *)
 (*   GitlinkJudged YES     | NO       R2B-E3 close-out never judges a repo *)
 (*                                    nested at a gitlink path (5066c2e0)  *)
+(*   FailedStepJournaled YES | NO     R2C-E2/E5 a release step that fails *)
+(*                                    part-way leaves its earlier steps    *)
+(*                                    done and no journal (4ae9b7ba)       *)
 (*   AdoptReplaces CHECKED | BLIND    E3 adopting a clone at a registered  *)
 (*                                    path drops that registration's HEAD  *)
 (*                                    and HEAD reflog unjudged             *)
 (*                                                                         *)
 (* Since MRC-45 (#549, 6c4b187f) the merged engine takes the first     *)
-(* value of every switch (MRC-42, #545, took all but ActRejudges,      *)
+(* value of every switch but FailedStepJournaled, which MRC-47 owes    *)
+(* (MRC-42, #545, took all but ActRejudges,                            *)
 (* RemoteTrust and GitlinkJudged); the second value stays as the       *)
 (* regression it must not regain.                                      *)
 (*                                                                         *)
@@ -121,6 +125,7 @@ CONSTANTS
   ActRejudges,    \* "YES"     | "NO"
   RemoteTrust,    \* "OUTSIDE" | "ANY"
   GitlinkJudged,  \* "YES"     | "NO"
+  FailedStepJournaled, \* "YES" | "NO"
   TrackOp         \* BOOLEAN: record the operation's name in `last` (probes
                   \* only; FALSE keeps it out of the state space)
 
@@ -138,6 +143,7 @@ ASSUME AdoptReplaces \in {"CHECKED", "BLIND"}
 ASSUME ActRejudges \in {"YES", "NO"}
 ASSUME RemoteTrust \in {"OUTSIDE", "ANY"}
 ASSUME GitlinkJudged \in {"YES", "NO"}
+ASSUME FailedStepJournaled \in {"YES", "NO"}
 ASSUME TrackOp \in BOOLEAN
 ASSUME MaxCommit \in Nat /\ MaxCommit >= 2
 ASSUME UserBudget \in Nat
@@ -180,7 +186,8 @@ CatalogCases ==
            "WTA-STORE-BUSY",                \* (error) another engine run holds the store lock (E2)
            "WTA-WORK-NESTED-REPO",          \* a repo nested in a checkout (R2B-E3 gitlink)
            "WTA-WT-UNACCOUNTED",            \* a git dir in the home nothing registers (E1, MRC-42)
-           "WTA-CHANGED-DURING-OP" }        \* the act's re-judgement differs from the read (R2B-E2, MRC-45)
+           "WTA-CHANGED-DURING-OP",         \* the act's re-judgement differs from the read (R2B-E2, MRC-45)
+           "WTA-OP-STEP-FAILED" }           \* a step failed; earlier steps rolled back (R2C-E2/E5)
 \* Not modelled: WTA-TRASH-CROSS-DEVICE and WTA-TRASH-RESTORE-BLOCKED (MRC-45).
 \* The model has no trash; NoSilentLoss demands no loss at all, which is
 \* stronger than "recoverable from the trash", so the trash only adds margin.
@@ -653,6 +660,27 @@ WtaReleaseActInterrupted(h) ==
      ELSE /\ ~pend.keep
           /\ Goto(WithSiblingPrune(InStore(ReleaseStep1(h))), h, "", "release-act")
 
+\* The same act, failing part-way (step-2c review R2C-E2, E2b, E5): step 1
+\* has moved h's namespace refs out (to the trash, which the model does not
+\* keep) when the next sub-step -- moving the checkout -- fails (EXDEV, a
+\* read-only parent). FailedStepJournaled = "YES" (MRC-47): the engine
+\* journals the act before its first step and the failure rolls the
+\* completed steps back, so nothing changed (WTA-OP-STEP-FAILED's effect).
+\* "NO" (4ae9b7ba, ops.py:163-166 journal() treats any Stop as rolled
+\* back): the refs stay gone, the checkout stays registered and recorded on
+\* a branch that no longer exists, and no journal names it.
+WtaReleaseActFails(h) ==
+  LET x == hs[h]
+      P == [hs EXCEPT ![h] = [x EXCEPT !.ref = [r \in Refs |-> NoCommit], !.rlog = {}]]
+  IN /\ pend.home = h /\ Idle /\ store /\ ReleaseRefusal(x) = ""
+     /\ pend' = NoPend
+     /\ IF FailedStepJournaled = "YES"
+        THEN Refuse("WTA-OP-STEP-FAILED", "release-act")
+        ELSE /\ hs' = P
+             /\ last' = Outcome("refused", "WTA-OP-STEP-FAILED", NoLoss, "release-act")
+             /\ UNCHANGED <<store, fix, stash, journal, remote, tracking, selfrem, parent,
+                            next, budget>>
+
 \* E2, READ_AND_ACT: any engine run while a release holds the lock stops
 \* with STORE-BUSY and changes nothing.
 WtaBusy ==
@@ -897,6 +925,7 @@ EngineNext ==
        \/ WtaAdoptClone(h)
        \/ WtaSyncPlain(h) \/ WtaSyncPin(h) \/ WtaPublish(h)
        \/ WtaReleaseRead(h) \/ WtaReleaseAct(h) \/ WtaReleaseActInterrupted(h)
+       \/ WtaReleaseActFails(h)
        \/ WtaCloseOut(h)
   \/ WtaPruneAll
   \/ WtaResume
@@ -964,6 +993,16 @@ OperationsAreAtomic ==
     /\ store
     /\ hs[journal].rec = "none" /\ ~hs[journal].reg
     /\ \A r \in Refs : hs[journal].ref[r] = NoCommit
+
+\* @invariant -- OperationsAreAtomic, the failure half (R2C-E2/E5): a home
+\* the engine left registered and recorded on a branch it already dropped
+\* (no namespace ref, HEAD not detached) exists only while a journal names
+\* it. Without one no command can finish or undo the act.
+HalfReleased(x) ==
+  /\ x.reg /\ x.rec # "none" /\ x.detached = NoCommit
+  /\ \A r \in Refs : x.ref[r] = NoCommit
+NoUnjournaledPartialAct ==
+  \A h \in Homes : HalfReleased(hs[h]) => journal = h
 
 \* @property -- OperationsAreAtomic, the step half: with a journal pending,
 \* the next engine step is the resume, and it clears the journal.

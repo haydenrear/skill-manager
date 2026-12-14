@@ -306,9 +306,9 @@ def _adopt_worktree(args: Any, report: Report, d: Path) -> None:
                              store=str(st.common), checkout=str(d))
             moved_from = str(reg.path) if reg.path else None
             from wta.ops import relink
-            with journal(st, "adopt", args.argv):
+            with journal(st, "adopt", args.argv, undone_on_stop=True):
                 relink(admin, d, f"re-register the worktree at {d}")
-        with journal(st, "adopt", args.argv):
+        with journal(st, "adopt", args.argv, undone_on_stop=True):
             _finish_worktree(st, args, d, admin, report)
     report.result.update({"store": str(st.common), "home_id": args.home_id, "checkout": str(d),
                           "adopted_from": "worktree", "re_registered_from": moved_from})
@@ -443,7 +443,7 @@ def _adopt_clone(args: Any, report: Report, d: Path) -> None:
         if clash:
             raise refuse(WtaCase.WT_BRANCH_CHECKED_OUT, hid, f"home {hid} already has refs in this store: "
                          + ", ".join(clash[:5]), store=str(st.common), checkout=str(d))
-        with journal(st, "adopt", args.argv):
+        with journal(st, "adopt", args.argv, undone_on_stop=True):
             _carry_clone(st, c, d, args, report, heads, tags, others)
     report.add(WtaCase.ADOPT_FULL_CLONE, str(d), f"carried {len(heads)} branch(es), {len(tags)} tag(s) into "
                f"{st.common}", checkout=str(d), store=str(st.common))
@@ -700,7 +700,7 @@ def _existing_admin(st: Store, d: Path) -> Path | None:
 
 
 def _trash_admin(st: Store, admin: Path, undo: "_Undo | None" = None, argv: list[str] | None = None) -> None:
-    tr = trash.Trash(trash.root_for(st.common, st.bare), "adopt", argv or [])
+    tr = trash.Trash(trash.root_for(st.common, st.bare, st.managed), "adopt", argv or [], stores=[st.common])
     found = tr.check([admin])
     if found:
         raise Stop(found)
@@ -796,19 +796,30 @@ def _resume_swap(args: Any, report: Report, d: Path) -> None:
                      "aside; move it out of the way yourself, then re-run", checkout=str(d))
     admin = _gitfile_target(dotgit) if dotgit.is_file() else None
     if admin is not None and admin.is_dir() and git.run(["rev-parse", "--git-dir"], cwd=d).code == 0:
-        st = load(norm(admin.parent.parent))
-        with store_lock(st), journal(st, "adopt", args.argv):
-            old = load(aside)
-            missing = _unnamed(st, sorted({r.sha for r in old.roots}))
-            if missing:
-                raise refuse(WtaCase.OP_STEP_FAILED, str(d), f"{len(missing)} commit(s) of the old git dir are not "
-                             f"named in the store; it is left at {aside}", checkout=str(d))
-            _finish_worktree(st, args, d, admin, report)
-            kept = _keep_aside(st, d, args.home_id)
-        report.add(WtaCase.OP_INTERRUPTED, str(d), "finished an adopt that stopped mid-swap")
-        report.result.update({"store": str(st.common), "home_id": args.home_id, "checkout": str(d),
-                              "adopted_from": "full-clone", "kept_gitdir": str(kept) if kept else None})
+        common = norm(admin.parent.parent)
+        # MRC-47 (step-2c review): the store is read AFTER its lock is taken, as every verb does.
+        with store_lock(common):
+            st = load(common)
+            _resume_swap_finish(st, args, report, d, aside, admin)
         return
+    _resume_swap_undo(args, report, d, aside, dotgit, admin)
+
+
+def _resume_swap_finish(st: Store, args: Any, report: Report, d: Path, aside: Path, admin: Path) -> None:
+    with journal(st, "adopt", args.argv, undone_on_stop=True):
+        old = load(aside)
+        missing = _unnamed(st, sorted({r.sha for r in old.roots}))
+        if missing:
+            raise refuse(WtaCase.OP_STEP_FAILED, str(d), f"{len(missing)} commit(s) of the old git dir are not "
+                         f"named in the store; it is left at {aside}", checkout=str(d))
+        _finish_worktree(st, args, d, admin, report)
+        kept = _keep_aside(st, d, args.home_id)
+    report.add(WtaCase.OP_INTERRUPTED, str(d), "finished an adopt that stopped mid-swap")
+    report.result.update({"store": str(st.common), "home_id": args.home_id, "checkout": str(d),
+                          "adopted_from": "full-clone", "kept_gitdir": str(kept) if kept else None})
+
+
+def _resume_swap_undo(args: Any, report: Report, d: Path, aside: Path, dotgit: Path, admin: Path | None) -> None:
     # MRC-45 (R2B-E5): putting the clone's git dir back drops the registration the .git file
     # names. Nothing is dropped before the store's lock is held and the registration is judged
     # like any `remove` judges one.
@@ -824,7 +835,7 @@ def _resume_swap(args: Any, report: Report, d: Path) -> None:
                              checkout=str(d), store=str(st.common))
             findings = registration_custody(st, reg) + commit_losses(st, {reg.owner}, label=str(d), doomed=[admin])
             _stop_findings(findings)
-            with journal(st, "adopt", args.argv):
+            with journal(st, "adopt", args.argv, undone_on_stop=True):
                 _trash_admin(st, admin, argv=args.argv)
                 if dotgit.is_file():
                     dotgit.unlink()
@@ -903,7 +914,7 @@ def _adopt_copied(args: Any, report: Report, d: Path, orphan: str | None = None)
         if not (d / ".git").is_file():
             _judge_existing_registration(st, d)
         undo = _Undo()
-        with journal(st, "adopt", args.argv):
+        with journal(st, "adopt", args.argv, undone_on_stop=True):
             try:
                 if cur is None:
                     from wta.ops import _step

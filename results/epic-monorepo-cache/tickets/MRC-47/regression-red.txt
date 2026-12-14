@@ -1,0 +1,209 @@
+FFFFFFFFFFFFFFFFF.FFFFFFFFFFFFFFF                                        [100%]
+=================================== FAILURES ===================================
+E   AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: the partial act left no journal
+    assert (None)
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:181: AssertionError: the partial act left no journal
+E   AssertionError: {'wta': 1, 'verb': 'journal', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert ('ok' == 'ok'
+      
+        ok and False)
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:199: AssertionError: {'wta': 1, 'verb': 'journal', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: the partial act left no journal
+    assert (None)
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:218: AssertionError: the partial act left no journal
+E   AssertionError: {'wta': 1, 'verb': 'remove', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert ('ok' == 'refused'
+      
+      - refused
+      + ok or False)
+     +  where False = _held(PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e3_a_commi0/stores/repo.git'), 'da15030dcfca514b6fb8b7b502b1515fcc3ca381')
+     +    where PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e3_a_commi0/stores/repo.git') = <tests.test_engine.W object at 0x1097de140>.store
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:251: AssertionError: {'wta': 1, 'verb': 'remove', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert ('ok' == 'refused'
+      
+      - refused
+      + ok or False)
+     +  where False = _held(PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e3_a_commi1/stores/repo.git'), '6b6e6143bd3ccc48ae2d4e89e958eb014d7cf142')
+     +    where PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e3_a_commi1/stores/repo.git') = <tests.test_engine.W object at 0x10971ea50>.store
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:251: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: ssh://localhost//private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and0/x.git
+    assert [] == [PosixPath('/..._and0/x.git')]
+      
+      Right contains one more item: PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and0/x.git')
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:302: AssertionError: ssh://localhost//private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and0/x.git
+E   AssertionError: ssh://127.0.0.1//private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and1/x.git
+    assert [] == [PosixPath('/..._and1/x.git')]
+      
+      Right contains one more item: PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and1/x.git')
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:302: AssertionError: ssh://127.0.0.1//private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and1/x.git
+E   AssertionError: localhost:/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and2/x.git
+    assert [] == [PosixPath('/..._and2/x.git')]
+      
+      Right contains one more item: PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and2/x.git')
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:302: AssertionError: localhost:/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and2/x.git
+E   AssertionError: ssh://MacBook-Pro-3.local//private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and3/x.git
+    assert [] == [PosixPath('/..._and3/x.git')]
+      
+      Right contains one more item: PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and3/x.git')
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:302: AssertionError: ssh://MacBook-Pro-3.local//private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_ssh_and3/x.git
+E   AssertionError: assert ''
+     +  where '' = <function _self_confirming at 0x10970e7a0>(Store(common=PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regre..._regression_r2c_e4_receive0/homes/h1', 'home_id': 'h1', 'schema': 1}, error='')}, bad_logs={}, locks=[], trash_refs={
+     +    where <function _self_confirming at 0x10970e7a0> = custody._self_confirming
+     +    and   [PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4...lders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_regression_r2c_e4_receive0/stores/repo.git')] = <function excluded_paths at 0x10970e840>(
+     +      where <function excluded_paths at 0x10970e840> = custody.excluded_paths
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:315: AssertionError: assert ''
+E   AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'trash', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'trash', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'trash', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'trash', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: restore overwrote the current reflog
+    assert 'RE-CREATED BY HAND' in '608189857a77e8b94d6e79db7766cdd3285ca957 041d46e9eb4a82add7d824867128c942e7c1716b wta-test <wta@example.invalid> 1797203278 -0500\tcommit: work.txt\n'
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:399: AssertionError: restore overwrote the current reflog
+E   AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert 'ok' == 'refused'
+      
+      - refused
+      + ok
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_engine.py:107: AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+E   KeyError: 'bytes'
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:457: KeyError: 'bytes'
+E   AssertionError: {'wta': 1, 'verb': 'trash', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert '20261213T230806Z-release-29579-81d864' in []
+     +  where [] = _ops({'wta': 1, 'verb': 'trash', 'outcome': 'ok', 'exit_code': 0, ...})
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:470: AssertionError: {'wta': 1, 'verb': 'trash', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert ['20261213T23...29579-2e22bc'] == ['20261213T23...29579-142a61']
+      
+      Left contains one more item: '20261213T230807Z-remove-29579-2e22bc'
+      Use -v to get more diff
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:487: AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+    assert (not True)
+     +  where True = exists()
+     +    where exists = PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_prune_sweeps_a_stal0/stores/.repo.git.wta-creating-33594-abc123').exists
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:503: AssertionError: {'wta': 1, 'verb': 'prune', 'outcome': 'ok', 'exit_code': 0, ...}
+E   AssertionError: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/trash
+    assert False
+     +  where False = is_relative_to(PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/project.git'))
+     +    where is_relative_to = PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/trash').is_relative_to
+     +      where PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/trash') = Path('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/trash')
+     +    and   PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/project.git') = Path('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/project.g
+     +      where '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/project.git' = <function realpath at 0x104140220>(PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_u
+     +        where <function realpath at 0x104140220> = <module 'posixpath' (frozen)>.realpath
+     +          where <module 'posixpath' (frozen)> = os.path
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:515: AssertionError: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-254/test_trash_an_unmanaged_bare_s0/user/trash
+E   AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'refused', 'exit_code': 20, ...}
+    assert 'WTA-CACHE-NOT-JUDGED' in ['WTA-USAGE-INVALID']
+     +  where ['WTA-USAGE-INVALID'] = ids({'wta': 1, 'verb': 'close-out', 'outcome': 'refused', 'exit_code': 20, ...})
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:532: AssertionError: {'wta': 1, 'verb': 'close-out', 'outcome': 'refused', 'exit_code': 20, ...}
+E   KeyError: "no wta case 'WTA-TRASH-HOLDS-WORK'"
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/src/wta/cases.py:795: KeyError: "no wta case 'WTA-TRASH-HOLDS-WORK'"
+E   AttributeError: 'ClientCase' object has no attribute 'remedies'
+/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/wta/tests/test_regression_step2c.py:552: AttributeError: 'ClientCase' object has no attribute 'remedies'
+=========================== short test summary info ============================
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e1_close_out_refuses_a_namespace_branch_checked_out_outside_the_home
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e1_release_refuses_a_namespace_branch_another_worktree_has_checked_out
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e2_a_trash_root_inside_the_home_spelled_through_a_symlink_refuses
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e2b_check_is_unsafe_and_the_act_refuses_when_the_homes_parent_is_read_only
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e2_a_failed_home_move_keeps_the_journal_and_a_rerun_completes_the_act
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e2_a_failed_home_move_can_be_abandoned_which_rolls_the_act_back
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e5_a_failed_step_of_release_keeps_the_journal_and_resume_completes
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e3_a_commit_between_the_load_and_the_print_is_judged[remove]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e3_a_commit_between_the_load_and_the_print_is_judged[release]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_a_remote_with_a_transport_override_confirms_nothing[uploadpack]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_a_remote_with_a_transport_override_confirms_nothing[ssh-command]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_a_remote_with_a_transport_override_confirms_nothing[git-ssh-env]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_a_remote_with_a_transport_override_confirms_nothing[ext]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_ssh_and_file_urls_naming_this_host_are_local[ssh://localhost/{p}]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_ssh_and_file_urls_naming_this_host_are_local[ssh://127.0.0.1/{p}]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_ssh_and_file_urls_naming_this_host_are_local[localhost:{p}]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_ssh_and_file_urls_naming_this_host_are_local[ssh://{host}/{p}]
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e4_receivepack_and_vcs_overrides_are_untrusted
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e5_a_trash_root_under_a_symlink_to_another_device_refuses
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e6_restore_into_a_store_a_later_op_removed_refuses_and_fabricates_nothing
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_e6_restore_refuses_a_store_that_is_not_the_one_recorded
+FAILED wta/tests/test_regression_step2c.py::test_regression_r2c_restore_keeps_the_current_reflog_of_a_re_created_ref
+FAILED wta/tests/test_regression_step2c.py::test_trash_prune_refuses_an_entry_holding_the_only_copy_of_a_commit_and_force_drops_it
+FAILED wta/tests/test_regression_step2c.py::test_trash_prune_refuses_an_entry_whose_trashed_checkout_holds_a_file_nowhere_else
+FAILED wta/tests/test_regression_step2c.py::test_trash_list_shows_bytes_and_whether_each_entry_holds_unique_work
+FAILED wta/tests/test_regression_step2c.py::test_trash_one_index_per_store_lists_every_trash_root_an_operation_used
+FAILED wta/tests/test_regression_step2c.py::test_trash_prune_store_touches_only_that_stores_entries
+FAILED wta/tests/test_regression_step2c.py::test_trash_prune_sweeps_a_stale_creating_dir_whose_pid_is_gone
+FAILED wta/tests/test_regression_step2c.py::test_trash_an_unmanaged_bare_store_keeps_its_trash_under_its_own_git_dir
+FAILED wta/tests/test_regression_step2c.py::test_close_out_check_fast_skips_the_shared_cache_and_says_so
+FAILED wta/tests/test_regression_step2c.py::test_mrc47_cases_are_in_the_catalog
+FAILED wta/tests/test_regression_step2c.py::test_client_cases_carry_a_remedy_per_client
+32 failed, 1 passed in 35.29s
