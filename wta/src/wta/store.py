@@ -48,6 +48,18 @@ class Registration:
     head: str | None  # "ref: refs/heads/..." or a sha; None when unreadable
     main: bool = False
     relative: bool = False
+    #: every branch git itself counts as checked out here (MRC-51, R2E-E3): HEAD's, and the
+    #: branch a rebase or bisect in progress will write back, and a rebase's --update-refs
+    holds: list[str] = field(default_factory=list)
+    #: why git's "checked out" cannot be read for this worktree (HEAD or a rebase/bisect file
+    #: unreadable, R2E-E5); None when it can
+    unreadable: str | None = None
+
+    @property
+    def ident(self) -> str:
+        """This registration's identity (MRC-51, R2E-E4): its admin directory and the ``.git`` file
+        it names, never its id alone (git reuses a freed id for the next worktree at any path)."""
+        return f"{self.admin}\n{self.path / '.git' if self.path is not None else None}"
 
     @property
     def label(self) -> str:
@@ -271,10 +283,94 @@ def _head(admin: Path, st: Store, label: str) -> str | None:
     return None
 
 
+#: where git keeps the branch a rebase in progress will write back (wt_status_check_rebase)
+REBASE_HEADS = ("rebase-merge/head-name", "rebase-apply/head-name")
+
+
+def _held(reg: Registration, st: Store) -> None:
+    """The branches git itself counts as checked out in ``reg`` (git's branch_checked_out():
+    ``git branch -D`` refuses each). ``git for-each-ref --format=%(worktreepath)`` reads HEAD
+    only, so a rebase or bisect in progress (HEAD detached) would be missed: these are read from
+    the same files git reads. A file that exists but cannot be read makes the worktree
+    ``unreadable``: its "checked out" is not known, and the planners refuse rather than guess."""
+    bad: list[str] = []
+    if reg.head is None:
+        bad.append("HEAD")
+    elif reg.branch:
+        reg.holds.append(reg.branch)
+    for rel in (*REBASE_HEADS, "BISECT_START", "rebase-merge/update-refs"):
+        f = reg.admin / rel
+        if not os.path.lexists(f):
+            continue
+        text, e = _read(f)
+        if text is None:
+            bad.append(rel)
+            st.bad_refs[f"{rel} of {reg.label}"] = e
+            continue
+        if rel == "BISECT_START":  # the branch name bisect started from (or a sha: nothing held)
+            name = text.strip()
+            if name and not SHA.match(name):
+                reg.holds.append(name if name.startswith("refs/") else "refs/heads/" + name)
+        elif rel.endswith("update-refs"):  # <ref>, <before>, <after>, repeated
+            reg.holds += [x.strip() for x in text.splitlines()[0::3] if x.strip().startswith("refs/")]
+        elif text.strip().startswith("refs/"):
+            reg.holds.append(text.strip())
+    if bad:
+        reg.unreadable = ", ".join(bad) + " cannot be read"
+
+
+def reread_registrations(st: Store) -> list[Registration]:
+    """The registrations as they are on disk now: read again from their files, no subprocess
+    (the branch step reads them right before ``update-ref -d``)."""
+    fresh = Store(common=st.common, bare=st.bare, managed=st.managed)
+    _read_registrations(fresh)
+    return fresh.registrations
+
+
+def gitfile_target(checkout: Path) -> Path | None:
+    """Where ``<checkout>/.git`` points when it is a gitdir file; None when it is not one."""
+    dotgit = checkout / ".git"
+    if dotgit.is_symlink() or not dotgit.is_file():
+        return None
+    text, _ = _read(dotgit)
+    if not text or not text.strip():
+        return None
+    target, _ = _resolve_gitdir_file(dotgit, text.splitlines()[0])
+    return target
+
+
+def worktree_state(common: Path, rid: str, path: Path) -> str:
+    """What is at a registered worktree's path (MRC-51, R2E-E1; the model's ``dir``):
+
+      present  its ``.git`` file points into this store's ``worktrees/<id>``, and that admin
+               directory, while it exists, points back at that ``.git`` file;
+      missing  nothing is at the path;
+      foreign  something else is: another store's worktree, a plain directory, a copy."""
+    if not os.path.lexists(path):
+        return "missing"
+    admin = norm(common / "worktrees" / rid)
+    if gitfile_target(path) != admin:
+        return "foreign"
+    if admin.is_dir():
+        back, _ = _read(admin / "gitdir")
+        if back is None or not back.strip() or _resolve_gitdir_file(admin / "gitdir", back.strip())[0] != norm(path / ".git"):
+            return "foreign"
+    return "present"
+
+
+def admin_points_at(admin: Path, path: Path) -> bool:
+    """``admin`` is the registration of the worktree at ``path``: its gitdir names ``path/.git``."""
+    back, _ = _read(admin / "gitdir")
+    if back is None or not back.strip():
+        return False
+    return _resolve_gitdir_file(admin / "gitdir", back.strip())[0] == norm(path / ".git")
+
+
 def _read_registrations(st: Store) -> None:
     if not st.bare and st.common.name == ".git":
         main = Registration("", st.common, norm(st.common.parent), st.common.parent.is_dir(), None,
                             _head(st.common, st, str(st.common.parent)), main=True)
+        _held(main, st)
         st.registrations.append(main)
     wroot = st.common / "worktrees"
     if not wroot.is_dir():
@@ -294,6 +390,7 @@ def _read_registrations(st: Store) -> None:
         locked = None if not (d / "locked").exists() else (locked_text or "").strip() or "(no reason given)"
         reg = Registration(d.name, norm(d), path, exists, locked, None, relative=relative)
         reg.head = _head(d, st, reg.label)
+        _held(reg, st)
         st.registrations.append(reg)
 
 

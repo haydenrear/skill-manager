@@ -54,7 +54,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `ReRunCompletes` | G5 (MRC-49): every act step is idempotent, so an act that stopped part way is finished by announcing again and confirming. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (36 cases; 0 retired, listed after them)
+## Index (37 cases; 0 retired, listed after them)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -93,6 +93,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-PLAN-CHANGED`](#wta-plan-changed) | refusal | data-loss | the deletion set is not the one announced with this plan digest |
 | [`WTA-PLAN-REQUIRED`](#wta-plan-required) | refusal | data-loss | --yes without --plan <digest> |
 | [`WTA-BRANCH-KEPT`](#wta-branch-kept) | warning | data-loss | an announced branch was kept: it moved, or another worktree has it checked out |
+| [`WTA-WT-KEPT`](#wta-wt-kept) | warning | data-loss | an announced worktree's directory was kept: it is no longer that worktree |
 | [`WTA-STEP-FAILED`](#wta-step-failed) | error | untrue-record | a git or filesystem step failed |
 
 ## Cases
@@ -444,6 +445,16 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** During an act, immediately before a branch step: a worktree the act is not deleting has the branch checked out, or `git update-ref -d <ref> <announced sha>` fails because the branch no longer points at the announced commit. A store whose branches moved after the announcement is kept for the same reason.
 - **Effect:** The branch (and its store) are left as they are; every other announced item is deleted. The result's `kept` names each one and why.
 - **Remedy:** Nothing was lost. Inspect the branch (`git -C <store> log <ref>`); to delete it now, announce again and confirm the new plan.
+- **Operations:** `remove`, `release`, `close-out`
+- **Seeded by:** `design:announce-then-delete`
+
+### WTA-WT-KEPT
+
+**an announced worktree's directory was kept: it is no longer that worktree** — `warning` (exit 0), severity `data-loss`, invariant `OtherHomesUntouched`.
+
+- **Trigger:** During an act, at a worktree step (MRC-51, step-2e R2E-E1): the directory at the registration's path is not that worktree any more -- its `.git` does not point into this store's `worktrees/<id>`, or that admin directory does not point back at it (another home's worktree added at a freed path, a copy, a plain directory). Also announced as state `foreign`.
+- **Effect:** The directory is left as it is; only the stale registration that named the path is removed. Every other announced item is deleted. The result's `kept` names the directory and why.
+- **Remedy:** Nothing at <checkout> was deleted. Look at what is there now (`git -C <checkout> rev-parse --git-common-dir`); it belongs to whoever made it.
 - **Operations:** `remove`, `release`, `close-out`
 - **Seeded by:** `design:announce-then-delete`
 

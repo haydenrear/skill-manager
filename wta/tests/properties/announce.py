@@ -12,8 +12,9 @@ past findings:
   (a second process during an act); outside an act: move a worktree away, delete one;
   engine: announce a destructive verb (release, remove, close-out --home, close-out --worktree)
   for a home, then confirm it -- at once, later, with a stale digest, or with a bare --yes;
-  a second wta run while one acts; kill -9 at a step (then, at the end, announce and confirm
-  again until done); two adds creating one store at once.
+  a second wta run while one acts; kill -9 at a step, or between a directory's rename aside and
+  its removal (MRC-51: then, at the end, announce and confirm again until done, by the same
+  command -- `release --checkout` included); two adds creating one store at once.
 
 The oracle (independent of the engine's own bookkeeping: it reads refs, registrations,
 records and directories from disk before and after every engine step):
@@ -25,7 +26,8 @@ records and directories from disk before and after every engine step):
   G3  a store is deleted only when, right before that step, no other home held a worktree,
       a namespace branch or a record in it
   G4  a second run that needs a store an act holds answers WTA-STORE-BUSY
-  G5  after a kill, announcing and confirming again finishes: the target is gone or its plan empty
+  G5  after a kill, announcing and confirming again finishes: the target is gone or its plan empty,
+      and no `.wta-deleting-*` directory a kill left is still on disk (R2E-E6)
   G6  two runs creating one store: every add that answered ok still has its branch; no store
       is removed and no private creating directory is left
 
@@ -266,7 +268,7 @@ class Example:
 
 class Machine:
     AGENT = {"edit": 2, "commit": 4, "switch": 4, "branch": 3, "add": 2, "move": 1, "rmdir": 0.5}
-    ENGINE = {"announce": 5, "act": 6, "act-later": 3, "bare-yes": 0.5, "stale": 1, "kill": 2, "race-create": 0.4}
+    ENGINE = {"announce": 5, "act": 6, "act-later": 3, "bare-yes": 0.5, "stale": 1, "kill": 3, "race-create": 0.4}
 
     def __init__(self, root: Path, remotes: Path, seed: int, index: int, steps: int, cov: Counter) -> None:
         self.rnd = random.Random(seed * 100_003 + index)
@@ -379,7 +381,7 @@ class Machine:
         verbs = ["close-out-home"] if self.w.home(h).is_dir() else []
         mine = [r for r in REPOS if (self.w.wt(h, r) / ".git").is_file()]
         stores = [r for r in REPOS if self.w.store(r).is_dir()]
-        verbs += ["release"] * bool(stores) + ["remove", "close-out-worktree"] * bool(mine)
+        verbs += ["release"] * bool(stores) + ["remove", "close-out-worktree", "release-checkout"] * bool(mine)
         if not verbs:
             return None
         v = self.rnd.choice(verbs)
@@ -388,7 +390,8 @@ class Machine:
         if v == "close-out-home":
             return Target(v, h, ["close-out", "--home", str(self.w.home(h))])
         p = str(self.w.wt(h, self.rnd.choice(mine)))
-        return Target(v, h, ["remove", "--checkout", p] if v == "remove" else ["close-out", "--worktree", p])
+        argv = {"remove": ["remove", "--checkout", p], "release-checkout": ["release", "--checkout", p]}
+        return Target(v, h, argv.get(v, ["close-out", "--worktree", p]))
 
     def e_announce(self) -> str:
         t = self.target()
@@ -557,17 +560,21 @@ class Machine:
         if got is None:
             return "kill: nothing announced"
         t, ann = got
-        k = self.rnd.randrange(0, 6)
+        # MRC-51: a kill before a step, or between a directory's rename aside and its removal
+        where, k = ("rename", self.rnd.randrange(0, 3)) if self.rnd.random() < 0.4 else ("step", self.rnd.randrange(0, 6))
+        env = {"WTA_TEST_KILL_AT_STEP" if where == "step" else "WTA_TEST_KILL_AFTER_RENAME": str(k)}
         oracle = Oracle(self.w, t, ann)
         before = snap(self.w)
-        p = wta_proc([*t.argv, "--yes", "--plan", ann["result"]["plan"]], env={"WTA_TEST_KILL_AT_STEP": str(k)})
-        oracle.step(before, snap(self.w))  # whatever the killed act did before step k
+        p = wta_proc([*t.argv, "--yes", "--plan", ann["result"]["plan"]], env=env)
+        oracle.step(before, snap(self.w))  # whatever the killed act did before the kill
         self.ex.violations += [f"{v} [killed {t.verb} {t.home}]" for v in oracle.violations]
         if p.returncode == -9:
             self.killed.append(t)
             self.cov["G5.threat.kill"] += 1
-            return f"kill -9 {t.verb} {t.home} before step {k}"
-        return f"kill {t.verb} {t.home} at step {k}: ran whole -> exit {p.returncode}"
+            self.cov[f"G5.threat.kill-{where}"] += 1
+            self.cov[f"G5.threat.kill-{t.verb}"] += 1
+            return f"kill -9 {t.verb} {t.home} " + (f"before step {k}" if where == "step" else f"after rename {k}")
+        return f"kill {t.verb} {t.home} at {where} {k}: ran whole -> exit {p.returncode}"
 
     def e_race_create(self) -> str:
         """G6: two processes create the same new store at once."""
@@ -601,15 +608,23 @@ class Machine:
         return f"race-create {name} -> {[(d.get('outcome'), [c['id'] for c in d.get('cases', [])]) for d in outs]}"
 
     def finish(self) -> None:
-        """G5: every killed act is finished by announcing again and confirming."""
+        """G5: every killed act is finished by announcing again and confirming. A re-run that
+        refuses because the worktree's path now belongs to another registration (a store
+        re-created at the same path after the kill: WTA-WT-MOVED / WTA-WT-ORPHANED) deleted
+        nothing, which the oracle checked; it is counted, not judged a violation (DEF-MRC51-003).
+        Then every `.wta-deleting-*` a kill left must be announced (and is removed) by the next
+        destructive verb on its store, worktree path or home (R2E-E6)."""
         for t in self.killed:
             for _ in range(3):
                 doc = as_json(t.argv)
-                if doc["outcome"] == "refused" and [c["id"] for c in doc["cases"]] == ["WTA-NOT-INSTALLED"]:
+                ids = [c["id"] for c in doc["cases"]]
+                if doc["outcome"] == "refused" and ids == ["WTA-NOT-INSTALLED"]:
+                    break
+                if doc["outcome"] == "refused" and ids in (["WTA-WT-MOVED"], ["WTA-WT-ORPHANED"]):
+                    self.cov["G5.refused-path-taken-by-another-registration"] += 1
                     break
                 if doc["outcome"] != "announced":
-                    self.ex.violations.append(f"G5 re-announce of killed {t.verb} {t.home}: {doc['outcome']} "
-                                              f"{[c['id'] for c in doc['cases']]}")
+                    self.ex.violations.append(f"G5 re-announce of killed {t.verb} {t.home}: {doc['outcome']} {ids}")
                     break
                 if not any(doc["result"]["delete"].values()):
                     break
@@ -618,6 +633,48 @@ class Machine:
                 self.ex.violations.append(f"G5 killed {t.verb} {t.home} did not finish in three runs")
                 continue
             self.cov["G5.mechanism.finished-after-kill"] += 1
+        if not self.killed:
+            return
+        for d in self._aside_dirs():
+            for p in sorted(d.iterdir()):
+                if ".wta-deleting-" not in p.name or not os.path.lexists(p):
+                    continue
+                if self._sweep(p):
+                    self.cov["G5.mechanism.leftover-removed-by-next-verb"] += 1
+                else:
+                    self.ex.violations.append(f"G5 left aside by a kill, announced by no next verb: "
+                                              f"{p.relative_to(self.w.root)}")
+
+    def _sweep(self, aside: Path) -> bool:
+        """Announce the destructive verbs on what ``aside`` was (its store, worktree path or home)
+        and confirm the first that names it; True when it is gone after."""
+        orig = aside.parent / aside.name[1:].split(".wta-deleting-", 1)[0]
+        cands: list[Target] = []
+        if aside.parent == self.w.root / "stores":
+            cands += [Target("release", h, ["release", "--store", str(orig), "--home-id", h]) for h in HOMES]
+        elif aside.parent == self.w.root / "homes":
+            cands.append(Target("close-out-home", orig.name, ["close-out", "--home", str(orig)]))
+        else:
+            h = aside.parent.parent.name
+            cands += [Target("release-checkout", h, ["release", "--checkout", str(orig)]),
+                      Target("close-out-home", h, ["close-out", "--home", str(aside.parent.parent)])]
+        a = str(norm(aside))
+        for t in cands:
+            doc = as_json(t.argv)
+            if doc["outcome"] != "announced":
+                continue
+            named = doc["result"]["delete"]["directories"]
+            if not any(a == x or a.startswith(x.rstrip("/") + "/") for x in named):
+                continue
+            self.ex.steps.append("sweep " + self._act(t, doc, []))
+            return not os.path.lexists(aside)
+        return False
+
+    def _aside_dirs(self) -> list[Path]:
+        """Where a rename aside can land: beside a store, a home, or a worktree."""
+        out = [self.w.root / "stores", self.w.root / "homes"]
+        out += [self.w.home(h) / "repos" for h in HOMES]
+        return [d for d in out if d.is_dir()]
 
     def run(self) -> Example:
         engine = {"announce": self.e_announce, "act": self.e_act, "act-later": lambda: self.e_act(later=True),
@@ -678,7 +735,7 @@ def run_properties(work: Path, seeds: list[int], examples: int, steps: int, out:
 
 
 def _markdown(r: dict) -> str:
-    out = ["# announce-then-delete property run (MRC-49)", "",
+    out = ["# announce-then-delete property run (MRC-49; MRC-51 kill points)", "",
            f"{len(r['seeds'])} seeds x {r['examples_per_seed']} examples = {r['examples']} examples, "
            f"up to {r['steps_per_example']} steps each, {r['seconds']} s. "
            f"**{len(r['violations'])} examples with violations.**", "",
