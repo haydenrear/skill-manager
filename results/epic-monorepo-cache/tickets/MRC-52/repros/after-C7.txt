@@ -1,0 +1,2 @@
+skt wta list (announced): exit 21
+FAILURE SKM-WTA-DISAGREES : wta answers 'announced' for 'list', a verb that cannot announce (only close-out, release, remove do)

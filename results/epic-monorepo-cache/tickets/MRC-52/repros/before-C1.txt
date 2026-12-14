@@ -1,0 +1,5 @@
+skt printed: skt close-out --worktree '/private/tmp/claude-501/s/781985507452/scratchpad/mrc52-repros/run/R2E-C1/wt one ü' --check --yes --plan 7c6fca9254d29977
+running it: exit 20
+java prints: skill-manager wta close-out --worktree '/private/tmp/claude-501/s/781985507452/scratchpad/mrc52-repros/run/R2E-C1/wt one ü' --check --yes --plan d1g3st
+BUG: skt's confirm command does not work (exit 20)
+BUG: java's confirm command carries --check with --yes

@@ -101,6 +101,9 @@ public final class WtaCaseRendering {
                 : "wta " + r.verb() + " " + r.outcome().label() + ": nothing was deleted. The set is now this (a new plan):");
         for (WtaAnnouncement.Worktree w : a.worktrees()) {
             out.add(row("worktree", w.path() + (w.missing() ? " (missing)" : "")
+                    + (w.state() == null ? "" : "foreign".equals(w.state())
+                            ? " (foreign: no longer this worktree; its directory is kept, only the registration goes)"
+                            : " (state: " + w.state() + ")")
                     + (w.locked() == null ? "" : " (locked: " + w.locked() + ")")));
         }
         for (WtaAnnouncement.Branch b : a.branches()) {
@@ -114,7 +117,7 @@ public final class WtaCaseRendering {
         for (String d : a.directories()) out.add(row("directory", d));
         if (a.empty()) out.add("  (nothing: the set is empty)");
         for (WtaAnnouncement.Kept k : a.kept()) {
-            out.add(row("kept", k.ref() + (k.sha() == null ? "" : " at " + k.sha())
+            out.add(row("kept", (k.kind() == null ? "" : k.kind() + " ") + k.ref() + (k.sha() == null ? "" : " at " + k.sha())
                     + (k.why().isBlank() ? "" : " — " + k.why())));
         }
         for (String n : a.notes()) out.add(row("note", n));
@@ -130,18 +133,30 @@ public final class WtaCaseRendering {
                 for (String c : i.unpushed()) out.add("      " + c);
             }
         }
-        out.add("To delete exactly this set, run:");
-        out.add("  " + (command == null ? "<the same command> --yes --plan " + a.plan()
-                : confirmCommand(command, a.plan())));
+        if (command == null) {
+            // No command to name (a caller that did not say what it ran): the key, not a fake command.
+            out.add("To delete exactly this set, re-run the command you ran (without --check) adding:");
+            out.add("  --yes --plan " + a.plan());
+        } else {
+            out.add("To delete exactly this set, run:");
+            out.add("  " + confirmCommand(command, a.plan()));
+        }
         return out;
     }
 
-    /** {@code command --yes --plan <digest>}, shell-quoted, any {@code --yes} and {@code --plan} it had dropped. */
+    /** Flags that only announce: wta refuses them beside {@code --yes} (R2E-C1), so a confirm drops them. */
+    public static final List<String> ANNOUNCE_ONLY_FLAGS = List.of("--check");
+
+    /**
+     * {@code command --yes --plan <digest>}, shell-quoted, any {@code --yes} and {@code --plan} it
+     * had dropped, and every announce-only flag ({@link #ANNOUNCE_ONLY_FLAGS}) with them: wta
+     * refuses {@code --check --yes} (MRC-52, R2E-C1).
+     */
     public static String confirmCommand(List<String> command, String digest) {
         List<String> kept = new ArrayList<>();
         for (int i = 0; i < command.size(); i++) {
             String a = command.get(i);
-            if (a.equals("--yes") || a.startsWith("--plan=")) continue;
+            if (a.equals("--yes") || a.startsWith("--plan=") || ANNOUNCE_ONLY_FLAGS.contains(a)) continue;
             if (a.equals("--plan")) { i++; continue; }
             kept.add(a);
         }

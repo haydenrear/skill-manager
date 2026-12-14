@@ -116,7 +116,8 @@ public final class WtaTrustTest {
                             assertEquals(WtaClientFailure.DISAGREES, e.failure(), "DISAGREES");
                         }
                         WtaFixtures.setAnswer(dir, OK, 0);
-                        assertTrue(c.run("close-out", "--check", "--home", "/h").ok(), "the right verb is ok");
+                        // A confirmed run: without --yes an ok close-out is DISAGREES (MRC-52, R2E-C3).
+                        assertTrue(c.run("close-out", "--home", "/h", "--yes", "--plan", "p").ok(), "the right verb is ok");
                     } finally { WtaFixtures.delete(dir); }
                 })
 
@@ -183,7 +184,7 @@ public final class WtaTrustTest {
                     try {
                         Path noisy = script(dir, "noisy", "head -c 300000 /dev/zero | tr '\\0' 'e' >&2\necho '" + OK + "'\n");
                         WtaResult r = WtaClient.locate(env(WtaClient.ENV_WTA, noisy.toString()), dir, null)
-                                .withTimeout(Duration.ofSeconds(20)).run("close-out");
+                                .withTimeout(Duration.ofSeconds(20)).run("close-out", "--yes", "--plan", "p");
                         assertTrue(r.ok(), "ok");
                     } finally { WtaFixtures.delete(dir); }
                 })

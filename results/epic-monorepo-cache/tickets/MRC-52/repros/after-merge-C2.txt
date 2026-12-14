@@ -1,0 +1,5 @@
+SKM-WTA-DISAGREES: skt wta: wta's answer contradicts this client's catalog (schema, class, outcome or exit code)
+  detail: wta close-out: an announced answer's announcement names a deletion kind skt does not know (result.delete.homes); skt cannot show that set, so it cannot be confirmed
+  remedy: wta and the catalog skt read are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) so its own wta runs (or unset SKT_WTA), then re-run.
+skt exit 21
+FAILURE SKM-WTA-DISAGREES : wta's announced answer's announcement names a deletion kind this build does not know (result.delete.homes); it cannot show that set, so it cannot be confirmed

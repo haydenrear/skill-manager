@@ -1,0 +1,14 @@
+[jbang] Building jar for JThrow.java...
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+THREW WtaCaseException outcome=announced
+! wta close-out: WTA-PRUNE-SIBLING-KEPT: other worktrees' stale registrations were left alone -- /other
+!   detail: a missing registration this verb leaves in place
+!   remedy: Nothing for this operation. For each listed registration, see WTA-WT-MOVED / WTA-WT-MISSING.
+! wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
+!   worktree  /w
+! WARNING: This will permanently delete everything listed below.
+! To delete exactly this set, run:
+!   <the same command> --yes --plan abc123
+CLI_EXIT=0
+BUG: announced treated as a failure / unrunnable confirm

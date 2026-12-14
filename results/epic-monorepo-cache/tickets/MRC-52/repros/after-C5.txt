@@ -1,0 +1,7 @@
+wta close-out reported WTA-PRUNE-SIBLING-KEPT /other — a missing registration this verb leaves in place
+wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
+  worktree  /w
+WARNING: This will permanently delete everything listed below.
+To delete exactly this set, run:
+  skt wta close-out --home /x --yes --plan abc123
+BUG: java (WtaCommand lines) did not print it
