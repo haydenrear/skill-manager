@@ -523,9 +523,11 @@ def test_the_engine_never_names_a_retired_case() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
     import gen_catalog
     assert gen_catalog.engine_uses_retired(gen_catalog.load()) == []
+    # No case is retired today (MRC-50 deleted MRC-49's 29); a stand-in drives the runtime guard.
+    from types import SimpleNamespace
+    from wta.outcome import Finding
     with pytest.raises(RuntimeError, match="retired"):
-        from wta.outcome import Finding
-        Finding(WtaCase.WORK_STASH, "x")
+        Finding(SimpleNamespace(id="WTA-EXAMPLE-RETIRED", retired=True), "x")
 
 
 def test_the_refusal_table_takes_the_engines_case_ids_as_they_are() -> None:

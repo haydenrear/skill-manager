@@ -5,8 +5,9 @@ either the catalog case(s) it seeded, or `not a worktree case: <reason>`. Nothin
 `wta/tests/test_catalog.py` reads the sources and this file and fails when a finding has no row,
 a row names an unknown case, or a case's `seeded_by` and this map disagree.
 
-Totals: 154 findings read; 37 map to one or more cases; 117 are not worktree cases.
-Plus 17 git rough edges, each mapped below.
+Totals: 154 findings read; 24 map to one or more cases; 130 are not worktree cases (13 of them
+because the case they seeded was retired by MRC-49 and deleted by MRC-50).
+Plus 17 git rough edges, each mapped below; 5 of them seeded only cases MRC-49 retired.
 
 A finding counts as a worktree case when it is about a checkout, a worktree, a ref, a record of a
 checkout, or whether a home (or a checkout in it) can be removed. Cache trees, the shared artifact
@@ -21,7 +22,7 @@ Source: `results/epic-monorepo-cache/manual-acceptance/findings.yaml` (14 findin
 | --- | --- | --- |
 | `MAN-1` | a cloned home keeps a skill-script tool's wrapper while leaving its tree out, and nothing rebuilds it | not a worktree case: cache class: a skill-script tree left out of a clone and not rebuilt; no checkout involved |
 | `MAN-2` | cache apply deletes or overwrites a hand-edited bin/cli entry point without proof and without keeping it aside | not a worktree case: cache apply reshaping a generated bin/cli entry point; the home-removal analogue is WTA-HOME-TREE-EDITED |
-| `MAN-3` | in a child home holding mono-repo worktrees, the cache description says repos private while the holding is... | `WTA-REC-HOLDING-DISAGREES` |
+| `MAN-3` | in a child home holding mono-repo worktrees, the cache description says repos private while the holding is... | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-REC-HOLDING-DISAGREES |
 | `MAN-4` | case-1 project resolve records the mono-repo but does not project its member; the member appears only after... | not a worktree case: agent projection of a mono-repo member at project resolve; the checkout is untouched |
 | `MAN-5` | the remedy printed for a link-held mono-repo does not work | `WTA-LINK-READ-ONLY` |
 | `MAN-6` | home clone to a directory whose name extends the source home's name fails verification | `WTA-PATH-SIBLING-PREFIX` |
@@ -30,7 +31,7 @@ Source: `results/epic-monorepo-cache/manual-acceptance/findings.yaml` (14 findin
 | `MAN-9` | home clone's per-class summary contradicts itself for repos | not a worktree case: wording of home clone's per-class summary |
 | `MAN-10` | case-1 repo publish lists thousands of home files as changed paths outside the members, burying the real stray | `WTA-PUBLISH-STRAY-PATHS`, `WTA-OPERATOR-CHECKOUT` |
 | `MAN-11` | refresh-plugins run with user-scope agent variables exported enables every home's plugin copy at user scope... | not a worktree case: plugin enablement written at user scope |
-| `MAN-12` | an install killed mid-way leaves the unit recorded, half provisioned and unprojected; rerunning install ref... | `WTA-OP-INTERRUPTED` |
+| `MAN-12` | an install killed mid-way leaves the unit recorded, half provisioned and unprojected; rerunning install ref... | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-OP-INTERRUPTED |
 | `MAN-13` | docs say a project that is a mono-repo declares nothing, but project resolve requires skill-project.toml | not a worktree case: documentation (skill-project.toml requirement) |
 | `MAN-14` | docs and skt help say the full profile builds everything in the new home; it builds nothing | not a worktree case: documentation of cache profiles |
 
@@ -40,10 +41,10 @@ Source: `results/epic-monorepo-cache/manual-acceptance-2/findings.yaml` (18 find
 
 | finding | title | maps to |
 | --- | --- | --- |
-| `MAN2-1` | removing a primary clone destroys a git stash: the stash pathspec matches nothing | `WTA-WORK-STASH` |
-| `MAN2-2` | a private-clone child's custody reads HEAD only: commits on another branch and stashes are deleted by repo... | `WTA-WORK-UNPUSHED-BRANCH`, `WTA-WORK-STASH`, `WTA-ADOPT-FULL-CLONE` |
-| `MAN2-3` | the primary clone is removed while a moved child home still uses it as its object store | `WTA-WT-MOVED`, `WTA-STORE-HAS-DEPENDENTS`, `WTA-WORK-DETACHED-COMMITS` |
-| `MAN2-4` | home close-out says a home holds nothing removing it would destroy while its cache trees hold hand edits; s... | `WTA-HOME-TREE-EDITED` |
+| `MAN2-1` | removing a primary clone destroys a git stash: the stash pathspec matches nothing | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-STASH |
+| `MAN2-2` | a private-clone child's custody reads HEAD only: commits on another branch and stashes are deleted by repo... | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-UNPUSHED-BRANCH, WTA-WORK-STASH, WTA-ADOPT-FULL-CLONE |
+| `MAN2-3` | the primary clone is removed while a moved child home still uses it as its object store | `WTA-WT-MOVED`, `WTA-STORE-HAS-DEPENDENTS` |
+| `MAN2-4` | home close-out says a home holds nothing removing it would destroy while its cache trees hold hand edits; s... | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-HOME-TREE-EDITED |
 | `MAN2-5` | repo publish refuses a change that is one new file in a nested member directory | `WTA-PUBLISH-PATHS-NOT-STAGED` |
 | `MAN2-6` | a unit installed alone under a member's name cannot be addressed at all | `WTA-NAME-AMBIGUOUS` |
 | `MAN2-7` | cache describe lists repos in apply_needed and says run cache apply for a link-held repository whose parent... | `WTA-PARENT-GONE` |
@@ -68,9 +69,9 @@ Source: `results/epic-monorepo-cache/manual-acceptance-3/findings.yaml` (17 find
 | `MAN3-1` | a loose ref git cannot read is skipped silently; uninstall deletes the primary with the only copy of that b... | `WTA-REF-UNREADABLE` |
 | `MAN3-2` | repo release of one worktree home prunes a moved sibling worktree; the primary is then removed with the mov... | `WTA-WT-MOVED`, `WTA-WT-MISSING`, `WTA-PRUNE-SIBLING-KEPT`, `WTA-WT-ORPHANED`, `WTA-STORE-HAS-DEPENDENTS` |
 | `MAN3-3` | with an unparsable mono-repo record, home close-out is green over a private clone holding an unpushed commit | `WTA-REC-UNREADABLE` |
-| `MAN3-4` | a plain sync records an unpushed authored commit as the baseline; the next pinned sync discards it | `WTA-SYNC-PIN-DISCARDS-COMMITS`, `WTA-REC-BASELINE-UNPUBLISHED` |
-| `MAN3-5` | close-out is green and sweep deletes an operator's own files in a ticket home outside trees and units | `WTA-HOME-OPERATOR-FILE` |
-| `MAN3-6` | a commit held only by a non-HEAD branch reflog is not counted; the primary would be removed | `WTA-WORK-REFLOG-ONLY` |
+| `MAN3-4` | a plain sync records an unpushed authored commit as the baseline; the next pinned sync discards it | `WTA-SYNC-PIN-DISCARDS-COMMITS` |
+| `MAN3-5` | close-out is green and sweep deletes an operator's own files in a ticket home outside trees and units | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-HOME-OPERATOR-FILE |
+| `MAN3-6` | a commit held only by a non-HEAD branch reflog is not counted; the primary would be removed | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-REFLOG-ONLY |
 | `MAN3-7` | a mono-repo member plugin whose plugin.json cannot be read is pruned and released (#481-1 fixed for plugins... | not a worktree case: plugin enablement reading a member's plugin.json |
 | `MAN3-8` | uninstalling a mono-repo leaves its member plugin in the marketplace and the codex enablements in place | not a worktree case: plugin marketplace and codex enablement after a mono-repo uninstall |
 | `MAN3-9` | cache report says 'run cache apply' for a link-held repository whose parent is gone; apply has nothing to do | `WTA-PARENT-GONE` |
@@ -78,7 +79,7 @@ Source: `results/epic-monorepo-cache/manual-acceptance-3/findings.yaml` (17 find
 | `MAN3-11` | a codex table the operator wrote without an enabled key is recorded with prior true; the release writes ena... | not a worktree case: codex enablement release writes enabled = true |
 | `MAN3-12` | a refused subpath sync prints the ambiguous bare name as its remedy | `WTA-NAME-AMBIGUOUS` |
 | `MAN3-13` | after -> none keeps an edited entry point aside, home verify fails for good and its remedy is refused | not a worktree case: home verify reads a kept-aside cache entry point as incomplete provisioning |
-| `MAN3-14` | a commit held only by HEAD's reflog blocks close-out, and the remedy names no command that clears it | `WTA-WORK-REFLOG-ONLY` |
+| `MAN3-14` | a commit held only by HEAD's reflog blocks close-out, and the remedy names no command that clears it | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-REFLOG-ONLY |
 | `MAN3-15` | repo show prints 'commit - (detached)' when HEAD cannot be read | `WTA-REF-UNREADABLE` |
 | `MAN3-16` | install in a non-root home with user-scope agent variables prints three ✗ agents lines and exits 0; sync ex... | not a worktree case: agent-projection guard: install exit code |
 | `MAN3-17` | the cold-shim header still says the home builds artifacts on demand | not a worktree case: wording (cold-shim header) |
@@ -98,18 +99,18 @@ Source: `results/epic-monorepo-cache/attribution/attribution.yaml` (105 findings
 | `REVIEW-vuyxxvcc-4` | a private re-run that fails over a materialized tree leaves a claim on the store entry | not a worktree case: cache class / shared artifact store, not a git checkout |
 | `REVIEW-vuyxxvcc-5` | the store key is computed over the live unit root, which the build then writes into (*.egg-info), so the ke... | not a worktree case: cache class / shared artifact store, not a git checkout |
 | `REVIEW-vuyxxvcc-6` | materialize removes whatever stands at an output path, including content this home did not materialize | not a worktree case: cache class / shared artifact store, not a git checkout |
-| `REVIEW-8iw2_xqs-1` | the store-removal effect can delete a mono-repo's whole checkout; the guard is only in the commands | `WTA-WORK-UNPUSHED-BRANCH`, `WTA-WORK-UNCOMMITTED` |
+| `REVIEW-8iw2_xqs-1` | the store-removal effect can delete a mono-repo's whole checkout; the guard is only in the commands | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-UNPUSHED-BRANCH, WTA-WORK-UNCOMMITTED |
 | `REVIEW-8iw2_xqs-2` | a member plugin that does not hold its flat name is registered with a harness under that name | not a worktree case: agent projection or its ledger, not a git checkout |
-| `REVIEW-8iw2_xqs-3` | a member install that fails is rolled back only in part: records, checkout and git worktree stay | `WTA-OP-STEP-FAILED` |
+| `REVIEW-8iw2_xqs-3` | a member install that fails is rolled back only in part: records, checkout and git worktree stay | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-OP-STEP-FAILED |
 | `REVIEW-xbkjpfvl-1` | REFUTED: shared npm prunes a package's dependencies | not a worktree case: refuted: not a defect |
 | `REVIEW-xbkjpfvl-2` | a shared skill-script build reads the building home's tools/, and the entry's key does not cover what it read | not a worktree case: cache class / shared artifact store, not a git checkout |
 | `REVIEW-be7kuo4r-1` | a checkout that is not a readable git repository passes every custody check and is deleted | `WTA-REPO-UNREADABLE` |
-| `REVIEW-be7kuo4r-2` | custody counts tracked and untracked files only; an ignored file somebody wrote is deleted with the worktree | `WTA-WORK-IGNORED-FILE` |
-| `REVIEW-be7kuo4r-3` | a member that cannot be unprojected is skipped and the repository's records are dropped anyway | `WTA-OP-STEP-FAILED` |
+| `REVIEW-be7kuo4r-2` | custody counts tracked and untracked files only; an ignored file somebody wrote is deleted with the worktree | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-IGNORED-FILE |
+| `REVIEW-be7kuo4r-3` | a member that cannot be unprojected is skipped and the repository's records are dropped anyway | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-OP-STEP-FAILED |
 | `REVIEW-be7kuo4r-4` | home sync --to <project> merges into the developer's own PROJECT checkout | `WTA-OPERATOR-CHECKOUT` |
 | `REVIEW-be7kuo4r-5` | a home that links a mono-repo leaves no record, so the primary clone can be removed under it | `WTA-STORE-HAS-DEPENDENTS` |
-| `REVIEW-be7kuo4r-6` | a PROJECT-held repository is restated while sync resolves its targets, outside the program and its rollback | `WTA-OP-STEP-FAILED`, `WTA-REC-BASELINE-UNPUBLISHED` |
-| `REVIEW-be7kuo4r-7` | publish commits and restates every member record before the push; a rejected push leaves records naming an... | `WTA-PUBLISH-PUSH-REJECTED`, `WTA-REC-BASELINE-UNPUBLISHED` |
+| `REVIEW-be7kuo4r-6` | a PROJECT-held repository is restated while sync resolves its targets, outside the program and its rollback | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-OP-STEP-FAILED, WTA-REC-BASELINE-UNPUBLISHED |
+| `REVIEW-be7kuo4r-7` | publish commits and restates every member record before the push; a rejected push leaves records naming an... | `WTA-PUBLISH-PUSH-REJECTED` |
 | `REVIEW-be7kuo4r-8` | after a manifest refusal the record is rewritten to the old commit while the checkout stays at the new one | `WTA-SYNC-MANIFEST-REFUSED` |
 | `REVIEW-hkhc5v67-1` | repo provision --cache link writes link into a home that has no parent | not a worktree case: mono-repo build runner (moon) provisioning or cost, not checkout custody |
 | `REVIEW-hkhc5v67-2` | --fix writes the workspace file before it checks the result, and inserts at the wrong indent | not a worktree case: mono-repo build runner (moon) provisioning or cost, not checkout custody |
@@ -206,15 +207,15 @@ Source: `results/epic-monorepo-cache/attribution/attribution.yaml` (105 findings
 | `git:relative-gitdir` | `WTA-WT-RELATIVE-GITDIR`, `WTA-GIT-TOO-OLD` |
 | `git:branch-checked-out-twice` | `WTA-WT-BRANCH-CHECKED-OUT` |
 | `git:per-worktree-config` | `WTA-WT-PER-WORKTREE-CONFIG` |
-| `git:sparse-checkout` | `WTA-WT-SPARSE`, `WTA-WORK-HIDDEN-BY-INDEX-FLAG` |
-| `git:submodules` | `WTA-WT-SUBMODULE`, `WTA-WORK-NESTED-REPO` |
-| `git:untracked-operator-files` | `WTA-WORK-UNTRACKED-FILE` |
-| `git:ignored-operator-files` | `WTA-WORK-IGNORED-FILE` |
-| `git:reflog-only-commits` | `WTA-WORK-REFLOG-ONLY` |
-| `git:stash` | `WTA-WORK-STASH` |
+| `git:sparse-checkout` | `WTA-WT-SPARSE` |
+| `git:submodules` | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WT-SUBMODULE, WTA-WORK-NESTED-REPO |
+| `git:untracked-operator-files` | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-UNTRACKED-FILE |
+| `git:ignored-operator-files` | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-IGNORED-FILE |
+| `git:reflog-only-commits` | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-REFLOG-ONLY |
+| `git:stash` | not a worktree case: retired by MRC-49 (announce-then-delete: wta no longer judges work); it seeded WTA-WORK-STASH |
 | `git:unreadable-ref` | `WTA-REF-UNREADABLE` |
 | `git:corrupt-record` | `WTA-REC-UNREADABLE` |
-| `git:interrupted-operation` | `WTA-OP-INTERRUPTED`, `WTA-GIT-OP-IN-PROGRESS` |
+| `git:interrupted-operation` | `WTA-GIT-OP-IN-PROGRESS` |
 | `git:concurrent-writer` | `WTA-STORE-BUSY` |
 
 ## Design sources
