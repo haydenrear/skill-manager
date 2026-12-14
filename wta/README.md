@@ -234,13 +234,54 @@ backend, so the build fetches nothing. What it does need is a Python >= 3.11:
 - none is found and the network is up → uv downloads a managed CPython once
   (into uv's own Python directory, shared by every home), then builds the venv;
 - none is found and there is no network (or `UV_PYTHON_DOWNLOADS=never`) → uv
-  exits 2 before wta starts, and skill-manager reports it with uv's own reason:
-  `wta: could not run: wta printed nothing on stdout (exit 2) ... -- stderr:
-  error: No interpreter found for Python >=3.11 in managed installations / hint:
-  A managed Python download is available for Python >=3.11, but uv is set to
-  offline mode`. Install a Python >= 3.11 (or reconnect) and re-run; nothing is
-  left half-built.
+  exits 2 before wta starts, and skill-manager reports it as a client case
+  with uv's own reason: `SKM-WTA-CRASHED: wta exited without its answer`,
+  `detail: wta printed nothing on stdout (exit 2) ... -- stderr: error: No
+  interpreter found for Python >=3.11 in managed installations ...`, and the
+  case's remedy. Install a Python >= 3.11 (or reconnect) and re-run; nothing
+  is left half-built.
 
 An install with no `share/wta` (a pre-MRC-44 tarball) refuses with every probe
 it tried: `no wta for home <home> -- tried: SKILL_MANAGER_WTA: unset; ...;
 <prefix>/share/wta: no pyproject.toml`.
+
+## Clients and their client cases
+
+Two clients run wta: skill-manager's Java `WtaClient`
+(`src/main/java/dev/skillmanager/wta/`) and the tla-spec-dev plugin's
+`skt wta` / `skt status` (`skills/skt/src/skt/wta.py`). Neither re-implements
+a check; both read wta's one JSON document. When wta gives **no outcome a
+client can trust**, the client names one of the catalog's `client:` cases
+(`SKM-WTA-*`, class `error`, exit 21; `docs/wta-cases.md`):
+
+| id | when |
+| --- | --- |
+| `SKM-WTA-UNAVAILABLE` | no wta located for the home, or it would not start |
+| `SKM-WTA-TIMEOUT` | the deadline passed -- for wta's exit or for reading its output; wta's whole process group was killed |
+| `SKM-WTA-CRASHED` | wta exited non-zero with no JSON document |
+| `SKM-WTA-NOT-JSON` | stdout is not exactly one JSON document (trailing data included), or (Java) it passed the 16 MiB cap |
+| `SKM-WTA-DISAGREES` | the document is incomplete or contradicts itself or the catalog |
+| `SKM-WTA-UNKNOWN-CASE` | a case id the client's catalog lacks (the engine is newer) |
+
+**A complete document** (MRC-48). Both clients check every field before
+trusting a document, and anything short of it is `SKM-WTA-DISAGREES`, never
+ok: `wta` is the integer 1; `verb` is the verb run; `outcome` is ok, refused
+or error; `exit_code` is an integer, the one the outcome fixes and the
+process's own; `cases` is a list of objects each with an `id` and a `class`;
+`result` is an object; no key appears twice. skt's `skt wta <verb>` applies
+the same check as `skt status`, prints a complete document unchanged and exits
+with its code; anything else is the client case on stderr, exit 21.
+
+**Remedies.** Each client case's remedy is per client: the catalog's
+`remedy: {java: ..., skt: ...}` (MRC-47). Java's names `SKILL_MANAGER_WTA`,
+skt's names `SKT_WTA`; skt never prints the Java text.
+
+**The overrides each client honours.**
+
+| | Java `WtaClient` | skt |
+| --- | --- | --- |
+| which wta | `SKILL_MANAGER_WTA` (or `-Dskill-manager.wta`): a wta executable. **A release ignores it** unless the override's wta project has the bundled version and a byte-identical `src/wta/cases.py`, and says so (R2B-C7). | `SKT_WTA`: a wta project directory. Named and not a wta project: refused, never passed over. |
+| else | `SKILL_MANAGER_INSTALL_DIR/wta` (every launcher exports it), run with `uv run --frozen --no-dev --quiet --project` | the home's pinned CLI (`<home>/bin/cli/skill-manager`, or `SKILL_MANAGER_CLI`): its `wta/`, or `<stage>/share/wta` for a release |
+| no fallback | no working-directory probe | no `PATH` probe |
+| environment | the bundled engine runs with every inherited `PYTHON*`, `VIRTUAL_ENV` and `UV_*` cleared except `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR`, `UV_PYTHON_DOWNLOADS`, `UV_OFFLINE` (R2B-C6); `UV_PROJECT_ENVIRONMENT=<home>/cache/wta/<version>/venv` | wta runs on skt's interpreter with `src/` on `PYTHONPATH` (or `uv run --project` if it ever has dependencies) |
+| time | 10 minutes per call by default; one deadline covers the exit and both pipes, then the process group is killed | `skt status`: one budget for every call, 8 s, `SKT_STATUS_WTA_BUDGET=<seconds>` (finite, > 0, else a usage error, exit 2); `SKT_STATUS_WTA=off` skips the probe. `skt wta <verb>` waits for wta. |

@@ -75,7 +75,7 @@ public final class WtaClientTest {
                     assertTrue(r.stopping().isEmpty(), "no catalog case stops it");
                     String doc = WtaFixtures.doc("remove", WtaCase.WORK_STASH).replace("\"refused\"", "\"ok\"")
                             .replace("\"exit_code\":20", "\"exit_code\":0");
-                    expectProtocol(() -> WtaResult.decode(doc.replace("\"cases\":[", "\"cases\":[{\"id\":\"WTA-X-Y\"},")),
+                    expectProtocol(() -> WtaResult.decode(doc.replace("\"cases\":[", "\"cases\":[{\"id\":\"WTA-X-Y\",\"class\":\"refusal\"},")),
                             "outcome");
                 })
 

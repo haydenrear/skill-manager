@@ -25,6 +25,12 @@ import java.util.Optional;
  * else ok/0). A document that breaks any of these is a {@link WtaProtocolException}
  * ({@link WtaClientFailure#DISAGREES}), never a guessed outcome.
  *
+ * <p><b>A complete document</b> (MRC-48, R2C-C2/C5): {@code wta} is the integer 1;
+ * {@code verb} is a string, and the verb run when the caller says which; {@code outcome} is one
+ * of ok, refused, error; {@code exit_code} is an integer; {@code cases} is a list of objects each
+ * with an {@code id} and a {@code class}; {@code result} is an object; no key appears twice in
+ * any object. A document missing any of these is {@link WtaClientFailure#DISAGREES} -- never ok.
+ *
  * <p><b>A case id the catalog lacks</b> (a newer wta) does not discard the document
  * (MRC-43, C6): every known case is kept with its remedy, and the unknown one is kept as an
  * {@link UnknownCase} with what wta said about it, named by
@@ -133,14 +139,29 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
         return decode(stdout, null);
     }
 
+    /** {@link #decode(String, Integer, java.util.Set)} for a caller that does not know the verb run. */
+    public static WtaResult decode(String stdout, Integer processExit) throws WtaProtocolException {
+        return decode(stdout, processExit, (java.util.Set<String>) null);
+    }
+
+    /** {@link #decode(String, Integer, java.util.Set)} for the one verb run. */
+    public static WtaResult decode(String stdout, Integer processExit, String verbRun) throws WtaProtocolException {
+        return decode(stdout, processExit, verbRun == null ? null : java.util.Set.of(verbRun));
+    }
+
+    private static final ObjectMapper STRICT = new ObjectMapper()
+            .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+
     /**
      * Decode one wta document.
      *
      * @param stdout      everything wta printed on stdout
      * @param processExit the process's exit code, checked against the document's; null to skip
+     * @param verbsRun    the verbs the document may answer (R2C-C5); null to accept any verb
      */
     @SuppressWarnings("unchecked")
-    public static WtaResult decode(String stdout, Integer processExit) throws WtaProtocolException {
+    public static WtaResult decode(String stdout, Integer processExit, java.util.Set<String> verbsRun)
+            throws WtaProtocolException {
         // No document at all: a crash when the process failed, otherwise "not wta's answer".
         WtaClientFailure noDoc = processExit != null && processExit != 0
                 ? WtaClientFailure.CRASHED : WtaClientFailure.NOT_JSON;
@@ -160,23 +181,60 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
             throw new WtaProtocolException(noDoc, "wta's stdout is not a JSON object: " + clip(stdout));
         }
         WtaClientFailure bad = WtaClientFailure.DISAGREES;
-        if (!root.path("wta").canConvertToInt() || root.path("wta").asInt() != SCHEMA) {
-            throw new WtaProtocolException(bad, "wta document schema " + root.path("wta")
-                    + " is not the schema this skill-manager reads (" + SCHEMA + ")");
+        try {
+            STRICT.reader().readTree(stdout.strip());
+        } catch (Exception e) {
+            // It parsed leniently, so what the strict reader refuses is a duplicated key.
+            throw new WtaProtocolException(bad, "wta document has a duplicate key: " + e.getMessage().lines()
+                    .findFirst().orElse(""), e);
         }
-        String verb = root.path("verb").asText("");
-        Outcome outcome = Outcome.of(root.path("outcome").asText(""))
-                .orElseThrow(() -> new WtaProtocolException(bad, "wta outcome " + root.path("outcome")
+        JsonNode schema = root.path("wta");
+        if (!schema.isInt() || schema.intValue() != SCHEMA) {
+            throw new WtaProtocolException(bad, "wta document schema " + schema
+                    + " is not the schema this skill-manager reads (the integer " + SCHEMA + ")");
+        }
+        JsonNode verbNode = root.path("verb");
+        if (!verbNode.isTextual() || verbNode.asText().isEmpty()) {
+            throw new WtaProtocolException(bad, "wta document has no verb (" + verbNode + ")");
+        }
+        String verb = verbNode.asText();
+        if (verbsRun != null && !verbsRun.contains(verb)) {
+            throw new WtaProtocolException(bad, "wta answered verb '" + verb + "' to the verb run ("
+                    + String.join(" or ", verbsRun) + ")");
+        }
+        JsonNode outcomeNode = root.path("outcome");
+        Outcome outcome = (outcomeNode.isTextual() ? Outcome.of(outcomeNode.asText()) : Optional.<Outcome>empty())
+                .orElseThrow(() -> new WtaProtocolException(bad, "wta outcome " + outcomeNode
                         + " is not ok, refused or error"));
-        if (!root.path("exit_code").canConvertToInt()) {
-            throw new WtaProtocolException(bad, "wta document has no integer exit_code");
+        if (!root.path("exit_code").isInt()) {
+            throw new WtaProtocolException(bad, "wta document has no integer exit_code (" + root.path("exit_code") + ")");
         }
-        int exit = root.path("exit_code").asInt();
+        int exit = root.path("exit_code").intValue();
         List<WtaFinding> cases = new ArrayList<>();
         List<UnknownCase> unknown = new ArrayList<>();
         JsonNode arr = root.path("cases");
-        if (!arr.isMissingNode() && !arr.isArray()) {
+        if (arr.isMissingNode() || arr.isNull()) {
+            throw new WtaProtocolException(bad, "wta document has no cases list");
+        }
+        if (!arr.isArray()) {
             throw new WtaProtocolException(bad, "wta document's cases is not a list");
+        }
+        int i = 0;
+        for (JsonNode c : arr) {
+            if (!c.isObject()) {
+                throw new WtaProtocolException(bad, "wta document's case " + i + " is not an object: " + c);
+            }
+            for (String field : List.of("id", "class")) {
+                if (!c.path(field).isTextual() || c.path(field).asText().isEmpty()) {
+                    throw new WtaProtocolException(bad, "wta document's case " + i + " has no " + field);
+                }
+            }
+            i++;
+        }
+        JsonNode resultNode = root.path("result");
+        if (!resultNode.isObject()) {
+            throw new WtaProtocolException(bad, "wta document's result is "
+                    + (resultNode.isMissingNode() ? "missing" : "not an object: " + clip(resultNode.toString())));
         }
         for (JsonNode c : arr) {
             String id = c.path("id").asText("");
@@ -213,9 +271,7 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
         if (processExit != null && processExit != exit) {
             throw new WtaProtocolException(bad, "wta exited " + processExit + " but its document says exit_code " + exit);
         }
-        Map<String, Object> result = root.has("result") && root.get("result").isObject()
-                ? JSON.convertValue(root.get("result"), Map.class)
-                : Map.of();
+        Map<String, Object> result = JSON.convertValue(resultNode, Map.class);
         if (!unknown.isEmpty() && outcome == Outcome.OK) {
             // Completed, by wta's word -- but with a case this build cannot read. Not clean.
             return new WtaResult(verb, Outcome.ERROR, WtaClientFailure.UNKNOWN_CASE.exitCode(), cases, result, unknown);

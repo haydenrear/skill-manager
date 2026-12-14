@@ -1,0 +1,23 @@
+error: close refused — `home close-out` exited 1: this worktree holds work that removing it would destroy.
+fix:   /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager/bin/cli/skill-manager home sync --from /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager --to /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+log:   /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-DSWDji.log
+--- log excerpt
+  resolved:  mrc-48-clients-trust-complete-answers -> /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48
+             (not skill-manager's worktree — the repo $PWD is in does not own this ticket)
+== Closing out /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48 ==
+  worktree:  /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48
+  home:      /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager
+  into:      /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+  probing:   for a skill-manager that answers `home close-out` (one CLI start per candidate)
+  integrity: intact (measured now)
+  cli:       /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager/bin/cli/skill-manager
+== Gate: does this worktree still hold work? ==
+  running:   /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager/bin/cli/skill-manager home close-out --home /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager --into /Users/hayde/IdeaProjects/skill-manager/.skill-manager --json
+  updated        plugin:tla-spec-dev - the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to the source copy
+  BLOCKED  plugin:tla-spec-dev (updated)
+      run: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager/bin/cli/skill-manager home sync --from /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager --to /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+refusing to remove /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48
+  `home close-out` exited 1: this worktree holds work that removing it would destroy.
+  Each blocker above names the command that clears it. Run them, then re-run this script.
+  Clear the blockers above, or discard them deliberately:
+    /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-48/.skill-manager/plugins/tla-spec-dev/skills/git-issue-workflow/scripts/close-change.sh mrc-48-clients-trust-complete-answers --force
