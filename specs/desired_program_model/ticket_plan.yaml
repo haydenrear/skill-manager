@@ -2649,7 +2649,8 @@ tickets:
   - id: MRC-50
     github_issue: https://github.com/haydenrear/skill-manager/issues/555
     title: "Clients check what wta's answer means, never hang, and carry the announce-then-confirm flow"
-    status: planned
+    status: merged
+    merged: "16e2e4b2 (PR #556; plugin #325 -> 3a7ba110)"
     role: implementation
     schedule_revision: 13
     wave: 21
