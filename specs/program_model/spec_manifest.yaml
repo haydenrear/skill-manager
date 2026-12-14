@@ -51,6 +51,10 @@ model:
     # MRC-27 (#516): a slice module beside the monolith, independent of it.
     # Its configurations are the slice_models rows at the end of this file.
     - WorktreeEngine.tla
+    # Step 2e (#463): wta's announce-then-delete design, which supersedes
+    # WorktreeEngine's NoSilentLoss once MRC-49 lands (WorktreeEngine then
+    # moves to specs/.history).
+    - AnnounceThenDelete.tla
 
 status:
   workflow: accepted
@@ -495,6 +499,18 @@ slice_models:
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_selfremote.cfg,     expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_gitlink.cfg,        expectation: "regression-fails:NoSilentLoss"}
   - {module: WorktreeEngine, cfg: WorktreeEngine_regression_failedstep.cfg,     expectation: "regression-fails:NoUnjournaledPartialAct"}
+# AnnounceThenDelete (step 2e, #463; design results/epic-monorepo-cache/design/
+# announce-then-delete.md). wta judges no work: a destructive verb announces the
+# exact deletion set, the agent confirms with its digest, and wta deletes that
+# set or nothing. The invariants are the engine's mechanical guarantees G1-G4;
+# each _regression_<x> removes one mechanism and fails the guarantee it carries.
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete.cfg,                         expectation: pass}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_twostore.cfg,                expectation: "pass", slow: "two stores, 2 user steps; RUN_TLC_SLOW=1; see README"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_baredyes.cfg,     expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_nocas.cfg,        expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_inuse.cfg,        expectation: "regression-fails:OtherHomesUntouched"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_addnolock.cfg,    expectation: "regression-fails:StoreDeletedOnlyEmpty"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_reach.cfg,             expectation: "probe-6-violations:ProbeNeverPlanChanged"}
 
 notes:
   direction: >-
