@@ -1,0 +1,814 @@
+  [FAIL] swallows a refusal on purpose (this inner FAIL is the expected result): [HOME-GUARD] RealHomeGuardTest/inner / swallows a refusal on purpose (this inner FAIL is the expected result): 1 resolution(s) reached a real home (caught by the code under test, so the case would have passed): test reached a real home: the user home resolved to ~ (under the operator's user home, outside the test scratch root /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T). Point it at a scratch directory: TestHarness sets HOME, SKILL_MANAGER_HOME, the agent roots and the shared store; AgentHomes.setOverride does it by hand.
+   → 0 passed, 1 failed
+   → 1 passed, 0 failed
+   → 7 passed, 0 failed
+   → 4 passed, 0 failed
+   → 12 passed, 0 failed
+   → 9 passed, 0 failed
+   → 1 passed, 0 failed
+   → 4 passed, 0 failed
+   → 13 passed, 0 failed
+   → 12 passed, 0 failed
+   → 17 passed, 0 failed
+   → 15 passed, 0 failed
+   → 5 passed, 0 failed
+   → 5 passed, 0 failed
+   → 7 passed, 0 failed
+   → 4 passed, 0 failed
+  [PASS] skill: prefix → Kinded(SKILL)
+  [PASS] plugin: prefix → Kinded(PLUGIN)
+  [PASS] github: → DirectGit
+  [PASS] file:// absolute path → Local
+  [PASS] file: (single-slash, legacy) → Local
+  [PASS] ./ relative path → Local
+  [PASS] ../ relative path → Local
+  [PASS] / absolute path → Local
+  [PASS] skill: with sub-element → SubElement wrapping Kinded
+   → 22 passed, 0 failed
+   → 18 passed, 0 failed
+  [PASS] skill_references with mixed kinds → mixed kindFilters
+  [PASS] inline-table reference (name + path) → legacy projection
+  [PASS] inline-table reference (path only) → Local
+  [PASS] empty references → empty list
+   → 4 passed, 0 failed
+   → 11 passed, 0 failed
+   → 5 passed, 0 failed
+   → 5 passed, 0 failed
+   → 6 passed, 0 failed
+   → 8 passed, 0 failed
+   → 1 passed, 0 failed
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/resolver-direct-git-transitive-17723608643332545470/child/
+   → 1 passed, 0 failed
+   → 3 passed, 0 failed
+   → 3 passed, 0 failed
+   → 4 passed, 0 failed
+→ cli: skill-script force-script-bin - force rerun requested
+→ cli: skill-script force-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-force-3270538921328556379/skills/force-script-skill/skill-scripts/install.sh
+→ cli: skill-script force-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-force-3270538921328556379/logs/skill-scripts/20261214-150040-641-force-script-skill-force-script-bin.log
+→ cli: skill-script logged-script-bin - force rerun requested
+→ cli: skill-script logged-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-log-8240844511507138336/skills/logged-script-skill/skill-scripts/install.sh
+→ cli: skill-script logged-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-log-8240844511507138336/logs/skill-scripts/20261214-150040-713-logged-script-skill-logged-script-bin.log
+→ cli: skill-script failing-script-bin - force rerun requested
+→ cli: skill-script failing-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-fail-9306320258099217053/skills/failing-script-skill/skill-scripts/install.sh
+→ cli: skill-script failing-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-fail-9306320258099217053/logs/skill-scripts/20261214-150040-781-failing-script-skill-failing-script-bin.log
+→ cli: skill-script shim-token-bin - force rerun requested
+→ cli: skill-script shim-token-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-shim-deploy-helm-2119294949882223067/skills/shim-token-skill/skill-scripts/install.sh
+→ cli: skill-script shim-token-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-shim-deploy-helm-2119294949882223067/logs/skill-scripts/20261214-150040-846-shim-token-skill-shim-token-bin.log
+→ cli: skill-script shim-token-bin - force rerun requested
+→ cli: skill-script shim-token-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-shim-half-adopted-12331768961106677431/skills/shim-token-skill/skill-scripts/install.sh
+→ cli: skill-script shim-token-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-shim-half-adopted-12331768961106677431/logs/skill-scripts/20261214-150040-978-shim-token-skill-shim-token-bin.log
+→ cli: skill-script contained-script-bin - force rerun requested
+→ cli: skill-script contained-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-contained-16885393353603110207/plugins/carrier-plugin/skills/declaring-skill/skill-scripts/install.sh
+→ cli: skill-script contained-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-contained-16885393353603110207/logs/skill-scripts/20261214-150041-090-carrier-plugin-contained-script-bin.log
+→ cli: skill-script both-rungs-bin - force rerun requested
+→ cli: skill-script both-rungs-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-precedence-10638896948714874249/plugins/both-rungs-plugin/skill-scripts/install.sh
+→ cli: skill-script both-rungs-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-script-precedence-10638896948714874249/logs/skill-scripts/20261214-150041-152-both-rungs-plugin-both-rungs-bin.log
+   → 9 passed, 0 failed
+→ cli: skill-script wt-tool — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-backend-6792662781596084574/child/.skill-manager/skills/wt-unit/skill-scripts/install.sh
+→ cli: skill-script wt-tool — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-backend-6792662781596084574/child/.skill-manager/logs/skill-scripts/20261214-150041-217-wt-unit-wt-tool.log
+→ cli: skill-script wt-tool — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-registry-15747281554382654406/child/.skill-manager/skills/wt-unit/skill-scripts/install.sh
+→ cli: skill-script wt-tool — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-registry-15747281554382654406/child/.skill-manager/logs/skill-scripts/20261214-150041-301-wt-unit-wt-tool.log
+→ cli: skill-script wt-tool — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-restore-9558860983541769383/child/.skill-manager/skills/wt-unit/skill-scripts/install.sh
+→ cli: skill-script wt-tool — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-restore-9558860983541769383/child/.skill-manager/logs/skill-scripts/20261214-150041-357-wt-unit-wt-tool.log
+→ cli: skill-script wt-tool — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-restore-fail-3558906904822857536/child/.skill-manager/skills/wt-unit/skill-scripts/install.sh
+→ cli: skill-script wt-tool — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-restore-fail-3558906904822857536/child/.skill-manager/logs/skill-scripts/20261214-150041-413-wt-unit-wt-tool.log
+→ cli: skill-script wt-tool — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-changed-6348098613531689482/child/.skill-manager/skills/wt-unit/skill-scripts/install.sh
+→ cli: skill-script wt-tool — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-changed-6348098613531689482/child/.skill-manager/logs/skill-scripts/20261214-150041-454-wt-unit-wt-tool.log
+→ cli: skill-script wt-tool — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-relink-16723754933963521545/child/.skill-manager/skills/wt-unit/skill-scripts/install.sh
+→ cli: skill-script wt-tool — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-relink-16723754933963521545/child/.skill-manager/logs/skill-scripts/20261214-150041-513-wt-unit-wt-tool.log
+→ cli: skill-script wt-tool — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-inside-5607750216522722410/child/.skill-manager/skills/wt-unit/skill-scripts/install.sh
+→ cli: skill-script wt-tool — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-inside-5607750216522722410/child/.skill-manager/logs/skill-scripts/20261214-150041-577-wt-unit-wt-tool.log
+   → 7 passed, 0 failed
+   → 7 passed, 0 failed
+   → 28 passed, 0 failed
+→ cli: downloading tool from http://127.0.0.1:59240/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59240/v2
+→ cli: downloading tool from http://127.0.0.1:59243/v1
+→ cli: downloading tool from http://127.0.0.1:59245/v1
+→ cli: tool pin moved (tar:tool @ 1.0 now declares a different install target (url, sha256, archive, binary or extract)) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59245/v2
+→ cli: downloading tool from http://127.0.0.1:59248/v1
+→ cli: downloading tool from http://127.0.0.1:59250/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59252/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0 (row predates declared_pin; compared on spec and version)) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59252/v2
+→ cli: downloading tool from http://127.0.0.1:59255/v1
+→ cli: downloading tool from http://127.0.0.1:59257/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59257/v2
+→ cli: downloading tool from http://127.0.0.1:59260/v1
+→ cli: downloading tool from http://127.0.0.1:59262/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+   → 14 passed, 0 failed
+→ cli: downloading tool from http://127.0.0.1:59265/v1
+→ cli: downloading tool from http://127.0.0.1:59267/v1
+→ cli: downloading tool from http://127.0.0.1:59269/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59269/v2
+→ cli: downloading tool from http://127.0.0.1:59272/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59272/v2
+→ cli: downloading tool from http://127.0.0.1:59275/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59275/v2
+→ cli: downloading tool from http://127.0.0.1:59278/v1
+→ cli: tool pin moved (declared tar:tool @ 2.0, this home installed tar:tool @ 1.0) — reinstalling
+→ cli: downloading tool from http://127.0.0.1:59278/v2
+→ cli: downloading tool from http://127.0.0.1:59281/v1
+→ cli: downloading tool from http://127.0.0.1:59283/v1
+→ cli: downloading tool from http://127.0.0.1:59285/v1
+→ cli: downloading tool from http://127.0.0.1:59287/v1
+→ cli: downloading tool from http://127.0.0.1:59289/v1
+   → 13 passed, 0 failed
+→ cli: downloading hello from http://127.0.0.1:59291/hello
+   → 6 passed, 0 failed
+→ cli: skill-script matrix-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-ABSENT-12654060654600974203/skills/matrix-unit/skill-scripts/install.sh
+→ cli: skill-script matrix-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-ABSENT-12654060654600974203/logs/skill-scripts/20261214-150042-359-matrix-unit-matrix-tool.log
+→ cli: skill-script matrix-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-DANGLING_SYMLINK-13293473838383121704/skills/matrix-unit/skill-scripts/install.sh
+→ cli: skill-script matrix-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-DANGLING_SYMLINK-13293473838383121704/logs/skill-scripts/20261214-150042-429-matrix-unit-matrix-tool.log
+→ cli: skill-script matrix-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-WRAPPER_TARGET_MISSING-14142676680219395301/skills/matrix-unit/skill-scripts/install.sh
+→ cli: skill-script matrix-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-WRAPPER_TARGET_MISSING-14142676680219395301/logs/skill-scripts/20261214-150042-488-matrix-unit-matrix-tool.log
+→ cli: skill-script matrix-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-NON_EXECUTABLE_FILE-2007462068179237823/skills/matrix-unit/skill-scripts/install.sh
+→ cli: skill-script matrix-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/matrix-SKILL_SCRIPT-NON_EXECUTABLE_FILE-2007462068179237823/logs/skill-scripts/20261214-150042-541-matrix-unit-matrix-tool.log
+   → 42 passed, 0 failed
+  [PASS] skill→skill cycle detected
+  [PASS] skill→plugin cycle detected
+  [PASS] plugin→skill cycle detected
+  [PASS] plugin→plugin cycle detected
+  [PASS] mixed chain cycle detected (s1→p1→s2→p2→s1)
+  [PASS] no cycle in linear chain (a→b→c)
+   → 8 passed, 0 failed
+  [PASS] 3-node chain A→B→C ordered [C, B, A] regardless of input order
+   → 4 passed, 0 failed
+   → 6 passed, 0 failed
+  [PASS] skill — no deps + all flags on → zero violations
+  [PASS] skill — CLI + MCP with both flags on → two violations
+  [PASS] plugin — no deps + all flags on → zero violations
+  [PASS] plugin — CLI + MCP with both flags on → two violations
+  [PASS] empty violations → empty message
+  [PASS] default policy: hello-skill-shaped plan (CLI + MCP) → no violations
+   → 18 passed, 0 failed
+   → 14 passed, 0 failed
+   → 12 passed, 0 failed
+   → 10 passed, 0 failed
+   → 8 passed, 0 failed
+   → 13 passed, 0 failed
+   → 7 passed, 0 failed
+   → 6 passed, 0 failed
+   → 10 passed, 0 failed
+   → 4 passed, 0 failed
+   → 6 passed, 0 failed
+   → 4 passed, 0 failed
+   → 4 passed, 0 failed
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/sync-direct-git-attribution-5954076866800651787/shared-child-repository/
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/sync-direct-git-attribution-5954076866800651787/shared-child-repository/
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/sync-direct-git-removed-6980108904538846069/never-a-repository
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/sync-direct-git-reconcile-10401847097257608032/never-a-repository
+   → 4 passed, 0 failed
+   → 1 passed, 0 failed
+   → 6 passed, 0 failed
+  [PASS] compensationsFor(RunCliInstall) → UninstallCliIfOrphan
+   → 8 passed, 0 failed
+   → 3 passed, 0 failed
+  [PASS] CommitUnitsToStore → DeleteUnitDir per committed (kind-aware)
+  [PASS] RecordSourceProvenance → DeleteInstalledUnit per resolved
+  [PASS] RunCliInstall → UninstallCliIfOrphan
+  [PASS] RegisterMcpServer → UnregisterMcpIfOrphan
+  [PASS] SyncAgents → UnprojectIfOrphan per unit that synced
+  [PASS] preState(AddUnitError) on existing record → RestoreInstalledUnit
+  [PASS] preState(AddUnitError) on absent record → DeleteInstalledUnit
+  [PASS] preState(OnboardUnit) on absent record → DeleteInstalledUnit
+  [PASS] preState(OnboardUnit) on existing record → empty (effect skips)
+  [PASS] MaterializeProjection → ReverseProjection (post-state, when materialized)
+  [PASS] MaterializeProjection skipped (no fact) → no compensation
+  [PASS] CreateBinding → RestoreProjectionLedger pre-state snapshot
+   → 12 passed, 0 failed
+  [PASS] isClaimedByOtherUnit: no other claimant → false
+  [PASS] isMcpClaimedByOtherUnit: no other claimant → false
+   → 7 passed, 0 failed
+  [PASS] SKILL with one MCP dep, no other claimants → unregister
+  [PASS] SKILL with MCP dep claimed by sibling → no orphan emitted
+  [PASS] SKILL with no MCP deps → no orphans (regardless of siblings)
+  [PASS] SKILL with multiple MCP deps, one claimed by sibling → only unclaimed unregister
+  [PASS] PLUGIN with no MCP deps → no orphans
+   → 8 passed, 0 failed
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11711345883319879395/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16387128331764673654/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8082113222191028242/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-6825608357891125026/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7212664851645168904/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-5040068127892011241/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7350030792056096891/units.lock.toml
+   → 7 passed, 0 failed
+  [PASS] skill — fail at step 1 of 3-effect chain → all prior mutations rolled back
+  [PASS] skill — fail at step 2 of 3-effect chain → all prior mutations rolled back
+  [PASS] skill — fail at step 0 (first effect) → no prior steps, no leak
+  [PASS] plugin — fail at step 1 of 3-effect chain → all prior mutations rolled back
+  [PASS] plugin — fail at step 2 of 3-effect chain → all prior mutations rolled back
+  [PASS] plugin — fail at step 0 (first effect) → no prior steps, no leak
+  [PASS] pre-existing installed-record → AddUnitError + fail → record restored to pre-image
+  [PASS] multi-unit commit + fail → every committed unit's dir removed
+  [PASS] clean run (no fault) → no rollback, mutations persist
+   → 9 passed, 0 failed
+   → 10 passed, 0 failed
+  [PASS] missing file → empty lock with current schema
+   → 8 passed, 0 failed
+   → 12 passed, 0 failed
+  [PASS] equal locks → empty diff
+  [PASS] unit in target but not in current → added
+  [PASS] unit in current but not in target → removed
+  [PASS] same name + different sha → bumped (not added/removed)
+  [PASS] same name + different version → bumped
+   → 6 passed, 0 failed
+  [PASS] schema_version=1 → reads cleanly
+  [PASS] schema_version=2 (future) → IOException with explicit message
+  [PASS] schema_version=99 → IOException
+  [PASS] missing schema_version key → defaults to current (legacy compat)
+   → 4 passed, 0 failed
+  [PASS] UpdateUnitsLock + fault → byte-identical pre-image restored
+  [PASS] fault BEFORE UpdateUnitsLock → lock untouched on disk
+  [PASS] clean run (no fault) → lock advances to target, persists
+   → 3 passed, 0 failed
+  [PASS] empty store + empty lock → no drift (idempotent baseline)
+  [PASS] install + refresh + status → empty diff (round-trip idempotent)
+  [PASS] install without lock update → status shows added drift
+  [PASS] uninstall without lock update → status shows removed drift
+  [PASS] sha drift → status shows bumped drift
+   → 7 passed, 0 failed
+pin-unit: moved 985d983867 → pin ae2cbc7425
+pin-unit: moved 39e1947373 → pin 985d983867
+pin-unit: moved 5afca0cfd9 → pin 0eda836388 (local edits carried onto the pin)
+pin-unit: moved 4081c5e8f8 → pin 1fcc84a81a
+  [PASS] lock row with resolved_sha → pinned target carrying origin/ref/sha together
+→ [1] git-sync pin-unit (kind=SKILL, installSource=GIT, gitLatest=false, merge=false, pin=6e32bc1b8928bb33c5148cb636b931ff84e84b82 ref=6e32bc1b8928bb33c5148cb636b931ff84e84b82 origin=file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/syncgitpin-cli-lock1644145684849070440/remote/)
+→ [2] retire the units this upgrade supersedes
+→ [3] resolve graph from unmet references in 1 live skill(s)
+→ [4] commit resolved unit(s) to store
+→ [5] validate markdown skill-imports for 1 unit(s)
+→ [6] validate markdown skill-imports for resolved unit(s)
+→ [7] build install plan over resolved skill(s)
+→ [8] append audit entry (verb=sync, targets=1)
+→ [9] write installed/<name>.json for resolved unit(s)
+→ [10] expand + run install plan (gateway=http://127.0.0.1:51717)
+→ [11] install runtime tools (uv/npm/docker/brew) for 1 unit(s)
+→ [12] install CLI deps for 1 unit(s)
+→ [13] write units.lock.toml (1 unit(s)) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11734538193820713845/units.lock.toml
+→ [14] sync 1 unit(s)' claiming project(s)
+→ [15] cleanup staged graph (resolved skill(s))
+pin-unit: moved c779f6cf8b → pin 6e32bc1b89
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11734538193820713845/units.lock.toml
+pin-unit: moved 3460a4599a → pin 741bf0fee9
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17809999448233273530/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17809999448233273530/units.lock.toml
+pin-unit: moved 952ab7e58d → pin 463ee77e61
+pin-unit: moved dada4045df → pin f73ec62c08
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-4586743462326039089/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-9157848775462767353/units.lock.toml
+pin-unit: moved ae36bd5d72 → pin 1f40579d50
+   → 24 passed, 0 failed
+  [PASS] skill — apply creates a symlink target → source
+   → 9 passed, 0 failed
+  [PASS] SKILL → one projection routing to skillsDir
+   → 3 passed, 0 failed
+   → 3 passed, 0 failed
+   → 4 passed, 0 failed
+   → 7 passed, 0 failed
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17220248135520331999/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-14438974788092126824/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17958695919886555478/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11081545100606134718/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-10608407059396338304/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16100432301983070047/units.lock.toml
+✓ units.lock.toml: wrote 3 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3851657236505842241/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-789085236777646538/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-789085236777646538/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-2468670877265893486/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3643746921848551088/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3643746921848551088/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13959599793351063571/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13959599793351063571/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17404561133921881376/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16780498758573667413/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8357997982459172211/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13065623548701182826/units.lock.toml
+→ cli: skill-script project-auto-cli — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13065623548701182826/skills/project-cli-skill/skill-scripts/install-project-auto-cli.sh
+→ cli: skill-script project-auto-cli — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13065623548701182826/logs/skill-scripts/20261214-150114-530-project-cli-skill-project-auto-cli.log
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13065623548701182826/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-pinned-claimant-209721446803172715/upstream/pinned-claimant-skill
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-pinned-claimant-209721446803172715/upstream/pinned-claimant-skill
+→ cli: skill-script unrelated-claimant-cli — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-1543563725750562898/skills/unrelated-claimant-skill/skill-scripts/install-unrelated-claimant-cli.sh
+→ cli: skill-script unrelated-claimant-cli — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-1543563725750562898/logs/skill-scripts/20261214-150115-500-unrelated-claimant-skill-unrelated-claimant-cli.log
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-1543563725750562898/units.lock.toml
+✓ units.lock.toml refreshed (2 unit(s)) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-1543563725750562898/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-1543563725750562898/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-global-sync-claiming-cli-11854169865282674106/git-skill/global-project-cli-skill
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-global-sync-claiming-cli-11854169865282674106/git-skill/global-project-cli-skill
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-2042581653882210292/units.lock.toml
+→ cli: skill-script project-global-auto-cli — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-2042581653882210292/skills/global-project-cli-skill/skill-scripts/install-project-global-auto-cli.sh
+→ cli: skill-script project-global-auto-cli — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-2042581653882210292/logs/skill-scripts/20261214-150117-563-global-project-cli-skill-project-global-auto-cli.log
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-2042581653882210292/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-15330713492770506110/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13210992194532931820/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7548030517069839946/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-14844184089488805003/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-direct-git-10935542041962408228/git-skill/git-locked-skill
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-direct-git-10935542041962408228/git-skill/git-locked-skill
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-2817121952642484967/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-transitive-git-13913947987042242821/acp-cdc-ai-python-skill/
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17699443319960575319/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-preinstalled-git-7333189304589573916/git-skill/preinstalled-git-skill
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-preinstalled-git-7333189304589573916/git-skill/preinstalled-git-skill
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17791213381122857613/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-direct-git-bindings-17156143987317547069/git-doc/git-prompts
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-direct-git-bindings-17156143987317547069/git-harness/git-project-harness
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-direct-git-bindings-17156143987317547069/git-harness/git-project-harness
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-direct-git-bindings-17156143987317547069/git-doc/git-prompts
+✓ units.lock.toml: wrote 3 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-15148466024291466098/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-revision-6228892271471039632/revision-skill/revision-skill
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/project-resolve-revision-6228892271471039632/revision-skill/revision-skill
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11560232953732974654/units.lock.toml
+✓ units.lock.toml: wrote 3 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-2914275036383270270/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-4651031598922228413/units.lock.toml
+   → 30 passed, 0 failed
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16693824747952941684/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-15700708747759987637/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17478963646118539098/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16008123044256621191/units.lock.toml
+   → 4 passed, 0 failed
+   → 4 passed, 0 failed
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16361643143576047812/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-10923948755309963988/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-18319214032192424214/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11260998207425145070/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7373331336439722319/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3085726279211144384/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-12809478815911151033/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-10607020989807628290/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7767006755170484160/units.lock.toml
+✓ units.lock.toml: wrote 3 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-9100225028338194836/units.lock.toml
+   → 24 passed, 0 failed
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3113129045057246072/units.lock.toml
+   → 2 passed, 0 failed
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13454111622764336073/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7413844106932179447/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11914471854853799580/units.lock.toml
+   → 3 passed, 0 failed
+   → 5 passed, 0 failed
+   → 23 passed, 0 failed
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-claimed-10552460789111814199/src/promotion-claimed-unit
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-claimed-10552460789111814199/src/promotion-claimed-unit
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17959860947522185252/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-guard-7220521526156188964/src/promotion-guard-unit
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-guard-7220521526156188964/src/promotion-guard-unit
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-1024750280902522071/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-unrelated-broken-16275622338348623356/src/promotion-unrelated-broken-unit
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-unrelated-broken-16275622338348623356/src/promotion-unrelated-broken-unit
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-15479948038809683527/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-unrelated-healthy-8553230107949049795/src/promotion-unrelated-healthy-unit
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-unrelated-healthy-8553230107949049795/src/promotion-unrelated-healthy-unit
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-15479948038809683527/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-direct-root-7485488023646059415/src/promotion-direct-root-unit
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-direct-root-7485488023646059415/src/promotion-direct-root-unit
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-6187130492628536832/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-6187130492628536832/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-advisory-12668915509216762636/src/promotion-advisory-unit
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-advisory-12668915509216762636/src/promotion-advisory-unit
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-18221993932363849347/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-advisory-12668915509216762636/src2/promotion-advisory-unit-b
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/promotion-advisory-12668915509216762636/src2/promotion-advisory-unit-b
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-18221993932363849347/units.lock.toml
+   → 5 passed, 0 failed
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/stale-snap-7544546859358972854/src/stale-snap-one
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/stale-snap-7544546859358972854/src/stale-snap-two
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/stale-snap-7544546859358972854/src/stale-snap-three
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/stale-snap-7544546859358972854/src/stale-snap-three
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/stale-snap-7544546859358972854/src/stale-snap-two
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/stale-snap-7544546859358972854/src/stale-snap-one
+✓ units.lock.toml: wrote 3 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-13554038010024931287/units.lock.toml
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/gone-manifest-17294404723141082637/src/gone-manifest-one
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/gone-manifest-17294404723141082637/src/gone-manifest-two
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/gone-manifest-17294404723141082637/src/gone-manifest-three
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/gone-manifest-17294404723141082637/src/gone-manifest-three
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/gone-manifest-17294404723141082637/src/gone-manifest-two
+→ cloning file:///var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/gone-manifest-17294404723141082637/src/gone-manifest-one
+✓ units.lock.toml: wrote 3 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-14286191400769432601/units.lock.toml
+   → 2 passed, 0 failed
+   → 1 passed, 0 failed
+   → 3 passed, 0 failed
+  [PASS] empty store → manifest has 0 plugins + dirs created
+  [PASS] one plugin → symlink + manifest entry
+  [PASS] skills-only store → empty plugin list, no spurious symlinks
+   → 25 passed, 0 failed
+   → 22 passed, 0 failed
+   → 10 passed, 0 failed
+   → 27 passed, 0 failed
+   → 3 passed, 0 failed
+   → 9 passed, 0 failed
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3574131428508558632/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3574131428508558632/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8915319548755276782/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8915319548755276782/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8915319548755276782/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8915319548755276782/units.lock.toml
+   → 16 passed, 0 failed
+   → 6 passed, 0 failed
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-14348609215062196520/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8455364182886333641/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-5640054569311242960/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-5640054569311242960/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-5860691836127001655/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11727584723804288291/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-10983338415538415031/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-5431578232617331445/units.lock.toml
+   → 9 passed, 0 failed
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7146513054525298739/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7146513054525298739/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7146513054525298739/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-14746127053268582897/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-14746127053268582897/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7283597093307731329/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-7283597093307731329/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16215338331876244879/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16215338331876244879/units.lock.toml
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16215338331876244879/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16967026372083278270/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11572999481186042340/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-11572999481186042340/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3853395507712007954/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3853395507712007954/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-3853395507712007954/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-5624308368594279723/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-5624308368594279723/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-16468921847844348434/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-6413022720184897207/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-6413022720184897207/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-12108742040229417999/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8321278444009060561/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8321278444009060561/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-8321278444009060561/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-9697413943443690631/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-15042650404296424597/units.lock.toml
+✓ units.lock.toml: wrote 0 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-530419553155546508/units.lock.toml
+   → 26 passed, 0 failed
+   → 3 passed, 0 failed
+   → 4 passed, 0 failed
+   → 3 passed, 0 failed
+   → 9 passed, 0 failed
+   → 14 passed, 0 failed
+   → 2 passed, 0 failed
+   → 5 passed, 0 failed
+   → 51 passed, 0 failed
+   → 74 passed, 0 failed
+   → 17 passed, 0 failed
+   → 3 passed, 0 failed
+   → 2 passed, 0 failed
+   → 6 passed, 0 failed
+→ cli: skill-script target-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-2959810951486357293/skills/target-script-skill/skill-scripts/install.sh
+→ cli: skill-script target-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-2959810951486357293/logs/skill-scripts/20261214-150252-347-target-script-skill-target-script-bin.log
+→ cli: skill-script other-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-2959810951486357293/skills/other-script-skill/skill-scripts/install.sh
+→ cli: skill-script other-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-2959810951486357293/logs/skill-scripts/20261214-150252-501-other-script-skill-other-script-bin.log
+→ cli: skill-script target-script-bin - force rerun requested
+→ cli: skill-script target-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-2959810951486357293/skills/target-script-skill/skill-scripts/install.sh
+→ cli: skill-script target-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-2959810951486357293/logs/skill-scripts/20261214-150252-686-target-script-skill-target-script-bin.log
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-2959810951486357293/units.lock.toml
+→ cli: skill-script target-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-3452540398005208804/skills/target-script-skill/skill-scripts/install.sh
+→ cli: skill-script target-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-3452540398005208804/logs/skill-scripts/20261214-150252-751-target-script-skill-target-script-bin.log
+→ cli: skill-script other-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-3452540398005208804/skills/other-script-skill/skill-scripts/install.sh
+→ cli: skill-script other-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-3452540398005208804/logs/skill-scripts/20261214-150252-808-other-script-skill-other-script-bin.log
+✓ units.lock.toml: wrote 2 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-3452540398005208804/units.lock.toml
+→ cli: skill-script target-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-12752005457313070204/skills/target-script-skill/skill-scripts/install.sh
+→ cli: skill-script target-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-12752005457313070204/logs/skill-scripts/20261214-150252-966-target-script-skill-target-script-bin.log
+→ cli: skill-script target-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-12752005457313070204/skills/target-script-skill/skill-scripts/install.sh
+→ cli: skill-script target-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-12752005457313070204/logs/skill-scripts/20261214-150253-100-target-script-skill-target-script-bin.log
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-12752005457313070204/units.lock.toml
+→ cli: skill-script other-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-10069043028530836418/skills/other-script-skill/skill-scripts/install.sh
+→ cli: skill-script other-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-10069043028530836418/logs/skill-scripts/20261214-150253-180-other-script-skill-other-script-bin.log
+→ cli: skill-script other-script-bin — running /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-10069043028530836418/skills/other-script-skill/skill-scripts/install.sh
+→ cli: skill-script other-script-bin — writing output to /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-10069043028530836418/logs/skill-scripts/20261214-150253-261-other-script-skill-other-script-bin.log
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/kind-coverage-10069043028530836418/units.lock.toml
+   → 11 passed, 0 failed
+   → 2 passed, 0 failed
+   → 6 passed, 0 failed
+  [PASS] create plugin → parses as PluginUnit
+   → 2 passed, 0 failed
+   → 4 passed, 0 failed
+   → 2 passed, 0 failed
+   → 5 passed, 0 failed
+   → 2 passed, 0 failed
+  [PASS] attribution: plugin-level dep → 'plugin level', contained → 'skills/<name>'
+   → 4 passed, 0 failed
+   → 3 passed, 0 failed
+   → 14 passed, 0 failed
+   → 8 passed, 0 failed
+   → 8 passed, 0 failed
+   → 2 passed, 0 failed
+   → 12 passed, 0 failed
+   → 26 passed, 0 failed
+   → 38 passed, 0 failed
+   → 3 passed, 0 failed
+   → 4 passed, 0 failed
+   → 4 passed, 0 failed
+   → 6 passed, 0 failed
+   → 15 passed, 0 failed
+   → 20 passed, 0 failed
+   → 20 passed, 0 failed
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-5964426794436124887/one/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-5964426794436124887/one/.skill-manager/logs/skill-scripts/20261214-150255-844-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7634889117600133057/first/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7634889117600133057/first/.skill-manager/logs/skill-scripts/20261214-150256-335-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7634889117600133057/same/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7634889117600133057/same/.skill-manager/logs/skill-scripts/20261214-150256-580-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7634889117600133057/differs/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7634889117600133057/differs/.skill-manager/logs/skill-scripts/20261214-150256-815-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-16019871914365568529/one/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-16019871914365568529/one/.skill-manager/logs/skill-scripts/20261214-150257-201-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-8269870144732881717/one/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-8269870144732881717/one/.skill-manager/logs/skill-scripts/20261214-150257-565-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-12724350198675248313/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-12724350198675248313/parent/.skill-manager/logs/skill-scripts/20261214-150257-866-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-12724350198675248313/child/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-12724350198675248313/child/.skill-manager/logs/skill-scripts/20261214-150258-116-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-17243246272591336006/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-17243246272591336006/parent/.skill-manager/logs/skill-scripts/20261214-150258-372-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-17243246272591336006/child/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-17243246272591336006/child/.skill-manager/logs/skill-scripts/20261214-150258-615-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-16482825042308545682/child/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-16482825042308545682/child/.skill-manager/logs/skill-scripts/20261214-150258-867-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-8213799742992793213/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-8213799742992793213/parent/.skill-manager/logs/skill-scripts/20261214-150259-139-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-8213799742992793213/wt/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-8213799742992793213/wt/.skill-manager/logs/skill-scripts/20261214-150259-428-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7821032298296401952/none/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7821032298296401952/none/.skill-manager/logs/skill-scripts/20261214-150259-768-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7821032298296401952/lazy/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7821032298296401952/lazy/.skill-manager/logs/skill-scripts/20261214-150300-016-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7821032298296401952/lazy/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7821032298296401952/lazy/.skill-manager/logs/skill-scripts/20261214-150300-282-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/none/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/none/.skill-manager/logs/skill-scripts/20261214-150300-505-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/lazy/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/lazy/.skill-manager/logs/skill-scripts/20261214-150300-751-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/clean/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/clean/.skill-manager/logs/skill-scripts/20261214-150300-978-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/none/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15383140797875663637/none/.skill-manager/logs/skill-scripts/20261214-150301-261-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7819337550875038373/solo/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7819337550875038373/solo/.skill-manager/logs/skill-scripts/20261214-150301-481-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15267873714193824842/solo/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15267873714193824842/solo/.skill-manager/logs/skill-scripts/20261214-150301-746-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-13262834016933786967/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-13262834016933786967/parent/.skill-manager/logs/skill-scripts/20261214-150302-012-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-13262834016933786967/child/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-13262834016933786967/child/.skill-manager/logs/skill-scripts/20261214-150302-260-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14090243668281782208/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14090243668281782208/parent/.skill-manager/logs/skill-scripts/20261214-150302-531-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14090243668281782208/solo/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14090243668281782208/solo/.skill-manager/logs/skill-scripts/20261214-150302-807-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15274036909450251573/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15274036909450251573/parent/.skill-manager/logs/skill-scripts/20261214-150303-077-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15274036909450251573/wt/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15274036909450251573/wt/.skill-manager/logs/skill-scripts/20261214-150303-356-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-6715756222668245473/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-6715756222668245473/parent/.skill-manager/logs/skill-scripts/20261214-150303-689-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-6715756222668245473/child/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-6715756222668245473/child/.skill-manager/logs/skill-scripts/20261214-150303-928-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7032840129910070336/one/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-7032840129910070336/one/.skill-manager/logs/skill-scripts/20261214-150304-197-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14839362894420811396/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14839362894420811396/parent/.skill-manager/logs/skill-scripts/20261214-150304-483-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14839362894420811396/child/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14839362894420811396/child/.skill-manager/logs/skill-scripts/20261214-150304-723-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10143130562277122370/parent/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10143130562277122370/parent/.skill-manager/logs/skill-scripts/20261214-150305-077-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10143130562277122370/child/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10143130562277122370/child/.skill-manager/logs/skill-scripts/20261214-150305-341-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-17243171358381459270/home/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-17243171358381459270/home/.skill-manager/logs/skill-scripts/20261214-150305-587-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-3859666231213783776/home/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-3859666231213783776/home/.skill-manager/logs/skill-scripts/20261214-150305-841-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15245492106138409623/one/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-15245492106138409623/one/.skill-manager/logs/skill-scripts/20261214-150306-102-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10779204446250125005/solo/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10779204446250125005/solo/.skill-manager/logs/skill-scripts/20261214-150306-350-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10160814951429320540/solo/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-10160814951429320540/solo/.skill-manager/logs/skill-scripts/20261214-150306-608-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-11867837068258183165/one/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-11867837068258183165/one/.skill-manager/logs/skill-scripts/20261214-150306-866-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14370706571754022970/solo/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-14370706571754022970/solo/.skill-manager/logs/skill-scripts/20261214-150307-125-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-2937751348465921737/frozen/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/cache-apply-2937751348465921737/frozen/.skill-manager/logs/skill-scripts/20261214-150307-390-alpha-alpha-tool.log
+   → 31 passed, 0 failed
+   → 22 passed, 0 failed
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-10733112406271411138/first/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-10733112406271411138/first/.skill-manager/logs/skill-scripts/20261214-150307-846-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-1487489949208712782/only/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-1487489949208712782/only/.skill-manager/logs/skill-scripts/20261214-150308-072-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-11761561089403418871/private/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-11761561089403418871/private/.skill-manager/logs/skill-scripts/20261214-150308-155-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7769717862865732309/skip/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7769717862865732309/skip/.skill-manager/logs/skill-scripts/20261214-150308-233-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-10389773795073987181/first/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-10389773795073987181/first/.skill-manager/logs/skill-scripts/20261214-150308-317-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-10389773795073987181/first/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-10389773795073987181/first/.skill-manager/logs/skill-scripts/20261214-150308-404-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-4376528903957310620/first/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-4376528903957310620/first/.skill-manager/logs/skill-scripts/20261214-150308-449-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-4376528903957310620/edited/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-4376528903957310620/edited/.skill-manager/logs/skill-scripts/20261214-150308-524-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-5778892973824767153/force/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-5778892973824767153/force/.skill-manager/logs/skill-scripts/20261214-150308-591-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-12284238803680199548/stray/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-12284238803680199548/stray/.skill-manager/logs/skill-scripts/20261214-150308-690-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-12767573922628128076/back/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-12767573922628128076/back/.skill-manager/logs/skill-scripts/20261214-150308-754-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-12767573922628128076/back/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-12767573922628128076/back/.skill-manager/logs/skill-scripts/20261214-150308-833-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-17894609455461497745/fails/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-17894609455461497745/fails/.skill-manager/logs/skill-scripts/20261214-150308-950-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-17894609455461497745/fails/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-17894609455461497745/fails/.skill-manager/logs/skill-scripts/20261214-150309-033-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-2225423327677320453/egg/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-2225423327677320453/egg/.skill-manager/logs/skill-scripts/20261214-150309-050-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool - force rerun requested
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-2225423327677320453/egg/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-2225423327677320453/egg/.skill-manager/logs/skill-scripts/20261214-150309-138-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7355490552652222275/first/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7355490552652222275/first/.skill-manager/logs/skill-scripts/20261214-150309-242-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7355490552652222275/second/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7355490552652222275/second/.skill-manager/logs/skill-scripts/20261214-150309-343-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-5685293862631157141/mismatch/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-5685293862631157141/mismatch/.skill-manager/logs/skill-scripts/20261214-150309-451-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7671042962376514100/listed/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/ss-shared-7671042962376514100/listed/.skill-manager/logs/skill-scripts/20261214-150309-542-alpha-alpha-tool.log
+   → 14 passed, 0 failed
+→ cli: building shared store entry for mrc9-fixture-tool==1.2.3 (cpython-3.9.6)
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-12151506663273162523/first/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force --python /Applications/Xcode.app/Contents/Developer/usr/bin/python3 mrc9-fixture-tool==1.2.3
+→ cli: building shared store entry for mrc9-fixture-tool==1.2.3 (cpython-3.9.6)
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-1805982202172283367/builder/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force --python /Applications/Xcode.app/Contents/Developer/usr/bin/python3 mrc9-fixture-tool==1.2.3
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-1805982202172283367/own/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force mrc9-fixture-tool==1.2.3
+→ cli: building shared store entry for mrc9-fixture-tool>=1 (cpython-3.9.6)
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-5349982823196495212/first/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force --python /Applications/Xcode.app/Contents/Developer/usr/bin/python3 mrc9-fixture-tool>=1
+→ cli: building shared store entry for mrc9-fixture-tool==1.2.3 (cpython-3.9.6)
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11629614899297919588/force/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force --python /Applications/Xcode.app/Contents/Developer/usr/bin/python3 mrc9-fixture-tool==1.2.3
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-2525484688984894592/private/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force mrc9-fixture-tool==1.2.3
+→ cli: building shared store entry for mrc9-fixture-tool==1.2.3 (cpython-3.9.6)
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-2896549231007073655/back/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force --python /Applications/Xcode.app/Contents/Developer/usr/bin/python3 mrc9-fixture-tool==1.2.3
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-2896549231007073655/back/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force mrc9-fixture-tool==1.2.3
+→ cli: building shared store entry for npm mrc9-fixture-other@2.0.1
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-6075263020632564509/first/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-6075263020632564509/store/v1/staging/npm-bcd2a96f582818a3-65852-22a6d9e7b50d4-273/payload/npm/beta mrc9-fixture-other@2.0.1
+→ cli: building shared store entry for npm mrc9-fixture-pkg@2.0.1
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-6075263020632564509/first/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-6075263020632564509/store/v1/staging/npm-44575c0e486302a4-65852-22a6da7f798f7-276/payload/npm/beta mrc9-fixture-pkg@2.0.1
+→ cli: building shared store entry for npm mrc9-fixture-pkg@2.0.1
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-7273332567111084050/builder/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-7273332567111084050/store/v1/staging/npm-44575c0e486302a4-65852-22a6dd6067182-283/payload/npm/beta mrc9-fixture-pkg@2.0.1
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-7273332567111084050/own/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-7273332567111084050/own/.skill-manager/npm/beta mrc9-fixture-pkg@2.0.1
+✓ cli: installed npm mrc9-fixture-pkg@2.0.1 → /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-7273332567111084050/own/.skill-manager/npm/beta (linked into /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-7273332567111084050/own/.skill-manager/bin/cli)
+→ cli: building shared store entry for npm mrc9-fixture-pkg@^7
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-9001259221390993554/first/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-9001259221390993554/store/v1/staging/npm-c924df7756e6dc7c-65852-22a6dec2b6cf3-288/payload/npm/beta mrc9-fixture-pkg@^7
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-4633957011720184168/private/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-4633957011720184168/private/.skill-manager/npm/beta mrc9-fixture-pkg@2.0.1
+✓ cli: installed npm mrc9-fixture-pkg@2.0.1 → /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-4633957011720184168/private/.skill-manager/npm/beta (linked into /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-4633957011720184168/private/.skill-manager/bin/cli)
+→ cli: skill-script mrc9-script-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11478882760922092022/first/.skill-manager/skills/beta/skill-scripts/install.sh
+→ cli: skill-script mrc9-script-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11478882760922092022/first/.skill-manager/logs/skill-scripts/20261214-150315-662-beta-mrc9-script-tool.log
+→ cli: skill-script mrc9-script-tool — building shared store entry with /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-5317269212087511058/only/.skill-manager/skills/beta/skill-scripts/install.sh
+→ cli: skill-script mrc9-script-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-5317269212087511058/only/.skill-manager/logs/skill-scripts/20261214-150315-746-beta-mrc9-script-tool.log
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-1675008838559952177/one/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force mrc9-fixture-tool==1.2.3
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-1675008838559952177/one/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-1675008838559952177/one/.skill-manager/npm/beta mrc9-fixture-pkg@2.0.1
+✓ cli: installed npm mrc9-fixture-pkg@2.0.1 → /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-1675008838559952177/one/.skill-manager/npm/beta (linked into /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-1675008838559952177/one/.skill-manager/bin/cli)
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-12795930097424353540/parent/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force mrc9-fixture-tool==1.2.3
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-12795930097424353540/child/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force mrc9-fixture-tool==1.2.3
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-12795930097424353540/child/.skill-manager/pm/uv/0.0-test/bin/uv tool install --force mrc9-fixture-tool==1.2.3
+→ cli: building shared store entry for npm mrc9-fixture-pkg@2.0.1
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-17634287979875756071/first/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-17634287979875756071/store/v1/staging/npm-44575c0e486302a4-65852-22a6e77aa93cd-317/payload/npm/beta mrc9-fixture-pkg@2.0.1
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/later/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/later/.skill-manager/npm/beta mrc9-fixture-pkg@2.0.1
+✓ cli: installed npm mrc9-fixture-pkg@2.0.1 → /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/later/.skill-manager/npm/beta (linked into /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/later/.skill-manager/bin/cli)
+→ exec: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/hoisting/.skill-manager/pm/node/0.0-test/bin/npm install -g --prefix /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/hoisting/.skill-manager/npm/beta mrc9-fixture-pkg@2.0.1
+✓ cli: installed npm mrc9-fixture-pkg@2.0.1 → /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/hoisting/.skill-manager/npm/beta (linked into /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/uvnpm-shared-11560012659206950386/hoisting/.skill-manager/bin/cli)
+   → 27 passed, 0 failed
+   → 3 passed, 0 failed
+   → 4 passed, 0 failed
+   → 9 passed, 0 failed
+   → 6 passed, 0 failed
+   → 32 passed, 0 failed
+   → 6 passed, 0 failed
+   → 3 passed, 0 failed
+   → 5 passed, 0 failed
+   → 4 passed, 0 failed
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-9902521099446198584/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-9902521099446198584/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-9902521099446198584/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-16581770448702754898/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-16581770448702754898/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/single-below-1869507230610968582/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/plugin-root-3122172361128182803/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-6062488151979439412/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/single-below-16541135140030239826/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/root-and-below-15064679270197782207/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-9515231692781735902/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-9515231692781735902/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/root-unit-10810701933328468135/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-7021628562446833323/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-8128815299418093790/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-6282118949267987315/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-10497802732095591519/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-5479095660445136201/work.git
+hello-below: moved efecf849ef → pin 79b286c224
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-341327605913958034/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-440106664885837609/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-1857534216029504246/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-3838366951240369454/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/mono-subpath-3153343264696019905/work.git
+   → 26 passed, 0 failed
+   → 8 passed, 0 failed
+   → 29 passed, 0 failed
+   → 14 passed, 0 failed
+   → 28 passed, 0 failed
+   → 26 passed, 0 failed
+   → 14 passed, 0 failed
+   → 15 passed, 0 failed
+   → 8 passed, 0 failed
+   → 7 passed, 0 failed
+   → 6 passed, 0 failed
+   → 7 passed, 0 failed
+   → 8 passed, 0 failed
+   → 6 passed, 0 failed
+   → 8 passed, 0 failed
+   → 14 passed, 0 failed
+   → 14 passed, 0 failed
+✓ units.lock.toml refreshed (1 unit(s)) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/policy-live-17673883036161834083/.skill-manager/units.lock.toml
+   → 15 passed, 0 failed
+   → 41 passed, 0 failed
+   → 6 passed, 0 failed
+   → 7 passed, 0 failed
+   → 2 passed, 0 failed
+   → 14 passed, 0 failed
+   → 9 passed, 0 failed
+   → 9 passed, 0 failed
+   → 20 passed, 0 failed
+   → 20 passed, 0 failed
+   → 28 passed, 0 failed
+   → 24 passed, 0 failed
+   → 3 passed, 0 failed
+   → 3 passed, 0 failed
+   → 3 passed, 0 failed
+   → 17 passed, 0 failed
+   → 17 passed, 0 failed
+   → 10 passed, 0 failed
+   → 4 passed, 0 failed
+   → 11 passed, 0 failed
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-6890603635439084606/worktree/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-6890603635439084606/worktree/.skill-manager/logs/skill-scripts/20261214-150739-263-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-5175670497093772809/worktree/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-5175670497093772809/worktree/.skill-manager/logs/skill-scripts/20261214-150739-344-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-12663329521425026509/worktree/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-12663329521425026509/worktree/.skill-manager/logs/skill-scripts/20261214-150739-401-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-15231448738974114897/worktree/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-15231448738974114897/worktree/.skill-manager/logs/skill-scripts/20261214-150739-453-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-15231448738974114897/project/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-15231448738974114897/project/.skill-manager/logs/skill-scripts/20261214-150739-549-alpha-alpha-tool.log
+→ cli: skill-script alpha-tool — running /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-9479871560718155423/worktree/.skill-manager/skills/alpha/skill-scripts/install.sh
+→ cli: skill-script alpha-tool — writing output to /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/closeout-trees-9479871560718155423/worktree/.skill-manager/logs/skill-scripts/20261214-150739-617-alpha-alpha-tool.log
+   → 5 passed, 0 failed
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/subpath-stranded-16037618862459949770/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/subpath-stranded-10278741465201417890/work.git
+→ cloning /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/subpath-stranded-15053047453061914396/work.git
+   → 3 passed, 0 failed
+   → 5 passed, 0 failed
+   → 7 passed, 0 failed
+   → 6 passed, 0 failed
+   → 7 passed, 0 failed
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17381933916100208842/units.lock.toml
+✓ units.lock.toml: wrote 1 unit(s) → /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-handler-test-17381933916100208842/units.lock.toml
+   → 2 passed, 0 failed
+→ [1] ensure gateway running at http://127.0.0.1:52006
+→ [1] ensure gateway running at http://127.0.0.1:52007
+→ [1] ensure gateway running at http://127.0.0.1:52008
+   → 12 passed, 0 failed
+   → 7 passed, 0 failed
+   → 5 passed, 0 failed
+   → 11 passed, 0 failed
+   → 6 passed, 0 failed
+   → 9 passed, 0 failed
+   → 14 passed, 0 failed
+   → 36 passed, 0 failed
+   → 20 passed, 0 failed
+   → 16 passed, 0 failed
+   → 32 passed, 0 failed
+   → 6 passed, 0 failed
+   → 13 passed, 0 failed
+  [PASS] Sha256 hashFile round-trip + missing file → null
+  [PASS] DocSync upgrade: source changed, dest unchanged → rewrites + bumps boundHash
+   → 17 passed, 0 failed
+  [PASS] SyncHarness effect: removed unit from template → orphan binding torn down
+   → 13 passed, 0 failed
+   → 14 passed, 0 failed
+ALL PASSED
+rc=0
