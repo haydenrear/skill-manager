@@ -2,8 +2,8 @@ findings:
   - id: DEF-MRC50-001
     severity: medium
     kind: contract
-    disposition: recorded
-    owner: epic agent (MRC-49 engine; MRC-50 tightens its readers after the merge)
+    disposition: fixed-inline
+    owner: MRC-50 (readers aligned after MRC-49 merged, ce579a2f)
     summary: "Both clients read an `announced` answer in a shape MRC-50 had to choose before MRC-49 wrote one: result.digest, result.delete {worktrees, branches [{ref, sha}], stores, files}, result.kept, result.warning, result.information [{worktree, status, unpushed|null, upstream}]."
     detail: >
       The design (announce-then-delete.md §2.1) names the content of an announcement but not its keys, and MRC-49 had
@@ -13,7 +13,10 @@ findings:
       engine answers another shape, the MRC-49 real-engine tests in both suites (pending until it merges) go red, and
       the readers are aligned to the engine before this PR is promoted.
     reproduction: "jbang RunTests.java (WtaAnnounceTest [MRC-49] cases); plugin pytest -k mrc49 -- after MRC-49 merges"
-    action: After MRC-49 merges, align both readers to the engine's keys and drop the spellings it does not use.
+    action: >
+      Done after the merge: both readers now read MRC-49's keys strictly (result.plan; delete.{worktrees, branches,
+      stores, records, directories}; kept [{store, ref, sha, why}]; notes; information {note, worktrees [{path,
+      status, unpushed}]}) and drop every other spelling. The real-engine tests in both suites run and pass.
   - id: DEF-MRC50-002
     severity: low
     kind: scope
@@ -26,4 +29,18 @@ findings:
       loop in gen_catalog.py, plus the generated files. No engine code was edited. MRC-49 edits the same files; a merge
       conflict there comes back to MRC-50.
     reproduction: "git diff 7721d887 -- wta/catalog wta/tools wta/src"
-    action: None beyond resolving a merge conflict, if MRC-49's regeneration collides.
+    action: "None: the merge of ce579a2f had no conflict; CLIENT_COMMAND and MRC-49's retired-case support coexist in gen_catalog.py."
+  - id: DEF-MRC50-003
+    severity: low
+    kind: scope
+    disposition: recorded
+    owner: epic agent (MRC-49's property harness)
+    summary: "wta/tests/properties/judge.py and wta/tests/adapters/refusals.py still use the deleted WORK-*/HOME-*/OP-* ids as string labels."
+    detail: >
+      They are the property harness's own oracle labels and refusal-text table for older adapters (skt sweep, the
+      pre-MRC-49 refusals), not catalog lookups: nothing resolves them against WtaCase, so deleting the 29 entries
+      breaks nothing there (`uv run --project wta pytest wta/tests -q` passes). They are no client's reference, so
+      MRC-50 left them. Whoever next touches the harness should relabel or drop the rows that model a judgement wta no
+      longer makes.
+    reproduction: "grep -nE 'WTA-WORK-|WTA-HOME-OPERATOR-FILE' wta/tests/properties/judge.py wta/tests/adapters/refusals.py"
+    action: Relabel or remove when the property harness is next revised.
