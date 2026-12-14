@@ -26,6 +26,10 @@
 #               `<home>` (and the trash's `<trash-root>`, `<op-id>`) are filled in by the engine
 #               when it prints the case
 #   operations  the engine operations that can meet it (see `operations:`)
+#   retired     (optional) `true`: the engine no longer meets this case (MRC-49, design
+#               announce-then-delete.md §2.4). The entry stays so both clients still compile;
+#               gen_catalog's lint fails if engine code names it, and the engine refuses to emit it.
+#               MRC-50 deletes the retired entries once the clients stop naming them.
 #   seeded_by   finding ids (manual-acceptance MAN-*, MAN2-*, MAN3-*; attribution.yaml ids),
 #               `git:<edge>` for git's own worktree rough edges (MRC-26 slice), or
 #               `design:<source>` for a case the engine's design creates
@@ -49,6 +53,22 @@ classes:
     exit_code: 0
     meaning: "The engine met a state it was not the author of and took it in as its own without losing anything. Reported, not refused."
 
+# The outcomes a document can carry (MRC-49). `announced` is a destructive verb run without
+# --yes: it deleted nothing and names the exact set `--yes --plan <digest>` would delete.
+outcomes:
+  ok:
+    exit_code: 0
+    meaning: "The operation completed (warnings included)."
+  announced:
+    exit_code: 0
+    meaning: "A destructive verb run without --yes deleted nothing. Its result names the exact deletion set, the warning, git's own status lines (information, never judged) and the plan digest; `--yes --plan <digest>` deletes exactly that set."
+  refused:
+    exit_code: 20
+    meaning: "A refusal case: nothing was changed."
+  error:
+    exit_code: 21
+    meaning: "An error case: the operation could not complete; the cases say what was done."
+
 severities:
   data-loss: "Without this case, a commit or an operator file that exists nowhere else would be destroyed."
   untrue-record: "Without this case, a record or a report would say something about a checkout that is not so."
@@ -63,6 +83,10 @@ invariants:
   OwnNamespaceOnly: "An operation in one home touches only that home's worktree, its refs/heads/home/<home-id>/ namespace and its own registration; never another home's."
   RemediesRun: "A remedy the engine prints works as printed, and addresses the thing it names unambiguously."
   OperatorCheckoutUntouched: "The engine never commits onto, merges into or moves a checkout the operator works in directly (the project checkout) unless told to name it."
+  DeletedWasAnnounced: "G1 (MRC-49): everything a destructive verb deletes, each branch at the tip it is deleted at, was in the announcement whose plan digest the agent confirmed."
+  OtherHomesUntouched: "G2 (MRC-49): a destructive verb never deletes another home's worktree or branch, or a branch another home's worktree has checked out."
+  StoreDeletedOnlyEmpty: "G3 (MRC-49): a store is deleted only when no other home holds a worktree or a branch in it."
+  ReRunCompletes: "G5 (MRC-49): every act step is idempotent, so an act that stopped part way is finished by announcing again and confirming."
   OperationsAreAtomic: "An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back."
 
 operations:
@@ -70,14 +94,14 @@ operations:
   remove: "remove a home's worktree"
   move: "move a worktree to a new directory"
   prune: "forget a registration whose directory is gone"
-  adopt: "take an existing clone or copied unit into the repo store"
+  adopt: "take an existing clone or copied unit into the repo store (retired by MRC-49: design §7 Q3)"
   sync: "fetch and move a checkout to a target or pin"
   publish: "commit selected paths and push"
   release: "drop a home's hold on a repository (worktree, namespace refs, records)"
-  close-out: "decide whether a whole home can be removed"
+  close-out: "announce, then delete, a whole home (--home) or one worktree (--worktree)"
   show: "report on a checkout (read only)"
-  trash: "list, restore or empty the engine's trash (MRC-45)"
-  journal: "show or abandon an interrupted operation's journal (MRC-45)"
+  trash: "list, restore or empty the engine's trash (MRC-45; retired with the trash by MRC-49)"
+  journal: "show or abandon an interrupted operation's journal (MRC-45; retired with the journal by MRC-49)"
 
 cases:
   # ------------------------------------------------------------------ refs and reachability
@@ -93,6 +117,7 @@ cases:
     seeded_by: [MAN3-1, MAN3-15, "git:unreadable-ref"]
 
   - id: WTA-WORK-UNPUSHED-BRANCH
+    retired: true
     class: refusal
     severity: data-loss
     title: "a local branch or tag holds commits no remote and no merge target has"
@@ -104,6 +129,7 @@ cases:
     seeded_by: [MAN2-2, REVIEW-8iw2_xqs-1]
 
   - id: WTA-WORK-STASH
+    retired: true
     class: refusal
     severity: data-loss
     title: "the stash holds entries"
@@ -115,6 +141,7 @@ cases:
     seeded_by: [MAN2-1, MAN2-2, "git:stash"]
 
   - id: WTA-WORK-REFLOG-ONLY
+    retired: true
     class: refusal
     severity: data-loss
     title: "a commit is reachable only from a reflog (HEAD's or a branch's)"
@@ -126,6 +153,7 @@ cases:
     seeded_by: [MAN3-6, MAN3-14, "git:reflog-only-commits"]
 
   - id: WTA-WORK-DETACHED-COMMITS
+    retired: true
     class: refusal
     severity: data-loss
     title: "a worktree's detached HEAD holds commits on no branch"
@@ -137,6 +165,7 @@ cases:
     seeded_by: [MAN2-3]
 
   - id: WTA-WORK-UNCOMMITTED
+    retired: true
     class: refusal
     severity: data-loss
     title: "tracked files are modified or staged"
@@ -148,6 +177,7 @@ cases:
     seeded_by: [REVIEW-8iw2_xqs-1]
 
   - id: WTA-WORK-UNTRACKED-FILE
+    retired: true
     class: refusal
     severity: data-loss
     title: "an untracked, not-ignored file is in the checkout"
@@ -159,6 +189,7 @@ cases:
     seeded_by: ["git:untracked-operator-files"]
 
   - id: WTA-WORK-IGNORED-FILE
+    retired: true
     class: refusal
     severity: data-loss
     title: "an ignored file that no build or install produced is in the checkout"
@@ -170,6 +201,7 @@ cases:
     seeded_by: [REVIEW-be7kuo4r-2, "git:ignored-operator-files"]
 
   - id: WTA-WORK-HIDDEN-BY-INDEX-FLAG
+    retired: true
     class: refusal
     severity: data-loss
     title: "a modified file is hidden by skip-worktree or assume-unchanged"
@@ -181,6 +213,7 @@ cases:
     seeded_by: ["git:sparse-checkout"]
 
   - id: WTA-WORK-NESTED-REPO
+    retired: true
     class: refusal
     severity: data-loss
     title: "an independent git repository is nested inside the checkout"
@@ -192,6 +225,7 @@ cases:
     seeded_by: ["git:submodules"]
 
   - id: WTA-WT-SUBMODULE
+    retired: true
     class: refusal
     severity: data-loss
     title: "an initialized submodule holds work its superproject does not record"
@@ -218,7 +252,7 @@ cases:
     class: refusal
     severity: data-loss
     title: "a git query the engine relies on failed or warned"
-    trigger: "A git command used to answer a custody question exits non-zero, or exits 0 with a warning on stderr, for any reason other than an unreadable ref: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), an unreadable reflog. A ref or HEAD git cannot read is WTA-REF-UNREADABLE, never this case: the engine reads ref files itself, so it names the ref rather than the command that skipped it."
+    trigger: "A git command whose answer the engine needs exits non-zero, or exits 0 with a warning on stderr, for any reason other than an unreadable ref: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), an unreadable reflog. A ref or HEAD git cannot read is WTA-REF-UNREADABLE, never this case: the engine reads ref files itself, so it names the ref rather than the command that skipped it."
     invariant: CannotSayRefuses
     effect: "Refuse. The command, its exit code and its stderr are named; its stdout is not used as an answer."
     remedy: "Run the named git command yourself in <checkout>, fix what it reports (`git fsck`, `git config --unset <key>`, `rm <checkout>/.git/index && git reset` for a corrupt index after checking for staged work), then re-run."
@@ -243,7 +277,7 @@ cases:
     title: "a registered worktree is not where git recorded it"
     trigger: "`.git/worktrees/<name>/gitdir` names a directory that does not exist, and a directory elsewhere has a `.git` file pointing back at `<store>/.git/worktrees/<name>` (a home was moved with `mv`)."
     invariant: NoSilentLoss
-    effect: "Refuse to remove the store or prune that registration; it is a live worktree that moved. The registration is never pruned on the engine's own initiative. close-out refuses a worktree moved INTO the home it closes (its registration names a directory elsewhere): it is judged, never deleted unjudged. `move-detect --repair` refuses when two or more directories point back at one registration (copies), naming them all: the engine does not pick one."
+    effect: "`move-detect --repair` refuses when two or more directories point back at one registration (copies), naming them all: the engine does not pick one, and a directory that points back but that git does not answer from as that worktree. `remove`/`release` of a checkout addressed at its new path refuse (the registration names another directory). The registration is never pruned on the engine's own initiative."
     remedy: "From the worktree's new location run `git -C <new-path> worktree repair` (or `git -C <store> worktree repair <new-path>`), then re-run."
     operations: [remove, move, prune, release, close-out]
     seeded_by: [MAN2-3, MAN3-2, "git:moved-worktree-dir", "design:step-2-review"]
@@ -254,8 +288,8 @@ cases:
     title: "a registered worktree's directory is gone and the engine cannot tell moved from deleted"
     trigger: "The registration an operation targets (the worktree it removes or releases, a registration it would prune, or any registration of a store it would delete) has no directory at its recorded path, and no directory pointing back at it is known to the engine. git cannot tell a moved checkout from a deleted one, and neither can the engine; it does not guess."
     invariant: NoSilentLoss
-    effect: "Refuse to remove the store, and refuse to remove, release or prune that registration unless the operator names it gone (`--gone <recorded-path>`); even then its HEAD and HEAD reflog are judged like any other ref first. The worktree and its HEAD commit are named. A missing registration the operation does NOT target is never this case: it is left in place and named by WTA-PRUNE-SIBLING-KEPT."
-    remedy: "Decide. If it moved, find and repair it (`wta move-detect --store <store> --search <dir> --repair`). If it is gone for good, re-run naming it gone (`wta prune --store <store> --gone <checkout>`); the engine still refuses if its HEAD holds the only name of a commit."
+    effect: "A destructive verb ANNOUNCES the registration as `missing` (MRC-49: it does not guess moved or deleted); confirming deletes only the registration. `prune` without `--gone` names each missing registration and forgets none. `list` and `move-detect` label it. A missing registration the operation does NOT target is left in place and named by WTA-PRUNE-SIBLING-KEPT."
+    remedy: "Decide. If it moved, find and repair it (`wta move-detect --store <store> --search <dir> --repair`). If it is gone for good, forget it (`wta prune --store <store> --gone <checkout>`)."
     operations: [add, remove, prune, release, close-out, move]
     seeded_by: [MAN3-2, "git:deleted-worktree-dir"]
 
@@ -282,6 +316,7 @@ cases:
     seeded_by: [MAN3-2]
 
   - id: WTA-WT-UNACCOUNTED
+    retired: true
     class: refusal
     severity: data-loss
     title: "a checkout in the home that the engine cannot account for"
@@ -383,6 +418,7 @@ cases:
     seeded_by: [MAN3-3, "git:corrupt-record"]
 
   - id: WTA-REC-BASELINE-UNPUBLISHED
+    retired: true
     class: refusal
     severity: data-loss
     title: "the recorded baseline is a commit no remote has, or the checkout disagrees with it"
@@ -394,6 +430,7 @@ cases:
     seeded_by: [MAN3-4, REVIEW-be7kuo4r-7, REVIEW-be7kuo4r-6]
 
   - id: WTA-REC-HOLDING-DISAGREES
+    retired: true
     class: warning
     severity: untrue-record
     title: "a record says the repository is held one way and git shows another"
@@ -406,6 +443,7 @@ cases:
 
   # ------------------------------------------------------------------ operations, interruption
   - id: WTA-OP-INTERRUPTED
+    retired: true
     class: warning
     severity: stranded-work
     title: "an earlier engine operation was interrupted; it was finished or rolled back first"
@@ -428,6 +466,7 @@ cases:
     seeded_by: ["git:interrupted-operation"]
 
   - id: WTA-OP-STEP-FAILED
+    retired: true
     class: error
     severity: untrue-record
     title: "a step of the operation failed; earlier steps were rolled back"
@@ -440,6 +479,7 @@ cases:
 
   # ------------------------------------------------------------------ judge, then act on the same state (MRC-45)
   - id: WTA-CHANGED-DURING-OP
+    retired: true
     class: refusal
     severity: data-loss
     title: "something changed what the engine judged before it acted; nothing was deleted"
@@ -451,6 +491,7 @@ cases:
     seeded_by: ["design:step2b-review"]
 
   - id: WTA-OP-PRECONDITION-FAILED
+    retired: true
     class: refusal
     severity: stranded-work
     title: "the act could not complete as judged: a path it must rename through is unusable"
@@ -463,6 +504,7 @@ cases:
 
   # ------------------------------------------------------------------ the trash (MRC-45)
   - id: WTA-TRASH-CROSS-DEVICE
+    retired: true
     class: refusal
     severity: data-loss
     title: "moving what the operation deletes into the trash would cross filesystems"
@@ -474,6 +516,7 @@ cases:
     seeded_by: ["design:step2b-review"]
 
   - id: WTA-TRASH-RESTORE-BLOCKED
+    retired: true
     class: refusal
     severity: data-loss
     title: "a trashed item cannot be restored: its original place is taken"
@@ -485,6 +528,7 @@ cases:
     seeded_by: ["design:step2b-review"]
 
   - id: WTA-TRASH-HOLDS-WORK
+    retired: true
     class: refusal
     severity: data-loss
     title: "a trash entry holds the only copy of something; prune --trash keeps it"
@@ -496,6 +540,7 @@ cases:
     seeded_by: ["design:step2c-review"]
 
   - id: WTA-CACHE-NOT-JUDGED
+    retired: true
     class: warning
     severity: confusing
     title: "close-out --check --fast did not judge the home's shared cache"
@@ -610,6 +655,7 @@ cases:
 
   # ------------------------------------------------------------------ whole-home removal
   - id: WTA-HOME-OPERATOR-FILE
+    retired: true
     class: refusal
     severity: data-loss
     title: "the home holds a file nothing generated"
@@ -621,6 +667,7 @@ cases:
     seeded_by: [MAN3-5]
 
   - id: WTA-HOME-TREE-EDITED
+    retired: true
     class: refusal
     severity: data-loss
     title: "a generated tree in the home was edited after it was made"
@@ -678,6 +725,7 @@ cases:
 
   # ------------------------------------------------------------------ adopt
   - id: WTA-ADOPT-FULL-CLONE
+    retired: true
     class: adopted
     severity: data-loss
     title: "a full clone with its own object store was adopted into the repo store"
@@ -689,6 +737,7 @@ cases:
     seeded_by: [MAN2-2, "design:worktree_engine"]
 
   - id: WTA-ADOPT-COPIED-UNIT
+    retired: true
     class: adopted
     severity: data-loss
     title: "a copied unit directory was adopted as a worktree at its recorded commit"
@@ -700,6 +749,7 @@ cases:
     seeded_by: ["design:worktree_engine"]
 
   - id: WTA-ADOPT-NO-PROVENANCE
+    retired: true
     class: refusal
     severity: refuses-valid-use
     title: "a directory to adopt has no git and no record of where it came from"
@@ -711,6 +761,7 @@ cases:
     seeded_by: ["design:worktree_engine"]
 
   - id: WTA-ADOPT-COMMIT-UNKNOWN
+    retired: true
     class: refusal
     severity: data-loss
     title: "the commit a copied unit records cannot be fetched"
@@ -722,6 +773,7 @@ cases:
     seeded_by: ["design:worktree_engine"]
 
   - id: WTA-ADOPT-REMOTE-MISMATCH
+    retired: true
     class: refusal
     severity: untrue-record
     title: "the clone (or provenance) names a different source repository than the store"
@@ -733,6 +785,7 @@ cases:
     seeded_by: ["design:worktree_engine"]
 
   - id: WTA-ADOPT-CANNOT-CARRY
+    retired: true
     class: refusal
     severity: data-loss
     title: "the clone holds git state that adopt cannot carry into a worktree"
@@ -765,6 +818,51 @@ cases:
     remedy: "Run `wta <verb> --help` and correct the argument named. Then re-run."
     operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, show, trash, journal]
     seeded_by: ["design:worktree_engine"]
+
+  # ------------------------------------------------------------------ announce, then delete (MRC-49)
+  - id: WTA-PLAN-CHANGED
+    class: refusal
+    severity: data-loss
+    title: "the deletion set is not the one announced with this plan digest"
+    trigger: "`--yes --plan <digest>` where the deletion set recomputed under the store locks differs from the announced one in any way: a new worktree, a branch whose tip moved, another home joining a store, a digest that was never announced."
+    invariant: DeletedWasAnnounced
+    effect: "Delete nothing. The result carries the NEW announcement: the deletion set, the warning, git's status lines and the new plan digest."
+    remedy: "Read the new announcement in this result. If you still want exactly that deleted, re-run with `--yes --plan <the new plan>`."
+    operations: [remove, release, close-out]
+    seeded_by: ["design:announce-then-delete"]
+
+  - id: WTA-PLAN-REQUIRED
+    class: refusal
+    severity: data-loss
+    title: "--yes without --plan <digest>"
+    trigger: "A destructive verb (remove, release, close-out) run with `--yes` and no `--plan`: the agent has not confirmed a set it read."
+    invariant: DeletedWasAnnounced
+    effect: "Delete nothing and announce nothing. Nothing ever prompts: the digest of an announcement is the only confirmation."
+    remedy: "Run the same command without `--yes`, read what it would delete, then re-run with `--yes --plan <digest>`."
+    operations: [remove, release, close-out]
+    seeded_by: ["design:announce-then-delete"]
+
+  - id: WTA-BRANCH-KEPT
+    class: warning
+    severity: data-loss
+    title: "an announced branch was kept: it moved, or another worktree has it checked out"
+    trigger: "During an act, immediately before a branch step: a worktree the act is not deleting has the branch checked out, or `git update-ref -d <ref> <announced sha>` fails because the branch no longer points at the announced commit. A store whose branches moved after the announcement is kept for the same reason."
+    invariant: DeletedWasAnnounced
+    effect: "The branch (and its store) are left as they are; every other announced item is deleted. The result's `kept` names each one and why."
+    remedy: "Nothing was lost. Inspect the branch (`git -C <store> log <ref>`); to delete it now, announce again and confirm the new plan."
+    operations: [remove, release, close-out]
+    seeded_by: ["design:announce-then-delete"]
+
+  - id: WTA-STEP-FAILED
+    class: error
+    severity: untrue-record
+    title: "a git or filesystem step failed"
+    trigger: "A step the engine runs fails: `git worktree add`, a fetch, a store's creation, or an act step (disk full, a permission error, a directory that cannot be removed). An engine fault is reported the same way."
+    invariant: ReRunCompletes
+    effect: "Stop at that step. An act has deleted only announced items before it; the rest are untouched. An add leaves any store it created in place (never removed)."
+    remedy: "Fix what the detail names (space, permissions), then re-run: for a destructive verb, announce again (it names what is left) and confirm the new plan."
+    operations: [add, remove, release, close-out, prune, move]
+    seeded_by: ["design:announce-then-delete"]
 
 # ------------------------------------------------------------------ the CLIENTS' cases (MRC-45, DEF-MRC43-002)
 #

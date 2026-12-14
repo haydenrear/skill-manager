@@ -1,171 +1,106 @@
 # wta — the worktree engine
 
-`wta` is the one piece of code that adds, removes, moves, prunes, adopts and
-releases a git checkout or worktree in a skill-manager home (epic
-monorepo-cache, `definitions.worktree_engine`). It works over any git
-repository. No skill-manager caller uses it yet (MRC-34..37 migrate them).
+`wta` is the one piece of code that adds, removes, moves, prunes and releases a
+git checkout or worktree in a skill-manager home (epic monorepo-cache,
+`definitions.worktree_engine`). It works over any git repository.
 
-## The engine (MRC-30)
+**wta does not judge whether work is saved** (MRC-49, design
+`results/epic-monorepo-cache/design/announce-then-delete.md`, model
+`specs/program_model/AnnounceThenDelete.tla`). It has no custody, no remote trust, no trash,
+no journal and no adopt. A destructive verb ANNOUNCES exactly what it would delete and deletes
+exactly that once the caller confirms the announcement. Whether that is safe is the reader's
+call -- an agent reading git's own `status` and `log`, which the announcement carries.
+
+## The verbs
 
 ```
 uv run --project wta wta list        --store S
-uv run --project wta wta add         (--store S | --store-root R --url U) --home-id H --path P [--from REF]
-uv run --project wta wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
-uv run --project wta wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--gone] [--manifest M]
+uv run --project wta wta add         (--store S | --store-root R --url U) --home-id H --path P [--from REF] [--home DIR]
+uv run --project wta wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--yes --plan D]
+uv run --project wta wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--yes --plan D]
+uv run --project wta wta close-out   --home DIR [--home-id H] [--check | --yes --plan D]
+uv run --project wta wta close-out   --worktree P [--yes --plan D]
 uv run --project wta wta prune       --store S [--gone P ...]
-uv run --project wta wta prune       --trash (--store S | --root T) [--older-than DAYS] [--force]   (default 14)
 uv run --project wta wta move-detect --store S [--search DIR ...] [--repair]
-uv run --project wta wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline] [--fast]]
-uv run --project wta wta trash       list (--store S | --root T)
-uv run --project wta wta trash       restore OP_ID (--store S | --root T)
-uv run --project wta wta journal     --store S [--abandon | --resume]
 uv run --project wta wta manifest    --root DIR [--out FILE]
-uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--home DIR]
-                                     [--record F | --source U --commit C] [--branch main]
 ```
 
 - **One store per source repository.** `add` creates a bare store (`--store-root` + `--url`
   name it `<name>-<hash of url>.git`) and fetches into `refs/remotes/origin/*` only, so a
-  fetch can never move a home's branch.
+  fetch can never move a home's branch. The store is built in a private directory and renamed
+  into place; a failed add removes only what it made (its branch, at the sha it made it at),
+  never the store (G6).
 - **Each home on its own branch.** A home's checkout is a worktree on
   `refs/heads/home/<home-id>/<branch>`; `add` never leaves it detached.
 - **Every outcome is one JSON document** on stdout: `{"wta": 1, "verb", "outcome":
-  "ok"|"refused"|"error", "exit_code", "cases": [{"id", "class", "severity", "title",
-  "subject", "detail", "remedy"}], "result": {...}}`. The exit code is the case class's
-  (0, 20 refused, 21 error); a bad command line is `WTA-USAGE-INVALID`, an engine fault
-  `WTA-OP-STEP-FAILED`.
-- **Lock, then read whole, judge, then act.** A mutating verb takes the store's lock
-  (`<store>/wta.lock`; another holder is `WTA-STORE-BUSY`) before it reads anything, and holds
-  it through the act (MRC-42); `close-out` locks every store a checkout in the home belongs
-  to. It reads every registration of the store
-  (present, moved or missing: a registration's HEAD and reflog live in the store), every ref
-  from its file (an unreadable one is named, `WTA-REF-UNREADABLE`), every reflog and the
-  store-wide stash, then computes what the operation would drop. Nothing changes unless
-  nothing named or held (MRC-27's NoSilentLoss) would be lost and no working tree it deletes
-  holds an edit, an untracked or unproven ignored file, a nested repository, a submodule, a
-  hidden index-flagged change or an in-progress git operation.
+  "ok"|"announced"|"refused"|"error", "exit_code", "cases": [...], "result": {...}}`. The
+  exit code is the outcome's (ok 0, announced 0, refused 20, error 21); a bad command line is
+  `WTA-USAGE-INVALID`, a step that failed `WTA-STEP-FAILED`.
+
+### Announce, then delete
+
+remove, release and both close-outs run twice. Nothing prompts.
+
+1. **Announce** (no `--yes`; `close-out --check` is the same): outcome `announced`, exit 0,
+   nothing changed. `result` holds
+   - `delete`: the exact deletion set -- `worktrees` (path, store, registration, `main`,
+     state, lock reason), `branches` (store, ref, **sha**: the tip it will be deleted at,
+     `with_store`), `stores`, `records`, `directories`;
+   - `kept`: what the verb leaves and why (a branch another worktree has checked out, a home's
+     namespace that `remove` keeps);
+   - `warning`: the verbatim text below; `information`: `git status --short` and
+     `git log --oneline @{u}..` for each worktree in the set, labelled as information;
+   - `plan`: the digest of the deletion set; `confirm`: the command that deletes it;
+     `text`: all of it for a person (also printed on stderr when stderr is a terminal).
+
+   > This will permanently delete everything listed below. Nothing is kept and nothing can be
+   > restored. Any work you have not committed and pushed, or saved elsewhere, will be lost.
+   > wta does not check this for you.
+
+2. **Act** (`--yes --plan <digest>`): takes every lock the set needs, recomputes the set and
+   deletes exactly it -- or deletes nothing and answers `WTA-PLAN-CHANGED` with the new
+   announcement in `result`. A bare `--yes` is `WTA-PLAN-REQUIRED`.
+
+What the act guarantees (each is a test in `tests/test_guarantees.py` and a property in
+`tests/properties/announce.py`):
+
+| | guarantee | mechanism |
+| --- | --- | --- |
+| G1 | nothing is deleted that was not announced, branch tips included | plan digest; each branch deleted with `update-ref -d <ref> <announced sha>` (a moved branch is kept, `WTA-BRANCH-KEPT`); a store deleted only while its refs are exactly the announced ones |
+| G2 | another home is never touched | plans are computed for the target home only; a branch checked out elsewhere is announced as kept, and re-checked just before its delete |
+| G3 | a store is deleted only when no other home holds anything in it | the store step re-checks registrations, namespaces and records under the lock; `add` takes the same lock |
+| G4 | two runs on one store do not interleave | the store lock (`<store>/wta.lock`, `WTA-STORE-BUSY`), held from recompute to the last step |
+| G5 | a killed act is finished by running again | each step's effect re-discovers as an empty plan item: announce again and confirm |
+| G6 | creating a store never removes one | temp directory + rename; only its own directory is discarded |
+
 - **Never a guess about a missing directory.** git cannot tell a moved checkout from a
-  deleted one, and neither can the engine: a targeted missing registration is
-  `WTA-WT-MISSING` until the operator says `--gone` (and even then its HEAD is judged), or
-  `move-detect --search` finds the directory pointing back (`WTA-WT-MOVED`, `--repair`).
-  No verb runs a store-wide `git worktree prune`; registrations it does not target are
-  left and named (`WTA-PRUNE-SIBLING-KEPT`).
-- **Published means a remote says so now** (MRC-42). A commit counts as published only when
-  it is reachable from a tip some configured remote advertises to `git ls-remote` at decision
-  time (a tip the store lacks is fetched as objects only, no ref changes). `refs/remotes/*`
-  are the store's own files -- anyone can `git update-ref` one, and a fetch can be old -- so
-  they are judged like any other ref the operation drops (`WTA-WORK-UNPUSHED-BRANCH`). The
-  remotes are asked only when something would otherwise be lost; a remote that does not
-  answer confirms nothing. Every git call runs with `GIT_NO_REPLACE_OBJECTS=1` and without
-  any caller `GIT_*` variable that relocates objects, refs, namespaces or config.
-- **Judge, then act on the same state** (MRC-45). wta's lock excludes other wta runs, not git
-  or an editor. Every destructive act is compare-and-swap: a print of what the verb judges
-  (every ref, HEAD, reflog and registration of the store; every file of each checkout or home
-  it deletes, git dirs included) is taken before the judgement and again immediately before the
-  act. Any difference refuses `WTA-CHANGED-DURING-OP` and deletes nothing; a ref is deleted only
-  with its judged old value. close-out walks the home again under its locks.
-- **Nothing is deleted outright: the trash** (MRC-45). remove, release, prune and close-out
-  RENAME each directory they delete into `<trash-root>/<op-id>/items/` and move each ref to
-  `refs/wta-trash/<op-id>/...`, with a `manifest.json`; the result carries
-  `"trash": {"op_id", "root", "items"}`. The trash root is `<store-root>/trash` beside a bare
-  store, `<git-dir>/wta/trash` in a non-bare one, and for close-out the first store outside the
-  home (else `<home's parent>/.wta-trash`), or `--trash-root`. A rename that would cross devices
-  refuses `WTA-TRASH-CROSS-DEVICE`: nothing is ever copied-then-deleted. Trash is never custody
-  (`refs/wta-trash/*` are not roots) and never published. `wta trash restore <op-id>` puts every
-  item back, or refuses `WTA-TRASH-RESTORE-BLOCKED` naming what occupies its place;
-  `wta prune --trash --older-than <days>` is the only verb that deletes trash.
-- **No self-confirming remote** (MRC-45). A remote whose URL (after `insteadOf`) resolves to a
-  local path inside the store, a checkout of it, or anything the operation removes -- or whose
-  git dir or alternates do -- confirms nothing. Remote names are passed after `--`.
-- **Gitlinks and nested repositories are judged** (MRC-45). Every directory under a checkout
-  that holds a `.git` -- at a gitlink path (`WTA-WT-SUBMODULE`) whether or not `.gitmodules`
-  names it or it is initialised, or anywhere else (`WTA-WORK-NESTED-REPO`) -- refuses.
-- **Nothing acts before the lock** (MRC-45). A store is built in a private directory whose lock
-  this run holds, then renamed into place; a failed creation removes only its own directory.
-  The journal records absolute paths and its directory; a journal with relative paths and no
-  directory is never replayed; one whose replay finds nothing left (`WTA-NOT-INSTALLED`) is
-  dropped; `wta journal --abandon` drops any other (kept in the trash). `wta list` shows it.
-- **`close-out --check --offline`** (MRC-45, for `skt status`): no ls-remote, no fetch, no
-  lock, nothing written; every commit local data does not prove held is at risk.
-- **close-out judges every git dir in the home** (MRC-42). A worktree moved into the home is
-  `WTA-WT-MOVED`; any other checkout no registration is at (a `--separate-git-dir` clone, a
-  copy of a live worktree) is `WTA-WT-UNACCOUNTED`. Nothing unjudged is deleted.
-- **The stash is store-wide** (git keeps one `refs/stash` per repository). Removing a
-  worktree keeps it; only deleting the store can drop it, and then it refuses
-  `WTA-WORK-STASH`.
-- **Regenerable means proven.** Only a file a manifest (`wta manifest`, written by whoever
-  generated the files) lists with the same digest is regenerable; `close-out` reads the whole
-  home and refuses any other file (`WTA-HOME-OPERATOR-FILE`, `WTA-HOME-TREE-EDITED`).
-- **Interrupted operations** leave `<store>/wta/journal.json`; the next mutating verb on that
-  store re-runs it first (judged again from scratch) and reports `WTA-OP-INTERRUPTED`.
-- **The trash is a judge** (MRC-47). `wta prune --trash` runs release's custody judgement on
-  every entry it would delete -- commits reachable only from the entry's refs or directories
-  (branches, detached HEADs, stashes, reflogs), uncommitted, untracked or ignored files in a
-  trashed checkout, operator files in a trashed home -- against the surviving store and its
-  remotes. An entry holding the only copy of anything is kept and named
-  (`WTA-TRASH-HOLDS-WORK`); `--force` deletes it and lists what it dropped. `wta trash list`
-  shows each entry's bytes and `holds_work`. One index per store root (`<trash root>/index.json`)
-  names every other trash root an operation on that store used, so `--store S` sees them all
-  and touches only S's entries. A bare store the engine did not make keeps its trash in its own
-  git dir. `prune --trash` also sweeps a store creator's leftover `.<name>.wta-creating-<pid>-*`
-  whose pid is gone.
-- **Destructive acts are journaled before their first step** (MRC-47). remove, release, prune
-  and close-out (its per-store steps AND its home move) write their plan into the trash entry
-  and a journal in every store they touch -- close-out also into the home
-  (`<home>/.wta-journal.json`) -- before acting. Every step is idempotent against its effect.
-  A step that fails keeps the journal (`WTA-OP-STEP-FAILED` says how to go on): re-running the
-  command (while its paths exist), `wta journal --store S --resume`, or any mutating verb on one
-  of those stores FINISHES the plan; `wta journal --store S
-  --abandon` ROLLS BACK the done steps from the trash. Before any of it, `check` tests what the
-  steps need -- the trash root RESOLVED outside everything deleted, its device by `stat` on the
-  resolved path, every directory renamable out of its parent -- and refuses
-  `WTA-OP-PRECONDITION-FAILED` (or `WTA-TRASH-CROSS-DEVICE`), under `--check` too.
-- **Publication trust** (MRC-47). A remote confirms a commit only when the URL git would use
-  (`ls-remote --get-url`) names no local path, or one outside everything the operation judges;
-  ssh/scp/file URLs naming this host are local. AND nothing replaces what answers for it:
-  `remote.<n>.uploadpack`, `receivepack`, `vcs`, a `<transport>::` URL, or (for ssh)
-  `core.sshCommand` / `GIT_SSH*`.
-- **The print comes before the load** (MRC-47) in remove, release and prune, as in close-out.
-- **`close-out --check --fast`** (MRC-47, for `skt status`): `--offline`, and the home's
-  `cache/` is not walked; one `WTA-CACHE-NOT-JUDGED` line says so.
+  deleted one: a missing registration is announced with state `missing`; addressed from where
+  it now is, it is `WTA-WT-MOVED` (`move-detect --search`, `--repair`). No verb runs a
+  store-wide `git worktree prune`; registrations it does not target are left and named
+  (`WTA-PRUNE-SIBLING-KEPT`). `prune --gone P` forgets a registration the operator says is
+  gone; it never deletes a branch.
+- **`close-out --worktree P`** is a ticket worktree's close-out (skt): the worktree, its
+  branch when that branch is not in another home's namespace and nothing else has it out, and
+  the owning home's record.
 
-## Adopt (MRC-31)
+### Migrating a clone (no `adopt`)
 
-`wta adopt <dir>` turns a directory into a worktree of the store AT THE SAME PATH
-(`wta/src/wta/adopt.py`):
+A home that holds a full clone moves onto a store in three steps, each the operator's:
 
-- **A full clone** (`<dir>/.git` is a directory; WTA-ADOPT-FULL-CLONE). Every object the clone
-  reaches from a ref, HEAD, a reflog entry or its index is copied into the store first; then
-  every branch is named `refs/heads/home/<home-id>/<branch>`, tags stay tags (one the store holds
-  differently becomes `refs/tags/home/<home-id>/<tag>`), any other ref the store does not already
-  reach, and the tips of commits only a reflog holds, are named under
-  `refs/heads/home/<home-id>/wta-adopted/`, the stash entries are appended to the store's one
-  stash, and the reflogs are copied beside their refs. Only once every root of the clone is
-  proven named in the store is the registration built (HEAD, index, HEAD reflog, per-worktree
-  refs, sparse-checkout, config.worktree) and `<dir>/.git` swapped for a `.git` file. The working
-  tree is never touched: staged, edited, untracked, ignored files and nested repositories stay
-  as they were. The old git dir is kept at `<store>/wta/adopted/<home-id>-<stamp>.gitdir`
-  (config, hooks, info); only its objects are dropped, after the proof.
-- **A copied unit** (no `.git`; WTA-ADOPT-COPIED-UNIT) with provenance (`--record` an installed
-  JSON with `origin` + `gitHash`, or `--source` + `--commit`): a worktree on
-  `refs/heads/home/<home-id>/<branch>` at that commit whose index is the commit and whose files
-  are the directory's, so every difference shows as a change. An orphaned `.git` file is
-  recovered the same way.
-- **A worktree of the store** (`.git` file): already adopted (finished, if an adopt stopped), or
-  moved (`git worktree repair`, the model's `WtaAdopt`).
+```
+# 1. every branch of the clone into the home's namespace -- additive, never forced (no `+`)
+git -C <store> fetch <old-clone> 'refs/heads/*:refs/heads/home/<home-id>/*'
+# 2. a worktree on the home's branch, beside the clone
+uv run --project wta wta add --store <store> --home-id <home-id> --path <new path>
+# 3. announce the old clone's deletion, read it (status, unpushed log), then confirm it
+uv run --project wta wta remove --checkout <old-clone>
+uv run --project wta wta remove --checkout <old-clone> --yes --plan <digest>
+```
 
-It refuses, changing nothing, on: another repository's clone or provenance
-(WTA-ADOPT-REMOTE-MISMATCH), a clone with worktrees of its own (WTA-STORE-HAS-DEPENDENTS),
-absorbed submodule git dirs, alternates, an incomplete shallow history, the store's own
-checkout or a copy of a live worktree (WTA-ADOPT-CANNOT-CARRY), an in-progress git operation,
-a git lock, an unreadable ref or reflog, no provenance (WTA-ADOPT-NO-PROVENANCE), a commit the
-remote does not have (WTA-ADOPT-COMMIT-UNKNOWN), or a home id already holding a checkout in
-the store (WTA-WT-BRANCH-CHECKED-OUT). A failed step rolls back what adopt wrote; an
-interrupted adopt leaves the journal, and the next run (of adopt, or any mutating verb on the
-store) resumes from the step it reached.
-
-Tests: `wta/tests/test_adopt.py`; `wta/tests/test_engine.py` (each verb and case on real git in a temp dir); the
-property harness drives the engine through `tests/properties/adapters/wta_engine.py`.
+Uncommitted files in the clone are the announcement's information: commit or copy them first.
+`git worktree move <new path> <old path>` afterwards puts the worktree where the clone was.
+`tests/test_engine.py::test_migration_fetch_the_clones_branches_add_then_announce_the_clones_deletion`
+runs the sequence.
 
 ## The case catalog
 
@@ -188,10 +123,18 @@ uv run --project wta python wta/tools/gen_catalog.py --check  # fail when any is
 `catalog/coverage.md` maps every finding the catalog was seeded from to a case,
 or says why it is not a worktree case.
 
+**Retired cases** (MRC-49). A case is never deleted: one the engine no longer meets carries
+`retired: true`, stays in every generated file (the Java enum keeps the constant, `retired()`
+says so; the docs list it under "Retired cases"), and the engine must never emit it --
+`gen_catalog.py --check` fails when `src/wta/*.py` names one, and `Finding` raises on one.
+The `outcomes:` section fixes the four outcomes and their exit codes.
+
 ## Tests
 
 ```
 uv run --project wta pytest wta/tests -q
+uv run --project wta pytest wta/tests -q -k 'announce or guarantee'     # the guarantees
+WTA_PBT=announce uv run --project wta pytest wta/tests/properties/test_announce_properties.py -q -s
 ```
 
 ## Shipped with skill-manager (MRC-44)
@@ -266,7 +209,7 @@ client can trust**, the client names one of the catalog's `client:` cases
 **A complete document** (MRC-48). Both clients check every field before
 trusting a document, and anything short of it is `SKM-WTA-DISAGREES`, never
 ok: `wta` is the integer 1; `verb` is the verb run; `outcome` is ok, refused
-or error; `exit_code` is an integer, the one the outcome fixes and the
+or error (MRC-49 adds `announced`; the clients accept it in MRC-50); `exit_code` is an integer, the one the outcome fixes and the
 process's own; `cases` is a list of objects each with an `id` and a `class`;
 `result` is an object; no key appears twice. skt's `skt wta <verb>` applies
 the same check as `skt status`, prints a complete document unchanged and exits

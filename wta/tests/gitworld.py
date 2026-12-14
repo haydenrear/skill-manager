@@ -45,6 +45,7 @@ class W:
 
     def __init__(self, tmp: Path) -> None:
         self.tmp = tmp
+        tmp.mkdir(parents=True, exist_ok=True)
         up = tmp / "upstream"
         up.mkdir()
         g(up, "init", "-q", "-b", "main")

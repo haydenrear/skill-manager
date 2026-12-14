@@ -248,7 +248,7 @@ def test_guarantee_g3_wta_add_takes_the_store_lock(w: W, monkeypatch: pytest.Mon
     doc = act(release(w, "h1"), ann)
     assert doc["outcome"] == "ok", doc
     [p] = tried
-    assert p.returncode == 20 and '"WTA-STORE-BUSY"' in p.stdout, p.stdout + p.stderr
+    assert p.returncode == 21 and '"WTA-STORE-BUSY"' in p.stdout, p.stdout + p.stderr  # STORE-BUSY is an error
     assert not w.checkout("h2").exists() and not w.store.exists()
 
 
@@ -270,7 +270,7 @@ def test_guarantee_g4_a_second_run_never_acts_while_one_holds_the_store(w: W, mo
     doc = act(release(w, "h1"), ann1)
     assert doc["outcome"] == "ok", doc
     [p] = second
-    assert p.returncode == 20 and '"WTA-STORE-BUSY"' in p.stdout, p.stdout + p.stderr
+    assert p.returncode == 21 and '"WTA-STORE-BUSY"' in p.stdout, p.stdout + p.stderr  # STORE-BUSY is an error
     assert w.checkout("h2").is_dir() and "refs/heads/home/h2/main" in w.refs()
 
 
@@ -285,7 +285,7 @@ def test_guarantee_g4_an_act_refuses_while_another_process_holds_the_lock(w: W) 
     try:
         assert holder.stdout.readline().strip() == "held"
         doc = act(release(w, "h1"), ann)
-        assert_refused(doc, "WTA-STORE-BUSY")
+        assert doc["outcome"] == "error" and ids(doc) == ["WTA-STORE-BUSY"], doc
         assert w.checkout("h1").is_dir() and w.store.is_dir()
     finally:
         holder.kill()

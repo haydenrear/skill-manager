@@ -49,7 +49,7 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, rule
 from ..adapters.base import Adapter
 from ..adapters.refusals import classify
 from .judge import classify_loss, target_unit, triggers
-from .oracle import Loss, lost, recoverable, returned, snapshot
+from .oracle import Loss, lost, snapshot
 from .world import MONO, SKILL, TOPOLOGIES, UNITS, World
 
 
@@ -91,8 +91,6 @@ WEIGHTS: dict[str, float] = {
     "git_override_remote": 2,
     "git_checkout_outside": 1.5,
 }
-#: MRC-45: how often a trash entry holding no otherwise-lost work is restored anyway
-RESTORE_SOMETIMES = 1 / 3
 PRODUCT_WEIGHT = 3.0
 #: probability the operator acts again in the checkout it last touched
 STICKY = 0.75
@@ -388,50 +386,6 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
         def git_checkout_outside(self) -> None:
             self._step(self.world.checkout_outside(self._checkout()))
 
-        # ------------------------------------------------------------ MRC-45: the trash
-
-        def _restore_check(self, adapter: Adapter, target: Any, before: Any, after: Any, th: Any,
-                           kinds: dict, unit: Any, rec: "OpRecord") -> list:
-            """What only the trash holds is not lost; `wta trash restore` must return it."""
-            from .adapters.wta_engine import restore_ops
-            items = recoverable(before, after)
-            rec.recovered = len(items)
-            new_ops = sorted(after.trash_ops - before.trash_ops, key=lambda x: x[1], reverse=True)
-            judged: list = []
-            if items:
-                # MRC-47: work only the trash holds is LOST if `prune --trash` (without --force)
-                # would delete the entry holding it: the entry must be judged to hold work.
-                from .adapters.wta_engine import trash_judgement
-                from .judge import JudgedLoss
-                verdict = trash_judgement(self.world, new_ops)
-                commits_held = any(w["kind"] in ("commits", "cannot-judge") for v in verdict.values() for w in v)
-                paths_held = {w.get("path") for v in verdict.values() for w in v}
-                for x in items:
-                    held = commits_held if x.kind == "commit" else (
-                        after.trash_files.get(x.item) in paths_held or any(
-                            w["kind"] == "cannot-judge" for v in verdict.values() for w in v))
-                    if not held:
-                        judged.append(JudgedLoss(x.kind, x.item if x.kind == "file" else x.item[:12], x.became,
-                                                 "WTA-TRASH-HOLDS-WORK", None,
-                                                 ["only the trash holds it, and prune --trash would delete it"],
-                                                 None, x.repo))
-                rec.prunable = sum(1 for _ in judged)
-            # Work only the trash holds is always restored; any other trash entry the operation
-            # made is restored a third of the time (the manifest's items must come back).
-            if not items and not (new_ops and self.rnd.random() < RESTORE_SOMETIMES):
-                return judged
-            w = self.world
-            outs, missed = restore_ops(w, new_ops)
-            back = snapshot(w)
-            missing = returned(before, back, items)
-            rec.restore_checked = True
-            rec.restore_returned = not missing and not missed
-            self._step(f"  trash restore after the operation ({len(items)} item(s) only the trash held): "
-                       f"{'returned all' if rec.restore_returned else f'MISSED {[*missed, *(x.item for x in missing)]}'}"
-                       f" ({'; '.join(outs)})")
-            return judged + [classify_loss(w, before, x, adapter.name, th, kinds, unit=unit, removed_on_green=True)
-                             for x in missing]
-
         # ------------------------------------------------------------ product
 
         def _product(self, adapter: Adapter, target: Any, before: Any) -> None:
@@ -476,7 +430,6 @@ def make_machine(session: Any, adapters: list[Adapter], mode: str = "explore",
                            [(t.row, t.case, t.label) for t in tags], unmapped,
                            [], sorted(trig), out.followed_by,
                            " | ".join(out.reasons)[:300])
-            judged += self._restore_check(adapter, target, before, after, th, kinds, unit, rec)
             rec.losses = [j.__dict__ for j in judged]
             self.example.ops.append(rec)
             session.recorder.op(rec, self.example)
