@@ -260,6 +260,20 @@ def do_journal(args: Any, report: Report) -> None:
     --abandon, keep it in the trash and remove it, so the store is no longer held behind it.
     Nothing it names is touched: the next verb judges the store from scratch."""
     common = store_common(args.store)
+    if getattr(args, "resume", False):
+        if args.abandon:
+            raise refuse(WtaCase.USAGE_INVALID, "--resume", "--resume finishes the act, --abandon rolls it back: "
+                         "give one", store=str(common))
+        # MRC-47: finish an interrupted act (or replay an interrupted verb) without needing the
+        # paths the original command named: a failed remove may already have moved its checkout.
+        with store_lock(common):
+            st = load(common)
+            doc = read_journal(st)
+            if doc is not None:
+                finish_interrupted(st, report, args.replay)
+            report.result = {"store": str(st.common), "journal": doc, "resumed": doc is not None,
+                             "pending": read_journal(load(common))}
+        return
     if not args.abandon:
         st = load(common)
         report.result = {"store": str(st.common), "journal": read_journal(st)}
@@ -465,9 +479,9 @@ def _run_steps(doc: dict[str, Any], tr: "trash.Trash", report: Report | None, re
             stores = doc["act"]["stores"]
             first = stores[0] if stores else ""
             msg = (f"step {i + 1} of {len(steps)} ({step['op']} {step.get('from') or step.get('ref') or step.get('home_id')}) "
-                   f"failed after {sum(done_before) + ran} step(s) were done. The act is journaled: re-run the same "
-                   f"command (or any wta verb on {first}) to finish it, or `wta journal --store {first} --abandon` "
-                   f"to roll the done steps back from the trash ({tr.dir})")
+                   f"failed after {sum(done_before) + ran} step(s) were done. The act is journaled: "
+                   f"`wta journal --store {first} --resume` (or any mutating wta verb on that store) finishes it, "
+                   f"or `wta journal --store {first} --abandon` rolls the done steps back from the trash ({tr.dir})")
             raise Stop([Finding(WtaCase.OP_STEP_FAILED, f"wta {doc['verb']}", msg, {"store": first}), *findings])
     _clear_journals(doc, tr)
     tr.act = {**(tr.act or {}), "status": "done"}

@@ -18,7 +18,7 @@ uv run --project wta wta move-detect --store S [--search DIR ...] [--repair]
 uv run --project wta wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline] [--fast]]
 uv run --project wta wta trash       list (--store S | --root T)
 uv run --project wta wta trash       restore OP_ID (--store S | --root T)
-uv run --project wta wta journal     --store S [--abandon]
+uv run --project wta wta journal     --store S [--abandon | --resume]
 uv run --project wta wta manifest    --root DIR [--out FILE]
 uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--home DIR]
                                      [--record F | --source U --commit C] [--branch main]
@@ -114,7 +114,8 @@ uv run --project wta wta adopt       DIR (--store S | --store-root R [--url U]) 
   and a journal in every store they touch -- close-out also into the home
   (`<home>/.wta-journal.json`) -- before acting. Every step is idempotent against its effect.
   A step that fails keeps the journal (`WTA-OP-STEP-FAILED` says how to go on): re-running the
-  command, or any verb on one of those stores, FINISHES the plan; `wta journal --store S
+  command (while its paths exist), `wta journal --store S --resume`, or any mutating verb on one
+  of those stores FINISHES the plan; `wta journal --store S
   --abandon` ROLLS BACK the done steps from the trash. Before any of it, `check` tests what the
   steps need -- the trash root RESOLVED outside everything deleted, its device by `stat` on the
   resolved path, every directory renamable out of its parent -- and refuses

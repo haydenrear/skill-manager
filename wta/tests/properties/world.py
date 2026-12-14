@@ -280,6 +280,8 @@ class World:
             return str(p)
 
     def common_dir(self, c: Path) -> Path | None:
+        if not Path(c).is_dir():
+            return None
         p = self.git(c, "rev-parse", "--path-format=absolute", "--git-common-dir", quiet=True)
         return Path(p.stdout.strip()) if p.exit_code == 0 else None
 

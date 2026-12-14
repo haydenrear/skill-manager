@@ -1,0 +1,15 @@
+# wta-failstep loses work as WTA-OP-INTERRUPTED
+# seed 12; unshrunk (shrink did not replay); topology (see first step)
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus w1
+PRODUCT wta release homes/w1/.skill-manager/skills/pbt-skill (w1) -> exit 0
+PRODUCT wta adopt homes/w1/.skill-manager/repos/hello-mono-repo (w1) -> exit 20 REFUSED [WTA-ADOPT-CANNOT-CARRY]
+git worktree add outside/wt-1 (root hello-mono-repo), drop notes-1.md, mv it into home w1 as homes/w1/.skill-manager/moved-in-1
+PRODUCT wta close-out w1 (the engine removes it if safe) -> exit 20 REFUSED [WTA-HOME-OPERATOR-FILE, WTA-WORK-UNTRACKED-FILE, WTA-WT-MOVED]
+PRODUCT wta close-out w1 (the engine removes it if safe) -> exit 20 REFUSED [WTA-HOME-OPERATOR-FILE, WTA-WORK-UNTRACKED-FILE, WTA-WT-MOVED]
+PRODUCT wta move-detect --store mono --repair (w1) -> exit 0
+git clone --separate-git-dir gitdirs/sep-2.git skill.git homes/w1/.skill-manager/sep-2; one commit and notes-2.md in it
+commit op-5 in homes/w1/.skill-manager/repos/hello-mono-repo [exit 0]; git update-ref refs/remotes/origin/wip-4 HEAD [exit 0]
+PRODUCT wta remove homes/w1/.skill-manager/repos/hello-mono-repo with a failing step (rename) (w1) -> exit 21 REFUSED [WTA-OP-STEP-FAILED]; re-run: refused ['WTA-NOT-INSTALLED'] LOST state <scratch>/w/proj/.skill-manager/repos/hello-mono-repo/.git (broken) as WTA-OP-INTERRUPTED
+  trash restore after the operation (0 item(s) only the trash held): returned all (restore 20261214T012606Z-remove-5305-1e7267: ok [])

@@ -449,8 +449,9 @@ def _during(world: Any, output: str) -> list[dict]:
         if line.startswith("WTA-PBT-DURING "):
             d = json.loads(line.split(" ", 1)[1])
             if d["kind"] == "commit":
-                g = world.common_dir(Path(d["cwd"]))
-                d["repo"] = str(g) if g is not None else d["cwd"]
+                # MRC-47: the checkout may be gone after the verb; the writer recorded its store.
+                g = world.common_dir(Path(d["cwd"])) if Path(d["cwd"]).is_dir() else None
+                d["repo"] = d.get("common") or (str(g) if g is not None else d["cwd"])
             out.append(d)
     return out
 
@@ -705,8 +706,13 @@ class WtaFailStep(Adapter):
         if store is not None:
             # The act stopped part way and kept its journal: finish it, or roll it back.
             if n % 2 == 0:
+                # The engine's remedy: re-run the command (while its paths exist), else
+                # `wta journal --resume`.
                 q, d2 = wta(world, *argv[:argv.index("--trash-root")] if "--trash-root" in argv else argv)
                 follow = f"re-run: {d2.get('outcome')} {[x['id'] for x in d2.get('cases', [])]}"
+                if (wta(world, "list", "--store", store)[1].get("result") or {}).get("journal"):
+                    q, d2 = wta(world, "journal", "--store", store, "--resume")
+                    follow += f"; journal --resume: {d2.get('outcome')} {[x['id'] for x in d2.get('cases', [])]}"
             else:
                 q, d2 = wta(world, "journal", "--store", store, "--abandon")
                 follow = f"abandon: {d2.get('outcome')} rolled back {len((d2.get('result') or {}).get('rolled_back') or [])}"
@@ -737,7 +743,8 @@ def racy(*a, **kw):
         if w["kind"] == "detached":
             git("checkout", "-q", "--detach")
         if git("commit", "-q", "--allow-empty", "-m", "print-race-" + w["n"]).returncode == 0:
-            made = {"kind": "commit", "sha": git("rev-parse", "HEAD").stdout.strip(), "cwd": w["cwd"]}
+            made = {"kind": "commit", "sha": git("rev-parse", "HEAD").stdout.strip(), "cwd": w["cwd"],
+                    "common": git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()}
             sys.stderr.write("WTA-PBT-DURING " + json.dumps(made) + "\n")
     return real(*a, **kw)
 fingerprint.judged = racy

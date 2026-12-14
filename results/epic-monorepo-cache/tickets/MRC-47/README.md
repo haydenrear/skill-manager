@@ -12,7 +12,8 @@ Issue #550, epic `monorepo-cache` (branch `epic/monorepo-cache`), plan revision 
 | `repros-before.txt` / `repros-after.txt` | the repros against 4ae9b7ba's wta and against this branch |
 | `repros-after-followup.txt` | E6 continued: the older entry restored after the store came back |
 | `fast-timing.txt` | `close-out --check --fast` on MRC-43's 60-unit fixture |
-| `wta-pbt/` | the property run, 20 seeds x 40 examples, with the MRC-47 generators |
+| `wta-pbt-run1/` | first 20 x 40 property run: ONE violation (wta-failstep, seed 12), fixed (below) |
+| `wta-pbt/` | the property run after that fix, 20 seeds x 40 examples, with the MRC-47 generators |
 
 ## Repros, before and after
 
@@ -38,3 +39,13 @@ Three changes: `--fast` skips `cache/`; under `--check` the home is walked and l
 locked, so a second walk proved nothing); stores are loaded and judged in a thread pool (read-only). Offline
 judges commits once instead of twice, and `locate` asks git once per checkout. Same findings as the
 sequential run (compared). `--fast --offline` is accepted (MRC-48's skt passes both).
+
+## The property run found one
+
+Run 1 (`wta-pbt-run1/`, 814 examples, 1 h 44 min): `wta-failstep` seed 12. A remove failed at its second
+step, after the checkout had already moved into the trash. The engine's remedy said "re-run the same
+command", but `remove --checkout C` now answers WTA-NOT-INSTALLED (C is gone), so the act stayed journaled.
+The fix is `wta journal --store S --resume`, which finishes an act from its journal without the original
+paths. WTA-OP-STEP-FAILED now names it. Regression:
+`test_a_failed_step_after_the_checkout_moved_is_finished_by_journal_resume`. The harness follows the
+remedy: re-run, then `journal --resume` if the journal is still pending.

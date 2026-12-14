@@ -224,6 +224,28 @@ def test_regression_r2c_e5_a_failed_step_of_release_keeps_the_journal_and_resume
     assert run(["list", "--store", str(w.store)])["result"]["journal"] is None
 
 
+def test_a_failed_step_after_the_checkout_moved_is_finished_by_journal_resume(
+        w: W, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Found by the MRC-47 property run (wta-failstep, seed 12): remove moved the checkout into the
+    trash, then its registration's rename failed. Re-running `remove --checkout C` refuses
+    WTA-NOT-INSTALLED (C is gone), so the remedy must not depend on C: `wta journal --resume`."""
+    w.add("h1")
+    w.add("h2")
+    _published(w, "h1")
+    c = w.checkout("h1")
+    fail = _FailOnce(monkeypatch, lambda s, d: "items" in d.parts and "worktrees" in s.parts)
+    doc = run(["remove", "--checkout", str(c)])
+    assert fail.fired and "WTA-OP-STEP-FAILED" in ids(doc), doc
+    assert "--resume" in json.dumps(doc), doc
+    assert not c.exists()
+    assert_refused(run(["remove", "--checkout", str(c)]), "WTA-NOT-INSTALLED")
+    done = run(["journal", "--store", str(w.store), "--resume"])
+    assert done["outcome"] == "ok" and done["result"]["resumed"] and done["result"]["pending"] is None, done
+    assert "WTA-OP-INTERRUPTED" in ids(done), done
+    assert str(c) not in g(w.tmp, "--git-dir", str(w.store), "worktree", "list", "--porcelain")
+    assert run(["list", "--store", str(w.store)])["result"]["journal"] is None
+
+
 # ---------------------------------------------------------------------- R2C-E3: print before load
 
 

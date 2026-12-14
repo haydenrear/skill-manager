@@ -12,7 +12,7 @@
     wta close-out   --home DIR [--manifest M] [--home-id H] [--check [--offline] [--fast]] [--trash-root T]
     wta trash       list (--store S | --root T)
     wta trash       restore OP_ID (--store S | --root T)
-    wta journal     --store S [--abandon]
+    wta journal     --store S [--abandon | --resume]
     wta adopt       DIR (--store S | --store-root R [--url U]) --home-id H [--record F | --source U --commit C]
     wta manifest    --root DIR [--out FILE]
 
@@ -113,6 +113,7 @@ def _parser() -> _Parser:
     s = sub.add_parser("journal", help="show an interrupted operation's journal; --abandon drops it (kept in the trash)")
     s.add_argument("--store", required=True)
     s.add_argument("--abandon", action="store_true")
+    s.add_argument("--resume", action="store_true", help="finish an interrupted act from its journal (MRC-47)")
     s.add_argument("--trash-root")
 
     s = sub.add_parser("adopt", help="take an existing clone, or a copied unit with provenance, into the store as "
