@@ -1,6 +1,6 @@
 # Design: wta announces what it deletes, and the agent decides (step 2e)
 
-Status: **draft for the owner's review** (2026-12-14). Nothing here is dispatched.
+Status: **agreed by the owner** (2026-12-14; answers in §7).
 Supersedes the "engine proves nothing is lost" design that MRC-30..47 built.
 
 ## 1. Why we keep failing
@@ -151,7 +151,7 @@ These protect other homes and the store's integrity. None needs tracing.
 - **Alternative:** keep them as an extra layer. But that is exactly the tracking we are dropping, and the two would disagree.
 
 **Q2. Must every confirmation be two-phase?** If a bare `--yes` acts in one run, agents will learn to pass `--yes` without reading the list.
-- **Recommended:** wta acts only with `--yes --plan <digest>`, so the agent must have run the announcement. The human `skill-manager` CLI shows the list and asks y/N on a terminal.
+- **Recommended:** wta acts only with `--yes --plan <digest>`, so the agent must have run the announcement. (Answered in §7: no front end prompts; each returns the key.)
 
 **Q3. `adopt` (953 lines) and migrating existing homes.**
 - **Recommended:** drop `adopt`. Migration becomes:
@@ -167,3 +167,10 @@ These protect other homes and the store's integrity. None needs tracing.
 
 **Q5. `cache apply`** removes mono-repo worktrees automatically while reshaping the cache.
 - **Recommended:** it announces too, and `cache apply --yes --plan` confirms. A reshape never deletes silently.
+
+## 7. Owner's answers (2026-12-14)
+
+- **Q1:** Replace every existing work-tracking gate with announce + confirm. That covers `home close-out`'s exit 1, sweep's skips, `repo release` and `regress close`. git's status lines stay in the announcement as information.
+- **Q2:** Always two runs, and **no front end ever waits for an answer.** wta, skt and the `skill-manager` CLI all print the list and return at once (exit 0, outcome `announced`), with the key to pass: "pass `--yes --plan <digest>` to confirm you read what will be deleted". A terminal gets no y/N prompt, so an agent is never stuck waiting. A bare `--yes` without `--plan` is refused (`WTA-PLAN-REQUIRED`, and the same for skill-manager and skt). The digest is the key.
+- **Q3:** Drop `adopt`. Migration is: fetch the clone's branches into the store, add the worktree, then announce the old clone's deletion.
+- **Q4/Q5:** Go ahead: the model first, then MRC-49 and MRC-50, then a full review. `cache apply` announces too and needs `--yes --plan`.
