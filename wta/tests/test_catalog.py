@@ -36,9 +36,13 @@ SOURCES = [
 COVERAGE = REPO / "wta" / "catalog" / "coverage.md"
 SLICE_GIT_EDGES = {
     "moved-worktree-dir", "deleted-worktree-dir", "prune", "locked", "relative-gitdir",
-    "branch-checked-out-twice", "per-worktree-config", "sparse-checkout", "submodules",
-    "untracked-operator-files", "ignored-operator-files", "reflog-only-commits", "stash",
+    "branch-checked-out-twice", "per-worktree-config", "sparse-checkout",
     "unreadable-ref", "corrupt-record", "interrupted-operation", "concurrent-writer",
+}
+# MRC-50: these edges seeded only cases MRC-49 retired (wta no longer judges work), so no live
+# case lists them; coverage.md still holds a row for each, saying so.
+RETIRED_GIT_EDGES = {
+    "submodules", "untracked-operator-files", "ignored-operator-files", "reflog-only-commits", "stash",
 }
 ROW = re.compile(r"^\| `([^`]+)` \|(.*)\|\s*$")
 NOT_A_CASE = "not a worktree case:"
@@ -171,10 +175,12 @@ def test_coverage_and_seeded_by_agree(catalog, coverage):
             assert key in seeded, f"coverage.md maps {key} to {mapped} but no case lists it in seeded_by"
 
 
-def test_every_slice_git_edge_seeds_a_case(catalog):
+def test_every_slice_git_edge_seeds_a_case(catalog, coverage):
     edges = {s.removeprefix("git:") for c in catalog.cases for s in c.seeded_by if s.startswith("git:")}
     assert sorted(SLICE_GIT_EDGES - edges) == []
     assert sorted(edges - SLICE_GIT_EDGES) == [], "a git edge outside the slice's list (add it to SLICE_GIT_EDGES)"
+    for edge in RETIRED_GIT_EDGES:
+        assert coverage[f"git:{edge}"] is None, f"git:{edge} seeds only retired cases"
 
 
 # ---------------------------------------------------------------------- MRC-45: the client section
@@ -200,11 +206,11 @@ def test_the_client_section_names_the_six_client_cases_with_exit_21(catalog):
     assert "## Client cases" in doc and all(f"### {cid}" in doc for cid in CLIENT_IDS)
 
 
-def test_mrc45_cases_are_kept_retired_in_the_catalog():
-    """MRC-49 retired them; a retired case is never deleted (the Java enum keeps its constant)."""
+def test_mrc45_cases_are_gone_from_the_catalog():
+    """MRC-49 retired them; MRC-50 deleted them once both clients stopped naming them."""
     for cid in ("WTA-CHANGED-DURING-OP", "WTA-TRASH-CROSS-DEVICE", "WTA-TRASH-RESTORE-BLOCKED"):
-        assert WtaCase.by_id(cid).case_class is CaseClass.REFUSAL
-        assert WtaCase.by_id(cid).retired
+        with pytest.raises(KeyError):
+            WtaCase.by_id(cid)
 
 
 def test_client_cases_carry_a_remedy_per_client() -> None:
@@ -231,17 +237,18 @@ RETIRED_BY_MRC49 = {
 }
 
 
-def test_retired_cases_stay_in_every_generated_file(catalog):
-    retired = {c.id for c in catalog.retired}
-    assert RETIRED_BY_MRC49 <= retired, RETIRED_BY_MRC49 - retired
-    assert not retired & {c.id for c in catalog.live}
+def test_the_cases_mrc49_retired_are_deleted_from_every_generated_file(catalog):
+    """MRC-49 kept the 29 retired entries until the clients stopped naming them; MRC-50 removed
+    the client references and deleted the entries in one commit. The `retired:` flag stays in
+    the schema for the next retirement."""
+    assert catalog.retired == ()
+    ids = {c.id for c in catalog.cases}
     java = gen_catalog.JAVA_OUT.read_text(encoding="utf-8")
     doc = gen_catalog.DOC_OUT.read_text(encoding="utf-8")
-    assert "## Retired cases" in doc
-    for c in catalog.retired:
-        assert WtaCase.by_id(c.id).retired
-        assert f'"{c.id}"' in java
-        assert f"### {c.id}" in doc
+    py = gen_catalog.PY_OUT.read_text(encoding="utf-8")
+    for cid in RETIRED_BY_MRC49:
+        assert cid not in ids
+        assert f'"{cid}"' not in java and f'"{cid}"' not in py and f"### {cid}" not in doc
     assert "boolean retired()" in java or "public boolean retired()" in java
     assert not WtaCase.by_id("WTA-PLAN-CHANGED").retired
 
@@ -270,11 +277,16 @@ def test_lint_refuses_a_bad_retired_field_and_a_wrong_outcome_table(tmp_path):
 
 
 def test_the_engine_lint_finds_a_retired_case_named_in_engine_code(tmp_path, catalog):
+    import dataclasses
+    plan_changed = next(c for c in catalog.cases if c.id == "WTA-PLAN-CHANGED")
+    # No case is retired today (MRC-50 deleted MRC-49's); retire one in a copy to drive the lint.
+    retiring = dataclasses.replace(catalog, cases=tuple(
+        dataclasses.replace(c, retired=True) if c is plan_changed else c for c in catalog.cases))
     src = tmp_path / "wta"
     src.mkdir()
-    (src / "ok.py").write_text("from .cases import WtaCase\nx = WtaCase.PLAN_CHANGED\n")
-    assert gen_catalog.engine_uses_retired(catalog, src) == []
-    (src / "bad.py").write_text("x = WtaCase.WORK_STASH\ny = 'WTA-TRASH-HOLDS-WORK'\n")
-    found = gen_catalog.engine_uses_retired(catalog, src)
-    assert len(found) == 2 and "WTA-WORK-STASH" in found[0], found
+    (src / "ok.py").write_text("from .cases import WtaCase\nx = WtaCase.PLAN_REQUIRED\n")
+    assert gen_catalog.engine_uses_retired(retiring, src) == []
+    (src / "bad.py").write_text("x = WtaCase.PLAN_CHANGED\ny = 'WTA-PLAN-CHANGED'\n")
+    found = gen_catalog.engine_uses_retired(retiring, src)
+    assert len(found) == 2 and "WTA-PLAN-CHANGED" in found[0], found
     assert gen_catalog.engine_uses_retired(catalog) == []  # the real engine names none

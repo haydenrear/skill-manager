@@ -1,0 +1,27 @@
+# jbang RunTests.java on 29b9b4ba
+== WtaAnnounceTest (13 cases)
+  [PASS] R2D-C4: no Java client remedy names an skt command (R2D-C4.sh)
+  [PASS] R2D-C5: a slash-less SKILL_MANAGER_WTA is resolved once; that file is checked and run
+  [PASS] nit: a timeout of -1 (or 0) says the timeout is not positive, not that wta did not finish
+  [PASS] announce: an announced answer decodes as announced, exit 0 -- not ok, not an error
+  [PASS] announce: the rendering names the set, the warning, the information and the confirm command
+  [PASS] announce: the confirm command is the command run, plus --yes --plan <digest>
+  [PASS] announce: an announcement with no digest or no deletion set is DISAGREES
+  [PASS] announce: an announcement that carries a refusal is DISAGREES
+  [PASS] announce: a RunWta that is announced ends the program at once, exit 0, OK
+  [PASS] announce: the client returns at once -- it never reads stdin or waits for an answer
+    [PENDING MRC-49] needs MRC-49's catalog (WTA-PLAN-CHANGED, WTA-PLAN-REQUIRED)
+  [PASS] [MRC-49] WTA-PLAN-CHANGED maps like any case: refused 20, the new announcement rendered
+    [PENDING MRC-49] needs MRC-49's catalog (WTA-PLAN-CHANGED, WTA-PLAN-REQUIRED)
+  [PASS] [MRC-49] WTA-PLAN-REQUIRED maps like any case
+    [PENDING MRC-49] needs MRC-49's catalog (WTA-PLAN-CHANGED, WTA-PLAN-REQUIRED)
+  [PASS] [MRC-49] the real engine announces close-out of a scratch home, exit 0, through the client
+   → 13 passed, 0 failed
+== PluginParserTest (5 cases)
+  [PASS] loads plugin with only plugin.json
+  [PASS] loads plugin with sidecar toml plugin-level deps
+
+  [FAIL] swallows a refusal on purpose (this inner FAIL is the expected result): [HOME-GUARD] RealHomeGuardTest/inner / swallows a refusal on purpose (this inner FAIL is the expected result): 1 resolu
+PASS lines: 2236
+ALL PASSED
+exit=0

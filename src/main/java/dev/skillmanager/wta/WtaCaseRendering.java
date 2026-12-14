@@ -12,8 +12,8 @@ import java.util.List;
  * about, and the remedy, which the engine has already filled in for this subject:
  *
  * <pre>
- * WTA-WORK-STASH: the stash holds entries -- /home/x/repos/r.git
- *   remedy: Apply the stash to a branch and push it (...). Then re-run.
+ * WTA-WT-LOCKED: the worktree is locked -- /home/x/wts/t-12
+ *   remedy: Read the reason; if it no longer applies, `git -C <store> worktree unlock <path>`, then re-run.
  * </pre>
  *
  * <p>JSON: {@link WtaFinding#toJson()} -- id, class, severity, exitCode, title, subject,
@@ -43,7 +43,7 @@ public final class WtaCaseRendering {
     }
 
     /**
-     * One sentence for a whole outcome: {@code wta remove refused (exit 20): WTA-WORK-STASH ...}.
+     * One sentence for a whole outcome: {@code wta remove refused (exit 20): WTA-WT-LOCKED ...}.
      * A case this build's catalog lacks is named in it too (MRC-43, C6).
      */
     public static String headline(WtaResult r) {
@@ -80,6 +80,85 @@ public final class WtaCaseRendering {
         List<String> out = new ArrayList<>();
         out.add(headline(r));
         for (WtaResult.UnknownCase u : r.unknownCases()) out.addAll(lines(u));
+        if (r.announcement().isPresent()) out.addAll(announcement(r, null));
         return String.join("\n", out);
+    }
+
+    /**
+     * MRC-50: the human block for an announcement (design announce-then-delete §2.1, §7) -- the
+     * deletion set, the warning, git's own status lines labelled as information, and LAST the
+     * exact command that confirms it: {@code command} with {@code --yes --plan <digest>} (any
+     * {@code --yes}/{@code --plan} it carried dropped first). With no {@code command} the last
+     * line names the key for the caller's own command. Empty when {@code r} carries none.
+     * Nothing here prompts: the caller prints these lines and returns.
+     */
+    public static List<String> announcement(WtaResult r, List<String> command) {
+        WtaAnnouncement a = r.announcement().orElse(null);
+        if (a == null) return List.of();
+        List<String> out = new ArrayList<>();
+        out.add(r.outcome() == WtaResult.Outcome.ANNOUNCED
+                ? "wta " + r.verb() + " announced: nothing was deleted. Confirming deletes exactly this set:"
+                : "wta " + r.verb() + " " + r.outcome().label() + ": nothing was deleted. The set is now this (a new plan):");
+        for (WtaAnnouncement.Worktree w : a.worktrees()) {
+            out.add(row("worktree", w.path() + (w.missing() ? " (missing)" : "")
+                    + (w.locked() == null ? "" : " (locked: " + w.locked() + ")")));
+        }
+        for (WtaAnnouncement.Branch b : a.branches()) {
+            out.add(row("branch", b.ref() + " at " + b.sha() + (b.withStore() ? " (with its store)" : "")
+                    + (b.store() == null ? "" : "  [" + b.store() + "]")));
+        }
+        for (String st : a.stores()) out.add(row("store", st));
+        for (WtaAnnouncement.Record rec : a.records()) {
+            out.add(row("record", "home " + rec.homeId() + (rec.store() == null ? "" : "  [" + rec.store() + "]")));
+        }
+        for (String d : a.directories()) out.add(row("directory", d));
+        if (a.empty()) out.add("  (nothing: the set is empty)");
+        for (WtaAnnouncement.Kept k : a.kept()) {
+            out.add(row("kept", k.ref() + (k.sha() == null ? "" : " at " + k.sha())
+                    + (k.why().isBlank() ? "" : " — " + k.why())));
+        }
+        for (String n : a.notes()) out.add(row("note", n));
+        out.add("WARNING: " + a.warning());
+        if (!a.information().isEmpty()) {
+            out.add(a.informationNote() != null ? a.informationNote()
+                    : "For information only, not a guarantee -- git's own status, which wta did not judge:");
+            for (WtaAnnouncement.Information i : a.information()) {
+                out.add("  " + i.path());
+                out.add("    git status --short:" + (i.status().isEmpty() ? " (clean)" : ""));
+                for (String l : i.status()) out.add("      " + l);
+                out.add("    git log --oneline @{u}..:" + (i.unpushed().isEmpty() ? " (none)" : ""));
+                for (String c : i.unpushed()) out.add("      " + c);
+            }
+        }
+        out.add("To delete exactly this set, run:");
+        out.add("  " + (command == null ? "<the same command> --yes --plan " + a.plan()
+                : confirmCommand(command, a.plan())));
+        return out;
+    }
+
+    /** {@code command --yes --plan <digest>}, shell-quoted, any {@code --yes} and {@code --plan} it had dropped. */
+    public static String confirmCommand(List<String> command, String digest) {
+        List<String> kept = new ArrayList<>();
+        for (int i = 0; i < command.size(); i++) {
+            String a = command.get(i);
+            if (a.equals("--yes") || a.startsWith("--plan=")) continue;
+            if (a.equals("--plan")) { i++; continue; }
+            kept.add(a);
+        }
+        kept.add("--yes");
+        kept.add("--plan");
+        kept.add(digest);
+        List<String> quoted = new ArrayList<>(kept.size());
+        for (String a : kept) quoted.add(shellQuote(a));
+        return String.join(" ", quoted);
+    }
+
+    static String shellQuote(String a) {
+        if (!a.isEmpty() && a.matches("[A-Za-z0-9_@%+=:,./-]+")) return a;
+        return "'" + a.replace("'", "'\"'\"'") + "'";
+    }
+
+    private static String row(String kind, String what) {
+        return String.format("  %-9s %s", kind, what);
     }
 }

@@ -42,6 +42,8 @@ CLIENT_FIELDS = ("id", "title", "trigger", "remedy")
 CLIENTS = ("java", "skt")
 #: each client's own override variable; a remedy may name only its own
 CLIENT_OVERRIDE = {"java": "SKILL_MANAGER_WTA", "skt": "SKT_WTA"}
+#: each client's own command; a remedy may not send its reader to the other client's (MRC-50, R2D-C4)
+CLIENT_COMMAND = {"java": ("skill-manager wta", r"\bskill-manager wta\b"), "skt": ("skt", r"(?<![\w-])skt(?![\w-])")}
 # A seed is a finding id from the manual passes or attribution.yaml, a git rough edge, or a design source.
 SEED_RE = re.compile(r"^(?:git:[a-z0-9-]+|design:[a-z0-9_-]+|[A-Z][A-Za-z0-9_-]*-[A-Za-z0-9_-]+)$")
 CASE_FIELDS = ("id", "class", "severity", "title", "trigger", "invariant", "effect", "remedy", "operations", "seeded_by")
@@ -276,6 +278,9 @@ def _load_client(raw: object, classes: dict, problems: list[str]) -> tuple[str, 
             for other, var in CLIENT_OVERRIDE.items():
                 if other != client and re.search(rf"\b{var}\b", text):
                     problems.append(f"{where}: remedy.{client} names {var}, which only the {other} client reads")
+            for other, (command, pattern) in CLIENT_COMMAND.items():
+                if other != client and re.search(pattern, text):
+                    problems.append(f"{where}: remedy.{client} names `{command}`, the {other} client's command")
             remedies.append((client, text))
         out.append(ClientCase(cid, str(entry["title"]).strip(), str(entry["trigger"]).strip(), tuple(remedies)))
     if not out:

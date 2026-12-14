@@ -65,9 +65,9 @@ public final class WtaEffectsTest {
 
                 .test("a refusal outranks an error, an error outranks a warning", () -> {
                     WtaResult r = WtaResult.of("remove", List.of(WtaFinding.of(WtaCase.PRUNE_SIBLING_KEPT),
-                            WtaFinding.of(WtaCase.OP_STEP_FAILED), WtaFinding.of(WtaCase.WORK_STASH)), Map.of());
+                            WtaFinding.of(WtaCase.STEP_FAILED), WtaFinding.of(WtaCase.WT_LOCKED)), Map.of());
                     assertEquals(WtaResult.Outcome.REFUSED, r.outcome(), "refused");
-                    assertEquals(WtaCase.WORK_STASH, r.stopping().orElseThrow().wtaCase(), "the refusal stops it");
+                    assertEquals(WtaCase.WT_LOCKED, r.stopping().orElseThrow().wtaCase(), "the refusal stops it");
                     assertEquals(WtaCase.CaseClass.REFUSAL.exitCode(), WtaEffects.exitCode(List.of(WtaEffects.receipt(EFFECT, r))), "20");
                 })
 
@@ -84,7 +84,7 @@ public final class WtaEffectsTest {
                         };
                         assertContains(out, prefix + "wta remove: " + c.id(), "severity marker by class: " + c.id());
                     }
-                    System.out.println("    [program renderer, text]\n" + indent(renderText(WtaCase.WORK_STASH)));
+                    System.out.println("    [program renderer, text]\n" + indent(renderText(WtaCase.WT_LOCKED)));
                 })
 
                 .test("every catalog case renders in --json, in the receipt's facts and the summary", () -> {
@@ -103,20 +103,20 @@ public final class WtaEffectsTest {
                         assertEquals(c.remedy(), s.path("remedy").asText(), "summary remedy: " + c.id());
                         assertEquals("remove", s.path("verb").asText(), "summary verb: " + c.id());
                     }
-                    System.out.println("    [program renderer, --json]\n" + indent(renderJson(WtaCase.WORK_STASH)));
+                    System.out.println("    [program renderer, --json]\n" + indent(renderJson(WtaCase.WT_LOCKED)));
                 })
 
                 .test("RunWta runs the home's wta through the interpreter; a refusal halts the program", () -> {
                     Path dir = WtaFixtures.tmp("wta-fake-");
                     String prior = System.getProperty(WtaClient.PROP_WTA);
                     try (TestHarness h = TestHarness.create()) {
-                        Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.WORK_UNPUSHED_BRANCH), 20);
+                        Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.WT_LOCKED), 20);
                         System.setProperty(WtaClient.PROP_WTA, fake.toString());
                         List<EffectReceipt> rs = h.runAll(List.of(
                                 new SkillEffect.RunWta(List.of("remove", "--checkout", "/x")),
                                 new SkillEffect.LoadOutstandingErrors()));
                         assertEquals(EffectStatus.FAILED, rs.get(0).status(), "refusal is FAILED");
-                        assertEquals(List.of(WtaCase.WORK_UNPUSHED_BRANCH), rs.get(0).wtaCases(), "the case is on the receipt");
+                        assertEquals(List.of(WtaCase.WT_LOCKED), rs.get(0).wtaCases(), "the case is on the receipt");
                         assertEquals(EffectStatus.SKIPPED, rs.get(1).status(), "the program halted after the refusal");
                         assertEquals(20, WtaEffects.exitCode(rs), "exit code 20 from the catalog");
                     } finally {
@@ -157,12 +157,12 @@ public final class WtaEffectsTest {
                 })
 
                 .test("outside a program, the CLI renders a WtaCaseException the same way and exits 20", () -> {
-                    WtaResult r = WtaResult.of("remove", List.of(new WtaFinding(WtaCase.WORK_STASH,
-                            "/home/x/repos/r.git", "stash@{0}: WIP on main", WtaCase.WORK_STASH.remedy())), Map.of());
+                    WtaResult r = WtaResult.of("remove", List.of(new WtaFinding(WtaCase.WT_LOCKED,
+                            "/home/x/repos/r.git", "locked: on usb", WtaCase.WT_LOCKED.remedy())), Map.of());
                     WtaFixtures.Captured text = WtaFixtures.capture(() ->
                             assertEquals(20, SkillManagerCli.printWtaCaseFailure(new WtaCaseException(r)), "exit 20"));
-                    assertContains(text.err(), "✗ wta remove: WTA-WORK-STASH: the stash holds entries -- /home/x/repos/r.git", "case line");
-                    assertContains(text.err(), "remedy: " + WtaCase.WORK_STASH.remedy(), "remedy line");
+                    assertContains(text.err(), "✗ wta remove: WTA-WT-LOCKED: the worktree is locked -- /home/x/repos/r.git", "case line");
+                    assertContains(text.err(), "remedy: " + WtaCase.WT_LOCKED.remedy(), "remedy line");
                     System.out.println("    [rendered text]\n" + indent(text.err()));
                     boolean was = Log.isJsonMode();
                     Log.setJsonMode(true);
@@ -172,9 +172,9 @@ public final class WtaEffectsTest {
                         assertEquals("wta_refused", doc.path("error").asText(), "error code");
                         assertEquals(20, doc.path("exitCode").asInt(), "exitCode");
                         JsonNode c = doc.path("wta").path("cases").get(0);
-                        assertEquals("WTA-WORK-STASH", c.path("id").asText(), "case id");
-                        assertEquals(WtaCase.WORK_STASH.title(), c.path("title").asText(), "explanation");
-                        assertEquals(WtaCase.WORK_STASH.remedy(), c.path("remedy").asText(), "remedy");
+                        assertEquals("WTA-WT-LOCKED", c.path("id").asText(), "case id");
+                        assertEquals(WtaCase.WT_LOCKED.title(), c.path("title").asText(), "explanation");
+                        assertEquals(WtaCase.WT_LOCKED.remedy(), c.path("remedy").asText(), "remedy");
                         System.out.println("    [rendered --json]\n" + indent(json.out()));
                     } finally {
                         Log.setJsonMode(was);
@@ -184,9 +184,9 @@ public final class WtaEffectsTest {
         // ---- add-a-case: one test per case with case-specific behaviour, above this line's end.
         // A new catalog case needs nothing here unless it has behaviour of its own; the loops
         // above already map and render it. tools/add-a-case.sh appends its example here.
-        suite = suite.test("example: WTA-WORK-STASH names the stash in its remedy", () -> {
-            assertContains(WtaCase.WORK_STASH.remedy(), "stash", "remedy talks about the stash");
-            assertEquals(WtaCase.CaseClass.REFUSAL, WtaCase.WORK_STASH.caseClass(), "a refusal");
+        suite = suite.test("example: WTA-WT-LOCKED names the unlock in its remedy", () -> {
+            assertContains(WtaCase.WT_LOCKED.remedy(), "worktree unlock", "remedy talks about the unlock");
+            assertEquals(WtaCase.CaseClass.REFUSAL, WtaCase.WT_LOCKED.caseClass(), "a refusal");
         });
         // add-a-case: new case tests go above this line
 

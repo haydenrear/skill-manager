@@ -1,0 +1,14 @@
+  [PASS] every catalog case renders in text as id, one-line explanation and remedy
+  [PASS] MRC-50: WTA-BRANCH-KEPT (a moved branch kept, MRC-49) is reported on an ok result, not a failure
+  [PASS] announce: an announced answer decodes as announced, exit 0 -- not ok, not an error
+  [PASS] announce: the rendering names the set, the warning, the information and the confirm command
+  [PASS] announce: the confirm command is the command run, plus --yes --plan <digest>
+  [PASS] announce: an announcement with no plan, no deletion set or no warning is DISAGREES
+  [PASS] announce: an announcement that carries a refusal is DISAGREES
+  [PASS] announce: a RunWta that is announced ends the program at once, exit 0, OK
+  [PASS] announce: the client returns at once -- it never reads stdin or waits for an answer
+  [PASS] WTA-PLAN-CHANGED maps like any case: refused 20, the new announcement rendered
+  [PASS] WTA-PLAN-REQUIRED maps like any case
+  [PASS] WTA-STEP-FAILED (MRC-49): a step of a confirmed deletion failed -- error 21, FAILED, halt
+  [PASS] WTA-BRANCH-KEPT (MRC-49): a moved branch kept on a confirmed deletion is reported, not a failure
+  [PASS] the real engine announces close-out of a scratch home, exit 0, through the client

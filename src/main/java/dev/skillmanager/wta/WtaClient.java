@@ -31,7 +31,7 @@ import java.util.function.Function;
  *
  * <ol>
  *   <li>{@code SKILL_MANAGER_WTA} (or the {@code skill-manager.wta} system property): an
- *       explicit wta executable. Tests point this at a fake script; a harness at its own
+ *       explicit wta executable, resolved once against the working directory to an absolute path that is both checked and run (MRC-50, R2D-C5). Tests point this at a fake script; a harness at its own
  *       build. <b>A release ignores it</b> (MRC-46, R2B-C7) unless the override's catalog is
  *       the bundled one -- same {@code pyproject.toml} version and byte-identical generated
  *       {@code src/wta/cases.py}, found in the wta project the executable sits in -- and says
@@ -130,7 +130,10 @@ public final class WtaClient {
 
         String explicit = blankToNull(env.apply(ENV_WTA));
         if (explicit != null) {
-            Path p = Path.of(explicit);
+            // R2D-C5: resolved ONCE, against the working directory, to an absolute path -- the file
+            // checked here is the file run. A bare name used to be checked in the cwd but exec'd
+            // through PATH.
+            Path p = Path.of(explicit).toAbsolutePath().normalize();
             if (!(Files.isRegularFile(p) && Files.isExecutable(p))) {
                 // An explicit pin that does not work is refused, never skipped: falling through to
                 // another wta would run something other than what the caller named.
@@ -295,6 +298,11 @@ public final class WtaClient {
      * (R2C-C5) -- and be complete ({@link WtaResult#decode(String, Integer, java.util.Set)}).
      */
     public WtaResult run(List<String> args) throws IOException {
+        if (timeout.isNegative() || timeout.isZero()) {
+            // Not "did not finish within PT-1S": wta was never given any time (step-2d nit).
+            throw new WtaProtocolException(WtaClientFailure.TIMEOUT, "wta " + String.join(" ", args)
+                    + " was not run: its timeout " + timeout + " leaves no time (a timeout must be greater than zero)");
+        }
         List<String> prefix = groupLeaderPrefix();
         List<String> argv = new ArrayList<>(prefix);
         argv.addAll(command);

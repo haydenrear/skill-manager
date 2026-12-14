@@ -30,14 +30,15 @@ class Row:
 
 
 TABLE: tuple[Row, ...] = (
-    # --- custody: work that exists only here --------------------------------------
+    # --- custody: work that exists only here. MRC-49 retired these cases (wta judges no work) and
+    # MRC-50 deleted them from the catalog: the rows still recognise the old refusal text, naming no case.
     Row("R01", "*", r"carries commits past the installed baseline", "WTA-SYNC-PIN-DISCARDS-COMMITS"),
-    Row("R02", "*", r"local name\(s\) hold commits that no remote|exist only here|no remote holds|commit\(s\) on \S+ that .* lacks|unpushed|unpublished|not pushed", "WTA-WORK-UNPUSHED-BRANCH"),
-    Row("R03", "*", r"stash", "WTA-WORK-STASH"),
-    Row("R04", "*", r"reflog", "WTA-WORK-REFLOG-ONLY"),
-    Row("R05", "*", r"detached", "WTA-WORK-DETACHED-COMMITS"),
-    Row("R06", "*", r"uncommitted|modified|held-back edit|has local changes|local edit|dirty|edited", "WTA-WORK-UNCOMMITTED"),
-    Row("R07", "*", r"untracked", "WTA-WORK-UNTRACKED-FILE"),
+    Row("R02", "*", r"local name\(s\) hold commits that no remote|exist only here|no remote holds|commit\(s\) on \S+ that .* lacks|unpushed|unpublished|not pushed", None, "a work judgement MRC-49 retired (WTA-WORK-UNPUSHED-BRANCH; deleted by MRC-50): wta no longer names it"),
+    Row("R03", "*", r"stash", None, "a work judgement MRC-49 retired (WTA-WORK-STASH; deleted by MRC-50): wta no longer names it"),
+    Row("R04", "*", r"reflog", None, "a work judgement MRC-49 retired (WTA-WORK-REFLOG-ONLY; deleted by MRC-50): wta no longer names it"),
+    Row("R05", "*", r"detached", None, "a work judgement MRC-49 retired (WTA-WORK-DETACHED-COMMITS; deleted by MRC-50): wta no longer names it"),
+    Row("R06", "*", r"uncommitted|modified|held-back edit|has local changes|local edit|dirty|edited", None, "a work judgement MRC-49 retired (WTA-WORK-UNCOMMITTED; deleted by MRC-50): wta no longer names it"),
+    Row("R07", "*", r"untracked", None, "a work judgement MRC-49 retired (WTA-WORK-UNTRACKED-FILE; deleted by MRC-50): wta no longer names it"),
     # --- git cannot answer ----------------------------------------------------------
     Row("R08", "*", r"not a readable git repository|not a git repository", "WTA-REPO-UNREADABLE"),
     Row("R09", "*", r"broken ref|cannot read (the )?ref|unreadable ref", "WTA-REF-UNREADABLE"),
@@ -49,8 +50,8 @@ TABLE: tuple[Row, ...] = (
     # --- records --------------------------------------------------------------------
     Row("R14", "*", r"record cannot be read|cannot be parsed|installed record", "WTA-REC-UNREADABLE"),
     # --- skt sweep's own skip reasons (sweep.py) -------------------------------------
-    Row("R15", "skt-sweep", r"not contained|no evidence .* landed", "WTA-WORK-UNPUSHED-BRANCH"),
-    Row("R16", "skt-sweep", r"stash entr", "WTA-WORK-STASH"),
+    Row("R15", "skt-sweep", r"not contained|no evidence .* landed", None, "a work judgement MRC-49 retired (WTA-WORK-UNPUSHED-BRANCH; deleted by MRC-50): wta no longer names it"),
+    Row("R16", "skt-sweep", r"stash entr", None, "a work judgement MRC-49 retired (WTA-WORK-STASH; deleted by MRC-50): wta no longer names it"),
     Row("R17", "skt-sweep", r"missing .*pointer|\.git pointer|integrity", "WTA-WT-MISSING"),
     # --- not a worktree case: the operation did not apply to this state ----------------
     Row("P01", "*", r"unit not found|not installed|no such unit|is not installed|nothing to release|no mono-repo", None, "precondition: not installed here"),

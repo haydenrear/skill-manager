@@ -116,126 +116,6 @@ cases:
     operations: [add, remove, prune, sync, release, close-out, show, adopt]
     seeded_by: [MAN3-1, MAN3-15, "git:unreadable-ref"]
 
-  - id: WTA-WORK-UNPUSHED-BRANCH
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a local branch or tag holds commits no remote and no merge target has"
-    trigger: "`git rev-list <branch-or-tag> --not <what the remotes advertise> <merge-target>` is non-empty for some local branch or tag -- including a branch in this home's refs/heads/home/<home-id>/ namespace, any branch of a private clone with its own object store, or a remote-tracking ref (`refs/remotes/*`) whose commits no remote confirms: published means advertised by `git ls-remote <remote>` when the operation decides, never the store's own tracking refs (`git update-ref refs/remotes/origin/wip HEAD` writes one locally)."
-    invariant: NoSilentLoss
-    effect: "Refuse. Nothing is removed; the branches and their first unique commit are named. This is a removal case: a sync never deletes a branch, and commits a sync would strand on HEAD are WTA-SYNC-PIN-DISCARDS-COMMITS."
-    remedy: "Push each named branch (`git -C <checkout> push <remote> <branch>`), or merge it into the merge target, or -- if it is not wanted -- delete it yourself (`git -C <checkout> branch -D <branch>`, `git tag -d <tag>`). Then re-run."
-    operations: [remove, prune, release, close-out, adopt]
-    seeded_by: [MAN2-2, REVIEW-8iw2_xqs-1]
-
-  - id: WTA-WORK-STASH
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "the stash holds entries"
-    trigger: "`git stash list` is non-empty (refs/stash or its reflog holds stash commits) in a checkout whose removal would take the stash with it."
-    invariant: NoSilentLoss
-    effect: "Refuse. The stash entries are named. The stash is read as the ref `refs/stash` and its reflog, never as a glob."
-    remedy: "Apply the stash to a branch and push it (`git -C <checkout> stash branch <name>`), or drop entries you do not want (`git -C <checkout> stash drop stash@{n}`). Then re-run."
-    operations: [remove, release, close-out]
-    seeded_by: [MAN2-1, MAN2-2, "git:stash"]
-
-  - id: WTA-WORK-REFLOG-ONLY
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a commit is reachable only from a reflog (HEAD's or a branch's)"
-    trigger: "A commit appears in `git reflog show HEAD` or `git reflog show <branch>` and is reachable from no ref: e.g. `git reset --hard HEAD~1` after committing, or `git update-ref refs/heads/<b> <older>`."
-    invariant: NoSilentLoss
-    effect: "Refuse. Every reflog (HEAD's and each branch's) is read; the commit and the reflog entry holding it are named."
-    remedy: "Keep it on a branch (`git -C <checkout> branch rescue/<sha> <sha>`, then push), or -- if it is not wanted -- expire it: `git -C <checkout> reflog delete <ref>@{n}` (or `git reflog expire --expire-unreachable=now <ref>`). `git branch -D` does not clear a reflog entry."
-    operations: [remove, prune, release, close-out, adopt]
-    seeded_by: [MAN3-6, MAN3-14, "git:reflog-only-commits"]
-
-  - id: WTA-WORK-DETACHED-COMMITS
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a worktree's detached HEAD holds commits on no branch"
-    trigger: "A worktree (this one, or another worktree of the same store) has a detached HEAD whose commits are reachable from no branch, tag or remote: `git -C <worktree> commit` after `git checkout --detach`."
-    invariant: NoSilentLoss
-    effect: "Refuse. The HEAD of EVERY registered worktree of the store is read, not only the current one; the worktree and its commit are named. `adopt` judges a registration already recorded for the directory it adopts (a worktree whose directory was deleted and re-cloned) the same way before it replaces it. This is a removal case: a sync that would move a detached HEAD off its commits names WTA-SYNC-PIN-DISCARDS-COMMITS."
-    remedy: "Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run."
-    operations: [remove, release, close-out, prune, adopt]
-    seeded_by: [MAN2-3]
-
-  - id: WTA-WORK-UNCOMMITTED
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "tracked files are modified or staged"
-    trigger: "`git -C <checkout> status --porcelain` lists a modified, deleted or staged tracked path."
-    invariant: NoSilentLoss
-    effect: "Refuse. Every removal path -- command or internal effect -- reads custody first; the paths are named."
-    remedy: "Commit the changes on this home's branch and push them, or discard them yourself (`git -C <checkout> restore <path>`). Then re-run."
-    operations: [remove, release, close-out, sync, move]
-    seeded_by: [REVIEW-8iw2_xqs-1]
-
-  - id: WTA-WORK-UNTRACKED-FILE
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "an untracked, not-ignored file is in the checkout"
-    trigger: "`git -C <checkout> status --porcelain --untracked-files=all` lists a `??` path (an operator's new file)."
-    invariant: NoSilentLoss
-    effect: "Refuse. The untracked paths are named. Read with `--untracked-files=all` whatever `status.showUntrackedFiles` says."
-    remedy: "Commit the file, move it out of the checkout, or delete it yourself. Then re-run."
-    operations: [remove, release, close-out]
-    seeded_by: ["git:untracked-operator-files"]
-
-  - id: WTA-WORK-IGNORED-FILE
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "an ignored file that no build or install produced is in the checkout"
-    trigger: "`git -C <checkout> status --porcelain --ignored` lists a `!!` path that is not under a directory the engine knows is regenerable (declared build outputs, caches), e.g. an operator's `.env` or notes file matched by .gitignore."
-    invariant: NoSilentLoss
-    effect: "Refuse. Ignored files are custody too; only paths the engine can prove it (or a declared build) wrote are treated as regenerable."
-    remedy: "Move the named files out of the checkout, or delete them yourself if they are not wanted. Then re-run."
-    operations: [remove, release, close-out]
-    seeded_by: [REVIEW-be7kuo4r-2, "git:ignored-operator-files"]
-
-  - id: WTA-WORK-HIDDEN-BY-INDEX-FLAG
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a modified file is hidden by skip-worktree or assume-unchanged"
-    trigger: "`git -C <checkout> ls-files -v` shows an `S` or lower-case entry (skip-worktree / assume-unchanged, as sparse-checkout or an operator sets) whose working-tree bytes differ from the index; `git status` reports nothing."
-    invariant: NoSilentLoss
-    effect: "Refuse. Flagged entries are compared byte for byte, since status cannot see them."
-    remedy: "Clear the flag and look (`git -C <checkout> update-index --no-skip-worktree --no-assume-unchanged <path>`, then `git status`), commit or discard the change. Then re-run."
-    operations: [remove, release, close-out, sync]
-    seeded_by: ["git:sparse-checkout"]
-
-  - id: WTA-WORK-NESTED-REPO
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "an independent git repository is nested inside the checkout"
-    trigger: "A directory inside the checkout holds its own `.git` and is not a registered submodule (git status shows it as one untracked directory and never looks inside)."
-    invariant: NoSilentLoss
-    effect: "Refuse. The nested repository is named; its own commits and files are not judged from the outside."
-    remedy: "Move the nested repository out of the checkout (or push its work and delete it yourself). Then re-run."
-    operations: [remove, release, close-out]
-    seeded_by: ["git:submodules"]
-
-  - id: WTA-WT-SUBMODULE
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "an initialized submodule holds work its superproject does not record"
-    trigger: "The worktree has initialized submodules (`git submodule status` lines without `-`), and a submodule has uncommitted changes, untracked files, or commits its remote lacks. Plain `git worktree remove` refuses any worktree with initialized submodules."
-    invariant: NoSilentLoss
-    effect: "Refuse when a submodule holds work; each submodule is judged with the same custody rules as its superproject. A clean submodule is removed with the worktree (never with `--force` over work)."
-    remedy: "Push or commit the submodule's work (`git -C <checkout>/<path> push`), or deinitialize it yourself (`git -C <checkout> submodule deinit <path>`) once nothing in it is wanted. Then re-run."
-    operations: [remove, release, close-out, move]
-    seeded_by: ["git:submodules"]
-
   # ------------------------------------------------------------------ the repository can be read
   - id: WTA-REPO-UNREADABLE
     class: refusal
@@ -315,18 +195,6 @@ cases:
     operations: [remove, move, prune, adopt, sync, release, close-out, show]
     seeded_by: [MAN3-2]
 
-  - id: WTA-WT-UNACCOUNTED
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a checkout in the home that the engine cannot account for"
-    trigger: "close-out finds a `.git` (file or directory) in the home whose repository has no registration at that directory: a clone made with `git clone --separate-git-dir <dir>` (its `.git` is a file naming a git dir that is not a worktree registration), a submodule's git file, or a copy of a worktree whose registered directory still exists."
-    invariant: NoSilentLoss
-    effect: "Refuse; nothing is deleted. The checkout, its git dir and whatever its working tree holds (WTA-WORK-* cases) are named. The engine deletes only what it judged; a checkout it cannot tie to a registration is not judged as anyone's."
-    remedy: "Look at it (`git -C <checkout> rev-parse --git-dir`). Move it out of the home if you want it kept, or bring its git dir inside (`rm <checkout>/.git && mv <git-dir> <checkout>/.git`, then `git -C <checkout> config --unset core.worktree`) so the engine judges it as a clone; delete it yourself only if nothing in it is wanted. Then re-run."
-    operations: [close-out]
-    seeded_by: ["design:step-2-review"]
-
   - id: WTA-WT-LOCKED
     class: refusal
     severity: data-loss
@@ -377,7 +245,7 @@ cases:
     title: "the worktree uses sparse-checkout"
     trigger: "`git -C <checkout> sparse-checkout list` succeeds (core.sparseCheckout on); paths outside the patterns are absent from the working tree by design."
     invariant: NoSilentLoss
-    effect: "Treat absent out-of-cone paths as sparse, not deleted; judge in-cone paths normally and skip-worktree entries per WTA-WORK-HIDDEN-BY-INDEX-FLAG."
+    effect: "Treat absent out-of-cone paths as sparse, not deleted; and treat in-cone paths normally."
     remedy: "Nothing."
     operations: [add, remove, move, adopt, sync, publish, show]
     seeded_by: ["git:sparse-checkout"]
@@ -417,43 +285,7 @@ cases:
     operations: [add, remove, prune, adopt, sync, release, close-out, show, trash, journal]
     seeded_by: [MAN3-3, "git:corrupt-record"]
 
-  - id: WTA-REC-BASELINE-UNPUBLISHED
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "the recorded baseline is a commit no remote has, or the checkout disagrees with it"
-    trigger: "The record's baseline commit is reachable from no remote-tracking ref (it was taken from a HEAD that carried an authored commit), or the checkout's HEAD is neither the baseline nor descended from it."
-    invariant: RecordsTellTheTruth
-    effect: "Refuse a sync, pin move or publish that would trust the baseline; the record is never rewritten to a commit only this checkout has."
-    remedy: "Push the authored commits so the baseline is published, or re-read the checkout (`skill-manager repo show <repo>`) and let the engine re-record from what a remote has; then re-run."
-    operations: [sync, publish, release]
-    seeded_by: [MAN3-4, REVIEW-be7kuo4r-7, REVIEW-be7kuo4r-6]
-
-  - id: WTA-REC-HOLDING-DISAGREES
-    retired: true
-    class: warning
-    severity: untrue-record
-    title: "a record says the repository is held one way and git shows another"
-    trigger: "A record (applied cache shape, installed record) says a repository is held `private` (own clone) while git shows a worktree of a shared store, or the reverse."
-    invariant: RecordsTellTheTruth
-    effect: "Report the holding git shows; the record is corrected inside the next operation that writes it."
-    remedy: "Nothing required; `skill-manager repo show <repo>` shows the holding the engine read."
-    operations: [show, sync, release]
-    seeded_by: [MAN-3]
-
   # ------------------------------------------------------------------ operations, interruption
-  - id: WTA-OP-INTERRUPTED
-    retired: true
-    class: warning
-    severity: stranded-work
-    title: "an earlier engine operation was interrupted; it was finished or rolled back first"
-    trigger: "The engine's journal for this store holds an operation that did not complete (the process was killed between steps): a half-created worktree, a stage directory, a record written before its effect."
-    invariant: OperationsAreAtomic
-    effect: "Before anything else, finish the journaled operation if every remaining step is safe, else roll it back; report which, and remove its stage directories."
-    remedy: "Nothing; re-run the command you meant to run. If the journal itself is unreadable the engine refuses with WTA-REC-UNREADABLE."
-    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, journal]
-    seeded_by: [MAN-12, "git:interrupted-operation"]
-
   - id: WTA-GIT-OP-IN-PROGRESS
     class: refusal
     severity: data-loss
@@ -465,98 +297,12 @@ cases:
     operations: [remove, move, sync, publish, release, close-out, adopt]
     seeded_by: ["git:interrupted-operation"]
 
-  - id: WTA-OP-STEP-FAILED
-    retired: true
-    class: error
-    severity: untrue-record
-    title: "a step of the operation failed; earlier steps were rolled back"
-    trigger: "A step after the first fails (a member cannot be unprojected, a manifest is refused, a fetch fails) after the engine has already created a worktree, moved a ref or written a record."
-    invariant: OperationsAreAtomic
-    effect: "Roll back the completed steps in reverse (remove a worktree it created only if it holds nothing, restore refs and records); records change only inside the operation and only once its effect is in place. Name the step that failed."
-    remedy: "Fix what the failed step names, then re-run the same command."
-    operations: [add, remove, move, prune, adopt, sync, publish, release, close-out, show, trash]
-    seeded_by: [REVIEW-8iw2_xqs-3, REVIEW-be7kuo4r-3, REVIEW-be7kuo4r-6]
-
-  # ------------------------------------------------------------------ judge, then act on the same state (MRC-45)
-  - id: WTA-CHANGED-DURING-OP
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "something changed what the engine judged before it acted; nothing was deleted"
-    trigger: "Between the engine's judgement and its act (it may wait on a remote for seconds), a writer that does not take wta's lock -- git, an editor, a build, an agent -- moved a ref or HEAD, wrote a reflog or the index, changed a file in a checkout or home, or added or removed a git directory in a home."
-    invariant: NoSilentLoss
-    effect: "Every destructive act is compare-and-swap: under the store lock, immediately before acting, the engine re-reads a fingerprint of what it judged (every ref and HEAD it drops, the reflogs, each registration, the index and files of every checkout it deletes, the home's tree and its git dirs) and compares it with the one taken before judging. Any difference refuses with the paths that changed; nothing is deleted. A ref is deleted only with its judged old value (`update-ref -d <ref> <old>`)."
-    remedy: "Let the other writer finish (or stop it), then re-run the same command: it is judged again from scratch and the new work is counted."
-    operations: [remove, release, prune, close-out, move]
-    seeded_by: ["design:step2b-review"]
-
-  - id: WTA-OP-PRECONDITION-FAILED
-    retired: true
-    class: refusal
-    severity: stranded-work
-    title: "the act could not complete as judged: a path it must rename through is unusable"
-    trigger: "Before a destructive act (and in `close-out --check`), the engine tests what every step needs: the trash root, resolved (realpath on both sides), lies inside a directory the act deletes; a directory the act moves sits in a parent the engine cannot write (a read-only home parent); or the trash root cannot be created where it is named (its nearest existing ancestor is not writable)."
-    invariant: OperationsAreAtomic
-    effect: "Refuse before anything changes, naming the path and the reason. `--check` refuses the same way, so it never says safe for an act that would fail half way (MRC-47, R2C-E2/E2b)."
-    remedy: "Fix the named path (make its parent writable, or name a --trash-root outside what is deleted and on the same filesystem), then re-run."
-    operations: [remove, release, prune, close-out, adopt]
-    seeded_by: ["design:step2c-review"]
-
-  # ------------------------------------------------------------------ the trash (MRC-45)
-  - id: WTA-TRASH-CROSS-DEVICE
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "moving what the operation deletes into the trash would cross filesystems"
-    trigger: "A directory remove, release, prune or close-out would delete lies on a different device from its trash root (`<store-root>/trash` for a bare store, `<git-dir>/wta/trash` for a non-bare one, or the `--trash-root` given), so a rename cannot move it there."
-    invariant: OperationsAreAtomic
-    effect: "Refuse before anything changes. The engine never copies-then-deletes into the trash: a copy is not atomic, and an interrupted one would leave neither the original nor a whole copy."
-    remedy: "Re-run with `--trash-root <dir>` on the same filesystem as what is deleted (named in the detail)."
-    operations: [remove, release, prune, close-out, adopt]
-    seeded_by: ["design:step2b-review"]
-
-  - id: WTA-TRASH-RESTORE-BLOCKED
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a trashed item cannot be restored: its original place is taken"
-    trigger: "`wta trash restore <op-id>`: a directory's original path exists again, a ref's original name now holds another commit, or the store the item belongs to is gone."
-    invariant: NoSilentLoss
-    effect: "Refuse before restoring anything; every blocked item is named. The trash entry is kept whole."
-    remedy: "Move aside what now occupies the named path (or restore the store first: `wta trash list --root <trash-root>`), then re-run `wta trash restore <op-id>`."
-    operations: [trash]
-    seeded_by: ["design:step2b-review"]
-
-  - id: WTA-TRASH-HOLDS-WORK
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a trash entry holds the only copy of something; prune --trash keeps it"
-    trigger: "`wta prune --trash` (without --force) reaches an entry old enough to delete that holds work no surviving repository or remote holds: a commit reachable only from the entry's refs or directories (a branch, a detached HEAD, a stash, a reflog entry), an uncommitted, untracked or ignored file in a trashed checkout, or an operator file in a trashed home."
-    invariant: NoSilentLoss
-    effect: "Keep the entry whole and name what it holds (paths and commits). Entries that hold nothing unique are still deleted. With --force the entry is deleted anyway and the result says what was dropped."
-    remedy: "See what it holds (`wta trash list --root <trash-root>`), restore it (`wta trash restore <op-id> --root <trash-root>`) and push or copy the work out, then re-run; or delete it anyway: `wta prune --trash --root <trash-root> --force`."
-    operations: [trash, prune]
-    seeded_by: ["design:step2c-review"]
-
-  - id: WTA-CACHE-NOT-JUDGED
-    retired: true
-    class: warning
-    severity: confusing
-    title: "close-out --check --fast did not judge the home's shared cache"
-    trigger: "`wta close-out --check --fast` (the status check, MRC-47): the home's `cache/` directory is not walked, so a checkout or operator file inside it is not judged."
-    invariant: NoSilentLoss
-    effect: "The check runs offline (as --offline), skips the cache, and reports this case naming the cache directory. The verdict covers everything else in the home. A close-out that acts never runs --fast."
-    remedy: "Nothing for a status check. Before deleting the home, run `wta close-out --home <home> --check` (no --fast) to judge the cache too."
-    operations: [close-out]
-    seeded_by: ["design:step2c-review"]
-
   # ------------------------------------------------------------------ sync
   - id: WTA-SYNC-NEEDS-MERGE
     class: refusal
     severity: data-loss
     title: "the checkout holds local work; sync moves it only with --merge"
-    trigger: "A sync target differs from HEAD and the checkout has uncommitted edits (WTA-WORK-UNCOMMITTED) or commits its upstream lacks."
+    trigger: "A sync target differs from HEAD and the checkout has uncommitted edits or commits its upstream lacks."
     invariant: NoSilentLoss
     effect: "Refuse without --merge; with --merge, merge the target into this home's branch and keep both."
     remedy: "Re-run with `--merge` (addressing the checkout by the name the engine prints), or push your commits first."
@@ -569,7 +315,7 @@ cases:
     title: "moving to the pin would leave authored commits on no branch"
     trigger: "`sync --to <pin>`: HEAD carries commits that `<pin>` does not contain (`git rev-list <pin>..HEAD` non-empty), measured against what a remote has, not against a recorded baseline."
     invariant: NoSilentLoss
-    effect: "Refuse; the commits are named. A pin never resets over unpublished commits. This is the one case a sync names for commits HEAD carries, whether HEAD is on this home's branch or detached; WTA-WORK-UNPUSHED-BRANCH and WTA-WORK-DETACHED-COMMITS belong to the removal operations."
+    effect: "Refuse; the commits are named. A pin never resets over unpublished commits. This is the one case a sync names for commits HEAD carries, whether HEAD is on this home's branch or detached."
     remedy: "Push the commits (or put them on a branch: `git -C <checkout> branch keep/<name> HEAD`) and re-run; or pin to a commit that contains them."
     operations: [sync]
     seeded_by: [MAN3-4]
@@ -653,31 +399,6 @@ cases:
     operations: [show, sync, release, close-out]
     seeded_by: [MAN2-7, MAN3-9, MAN3-10]
 
-  # ------------------------------------------------------------------ whole-home removal
-  - id: WTA-HOME-OPERATOR-FILE
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "the home holds a file nothing generated"
-    trigger: "A file under the home is not in any unit, checkout, tree record or generated set the engine can account for (e.g. `<home>/NOTES.md`, a hand-written `<home>/bin/cli/mytool`)."
-    invariant: NoSilentLoss
-    effect: "Refuse close-out (and any sweep built on it); name the files. The verdict 'holds nothing that removing it would destroy' is given only after the whole home was accounted for."
-    remedy: "Move each named file out of the home, or delete it yourself, then re-run close-out."
-    operations: [close-out]
-    seeded_by: [MAN3-5]
-
-  - id: WTA-HOME-TREE-EDITED
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "a generated tree in the home was edited after it was made"
-    trigger: "A cache tree or entry point the home's records say was generated differs from its record (a file added, changed or removed by hand)."
-    invariant: NoSilentLoss
-    effect: "Refuse close-out; name the tree and the changed paths. Same proof as cache apply uses."
-    remedy: "Copy what you want to keep out of the tree, then rebuild it (`SKILL_MANAGER_HOME=<home> skill-manager build --force <target>`) or delete the edit; then re-run close-out."
-    operations: [close-out]
-    seeded_by: [MAN2-4]
-
   # ------------------------------------------------------------------ names and paths
   - id: WTA-NAME-AMBIGUOUS
     class: refusal
@@ -722,79 +443,6 @@ cases:
     remedy: "Look at the kept copy; merge what you need, then delete it."
     operations: [add, sync, move, adopt]
     seeded_by: [REVIEW-hkhc5v67-5]
-
-  # ------------------------------------------------------------------ adopt
-  - id: WTA-ADOPT-FULL-CLONE
-    retired: true
-    class: adopted
-    severity: data-loss
-    title: "a full clone with its own object store was adopted into the repo store"
-    trigger: "`wta adopt <dir>` on a directory with its own `.git` directory (a private clone): its branches, tags, stash and reflogs exist only there."
-    invariant: NoSilentLoss
-    effect: "Fetch every ref, the stash and every reflog-held commit into the store under this home's namespace, verify each is reachable there, then turn the directory into a worktree of the store keeping its working tree, index and untracked files as they were."
-    remedy: "Nothing; the report lists the refs carried."
-    operations: [adopt]
-    seeded_by: [MAN2-2, "design:worktree_engine"]
-
-  - id: WTA-ADOPT-COPIED-UNIT
-    retired: true
-    class: adopted
-    severity: data-loss
-    title: "a copied unit directory was adopted as a worktree at its recorded commit"
-    trigger: "`wta adopt <dir>` on a directory with no `.git` whose record names a source and commit (provenance)."
-    invariant: NoSilentLoss
-    effect: "Create a worktree at the recorded commit and lay the directory's files over it, so any difference shows as uncommitted changes; nothing in the directory is discarded."
-    remedy: "Nothing; review `git -C <checkout> status` for the differences carried."
-    operations: [adopt]
-    seeded_by: ["design:worktree_engine"]
-
-  - id: WTA-ADOPT-NO-PROVENANCE
-    retired: true
-    class: refusal
-    severity: refuses-valid-use
-    title: "a directory to adopt has no git and no record of where it came from"
-    trigger: "`wta adopt <dir>` on a directory with no `.git` and no readable record naming a source and commit."
-    invariant: CannotSayRefuses
-    effect: "Refuse; nothing is moved."
-    remedy: "Name the source and commit explicitly (the engine prints the flags), or install the unit fresh and copy your changes over."
-    operations: [adopt]
-    seeded_by: ["design:worktree_engine"]
-
-  - id: WTA-ADOPT-COMMIT-UNKNOWN
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "the commit a copied unit records cannot be fetched"
-    trigger: "The provenance names a commit that no configured remote has (force-pushed away, or a local commit that was never pushed)."
-    invariant: NoSilentLoss
-    effect: "Refuse; the directory stays as it is."
-    remedy: "Name a commit the remote has that the copy derives from, or push the missing commit from wherever it exists, then re-run."
-    operations: [adopt]
-    seeded_by: ["design:worktree_engine"]
-
-  - id: WTA-ADOPT-REMOTE-MISMATCH
-    retired: true
-    class: refusal
-    severity: untrue-record
-    title: "the clone (or provenance) names a different source repository than the store"
-    trigger: "`wta adopt <dir>` where the clone's origin URL (or the provenance's source, or `--url`) differs, after normalising `git+`, `file://`, a trailing `/` and `.git`, from the store's recorded URL (`wta/store.json`, else its `remote.origin.url`)."
-    invariant: RecordsTellTheTruth
-    effect: "Refuse; nothing is fetched, written or moved. One store holds one source repository, so another repository's branches are never filed under it."
-    remedy: "Adopt into the store for the clone's own URL (`wta adopt <checkout> --store-root <dir> --home-id <id>` derives it), or, if the clone really is of this store's repository, point its origin there (`git -C <checkout> remote set-url origin <url>`). Then re-run."
-    operations: [adopt]
-    seeded_by: ["design:worktree_engine"]
-
-  - id: WTA-ADOPT-CANNOT-CARRY
-    retired: true
-    class: refusal
-    severity: data-loss
-    title: "the clone holds git state that adopt cannot carry into a worktree"
-    trigger: "`wta adopt <dir>` on a clone whose git dir holds something a linked worktree of the store cannot hold as it is: absorbed submodule git dirs (`.git/modules/`), shallow history the store cannot complete, borrowed objects (`objects/info/alternates`), or a directory that is the store's own checkout, a worktree of a different repository, or a second directory claiming a registration whose recorded directory still exists."
-    invariant: NoSilentLoss
-    effect: "Refuse before anything is fetched or moved; the state is named. Removing the clone's git dir would strand or drop it."
-    remedy: "Resolve the named state by hand (`git -C <checkout> submodule deinit` after pushing submodule work, `git -C <checkout> fetch --unshallow`, `git -C <checkout> repack -a -d` then delete `objects/info/alternates`), or keep this directory as an independent clone. Then re-run."
-    operations: [adopt]
-    seeded_by: ["design:worktree_engine"]
 
   # ------------------------------------------------------------------ naming what to act on (MRC-30)
   - id: WTA-NOT-INSTALLED
@@ -876,7 +524,8 @@ cases:
 # Fields: id (SKM-WTA-<NAME>), title, trigger -- each one line -- and remedy, one line PER CLIENT:
 #   remedy: {java: <skill-manager's WtaClient>, skt: <skt's wta.py>}   (MRC-47, R2C-C6)
 # Each client reads its own override variable (Java SKILL_MANAGER_WTA, skt SKT_WTA); the generator
-# refuses a remedy that names the other client's. Python's ClientCase.remedy is skt's, Java's
+# refuses a remedy that names the other client's variable OR its command (MRC-50, R2D-C4: Java's
+# remedy names no `skt`, skt's no `skill-manager wta`). Python's ClientCase.remedy is skt's, Java's
 # ClientCase.remedy() is Java's; both carry the other (remedies / remedySkt(), remedy_for / remedyFor).
 
 client:
@@ -892,8 +541,8 @@ client:
       title: "wta did not answer in time; it and every process it started were killed"
       trigger: "The engine ran longer than the client's budget for this verb (a slow remote, a huge home)."
       remedy:
-        java: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
-        skt: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
+        java: "Re-run. If it times out again, run the same wta command through `skill-manager wta <verb> ...` (its stderr says which wta runs) to see whether it stops in the same place. wta may have stopped mid-operation: run it again without --yes and it announces whatever is left."
+        skt: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: run it again without --yes and it announces whatever is left."
     - id: SKM-WTA-CRASHED
       title: "wta exited without its answer"
       trigger: "The engine exited non-zero with no JSON document on stdout (an interpreter error, a missing dependency, a signal)."
