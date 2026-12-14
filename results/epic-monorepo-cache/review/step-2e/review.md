@@ -229,3 +229,10 @@ Also:
 - DEF-MRC49-002 and 005 (005 for MRC-40);
 - DEF-MRC50-003;
 - DEF-EPIC-2B-001.
+
+## Owner's answers (2026-12-14)
+
+- **Q1:** MRC-51, the six engine gaps, before MRC-34. The model's identity anchor lands first.
+- **Q2:** MRC-52, client strictness, alongside MRC-51.
+- **Q3:** (a) A nested child home is another home. `close-out --home` lists it as kept ("a nested home, close it out first") and never deletes it. This is MRC-51's.
+- **Q4:** Rename the ticket command to `skt ticket closeout`, keeping `skt closeout` as a deprecated alias (MRC-52). After MRC-51/52 comes a **full** review: two reviewers.

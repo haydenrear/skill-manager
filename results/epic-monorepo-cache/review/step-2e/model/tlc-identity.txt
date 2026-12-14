@@ -1,0 +1,13 @@
+AS DECLARED      AnnounceThenDelete.cfg declared=pass got=pass distinct_states=9572420 seconds=389
+AS DECLARED      AnnounceThenDelete_probe_keepstore.cfg declared=probe-1-violations:ProbeNeverKeepsStore got=violation (ProbeNeverKeepsStore) distinct_states=48859 seconds=5
+AS DECLARED      AnnounceThenDelete_probe_keptforeign.cfg declared=probe-1-violations:ProbeNeverKeptForeign got=violation (ProbeNeverKeptForeign) distinct_states=29244 seconds=2
+AS DECLARED      AnnounceThenDelete_probe_reach.cfg declared=probe-5-violations:ProbeNeverPlanChanged got=violation (ProbeNeverFinishes,ProbeNeverKeptInUse,ProbeNeverKeptMoved,ProbeNeverKilled,ProbeNeverPlanChanged) distinct_states=12624 seconds=4
+AS DECLARED      AnnounceThenDelete_probe_storegone.cfg declared=probe-1-violations:ProbeNeverStoreGone got=violation (ProbeNeverStoreGone) distinct_states=1839 seconds=2
+AS DECLARED      AnnounceThenDelete_regression_addnolock.cfg declared=regression-fails:StoreDeletedOnlyEmpty got=violation (StoreDeletedOnlyEmpty) distinct_states=119815 seconds=4
+AS DECLARED      AnnounceThenDelete_regression_baredyes.cfg declared=regression-fails:DeletedWasAnnounced got=violation (DeletedWasAnnounced) distinct_states=207 seconds=1
+AS DECLARED      AnnounceThenDelete_regression_inuse.cfg declared=regression-fails:OtherHomesUntouched got=violation (OtherHomesUntouched) distinct_states=572 seconds=1
+AS DECLARED      AnnounceThenDelete_regression_nocas.cfg declared=regression-fails:DeletedWasAnnounced got=violation (DeletedWasAnnounced) distinct_states=161 seconds=1
+AS DECLARED      AnnounceThenDelete_regression_pathreuse.cfg declared=regression-fails:OtherHomesUntouched got=violation (OtherHomesUntouched) distinct_states=624 seconds=1
+AS DECLARED      AnnounceThenDelete_regression_storeskipscas.cfg declared=regression-fails:DeletedWasAnnounced got=violation (DeletedWasAnnounced) distinct_states=118854 seconds=4
+SKIPPED SLOW     AnnounceThenDelete_twostore.cfg declared=pass (set RUN_TLC_SLOW=1 to run it)
+configurations run: 11; TLC logs: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T//run-tlc-AnnounceThenDelete.aGR0v9
