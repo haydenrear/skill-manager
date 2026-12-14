@@ -1,0 +1,3 @@
+skt close-out: exit 21 (refused)
+skt wta close-out: exit 0
+BUG: skt wta close-out without --yes ran an older wta that deleted

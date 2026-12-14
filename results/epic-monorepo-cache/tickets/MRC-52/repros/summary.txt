@@ -1,0 +1,21 @@
+Step-2e client repros (results/epic-monorepo-cache/review/step-2e/repros/clients/R2E-C*.sh), run from a scratch copy
+whose $S/sm is this worktree and whose skt is this ticket's plugin checkout. Exit 1 = the bug shows.
+
+          before (epic 32c11d4a + plugin 3a7ba110)   after (this branch + plugin feature/mrc-52-clients-strict)
+R2E-C1    exit 1                                      exit 0
+R2E-C2    exit 1                                      exit 0
+R2E-C3    exit 1                                      exit 0
+R2E-C4    exit 1                                      exit 0
+R2E-C5    exit 1                                      skt half fixed; the Java half of the ORIGINAL repro still exits 1
+                                                      because its probe (JAnn.java) inlines WtaCommand's pre-fix loop
+                                                      `if (r.ok())` rather than calling WtaCommand. R2E-C5-render.sh
+                                                      runs the same document through WtaCommand.render (JAnnRender.java,
+                                                      the code JAnn mirrored): exit 0.
+R2E-C6    exit 1                                      exit 0
+R2E-C7    exit 1                                      exit 0
+R2E-C8    exit 1                                      exit 0
+
+Each repro is also a test that fails before and passes after:
+  plugin skills/skt/tests/test_wta_strict.py (30 of 33 fail on 3a7ba110; the 3 that pass there are controls)
+  skill-manager src/test/java/dev/skillmanager/wta/WtaStrictTest.java (does not compile on 32c11d4a: it calls the new
+  WtaCommand.render/refuseOlderEngine, WtaClient.announces and printWtaCaseFailure(e, command); behaviour is the repros')

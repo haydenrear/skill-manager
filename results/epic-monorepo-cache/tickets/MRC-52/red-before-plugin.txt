@@ -1,0 +1,34 @@
+PASSED skills/skt/tests/test_wta_strict.py::test_c3_help_is_not_an_unannounced_close_out
+PASSED skills/skt/tests/test_wta_strict.py::test_c4_empty_text_is_clean_and_a_list_of_text_is_lines
+PASSED skills/skt/tests/test_wta_strict.py::test_c6_an_older_wtas_read_verb_still_runs
+FAILED skills/skt/tests/test_wta_strict.py::test_c1_the_confirm_command_of_a_check_announcement_runs_against_the_real_engine
+FAILED skills/skt/tests/test_wta_strict.py::test_c1_confirm_command_drops_every_announce_only_flag[argv0]
+FAILED skills/skt/tests/test_wta_strict.py::test_c1_confirm_command_drops_every_announce_only_flag[argv1]
+FAILED skills/skt/tests/test_wta_strict.py::test_c2_an_unknown_deletion_kind_is_disagrees_never_an_empty_set
+FAILED skills/skt/tests/test_wta_strict.py::test_c2_a_missing_deletion_kind_is_disagrees
+FAILED skills/skt/tests/test_wta_strict.py::test_c2_a_plan_changed_refusal_with_an_unknown_kind_is_disagrees
+FAILED skills/skt/tests/test_wta_strict.py::test_c2_a_worktree_state_skt_does_not_know_is_shown_as_wta_said
+FAILED skills/skt/tests/test_wta_strict.py::test_c3_status_never_says_nothing_would_be_deleted_when_the_close_out_did_not_announce[ok-without-yes-sys.stdout.write('{"wta": 1, "verb": "close-out", "outcome": "ok", "exit_code": 0, "cases": [], "result": {"verb": "close-out", "plan": "p", "deleted": {"worktrees": [{"path": "/gone"}]}}}' + '\\n')\nrc = 0\n]
+FAILED skills/skt/tests/test_wta_strict.py::test_c3_status_never_says_nothing_would_be_deleted_when_the_close_out_did_not_announce[crashed-sys.exit(3)\n]
+FAILED skills/skt/tests/test_wta_strict.py::test_c3_an_ok_close_out_without_yes_is_disagrees_in_the_passthrough
+FAILED skills/skt/tests/test_wta_strict.py::test_c3_status_says_nothing_to_delete_only_after_an_announcement
+FAILED skills/skt/tests/test_wta_strict.py::test_c4_information_lines_missing_or_of_the_wrong_type_are_disagrees[entry0-status]
+FAILED skills/skt/tests/test_wta_strict.py::test_c4_information_lines_missing_or_of_the_wrong_type_are_disagrees[entry1-unpushed]
+FAILED skills/skt/tests/test_wta_strict.py::test_c4_information_lines_missing_or_of_the_wrong_type_are_disagrees[entry2-status]
+FAILED skills/skt/tests/test_wta_strict.py::test_c4_information_lines_missing_or_of_the_wrong_type_are_disagrees[entry3-unpushed]
+FAILED skills/skt/tests/test_wta_strict.py::test_c4_information_lines_missing_or_of_the_wrong_type_are_disagrees[entry4-status]
+FAILED skills/skt/tests/test_wta_strict.py::test_c4_status_does_not_call_absent_git_lines_nothing_uncommitted
+FAILED skills/skt/tests/test_wta_strict.py::test_c4_an_announcement_without_information_is_disagrees
+FAILED skills/skt/tests/test_wta_strict.py::test_c5_a_warning_case_on_an_announcement_reaches_stderr
+FAILED skills/skt/tests/test_wta_strict.py::test_c6_skt_wta_never_runs_an_older_wtas_destructive_verb[close-out]
+FAILED skills/skt/tests/test_wta_strict.py::test_c6_skt_wta_never_runs_an_older_wtas_destructive_verb[release]
+FAILED skills/skt/tests/test_wta_strict.py::test_c6_skt_wta_never_runs_an_older_wtas_destructive_verb[remove]
+FAILED skills/skt/tests/test_wta_strict.py::test_c7_announced_from_a_verb_that_cannot_announce_is_disagrees[list]
+FAILED skills/skt/tests/test_wta_strict.py::test_c7_announced_from_a_verb_that_cannot_announce_is_disagrees[add]
+FAILED skills/skt/tests/test_wta_strict.py::test_c7_announced_from_a_verb_that_cannot_announce_is_disagrees[prune]
+FAILED skills/skt/tests/test_wta_strict.py::test_c7_announced_from_a_verb_that_cannot_announce_is_disagrees[move-detect]
+FAILED skills/skt/tests/test_wta_strict.py::test_c7_announced_from_a_verb_that_cannot_announce_is_disagrees[manifest]
+FAILED skills/skt/tests/test_wta_strict.py::test_q4_skt_ticket_closeout_is_the_close_out_plan_command
+FAILED skills/skt/tests/test_wta_strict.py::test_q4_skt_closeout_is_a_deprecated_alias_that_says_so
+FAILED skills/skt/tests/test_wta_strict.py::test_q4_skt_help_names_the_alias_deprecated_and_ticket_lists_closeout
+30 failed, 3 passed in 9.45s

@@ -73,6 +73,16 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
     /** The document schema this build reads. */
     public static final int SCHEMA = 1;
 
+    /**
+     * The verbs that announce (wta {@code plan.run_verb}): only these may answer
+     * {@code announced}, and run without {@code --yes} they never answer {@code ok}
+     * (MRC-52, R2E-C3/C7; skt's {@code ANNOUNCING_VERBS}).
+     */
+    public static final java.util.Set<String> ANNOUNCING_VERBS = java.util.Set.of("close-out", "release", "remove");
+
+    /** The catalog case whose presence says a wta announces before it deletes (MRC-49; R2E-C6). */
+    public static final String ANNOUNCE_MARK = "WTA-PLAN-REQUIRED";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public enum Outcome {
@@ -266,11 +276,17 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
             throw new WtaProtocolException(bad, "wta document's result is "
                     + (resultNode.isMissingNode() ? "missing" : "not an object: " + clip(resultNode.toString())));
         }
-        if (outcome == Outcome.ANNOUNCED) {
+        if (outcome == Outcome.ANNOUNCED && !ANNOUNCING_VERBS.contains(verb)) {
+            // R2E-C7: only a destructive verb announces; its confirm command would be one wta rejects.
+            throw new WtaProtocolException(bad, "wta answers 'announced' for '" + verb
+                    + "', a verb that cannot announce (only close-out, release, remove do)");
+        }
+        if (outcome == Outcome.ANNOUNCED || resultNode.has("delete")) {
+            // Any deletion set this build renders (WTA-PLAN-CHANGED's new one too) is read strictly (R2E-C2/C4).
             try {
                 WtaAnnouncement.read(resultNode, true);
             } catch (WtaAnnouncement.Unreadable e) {
-                throw new WtaProtocolException(bad, "wta's announced answer " + e.getMessage());
+                throw new WtaProtocolException(bad, "wta's " + outcome.label() + " answer's announcement " + e.getMessage());
             }
         }
         for (JsonNode c : arr) {

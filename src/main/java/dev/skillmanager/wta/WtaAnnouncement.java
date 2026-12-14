@@ -30,13 +30,30 @@ import java.util.List;
  * <p>{@code plan}, {@code delete} and {@code warning} are required. {@code information} is git's
  * own {@code status --short} and {@code log --oneline @{u}..} per worktree: printed, never judged.
  * The same reader is skt's ({@code skt.wta.announcement_of}).
+ *
+ * <p><b>Strict</b> (MRC-52, step-2e review R2E-C2/C4): {@code delete} holds exactly the five
+ * kinds above ({@link #DELETE_KINDS}), each a list -- an extra kind is a deletion this build
+ * cannot show, so it is {@link Unreadable}, never "(nothing: the set is empty)"; a missing one
+ * likewise. {@code information} is required: an object with a {@code worktrees} list, each entry
+ * carrying {@code status} and {@code unpushed} as text (a list of text is taken as lines) --
+ * missing or of another type is {@link Unreadable}, never "(clean)". A worktree whose
+ * {@code state} is neither present nor missing is shown with the state wta gave it.
  */
 public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch> branches, List<String> stores,
                               List<Record> records, List<String> directories, List<Kept> kept, List<String> notes,
                               String warning, String informationNote, List<Information> information) {
 
-    /** {@code locked} is the lock reason, or null. */
-    public record Worktree(String path, boolean missing, String locked) {}
+    /** The deletion kinds MRC-49's engine announces ({@code Plan.delete}); no other is read. */
+    public static final java.util.List<String> DELETE_KINDS =
+            java.util.List.of("worktrees", "branches", "stores", "records", "directories");
+
+    /**
+     * {@code locked} is the lock reason, or null. {@code state} is wta's word for a state other
+     * than present or missing (shown as given), else null.
+     */
+    public record Worktree(String path, boolean missing, String locked, String state) {
+        public Worktree(String path, boolean missing, String locked) { this(path, missing, locked, null); }
+    }
 
     /** {@code sha} is the tip the branch will be deleted at (G1: {@code update-ref -d <ref> <sha>}). */
     public record Branch(String store, String ref, String sha, boolean withStore) {}
@@ -69,6 +86,16 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
             throw new Unreadable(delete.isMissingNode() ? "has no deletion set (result.delete)"
                     : "has a deletion set that is not an object (result.delete)");
         }
+        List<String> unknownKinds = new ArrayList<>();
+        delete.fieldNames().forEachRemaining(k -> { if (!DELETE_KINDS.contains(k)) unknownKinds.add(k); });
+        if (!unknownKinds.isEmpty()) {
+            java.util.Collections.sort(unknownKinds);
+            throw new Unreadable("names a deletion kind this build does not know (result.delete."
+                    + String.join(", result.delete.", unknownKinds) + "); it cannot show that set, so it cannot be confirmed");
+        }
+        for (String kind : DELETE_KINDS) {
+            if (!delete.has(kind)) throw new Unreadable("has no result.delete." + kind);
+        }
         JsonNode warning = result.path("warning");
         if (!warning.isTextual() || warning.asText().isBlank()) throw new Unreadable("has no warning (result.warning)");
 
@@ -76,7 +103,13 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
         for (JsonNode w : list(delete.path("worktrees"), "delete.worktrees")) {
             String path = w.isTextual() ? w.asText() : text(w, "path");
             if (path == null) throw new Unreadable("has a worktree to delete with no path");
-            worktrees.add(new Worktree(path, "missing".equals(text(w, "state")), text(w, "locked")));
+            JsonNode st = w.path("state");
+            if (!st.isMissingNode() && !st.isNull() && !st.isTextual()) {
+                throw new Unreadable("has a worktree to delete (" + path + ") whose state is not text");
+            }
+            String state = text(w, "state");
+            worktrees.add(new Worktree(path, "missing".equals(state), text(w, "locked"),
+                    state == null || state.equals("present") || state.equals("missing") ? null : state));
         }
         List<Branch> branches = new ArrayList<>();
         for (JsonNode b : list(delete.path("branches"), "delete.branches")) {
@@ -97,16 +130,17 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
             kept.add(new Kept(String.valueOf(text(k, "ref")), text(k, "sha"), k.path("why").asText("")));
         }
         JsonNode info = result.path("information");
-        String note = null;
         List<Information> information = new ArrayList<>();
-        if (!info.isMissingNode() && !info.isNull()) {
-            if (!info.isObject()) throw new Unreadable("has information that is not an object (result.information)");
-            note = text(info, "note");
-            for (JsonNode i : list(info.path("worktrees"), "information.worktrees")) {
-                String path = text(i, "path");
-                if (path == null) throw new Unreadable("has an information entry with no path");
-                information.add(new Information(path, lines(i.path("status")), lines(i.path("unpushed"))));
-            }
+        if (info.isMissingNode() || info.isNull()) {
+            throw new Unreadable("has no information (result.information): git's status lines are not optional");
+        }
+        if (!info.isObject()) throw new Unreadable("has information that is not an object (result.information)");
+        String note = text(info, "note");
+        if (!info.path("worktrees").isArray()) throw new Unreadable("has no information.worktrees list");
+        for (JsonNode i : list(info.path("worktrees"), "information.worktrees")) {
+            String path = text(i, "path");
+            if (path == null) throw new Unreadable("has an information entry with no path");
+            information.add(new Information(path, lines(i, "status", path), lines(i, "unpushed", path)));
         }
         return new WtaAnnouncement(plan.asText(), worktrees, branches,
                 strings(delete.path("stores"), "delete.stores"), records,
@@ -147,13 +181,26 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
         return out;
     }
 
-    /** git's output as wta passes it: one newline-joined string (a list is taken as lines too). */
-    private static List<String> lines(JsonNode n) {
+    /**
+     * git's output as wta passes it: one newline-joined string (a list of text is taken as lines).
+     * Missing, or of any other type, is {@link Unreadable} -- never an empty list, which would
+     * render as "(clean)" or "(none)" (R2E-C4).
+     */
+    private static List<String> lines(JsonNode entry, String key, String path) throws Unreadable {
+        JsonNode n = entry.path(key);
         List<String> out = new ArrayList<>();
+        if (n.isMissingNode()) throw new Unreadable("has an information entry for " + path + " with no " + key);
         if (n.isArray()) {
-            n.forEach(l -> out.add(l.asText(l.toString())));
+            for (JsonNode l : n) {
+                if (!l.isTextual()) {
+                    throw new Unreadable("has an information entry for " + path + " whose " + key + " is not text");
+                }
+                if (!l.asText().isBlank()) out.add(l.asText());
+            }
         } else if (n.isTextual()) {
             for (String l : n.asText().split("\n", -1)) if (!l.isBlank()) out.add(l);
+        } else {
+            throw new Unreadable("has an information entry for " + path + " whose " + key + " is not text");
         }
         return out;
     }

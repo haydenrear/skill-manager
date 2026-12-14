@@ -1,0 +1,1 @@
+permission denied by the Claude Code auto-mode classifier; not run

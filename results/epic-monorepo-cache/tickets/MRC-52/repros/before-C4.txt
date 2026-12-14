@@ -1,0 +1,8 @@
+  /w
+    git status --short: (clean)
+    git log --oneline @{u}..: (none)
+BUG: skt: unreadable status shown as (clean)
+worktrees  information only, not a guarantee (git's own status; wta judges nothing): 1 worktree(s)
+  git reports nothing uncommitted and nothing unpushed in any of them
+BUG: status: absent git lines reported as nothing uncommitted
+BUG: java: unreadable status shown as (clean)

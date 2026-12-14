@@ -89,6 +89,7 @@ public final class WtaClient {
             Set.of("UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_PYTHON_DOWNLOADS", "UV_OFFLINE");
 
     private final List<String> command;
+    private Path bundledProject;
     private final Map<String, String> env;
     private final boolean bundled;
     private final String describedAs;
@@ -228,7 +229,9 @@ public final class WtaClient {
         e.put("PYTHONDONTWRITEBYTECODE", "1");
         List<String> cmd = List.of(uv, "run", "--frozen", "--no-dev", "--quiet",
                 "--project", project.toString(), "wta");
-        return new WtaClient(cmd, e, true, "uv project " + project);
+        WtaClient c = new WtaClient(cmd, e, true, "uv project " + project);
+        c.bundledProject = project;
+        return c;
     }
 
     /** Where a home keeps the venv of the bundled wta for this skill-manager version. */
@@ -358,13 +361,77 @@ public final class WtaClient {
                     + describedAs + ")");
         }
         String stdout = out.text();
+        WtaResult r;
         try {
-            return WtaResult.decode(stdout, code, expectedVerbs(args));
+            r = WtaResult.decode(stdout, code, expectedVerbs(args));
         } catch (WtaProtocolException e) {
             String tail = stderr.isBlank() ? "" : " -- stderr: " + WtaResult.clip(stderr);
             throw new WtaProtocolException(e.failure(),
                     e.getMessage() + " (" + describedAs + ", exit " + code + ")" + tail, e);
         }
+        String problem = protocolProblem(r, args);
+        if (problem != null) {
+            throw new WtaProtocolException(WtaClientFailure.DISAGREES, problem + " (" + describedAs + ", exit " + code + ")");
+        }
+        return r;
+    }
+
+    /**
+     * Why a decoded, meaningful answer breaks announce-then-confirm for {@code wta <args>}, or
+     * null (MRC-52, R2E-C3; skt's {@code protocol_problem}). Run without {@code --yes} (and not
+     * for {@code --help}), a destructive verb deletes nothing and answers {@code announced} or a
+     * case: an {@code ok} there means it acted -- an older wta -- or contradicts the protocol.
+     */
+    static String protocolProblem(WtaResult r, List<String> args) {
+        if (r.outcome() == WtaResult.Outcome.OK && WtaResult.ANNOUNCING_VERBS.contains(r.verb())
+                && !args.contains("--yes") && !args.contains("--help") && !args.contains("-h")) {
+            return "wta answered 'ok' to " + r.verb() + " run without --yes, which must announce and delete nothing "
+                    + "(a wta that acts here predates announce-then-confirm)";
+        }
+        return null;
+    }
+
+    /** The announcing verb {@code wta <args>} runs (its first word that is not an option), or null. */
+    public static String destructiveVerb(List<String> args) {
+        for (String a : args) {
+            if (a.startsWith("-")) continue;
+            return WtaResult.ANNOUNCING_VERBS.contains(a) ? a : null;
+        }
+        return null;
+    }
+
+    /**
+     * Whether the wta this client runs announces before it deletes: its catalog
+     * ({@code src/wta/cases.py} of the wta project it runs -- the bundled one, or the project an
+     * explicit executable sits in) has {@link WtaResult#ANNOUNCE_MARK}. False when that catalog
+     * cannot be found or read: a wta nobody can name is not trusted to announce (R2E-C6).
+     */
+    public boolean announces() {
+        Path project = bundled ? bundledProject : projectAbove(Path.of(command.get(0)));
+        if (project == null) return false;
+        try {
+            String cases = Files.readString(project.resolve("src/wta/cases.py"));
+            return cases.contains("'" + WtaResult.ANNOUNCE_MARK + "'") || cases.contains("\"" + WtaResult.ANNOUNCE_MARK + "\"");
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The wta project (pyproject.toml + src/wta/cases.py) an executable sits in, up to four levels up; or null. */
+    static Path projectAbove(Path exe) {
+        Path real;
+        try {
+            real = exe.toRealPath();
+        } catch (IOException e) {
+            real = exe.toAbsolutePath();
+        }
+        Path p = real.getParent();
+        for (int i = 0; p != null && i < 4; i++, p = p.getParent()) {
+            if (Files.isRegularFile(p.resolve("pyproject.toml")) && Files.isRegularFile(p.resolve("src/wta/cases.py"))) {
+                return p;
+            }
+        }
+        return null;
     }
 
     /**
@@ -395,10 +462,15 @@ public final class WtaClient {
         return run(List.of(args));
     }
 
-    /** {@link #run}, raising {@link WtaCaseException} unless the outcome is ok. */
+    /**
+     * {@link #run}, raising {@link WtaCaseException} unless the outcome is ok -- or
+     * {@code announced}, which is its own outcome, never a failure (MRC-52, R2E-C8): the caller
+     * checks {@link WtaResult#announced()}, renders the announcement with its own command
+     * ({@link WtaCaseRendering#announcement}) and returns, exit 0.
+     */
     public WtaResult runOrThrow(List<String> args) throws IOException {
         WtaResult r = run(args);
-        if (!r.ok()) throw new WtaCaseException(r);
+        if (!r.ok() && !r.announced()) throw new WtaCaseException(r);
         return r;
     }
 

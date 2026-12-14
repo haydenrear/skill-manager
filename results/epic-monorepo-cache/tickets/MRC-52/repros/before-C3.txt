@@ -1,0 +1,12 @@
+[outcome="ok"; res={"verb":"close-out","plan":"p","deleted":{"worktrees":[{"path":"/gone"}]}}]
+worktrees  information: no worktree announced (nothing a close-out would delete)
+plugins    none
+next       skt check — new-version and sync notifications
+  BUG: said nothing would be deleted
+[import sys; sys.exit(3)]
+worktrees  information: no worktree announced (nothing a close-out would delete)
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+  SKM-WTA-CRASHED wta close-out — wta close-out exited 3 without its JSON:  [wta close-out]
+    remedy: Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output.
+plugins    none
+  BUG: said nothing would be deleted

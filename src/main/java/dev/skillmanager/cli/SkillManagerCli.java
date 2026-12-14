@@ -429,7 +429,10 @@ public final class SkillManagerCli implements Runnable {
         dev.skillmanager.wta.WtaCaseException wta =
                 unwrapCause(ex, dev.skillmanager.wta.WtaCaseException.class);
         if (wta != null) {
-            return completeExecution(rootCommand(pr), pr, printWtaCaseFailure(wta));
+            // MRC-52 (R2E-C8): the confirm line names the command that was run, so it can be run.
+            java.util.List<String> self = new java.util.ArrayList<>(java.util.List.of("skill-manager"));
+            if (pr != null) self.addAll(pr.originalArgs());
+            return completeExecution(rootCommand(pr), pr, printWtaCaseFailure(wta, self));
         }
         // MRC-43 (C6): wta gave no outcome (not found, timeout, crash, no JSON, a
         // contradicting document): the named client case, its remedy, exit 21.
@@ -559,7 +562,20 @@ public final class SkillManagerCli implements Runnable {
      * code is the catalog's for the case that stopped the operation.
      */
     public static int printWtaCaseFailure(dev.skillmanager.wta.WtaCaseException wta) {
+        return printWtaCaseFailure(wta, null);
+    }
+
+    /**
+     * {@link #printWtaCaseFailure(dev.skillmanager.wta.WtaCaseException)} naming {@code command}
+     * (the command line that was run, e.g. {@code skill-manager uninstall x}) in the confirm line
+     * of an announcement it carries, so that line is a command that runs (MRC-52, R2E-C8). An
+     * {@code announced} result is not a failure: its lines are printed as information, the
+     * {@code --json} document carries {@code outcome} and {@code confirm} and no {@code error}
+     * key, and the exit is 0.
+     */
+    public static int printWtaCaseFailure(dev.skillmanager.wta.WtaCaseException wta, java.util.List<String> command) {
         dev.skillmanager.wta.WtaResult r = wta.result();
+        if (r.announced()) return printWtaAnnouncement(r, command);
         for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
             java.util.List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(f);
             for (int i = 0; i < lines.size(); i++) {
@@ -576,11 +592,47 @@ public final class SkillManagerCli implements Runnable {
             }
         }
         // MRC-50: a refusal that carries a new announcement (WTA-PLAN-CHANGED) shows the new set and key.
-        for (String line : dev.skillmanager.wta.WtaCaseRendering.announcement(r, null)) Log.warn("%s", line);
+        for (String line : dev.skillmanager.wta.WtaCaseRendering.announcement(r, command)) Log.warn("%s", line);
         if (Log.isJsonMode()) {
             java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
             doc.put("error", "wta_" + r.outcome().label());
             doc.put("message", dev.skillmanager.wta.WtaCaseRendering.headline(r));
+            doc.put("exitCode", r.exitCode());
+            doc.put("wta", r.toJson());
+            try {
+                System.out.println(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(doc));
+                System.out.flush();
+            } catch (java.io.IOException io) {
+                Log.warn("failed to emit wta JSON: %s", io.getMessage());
+            }
+        }
+        return r.exitCode();
+    }
+
+    /**
+     * MRC-52 (R2E-C8): an {@code announced} result reaching the CLI. Nothing was deleted and
+     * nothing failed: the announcement is printed with a runnable confirm line ({@code command}
+     * with {@code --yes --plan <digest>}; the key alone when the command is unknown), any warning
+     * case with it, and under {@code --json} one document
+     * {@code {"outcome":"announced","plan","confirm","exitCode":0,"wta":{...}}} -- no
+     * {@code error} key. Exit 0.
+     */
+    public static int printWtaAnnouncement(dev.skillmanager.wta.WtaResult r, java.util.List<String> command) {
+        for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
+            java.util.List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(f);
+            for (int i = 0; i < lines.size(); i++) {
+                Log.warn("%s", i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i));
+            }
+        }
+        // stderr, as `skill-manager wta` prints it: stdout stays one JSON document under --json.
+        for (String line : dev.skillmanager.wta.WtaCaseRendering.announcement(r, command)) System.err.println(line);
+        if (Log.isJsonMode()) {
+            java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
+            doc.put("outcome", r.outcome().label());
+            String plan = r.announcement().map(dev.skillmanager.wta.WtaAnnouncement::plan).orElse(null);
+            doc.put("plan", plan);
+            doc.put("confirm", plan == null ? null : command == null ? "--yes --plan " + plan
+                    : dev.skillmanager.wta.WtaCaseRendering.confirmCommand(command, plan));
             doc.put("exitCode", r.exitCode());
             doc.put("wta", r.toJson());
             try {
