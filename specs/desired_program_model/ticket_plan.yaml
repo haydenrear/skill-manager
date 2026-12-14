@@ -2584,7 +2584,8 @@ tickets:
   - id: MRC-49
     github_issue: https://github.com/haydenrear/skill-manager/issues/554
     title: "wta announces what it deletes and deletes exactly that: the trash, journal, custody and fingerprint go"
-    status: planned
+    status: merged
+    merged: "ce579a2f (PR #557)"
     role: implementation
     schedule_revision: 13
     wave: 21

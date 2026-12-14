@@ -35,17 +35,19 @@ CONSTANTS Homes, Stores, MaxCommits, MaxUser,
           PlanDigest,          \* YES: act only on the announced plan; NO: a bare --yes acts on whatever the plan is now
           BranchCAS,           \* YES: update-ref -d <ref> <announced sha>; NO: delete at whatever the tip is
           BranchInUseRecheck,  \* YES: a branch step re-checks no other home's worktree has it out; NO: trusts the plan
-          AddTakesLock         \* YES: wta add takes the store lock; NO: it does not
+          AddTakesLock,        \* YES: wta add takes the store lock; NO: it does not
+          StoreRechecksRefs    \* YES: the store step deletes only if every ref left in it was announced at its tip; NO: it trusts the plan
 
 ASSUME PlanDigest \in {"YES", "NO"} /\ BranchCAS \in {"YES", "NO"}
 ASSUME BranchInUseRecheck \in {"YES", "NO"} /\ AddTakesLock \in {"YES", "NO"}
+ASSUME StoreRechecksRefs \in {"YES", "NO"}
 
 NoHome == "none"
 Branches == Homes \X Stores           \* refs/heads/home/<h>/main in store s
 Commits == 1..MaxCommits              \* 0 = the branch does not exist
 Kinds == {"wt", "br", "st"}
 Items == [k : Kinds, h : Homes, s : Stores, sha : 0..MaxCommits]
-Events == {"planchanged", "kill", "kept-moved", "kept-inuse", "store", "finish"}
+Events == {"planchanged", "kill", "kept-moved", "kept-inuse", "store", "kept-store", "finish"}
 
 VARIABLES
   wt,      \* wt[h][s]: home h has a worktree registered in store s
@@ -153,12 +155,23 @@ Step(h, i) ==
                     /\ bad' = bad \cup (IF InUseByOther(h, b) THEN {"inuse"} ELSE {})
                     /\ UNCHANGED <<wt, store, seen>>
        [] i.k = "st" ->
-            /\ store' = [store EXCEPT ![i.s] = FALSE]
-            /\ tip' = [b \in Branches |-> IF b[2] = i.s THEN 0 ELSE tip[b]]
-            /\ wt' = [g \in Homes |-> [s \in Stores |-> IF s = i.s THEN FALSE ELSE wt[g][s]]]
-            /\ delLog' = delLog \cup {<<h, i>>}
-            /\ bad' = bad \cup (IF OthersEmpty(h, i.s) THEN {} ELSE {"store"})
-            /\ seen' = seen \cup {"store"}
+            \* Deleting a store deletes every ref left in it: each is logged at
+            \* the tip it had (DEF-MRC49-001). Under the lock the engine re-reads
+            \* the store and keeps it (WTA-BRANCH-KEPT) unless every ref left is
+            \* one this act announced, at its announced tip.
+            LET left == {b \in Branches : b[2] = i.s /\ tip[b] # 0}
+                ok   == StoreRechecksRefs = "NO"
+                          \/ \A b \in left : Item("br", b[1], i.s, tip[b]) \in ann[h]
+            IN IF ok
+               THEN /\ store' = [store EXCEPT ![i.s] = FALSE]
+                    /\ tip' = [b \in Branches |-> IF b[2] = i.s THEN 0 ELSE tip[b]]
+                    /\ wt' = [g \in Homes |-> [s \in Stores |-> IF s = i.s THEN FALSE ELSE wt[g][s]]]
+                    /\ delLog' = delLog \cup {<<h, i>>}
+                                 \cup {<<h, Item("br", b[1], i.s, tip[b])>> : b \in left}
+                    /\ bad' = bad \cup (IF OthersEmpty(h, i.s) THEN {} ELSE {"store"})
+                    /\ seen' = seen \cup {"store"}
+               ELSE /\ seen' = seen \cup {"kept-store"}
+                    /\ UNCHANGED <<wt, tip, store, delLog, bad>>
   /\ UNCHANGED <<head, lock, ann, hasAnn, acting, next, budget, annLog>>
 
 Finish(h) ==
@@ -231,5 +244,6 @@ ProbeNeverKilled      == "kill" \notin seen
 ProbeNeverKeptMoved   == "kept-moved" \notin seen
 ProbeNeverKeptInUse   == "kept-inuse" \notin seen
 ProbeNeverStoreGone   == "store" \notin seen
+ProbeNeverKeepsStore  == "kept-store" \notin seen
 ProbeNeverFinishes    == "finish" \notin seen
 =============================================================================
