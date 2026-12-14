@@ -1,0 +1,4 @@
+[jbang] Building jar for JThrow.java...
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+RETURNED outcome=announced

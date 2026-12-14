@@ -280,7 +280,94 @@ public final class WtaStrictTest {
                     } finally { WtaFixtures.delete(dir); }
                 })
 
+                // ------------------------------------------------------------------ MRC-51's engine
+
+                .test("MRC-51: WTA-WT-KEPT and a kept directory/home render on an announced and an ok answer", () -> {
+                    String kept = ",\"kept\":[{\"store\":\"/s\",\"ref\":\"/w\",\"sha\":null,\"kind\":\"directory\","
+                            + "\"why\":\"no longer this worktree\"},{\"store\":\"\",\"ref\":\"/h/child\",\"sha\":null,"
+                            + "\"kind\":\"home\",\"why\":\"a nested home, close it out first\"}]";
+                    String cases = "[{\"id\":\"WTA-WT-KEPT\",\"class\":\"warning\",\"subject\":\"/w\"}]";
+                    String ann = announced("close-out", FIVE.replace("[\"/w\"]",
+                            "[{\"path\":\"/w\",\"state\":\"foreign\"}]"), INFO, cases).replace(",\"kept\":[]", kept);
+                    WtaResult r = WtaResult.decode(ann, 0, "close-out");
+                    assertTrue(r.announced(), "announced");
+                    WtaFixtures.Captured out = WtaFixtures.capture(() ->
+                            assertEquals(0, WtaCommand.render(r, List.of("close-out", "--home", "/h")), "exit 0"));
+                    assertContains(out.err(), "WTA-WT-KEPT", "the case");
+                    assertContains(out.err(), "kept      directory /w — no longer this worktree", "kept directory");
+                    assertContains(out.err(), "kept      home /h/child — a nested home, close it out first", "kept home");
+                    assertContains(out.err(), "/w (foreign: no longer this worktree", "foreign state");
+                    String ok = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"ok\",\"exit_code\":0,\"cases\":" + cases
+                            + ",\"result\":{\"verb\":\"close-out\",\"plan\":\"p\",\"deleted\":{}" + kept + ",\"notes\":[]}}";
+                    WtaResult done = WtaResult.decode(ok, 0, "close-out");
+                    assertTrue(done.ok(), "a warning completes");
+                    WtaFixtures.Captured out2 = WtaFixtures.capture(() ->
+                            assertEquals(0, WtaCommand.render(done, List.of("close-out", "--home", "/h", "--yes", "--plan", "p")), "exit 0"));
+                    assertContains(out2.err(), "WTA-WT-KEPT", "reported on ok");
+                    disagrees(ann.replace("\"ref\":\"/w\",\"sha\":null", "\"ref\":null,\"sha\":null"), "kept");
+                })
+
+                .test("MRC-51: the real engine's nested home and foreign worktree read and render (no DISAGREES)", () -> {
+                    String uv = WtaRealEngineTest.which("uv");
+                    String git = WtaRealEngineTest.which("git");
+                    if (uv == null || git == null) {
+                        System.out.println("    [SKIP] needs uv and git on PATH");
+                        return;
+                    }
+                    Path scratch = WtaFixtures.tmp("wta-mrc51-");
+                    try {
+                        Path up = Files.createDirectories(scratch.resolve("upstream"));
+                        git(up, "init", "-q", "-b", "main");
+                        Files.writeString(up.resolve("README.md"), "# repo\n");
+                        git(up, "add", "-A");
+                        git(up, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "A");
+                        Path remote = scratch.resolve("remote.git");
+                        git(scratch, "clone", "-q", "--bare", up.toString(), remote.toString());
+                        Path repo = WtaFixtures.repoRoot();
+                        WtaClient client = WtaClient.locate(
+                                n -> WtaClient.ENV_INSTALL_DIR.equals(n) ? repo.toString() : null,
+                                Files.createDirectories(scratch.resolve("smhome")), uv).withTimeout(Duration.ofSeconds(120));
+                        Path store = scratch.resolve("stores/repo.git"), store2 = scratch.resolve("stores2/repo.git");
+                        Path parent = scratch.resolve("homes/P"), child = parent.resolve("child-home");
+                        add(client, store, remote, "P", parent);
+                        add(client, store, remote, "C", child);
+                        WtaResult nested = client.run("close-out", "--home", parent.toString());
+                        assertTrue(nested.announced(), "announced: " + nested.toJson());
+                        String text = String.join("\n", WtaCaseRendering.announcement(nested, List.of("x")));
+                        assertContains(text, "kept      home " + child + " — a nested home, close it out first", "nested home kept");
+
+                        Path a = add(client, store, remote, "A", scratch.resolve("homes/A"));
+                        WtaFixtures.delete(a);
+                        WtaResult missing = client.run("remove", "--store", store.toString(), "--home-id", "A");
+                        assertTrue(missing.announced(), "announced");
+                        Path b = client.run("add", "--store", store2.toString(), "--url", remote.toString(), "--home-id", "B",
+                                "--path", a.toString(), "--home", scratch.resolve("homes/B").toString()).ok() ? a : null;
+                        assertTrue(b != null, "B added at A's freed path");
+                        WtaResult changed = client.run("remove", "--store", store.toString(), "--home-id", "A", "--yes",
+                                "--plan", missing.announcement().orElseThrow().plan());
+                        assertEquals(WtaCase.PLAN_CHANGED, changed.stopping().orElseThrow().wtaCase(), "PLAN-CHANGED");
+                        String t2 = String.join("\n", WtaCaseRendering.announcement(changed, List.of("x")));
+                        assertContains(t2, a + " (foreign: no longer this worktree", "foreign rendered");
+                        assertContains(t2, "kept      directory " + a, "kept directory rendered");
+                        WtaResult done = client.run("remove", "--store", store.toString(), "--home-id", "A", "--yes",
+                                "--plan", changed.announcement().orElseThrow().plan());
+                        assertTrue(done.ok(), "ok: " + done.toJson());
+                        assertTrue(done.wtaCases().contains(WtaCase.WT_KEPT), "WTA-WT-KEPT reported: " + done.wtaCases());
+                        assertTrue(Files.isDirectory(a), "B's worktree kept");
+                    } finally {
+                        WtaFixtures.delete(scratch);
+                    }
+                })
+
                 .runAll();
+    }
+
+    private static Path add(WtaClient c, Path store, Path remote, String hid, Path home) throws Exception {
+        Path path = home.resolve("repos/repo");
+        WtaResult r = c.run("add", "--store", store.toString(), "--url", remote.toString(), "--home-id", hid,
+                "--path", path.toString(), "--home", home.toString());
+        assertTrue(r.ok(), "add " + hid + ": " + r.toJson());
+        return path;
     }
 
     /** A wta project of step 2d: the bundled catalog with WTA-PLAN-REQUIRED cut out. */

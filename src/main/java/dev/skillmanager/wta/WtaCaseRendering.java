@@ -101,7 +101,9 @@ public final class WtaCaseRendering {
                 : "wta " + r.verb() + " " + r.outcome().label() + ": nothing was deleted. The set is now this (a new plan):");
         for (WtaAnnouncement.Worktree w : a.worktrees()) {
             out.add(row("worktree", w.path() + (w.missing() ? " (missing)" : "")
-                    + (w.state() == null ? "" : " (state: " + w.state() + ")")
+                    + (w.state() == null ? "" : "foreign".equals(w.state())
+                            ? " (foreign: no longer this worktree; its directory is kept, only the registration goes)"
+                            : " (state: " + w.state() + ")")
                     + (w.locked() == null ? "" : " (locked: " + w.locked() + ")")));
         }
         for (WtaAnnouncement.Branch b : a.branches()) {
@@ -115,7 +117,7 @@ public final class WtaCaseRendering {
         for (String d : a.directories()) out.add(row("directory", d));
         if (a.empty()) out.add("  (nothing: the set is empty)");
         for (WtaAnnouncement.Kept k : a.kept()) {
-            out.add(row("kept", k.ref() + (k.sha() == null ? "" : " at " + k.sha())
+            out.add(row("kept", (k.kind() == null ? "" : k.kind() + " ") + k.ref() + (k.sha() == null ? "" : " at " + k.sha())
                     + (k.why().isBlank() ? "" : " — " + k.why())));
         }
         for (String n : a.notes()) out.add(row("note", n));

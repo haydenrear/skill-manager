@@ -1,0 +1,12 @@
+[outcome="ok"; res={"verb":"close-out","plan":"p","deleted":{"worktrees":[{"path":"/gone"}]}}]
+worktrees  information: not known -- 1 close-out(s) gave no announcement skt can read (close-out); see below. This is not "nothing to delete".
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+  SKM-WTA-DISAGREES wta close-out — wta close-out: it answers 'ok' to close-out run without --yes, which must announce and delete nothing (a wta that acts here predates announce-then-confirm) [wta close-out]
+    remedy: wta and the catalog skt read are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) so its own wta runs (or unset SKT_WTA), then re-run.
+plugins    none
+[import sys; sys.exit(3)]
+worktrees  information: not known -- 1 close-out(s) gave no announcement skt can read (close-out); see below. This is not "nothing to delete".
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+  SKM-WTA-CRASHED wta close-out — wta close-out exited 3 without its JSON:  [wta close-out]
+    remedy: Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, report it with that output.
+plugins    none

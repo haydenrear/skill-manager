@@ -60,7 +60,13 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
 
     public record Record(String store, String homeId) {}
 
-    public record Kept(String ref, String sha, String why) {}
+    /**
+     * A branch wta keeps ({@code kind} null), or (MRC-51) a directory, worktree or home it keeps:
+     * {@code ref} is then the path, {@code sha} null and {@code kind} names which.
+     */
+    public record Kept(String ref, String sha, String why, String kind) {
+        public Kept(String ref, String sha, String why) { this(ref, sha, why, null); }
+    }
 
     public record Information(String path, List<String> status, List<String> unpushed) {}
 
@@ -127,7 +133,16 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
         }
         List<Kept> kept = new ArrayList<>();
         for (JsonNode k : list(result.path("kept"), "kept")) {
-            kept.add(new Kept(String.valueOf(text(k, "ref")), text(k, "sha"), k.path("why").asText("")));
+            if (!k.isObject()) throw new Unreadable("has a kept entry that is not an object");
+            String ref = text(k, "ref");
+            if (ref == null) throw new Unreadable("has a kept entry with no ref");
+            for (String key : List.of("sha", "kind", "why")) {
+                JsonNode v = k.path(key);
+                if (!v.isMissingNode() && !v.isNull() && !v.isTextual()) {
+                    throw new Unreadable("has a kept entry (" + ref + ") whose " + key + " is not text");
+                }
+            }
+            kept.add(new Kept(ref, text(k, "sha"), k.path("why").asText(""), text(k, "kind")));
         }
         JsonNode info = result.path("information");
         List<Information> information = new ArrayList<>();

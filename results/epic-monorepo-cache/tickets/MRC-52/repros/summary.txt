@@ -19,3 +19,5 @@ Each repro is also a test that fails before and passes after:
   plugin skills/skt/tests/test_wta_strict.py (30 of 33 fail on 3a7ba110; the 3 that pass there are controls)
   skill-manager src/test/java/dev/skillmanager/wta/WtaStrictTest.java (does not compile on 32c11d4a: it calls the new
   WtaCommand.render/refuseOlderEngine, WtaClient.announces and printWtaCaseFailure(e, command); behaviour is the repros')
+
+After merging MRC-51 (epic b1aea2d0): R2E-C1, C2, C3, C4, C6, C7, C8 and C5-render exit 0 again (after-merge-*.txt).
