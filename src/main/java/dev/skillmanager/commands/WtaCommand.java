@@ -2,6 +2,7 @@ package dev.skillmanager.commands;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.skillmanager.store.SkillStore;
+import dev.skillmanager.wta.WtaCaseRendering;
 import dev.skillmanager.wta.WtaClient;
 import dev.skillmanager.wta.WtaResult;
 import dev.skillmanager.wta.WtaUnavailableException;
@@ -21,7 +22,9 @@ import java.util.concurrent.Callable;
  *
  * <p>stdout is wta's JSON document, re-encoded from the decoded {@link WtaResult}; stderr
  * names which probe answered, the venv the home uses, and any override a release ignored
- * (R2B-C7). The exit code is wta's.
+ * (R2B-C7). The exit code is wta's. An announcement (MRC-50) is also rendered on stderr --
+ * the deletion set, the warning, git's status lines as information -- ending with the exact
+ * {@code skill-manager wta ... --yes --plan <digest>} that confirms it; nothing prompts.
  *
  * <p>MRC-46 (R2B-C8, C10): it <b>scaffolds no home</b> -- it is classified READ, and the
  * bundled engine's venv goes only into a path that is already a home ({@link SkillStore#isHome});
@@ -51,6 +54,11 @@ public final class WtaCommand implements Callable<Integer> {
         System.err.println("wta: " + client.describedAs() + " (venv " + WtaClient.venvFor(store.root()) + ")");
         WtaResult r = client.run(args);
         System.out.println(new ObjectMapper().writeValueAsString(r.toJson()));
+        // MRC-50: an announcement (or a WTA-PLAN-CHANGED carrying a new one) is rendered on stderr,
+        // ending with the exact command that confirms it. Nothing prompts; exit is wta's (0 announced).
+        List<String> self = new ArrayList<>(List.of("skill-manager", "wta"));
+        self.addAll(args);
+        for (String line : WtaCaseRendering.announcement(r, self)) System.err.println(line);
         return r.exitCode();
     }
 }

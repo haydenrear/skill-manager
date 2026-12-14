@@ -1,0 +1,29 @@
+findings:
+  - id: DEF-MRC50-001
+    severity: medium
+    kind: contract
+    disposition: recorded
+    owner: epic agent (MRC-49 engine; MRC-50 tightens its readers after the merge)
+    summary: "Both clients read an `announced` answer in a shape MRC-50 had to choose before MRC-49 wrote one: result.digest, result.delete {worktrees, branches [{ref, sha}], stores, files}, result.kept, result.warning, result.information [{worktree, status, unpushed|null, upstream}]."
+    detail: >
+      The design (announce-then-delete.md §2.1) names the content of an announcement but not its keys, and MRC-49 had
+      no commit when MRC-50 started. The readers (Java WtaAnnouncement.read, skt wta.announcement_of) accept a few
+      spellings (`plan` as the digest or as an object holding the rest, `deletion_set` for `delete`, branch `name`/`tip`)
+      and require exactly three things of an announced answer: a digest, a deletion set and the warning. If MRC-49's
+      engine answers another shape, the MRC-49 real-engine tests in both suites (pending until it merges) go red, and
+      the readers are aligned to the engine before this PR is promoted.
+    reproduction: "jbang RunTests.java (WtaAnnounceTest [MRC-49] cases); plugin pytest -k mrc49 -- after MRC-49 merges"
+    action: After MRC-49 merges, align both readers to the engine's keys and drop the spellings it does not use.
+  - id: DEF-MRC50-002
+    severity: low
+    kind: scope
+    disposition: fixed-inline
+    owner: MRC-50 (inside java/wta-client; the catalog line is MRC-49's key)
+    summary: "R2D-C4's fix needed one line of wta/catalog/cases.yaml (the Java TIMEOUT remedy) and regenerating the catalog, which rewrites wta/src/wta/cases.py, WtaCase.java and docs/wta-cases.md."
+    detail: >
+      The Java TIMEOUT remedy text lives in the catalog's `client:` section, and the lint that keeps it from naming the
+      other client's command lives in gen_catalog.py. The change is the remedy line, a comment, CLIENT_COMMAND and one
+      loop in gen_catalog.py, plus the generated files. No engine code was edited. MRC-49 edits the same files; a merge
+      conflict there comes back to MRC-50.
+    reproduction: "git diff 7721d887 -- wta/catalog wta/tools wta/src"
+    action: None beyond resolving a merge conflict, if MRC-49's regeneration collides.

@@ -575,6 +575,8 @@ public final class SkillManagerCli implements Runnable {
                 Log.error("%s", i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i));
             }
         }
+        // MRC-50: a refusal that carries a new announcement (WTA-PLAN-CHANGED) shows the new set and key.
+        for (String line : dev.skillmanager.wta.WtaCaseRendering.announcement(r, null)) Log.warn("%s", line);
         if (Log.isJsonMode()) {
             java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
             doc.put("error", "wta_" + r.outcome().label());

@@ -23,6 +23,9 @@ import java.util.List;
  *       <td>the cases, plus {@link ContextFact.HaltWithExitCode} with the catalog's 20</td></tr>
  *   <tr><td>error (an error, no refusal)</td><td>{@link EffectStatus#FAILED}, halt</td>
  *       <td>the cases, plus {@link ContextFact.HaltWithExitCode} with the catalog's 21</td></tr>
+ *   <tr><td>announced (MRC-50: nothing deleted)</td><td>{@link EffectStatus#OK}, halt</td>
+ *       <td>the cases; the receipt's message is the announcement, ending with the confirm key.
+ *       Exit 0: nothing after it may assume a deletion, and nothing waits for an answer</td></tr>
  * </table>
  *
  * <p>FAILED rather than OK-and-halt for a refusal: the operation the program asked for did
@@ -47,7 +50,9 @@ public final class WtaEffects {
         for (WtaFinding f : r.cases()) {
             out.add(new ContextFact.WtaCaseMet(f.wtaCase(), r.verb(), f.subject(), f.detail(), f.remedy()));
         }
-        if (!r.ok()) out.add(new ContextFact.HaltWithExitCode(r.exitCode(), WtaCaseRendering.message(r)));
+        if (!r.ok() && !r.announced()) {
+            out.add(new ContextFact.HaltWithExitCode(r.exitCode(), WtaCaseRendering.message(r)));
+        }
         return out;
     }
 
@@ -73,6 +78,10 @@ public final class WtaEffects {
         List<ContextFact> facts = new ArrayList<>(facts(r));
         facts.addAll(extra);
         if (r.ok()) return EffectReceipt.ok(effect, facts);
+        if (r.announced()) {
+            // Nothing was deleted; the program stops here, exit 0, and the agent confirms by re-running.
+            return EffectReceipt.okAndHalt(effect, WtaCaseRendering.message(r), facts.toArray(ContextFact[]::new));
+        }
         return EffectReceipt.failedAndHalt(effect, facts, WtaCaseRendering.message(r));
     }
 

@@ -747,7 +747,7 @@ outcome above. Their ids are `SKM-WTA-*`; every one is class `error` (exit 21).
 **wta did not answer in time; it and every process it started were killed** — `error` (exit 21).
 
 - **Trigger:** The engine ran longer than the client's budget for this verb (a slow remote, a huge home).
-- **Remedy (skill-manager, Java):** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
+- **Remedy (skill-manager, Java):** Re-run. If it times out again, run the same wta command through `skill-manager wta <verb> ...` (its stderr says which wta runs) to see whether it stops in the same place. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
 - **Remedy (skt):** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
 
 ### SKM-WTA-CRASHED

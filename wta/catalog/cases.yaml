@@ -778,7 +778,8 @@ cases:
 # Fields: id (SKM-WTA-<NAME>), title, trigger -- each one line -- and remedy, one line PER CLIENT:
 #   remedy: {java: <skill-manager's WtaClient>, skt: <skt's wta.py>}   (MRC-47, R2C-C6)
 # Each client reads its own override variable (Java SKILL_MANAGER_WTA, skt SKT_WTA); the generator
-# refuses a remedy that names the other client's. Python's ClientCase.remedy is skt's, Java's
+# refuses a remedy that names the other client's variable OR its command (MRC-50, R2D-C4: Java's
+# remedy names no `skt`, skt's no `skill-manager wta`). Python's ClientCase.remedy is skt's, Java's
 # ClientCase.remedy() is Java's; both carry the other (remedies / remedySkt(), remedy_for / remedyFor).
 
 client:
@@ -794,7 +795,7 @@ client:
       title: "wta did not answer in time; it and every process it started were killed"
       trigger: "The engine ran longer than the client's budget for this verb (a slow remote, a huge home)."
       remedy:
-        java: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
+        java: "Re-run. If it times out again, run the same wta command through `skill-manager wta <verb> ...` (its stderr says which wta runs) to see whether it stops in the same place. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
         skt: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
     - id: SKM-WTA-CRASHED
       title: "wta exited without its answer"

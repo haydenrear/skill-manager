@@ -80,6 +80,87 @@ public final class WtaCaseRendering {
         List<String> out = new ArrayList<>();
         out.add(headline(r));
         for (WtaResult.UnknownCase u : r.unknownCases()) out.addAll(lines(u));
+        if (r.announcement().isPresent()) out.addAll(announcement(r, null));
         return String.join("\n", out);
+    }
+
+    /**
+     * MRC-50: the human block for an announcement (design announce-then-delete §2.1, §7) -- the
+     * deletion set, the warning, git's own status lines labelled as information, and LAST the
+     * exact command that confirms it: {@code command} with {@code --yes --plan <digest>} (any
+     * {@code --yes}/{@code --plan} it carried dropped first). With no {@code command} the last
+     * line names the key for the caller's own command. Empty when {@code r} carries none.
+     * Nothing here prompts: the caller prints these lines and returns.
+     */
+    public static List<String> announcement(WtaResult r, List<String> command) {
+        WtaAnnouncement a = r.announcement().orElse(null);
+        if (a == null) return List.of();
+        List<String> out = new ArrayList<>();
+        out.add(r.outcome() == WtaResult.Outcome.ANNOUNCED
+                ? "wta " + r.verb() + " announced: nothing was deleted. Confirming deletes exactly this set:"
+                : "wta " + r.verb() + " " + r.outcome().label() + ": nothing was deleted. The set is now this (a new plan):");
+        int before = out.size();
+        for (String w : a.worktrees()) out.add(row("worktree", w));
+        for (WtaAnnouncement.Branch b : a.branches()) out.add(row("branch", b.ref() + " at " + b.sha()));
+        for (String st : a.stores()) out.add(row("store", st));
+        for (String f : a.files()) out.add(row("file", f));
+        if (out.size() == before) out.add("  (nothing: the set is empty)");
+        for (WtaAnnouncement.Kept k : a.kept()) {
+            out.add(row("kept", k.subject() + (k.why().isBlank() ? "" : " — " + k.why())));
+        }
+        out.add("WARNING: " + a.warning());
+        if (!a.information().isEmpty()) {
+            out.add("For information only, not a guarantee -- git's own status, which wta did not judge:");
+            for (WtaAnnouncement.Information i : a.information()) {
+                out.add("  " + i.worktree());
+                if (i.status().isEmpty()) {
+                    out.add("    git status --short: (nothing)");
+                } else {
+                    out.add("    git status --short:");
+                    for (String l : i.status()) out.add("      " + l);
+                }
+                if (i.unpushed() == null) {
+                    out.add("    git log @{u}..: no upstream");
+                } else {
+                    String label = "    git log --oneline @{u}.." + (i.upstream() == null ? "" : " (" + i.upstream() + ")");
+                    if (i.unpushed().isEmpty()) {
+                        out.add(label + ": (nothing)");
+                    } else {
+                        out.add(label + ":");
+                        for (String c : i.unpushed()) out.add("      " + c);
+                    }
+                }
+            }
+        }
+        out.add("To delete exactly this set, run:");
+        out.add("  " + (command == null ? "<the same command> --yes --plan " + a.digest()
+                : confirmCommand(command, a.digest())));
+        return out;
+    }
+
+    /** {@code command --yes --plan <digest>}, shell-quoted, any {@code --yes} and {@code --plan} it had dropped. */
+    public static String confirmCommand(List<String> command, String digest) {
+        List<String> kept = new ArrayList<>();
+        for (int i = 0; i < command.size(); i++) {
+            String a = command.get(i);
+            if (a.equals("--yes") || a.startsWith("--plan=")) continue;
+            if (a.equals("--plan")) { i++; continue; }
+            kept.add(a);
+        }
+        kept.add("--yes");
+        kept.add("--plan");
+        kept.add(digest);
+        List<String> quoted = new ArrayList<>(kept.size());
+        for (String a : kept) quoted.add(shellQuote(a));
+        return String.join(" ", quoted);
+    }
+
+    static String shellQuote(String a) {
+        if (!a.isEmpty() && a.matches("[A-Za-z0-9_@%+=:,./-]+")) return a;
+        return "'" + a.replace("'", "'\"'\"'") + "'";
+    }
+
+    private static String row(String kind, String what) {
+        return String.format("  %-9s %s", kind, what);
     }
 }

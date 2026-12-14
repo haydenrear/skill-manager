@@ -148,6 +148,14 @@ public final class WtaAnnounceTest {
                             "it ends with the confirm command: " + text);
                 })
 
+                .test("announce: the confirm command is the command run, plus --yes --plan <digest>", () -> {
+                    WtaResult r = WtaResult.decode(announced("close-out"), 0, "close-out");
+                    String text = String.join("\n", WtaCaseRendering.announcement(r,
+                            List.of("skill-manager", "wta", "close-out", "--home", "/h h", "--yes")));
+                    assertContains(text, "skill-manager wta close-out --home '/h h' --yes --plan " + DIGEST,
+                            "the exact next command, quoted, --yes once");
+                })
+
                 .test("announce: an announcement with no digest or no deletion set is DISAGREES", () -> {
                     String doc = announced("close-out");
                     disagrees(doc.replace("\"digest\":\"" + DIGEST + "\",", ""), "digest");

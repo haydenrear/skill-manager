@@ -37,6 +37,15 @@ import java.util.Optional;
  * {@link WtaClientFailure#UNKNOWN_CASE}. The document's outcome must still be at least what
  * its known cases make it; the result is never ok -- skill-manager cannot call clean an
  * outcome it could not read -- so an ok document with an unknown case reads as error/21.
+ *
+ * <p><b>Meaning, not only shape</b> (MRC-50): this is the check skt's {@code decode_answer}
+ * now mirrors (R2D-C1/C2/C6).
+ *
+ * <p><b>Announced</b> (MRC-50; design announce-then-delete §2.1, §7): a destructive verb run
+ * without {@code --yes --plan <digest>} deletes nothing and answers {@code announced}, exit 0.
+ * Its cases may not stop it (no refusal, no error), and its result must carry a readable
+ * {@link WtaAnnouncement} -- a plan digest, the deletion set and the warning. Such a result is
+ * neither {@link #ok()} (nothing was deleted) nor a failure: {@link #announced()}.
  */
 public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFinding> cases,
                         Map<String, Object> result, List<UnknownCase> unknownCases) {
@@ -67,7 +76,9 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public enum Outcome {
-        OK("ok"), REFUSED("refused"), ERROR("error");
+        OK("ok"), REFUSED("refused"), ERROR("error"),
+        /** Nothing deleted: the verb named what confirming it would delete (MRC-50). Exit 0. */
+        ANNOUNCED("announced");
 
         private final String label;
         Outcome(String label) { this.label = label; }
@@ -95,6 +106,25 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
      * reported is one this build can read.
      */
     public boolean ok() { return outcome == Outcome.OK && unknownCases.isEmpty(); }
+
+    /**
+     * Whether wta announced what a destructive verb would delete and deleted nothing (exit 0):
+     * the caller renders {@link #announcement()} and returns; it never prompts (design §7).
+     */
+    public boolean announced() { return outcome == Outcome.ANNOUNCED && unknownCases.isEmpty(); }
+
+    /**
+     * The announcement this result carries: an {@code announced} outcome's, or the new one a
+     * refusal such as WTA-PLAN-CHANGED carries. Empty when there is none (or it cannot be read
+     * on an outcome that did not require one).
+     */
+    public Optional<WtaAnnouncement> announcement() {
+        try {
+            return Optional.ofNullable(WtaAnnouncement.read(JSON.valueToTree(result), false));
+        } catch (WtaAnnouncement.Unreadable | IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
 
     /** The case that stopped the operation -- the first refusal, else the first error. */
     public Optional<WtaFinding> stopping() {
@@ -125,7 +155,7 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
         return switch (outcomeOf(cases)) {
             case REFUSED -> WtaCase.CaseClass.REFUSAL.exitCode();
             case ERROR -> WtaCase.CaseClass.ERROR.exitCode();
-            case OK -> 0;
+            case OK, ANNOUNCED -> 0;
         };
     }
 
@@ -205,7 +235,7 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
         JsonNode outcomeNode = root.path("outcome");
         Outcome outcome = (outcomeNode.isTextual() ? Outcome.of(outcomeNode.asText()) : Optional.<Outcome>empty())
                 .orElseThrow(() -> new WtaProtocolException(bad, "wta outcome " + outcomeNode
-                        + " is not ok, refused or error"));
+                        + " is not ok, refused, error or announced"));
         if (!root.path("exit_code").isInt()) {
             throw new WtaProtocolException(bad, "wta document has no integer exit_code (" + root.path("exit_code") + ")");
         }
@@ -236,6 +266,13 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
             throw new WtaProtocolException(bad, "wta document's result is "
                     + (resultNode.isMissingNode() ? "missing" : "not an object: " + clip(resultNode.toString())));
         }
+        if (outcome == Outcome.ANNOUNCED) {
+            try {
+                WtaAnnouncement.read(resultNode, true);
+            } catch (WtaAnnouncement.Unreadable e) {
+                throw new WtaProtocolException(bad, "wta's announced answer " + e.getMessage());
+            }
+        }
         for (JsonNode c : arr) {
             String id = c.path("id").asText("");
             String cls = c.path("class").asText("");
@@ -259,7 +296,10 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
                     c.path("remedy").asText("")));
         }
         Outcome expected = outcomeOf(cases);
-        if (unknown.isEmpty() ? outcome != expected : rank(outcome) < rank(expected)) {
+        boolean agrees = unknown.isEmpty()
+                ? outcome == expected || (expected == Outcome.OK && outcome == Outcome.ANNOUNCED)
+                : rank(outcome) >= rank(expected);
+        if (!agrees) {
             throw new WtaProtocolException(bad, "wta says outcome '" + outcome.label() + "' but its cases make it '"
                     + expected.label() + "'");
         }
@@ -272,7 +312,7 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
             throw new WtaProtocolException(bad, "wta exited " + processExit + " but its document says exit_code " + exit);
         }
         Map<String, Object> result = JSON.convertValue(resultNode, Map.class);
-        if (!unknown.isEmpty() && outcome == Outcome.OK) {
+        if (!unknown.isEmpty() && (outcome == Outcome.OK || outcome == Outcome.ANNOUNCED)) {
             // Completed, by wta's word -- but with a case this build cannot read. Not clean.
             return new WtaResult(verb, Outcome.ERROR, WtaClientFailure.UNKNOWN_CASE.exitCode(), cases, result, unknown);
         }
@@ -281,7 +321,7 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
 
     private static int rank(Outcome o) {
         return switch (o) {
-            case OK -> 0;
+            case OK, ANNOUNCED -> 0;
             case ERROR -> 1;
             case REFUSED -> 2;
         };
@@ -291,7 +331,7 @@ public record WtaResult(String verb, Outcome outcome, int exitCode, List<WtaFind
         return switch (o) {
             case REFUSED -> WtaCase.CaseClass.REFUSAL.exitCode();
             case ERROR -> WtaCase.CaseClass.ERROR.exitCode();
-            case OK -> 0;
+            case OK, ANNOUNCED -> 0;
         };
     }
 
