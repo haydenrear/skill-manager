@@ -48,12 +48,9 @@ model:
   decomposition: single_module_monolith
   module_files:
     - SkillManager.tla
-    # MRC-27 (#516): a slice module beside the monolith, independent of it.
-    # Its configurations are the slice_models rows at the end of this file.
-    - WorktreeEngine.tla
-    # Step 2e (#463): wta's announce-then-delete design, which supersedes
-    # WorktreeEngine's NoSilentLoss once MRC-49 lands (WorktreeEngine then
-    # moves to specs/.history).
+    # MRC-27 (#516) added WorktreeEngine.tla; retired by MRC-49 (#557) to
+    # specs/.history/worktree-engine/retired-by-MRC-49/ (its rows with it).
+    # Step 2e (#463): wta's announce-then-delete design (MRC-49, #557).
     - AnnounceThenDelete.tla
 
 status:
@@ -450,7 +447,10 @@ validation:
 # probe-N-violations). `bash run_tlc.sh <Module>` runs every row of a module
 # and judges it against its expectation.
 #
-# WorktreeEngine (MRC-27, #516; epic monorepo-cache #463, GOAL-no-silent-loss).
+# WorktreeEngine (MRC-27, #516) -- RETIRED by MRC-49 (#557): the engine it modelled
+# (custody, trash, journal, adopt) is deleted. Its module, configurations and
+# rows are in specs/.history/worktree-engine/retired-by-MRC-49/. History below:
+#
 # The worktree engine `wta`: one repo store, per-home ref namespaces,
 # worktrees (registered / moved / deleted / locked), reflogs, stashes,
 # install records and operator files; the operations add, remove, move,
@@ -478,27 +478,6 @@ validation:
 # and _probe_debt, which reaches each new refusal.
 # ---------------------------------------------------------------------------
 slice_models:
-  - {module: WorktreeEngine, cfg: WorktreeEngine.cfg,                           expectation: pass}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_budget4.cfg,                   expectation: "pass", slow: "UserBudget 4; RUN_TLC_SLOW=1; 12,088,943 states, 5574 s (1 worker, 2026-12-12, before the step-2 debt; not re-run)"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_reach.cfg,               expectation: "probe-14-violations:ProbeNeverResumes"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_twohome.cfg,             expectation: "probe-2-violations:ProbePruneNeverSucceeds"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression.cfg,                expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_skipref.cfg,        expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_siblingprune.cfg,   expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_absentrecord.cfg,   expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headbaseline.cfg,   expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unitsscope.cfg,     expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_headreflog.cfg,     expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_ownbranch.cfg,      expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_probe_debt.cfg,                expectation: "probe-6-violations:ProbeAdoptNeverRefuses"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_lockafterread.cfg,  expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_trackingref.cfg,    expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_unregistered.cfg,   expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_adoptreplace.cfg,   expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_actblind.cfg,       expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_selfremote.cfg,     expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_gitlink.cfg,        expectation: "regression-fails:NoSilentLoss"}
-  - {module: WorktreeEngine, cfg: WorktreeEngine_regression_failedstep.cfg,     expectation: "regression-fails:NoUnjournaledPartialAct"}
 # AnnounceThenDelete (step 2e, #463; design results/epic-monorepo-cache/design/
 # announce-then-delete.md). wta judges no work: a destructive verb announces the
 # exact deletion set, the agent confirms with its digest, and wta deletes that
@@ -510,6 +489,8 @@ slice_models:
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_nocas.cfg,        expectation: "regression-fails:DeletedWasAnnounced"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_inuse.cfg,        expectation: "regression-fails:OtherHomesUntouched"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_addnolock.cfg,    expectation: "regression-fails:StoreDeletedOnlyEmpty"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_storeskipscas.cfg, expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_keepstore.cfg,         expectation: "probe-1-violations:ProbeNeverKeepsStore"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_reach.cfg,             expectation: "probe-6-violations:ProbeNeverPlanChanged"}
 
 notes:

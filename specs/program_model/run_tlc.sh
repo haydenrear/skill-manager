@@ -17,7 +17,7 @@ set -euo pipefail
 #                                RUN_TLC_SLOW=1.
 #
 # The second form is the declared local signal of a slice module, e.g.
-# `specs/program_model/run_tlc.sh WorktreeEngine` (MRC-27, #516).
+# `specs/program_model/run_tlc.sh AnnounceThenDelete` (step 2e, #463).
 
 tlc_cmd() {
   if command -v tlc2 >/dev/null 2>&1; then
