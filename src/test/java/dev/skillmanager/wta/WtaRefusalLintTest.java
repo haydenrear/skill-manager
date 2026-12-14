@@ -45,8 +45,8 @@ public final class WtaRefusalLintTest {
                                         return EffectReceipt.failedAndHalt(e,
                                                 "store is busy, try later");
                                     }
-                                    void c() { throw new IllegalStateException(WtaCase.WORK_STASH.id() + " refused"); }
-                                    void d() { Log.error("WTA-WORK-STASH: the stash holds entries"); }
+                                    void c() { throw new IllegalStateException(WtaCase.WT_LOCKED.id() + " refused"); }
+                                    void d() { Log.error("WTA-WT-LOCKED: the worktree is locked"); }
                                     void e() { Log.error("WTA-NOT-A-CASE: made up"); }
                                     void f() { Log.error("%s", line); }
                                     void g() { Log.error("known legacy refusal"); }

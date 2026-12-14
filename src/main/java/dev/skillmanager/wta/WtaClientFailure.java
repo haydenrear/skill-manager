@@ -16,8 +16,8 @@ import java.util.List;
  * receipt as a {@code HaltWithExitCode}, so a failed RunWta never exits 0.
  *
  * <p>{@code TIMEOUT} kills wta and every process it started ({@link WtaClient}); wta may
- * have been mid-operation, and its own journal reports that on the next run
- * (WTA-OP-INTERRUPTED).
+ * have been mid-operation. Every act step is idempotent (MRC-49, G5): the next announce names
+ * whatever is left, and confirming it finishes the job.
  */
 public enum WtaClientFailure {
 

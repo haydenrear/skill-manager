@@ -39,27 +39,27 @@ public final class WtaClientTest {
                 .test("a refusal is a RESULT with the catalog case, its remedy and exit 20", () -> {
                     Path dir = WtaFixtures.tmp("wta-fake-");
                     try {
-                        Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.WORK_STASH), 20);
+                        Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.WT_LOCKED), 20);
                         WtaResult r = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null).run("remove");
                         assertEquals(WtaResult.Outcome.REFUSED, r.outcome(), "refused");
                         assertEquals(20, r.exitCode(), "catalog exit code");
-                        assertEquals(List.of(WtaCase.WORK_STASH), r.wtaCases(), "the case");
-                        assertEquals(WtaCase.WORK_STASH, r.stopping().orElseThrow().wtaCase(), "stopping case");
-                        assertEquals(WtaCase.WORK_STASH.remedy(), r.cases().get(0).remedy(), "remedy");
+                        assertEquals(List.of(WtaCase.WT_LOCKED), r.wtaCases(), "the case");
+                        assertEquals(WtaCase.WT_LOCKED, r.stopping().orElseThrow().wtaCase(), "stopping case");
+                        assertEquals(WtaCase.WT_LOCKED.remedy(), r.cases().get(0).remedy(), "remedy");
                     } finally { WtaFixtures.delete(dir); }
                 })
 
                 .test("runOrThrow raises WtaCaseException carrying the result", () -> {
                     Path dir = WtaFixtures.tmp("wta-fake-");
                     try {
-                        Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.OP_STEP_FAILED), 21);
+                        Path fake = WtaFixtures.fakeWta(dir, WtaFixtures.doc("remove", WtaCase.STEP_FAILED), 21);
                         WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, fake.toString()), dir, null);
                         try {
                             c.runOrThrow(List.of("remove"));
                             throw new AssertionError("expected WtaCaseException");
                         } catch (WtaCaseException e) {
                             assertEquals(21, e.exitCode(), "error exit");
-                            assertContains(e.getMessage(), "WTA-OP-STEP-FAILED", "message names the case");
+                            assertContains(e.getMessage(), "WTA-STEP-FAILED", "message names the case");
                         }
                     } finally { WtaFixtures.delete(dir); }
                 })
@@ -73,18 +73,18 @@ public final class WtaClientTest {
                     assertEquals("WTA-NO-SUCH-CASE", r.unknownCases().get(0).id(), "kept as an unknown case");
                     assertEquals(WtaResult.Outcome.REFUSED, r.outcome(), "wta's outcome");
                     assertTrue(r.stopping().isEmpty(), "no catalog case stops it");
-                    String doc = WtaFixtures.doc("remove", WtaCase.WORK_STASH).replace("\"refused\"", "\"ok\"")
+                    String doc = WtaFixtures.doc("remove", WtaCase.WT_LOCKED).replace("\"refused\"", "\"ok\"")
                             .replace("\"exit_code\":20", "\"exit_code\":0");
                     expectProtocol(() -> WtaResult.decode(doc.replace("\"cases\":[", "\"cases\":[{\"id\":\"WTA-X-Y\",\"class\":\"refusal\"},")),
                             "outcome");
                 })
 
                 .test("class, outcome and exit code must be the catalog's", () -> {
-                    String wrongClass = WtaFixtures.doc("remove", WtaCase.WORK_STASH).replace("\"refusal\"", "\"warning\"");
+                    String wrongClass = WtaFixtures.doc("remove", WtaCase.WT_LOCKED).replace("\"refusal\"", "\"warning\"");
                     expectProtocol(() -> WtaResult.decode(wrongClass), "class");
-                    String wrongExit = WtaFixtures.doc("remove", WtaCase.WORK_STASH).replace("\"exit_code\":20", "\"exit_code\":0");
+                    String wrongExit = WtaFixtures.doc("remove", WtaCase.WT_LOCKED).replace("\"exit_code\":20", "\"exit_code\":0");
                     expectProtocol(() -> WtaResult.decode(wrongExit), "exit_code");
-                    String wrongOutcome = WtaFixtures.doc("remove", WtaCase.WORK_STASH).replace("\"refused\"", "\"ok\"");
+                    String wrongOutcome = WtaFixtures.doc("remove", WtaCase.WT_LOCKED).replace("\"refused\"", "\"ok\"");
                     expectProtocol(() -> WtaResult.decode(wrongOutcome), "outcome");
                     String wrongSchema = WtaFixtures.doc("list").replace("\"wta\":1", "\"wta\":2");
                     expectProtocol(() -> WtaResult.decode(wrongSchema), "schema");

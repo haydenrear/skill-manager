@@ -12,8 +12,8 @@ import java.util.List;
  * about, and the remedy, which the engine has already filled in for this subject:
  *
  * <pre>
- * WTA-WORK-STASH: the stash holds entries -- /home/x/repos/r.git
- *   remedy: Apply the stash to a branch and push it (...). Then re-run.
+ * WTA-WT-LOCKED: the worktree is locked -- /home/x/wts/t-12
+ *   remedy: Read the reason; if it no longer applies, `git -C <store> worktree unlock <path>`, then re-run.
  * </pre>
  *
  * <p>JSON: {@link WtaFinding#toJson()} -- id, class, severity, exitCode, title, subject,
@@ -43,7 +43,7 @@ public final class WtaCaseRendering {
     }
 
     /**
-     * One sentence for a whole outcome: {@code wta remove refused (exit 20): WTA-WORK-STASH ...}.
+     * One sentence for a whole outcome: {@code wta remove refused (exit 20): WTA-WT-LOCKED ...}.
      * A case this build's catalog lacks is named in it too (MRC-43, C6).
      */
     public static String headline(WtaResult r) {

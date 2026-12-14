@@ -25,7 +25,7 @@ public final class WtaCaseHandlers {
     private static Map<WtaCase, WtaCaseHandler> defaults() {
         Map<WtaCase, WtaCaseHandler> m = new EnumMap<>(WtaCase.class);
         // One line per case whose effect is new to skill-manager, e.g.
-        //   m.put(WtaCase.ADOPT_FULL_CLONE, (finding, result, ctx) -> List.of(...));
+        //   m.put(WtaCase.BRANCH_KEPT, (finding, result, ctx) -> List.of(...));
         return m;
     }
 

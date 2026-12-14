@@ -377,7 +377,7 @@ cases:
     title: "the worktree uses sparse-checkout"
     trigger: "`git -C <checkout> sparse-checkout list` succeeds (core.sparseCheckout on); paths outside the patterns are absent from the working tree by design."
     invariant: NoSilentLoss
-    effect: "Treat absent out-of-cone paths as sparse, not deleted; judge in-cone paths normally and skip-worktree entries per WTA-WORK-HIDDEN-BY-INDEX-FLAG."
+    effect: "Treat absent out-of-cone paths as sparse, not deleted; and treat in-cone paths normally."
     remedy: "Nothing."
     operations: [add, remove, move, adopt, sync, publish, show]
     seeded_by: ["git:sparse-checkout"]
@@ -556,7 +556,7 @@ cases:
     class: refusal
     severity: data-loss
     title: "the checkout holds local work; sync moves it only with --merge"
-    trigger: "A sync target differs from HEAD and the checkout has uncommitted edits (WTA-WORK-UNCOMMITTED) or commits its upstream lacks."
+    trigger: "A sync target differs from HEAD and the checkout has uncommitted edits or commits its upstream lacks."
     invariant: NoSilentLoss
     effect: "Refuse without --merge; with --merge, merge the target into this home's branch and keep both."
     remedy: "Re-run with `--merge` (addressing the checkout by the name the engine prints), or push your commits first."
@@ -569,7 +569,7 @@ cases:
     title: "moving to the pin would leave authored commits on no branch"
     trigger: "`sync --to <pin>`: HEAD carries commits that `<pin>` does not contain (`git rev-list <pin>..HEAD` non-empty), measured against what a remote has, not against a recorded baseline."
     invariant: NoSilentLoss
-    effect: "Refuse; the commits are named. A pin never resets over unpublished commits. This is the one case a sync names for commits HEAD carries, whether HEAD is on this home's branch or detached; WTA-WORK-UNPUSHED-BRANCH and WTA-WORK-DETACHED-COMMITS belong to the removal operations."
+    effect: "Refuse; the commits are named. A pin never resets over unpublished commits. This is the one case a sync names for commits HEAD carries, whether HEAD is on this home's branch or detached."
     remedy: "Push the commits (or put them on a branch: `git -C <checkout> branch keep/<name> HEAD`) and re-run; or pin to a commit that contains them."
     operations: [sync]
     seeded_by: [MAN3-4]
@@ -893,8 +893,8 @@ client:
       title: "wta did not answer in time; it and every process it started were killed"
       trigger: "The engine ran longer than the client's budget for this verb (a slow remote, a huge home)."
       remedy:
-        java: "Re-run. If it times out again, run the same wta command through `skill-manager wta <verb> ...` (its stderr says which wta runs) to see whether it stops in the same place. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
-        skt: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything."
+        java: "Re-run. If it times out again, run the same wta command through `skill-manager wta <verb> ...` (its stderr says which wta runs) to see whether it stops in the same place. wta may have stopped mid-operation: run it again without --yes and it announces whatever is left."
+        skt: "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: run it again without --yes and it announces whatever is left."
     - id: SKM-WTA-CRASHED
       title: "wta exited without its answer"
       trigger: "The engine exited non-zero with no JSON document on stdout (an interpreter error, a missing dependency, a signal)."

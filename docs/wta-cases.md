@@ -251,7 +251,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 **the worktree uses sparse-checkout** — `adopted` (exit 0), severity `confusing`, invariant `NoSilentLoss`.
 
 - **Trigger:** `git -C <checkout> sparse-checkout list` succeeds (core.sparseCheckout on); paths outside the patterns are absent from the working tree by design.
-- **Effect:** Treat absent out-of-cone paths as sparse, not deleted; judge in-cone paths normally and skip-worktree entries per WTA-WORK-HIDDEN-BY-INDEX-FLAG.
+- **Effect:** Treat absent out-of-cone paths as sparse, not deleted; and treat in-cone paths normally.
 - **Remedy:** Nothing.
 - **Operations:** `add`, `remove`, `move`, `adopt`, `sync`, `publish`, `show`
 - **Seeded by:** `git:sparse-checkout`
@@ -300,7 +300,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 
 **the checkout holds local work; sync moves it only with --merge** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
 
-- **Trigger:** A sync target differs from HEAD and the checkout has uncommitted edits (WTA-WORK-UNCOMMITTED) or commits its upstream lacks.
+- **Trigger:** A sync target differs from HEAD and the checkout has uncommitted edits or commits its upstream lacks.
 - **Effect:** Refuse without --merge; with --merge, merge the target into this home's branch and keep both.
 - **Remedy:** Re-run with `--merge` (addressing the checkout by the name the engine prints), or push your commits first.
 - **Operations:** `sync`
@@ -311,7 +311,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 **moving to the pin would leave authored commits on no branch** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
 
 - **Trigger:** `sync --to <pin>`: HEAD carries commits that `<pin>` does not contain (`git rev-list <pin>..HEAD` non-empty), measured against what a remote has, not against a recorded baseline.
-- **Effect:** Refuse; the commits are named. A pin never resets over unpublished commits. This is the one case a sync names for commits HEAD carries, whether HEAD is on this home's branch or detached; WTA-WORK-UNPUSHED-BRANCH and WTA-WORK-DETACHED-COMMITS belong to the removal operations.
+- **Effect:** Refuse; the commits are named. A pin never resets over unpublished commits. This is the one case a sync names for commits HEAD carries, whether HEAD is on this home's branch or detached.
 - **Remedy:** Push the commits (or put them on a branch: `git -C <checkout> branch keep/<name> HEAD`) and re-run; or pin to a commit that contains them.
 - **Operations:** `sync`
 - **Seeded by:** `MAN3-4`
@@ -810,8 +810,8 @@ outcome above. Their ids are `SKM-WTA-*`; every one is class `error` (exit 21).
 **wta did not answer in time; it and every process it started were killed** — `error` (exit 21).
 
 - **Trigger:** The engine ran longer than the client's budget for this verb (a slow remote, a huge home).
-- **Remedy (skill-manager, Java):** Re-run. If it times out again, run the same wta command through `skill-manager wta <verb> ...` (its stderr says which wta runs) to see whether it stops in the same place. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
-- **Remedy (skt):** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: its next run names that (WTA-OP-INTERRUPTED) before it changes anything.
+- **Remedy (skill-manager, Java):** Re-run. If it times out again, run the same wta command through `skill-manager wta <verb> ...` (its stderr says which wta runs) to see whether it stops in the same place. wta may have stopped mid-operation: run it again without --yes and it announces whatever is left.
+- **Remedy (skt):** Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET. wta may have stopped mid-operation: run it again without --yes and it announces whatever is left.
 
 ### SKM-WTA-CRASHED
 

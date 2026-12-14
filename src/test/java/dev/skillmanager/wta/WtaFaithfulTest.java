@@ -50,7 +50,7 @@ public final class WtaFaithfulTest {
                         protocolFailure("Traceback (most recent call last):", 1, "SKM-WTA-CRASHED"))
 
                 .test("C6: a document that contradicts the catalog is exit 21 with a named case", () ->
-                        protocolFailure(WtaFixtures.doc("remove", WtaCase.WORK_STASH)
+                        protocolFailure(WtaFixtures.doc("remove", WtaCase.WT_LOCKED)
                                 .replace("\"exit_code\":20", "\"exit_code\":0"), 0, "SKM-WTA-DISAGREES"))
 
                 .test("C6: no wta for the home is exit 21 with a named case, not 0", () -> {
@@ -86,14 +86,14 @@ public final class WtaFaithfulTest {
                 })
 
                 .test("C6: an unknown case id keeps every known case and its remedy, and names the unknown", () -> {
-                    String known = WtaFixtures.doc("remove", WtaCase.WORK_STASH);
+                    String known = WtaFixtures.doc("remove", WtaCase.WT_LOCKED);
                     String withUnknown = known.replace("\"cases\":[", "\"cases\":[{\"id\":\"WTA-FROM-A-NEWER-WTA\","
                             + "\"class\":\"refusal\",\"severity\":\"data-loss\",\"title\":\"a newer refusal\","
                             + "\"subject\":\"/scratch/newer\",\"detail\":\"newer evidence\","
                             + "\"remedy\":\"run the newer remedy\"},");
                     WtaResult r = WtaResult.decode(withUnknown, 20);
-                    assertEquals(List.of(WtaCase.WORK_STASH), r.wtaCases(), "the known case is kept");
-                    assertEquals(WtaCase.WORK_STASH.remedy(), r.cases().get(0).remedy(), "with its remedy");
+                    assertEquals(List.of(WtaCase.WT_LOCKED), r.wtaCases(), "the known case is kept");
+                    assertEquals(WtaCase.WT_LOCKED.remedy(), r.cases().get(0).remedy(), "with its remedy");
                     assertEquals(20, r.exitCode(), "the document's exit code");
                     assertFalse(r.ok(), "not ok");
                     String all = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(r.toJson());
@@ -103,7 +103,7 @@ public final class WtaFaithfulTest {
 
                     EffectReceipt rc = WtaEffects.receipt(new SkillEffect.RunWta(List.of("remove")), r);
                     assertEquals(EffectStatus.FAILED, rc.status(), "failed");
-                    assertEquals(List.of(WtaCase.WORK_STASH), rc.wtaCases(), "the known case reaches the receipt");
+                    assertEquals(List.of(WtaCase.WT_LOCKED), rc.wtaCases(), "the known case reaches the receipt");
                     assertEquals(20, WtaEffects.exitCode(List.of(rc)), "exit 20 (a refusal)");
                     assertContains(rc.errorMessage(), "WTA-FROM-A-NEWER-WTA", "the receipt names the unknown");
                     assertContains(rc.errorMessage(), "run the newer remedy", "and its remedy");
@@ -244,12 +244,12 @@ public final class WtaFaithfulTest {
                         Files.writeString(root.resolve("src/Migrated.java"), """
                                 class Migrated {
                                     void a(SkillEffect e) {
-                                        EffectReceipt.failedAndHalt(e, WtaCase.WORK_STASH.id() + " refused",
+                                        EffectReceipt.failedAndHalt(e, WtaCase.WT_LOCKED.id() + " refused",
                                                 "an unrelated free-text refusal");
                                     }
-                                    void b() { Log.error("%s: %s", WtaCase.WORK_STASH.id(), "a second free-text refusal"); }
-                                    void c() { throw new IllegalStateException(WtaCase.WORK_STASH.id() + " refused"); }
-                                    void d() { Log.error("WTA-WORK-STASH: the stash holds entries"); }
+                                    void b() { Log.error("%s: %s", WtaCase.WT_LOCKED.id(), "a second free-text refusal"); }
+                                    void c() { throw new IllegalStateException(WtaCase.WT_LOCKED.id() + " refused"); }
+                                    void d() { Log.error("WTA-WT-LOCKED: the worktree is locked"); }
                                 }
                                 """);
                         List<WtaRefusalLint.Violation> v = WtaRefusalLint.check(root, List.of("src/Migrated.java"), Set.of());
@@ -257,7 +257,7 @@ public final class WtaFaithfulTest {
                         assertContains(all, "an unrelated free-text refusal", "a sibling argument is not exempt");
                         assertContains(all, "a second free-text refusal", "a separate argument is not exempt");
                         assertFalse(all.contains("\" refused\""), "the literal joined to the case is exempt: " + all);
-                        assertFalse(all.contains("the stash holds entries"), "a literal naming a catalog id is exempt");
+                        assertFalse(all.contains("the worktree is locked"), "a literal naming a catalog id is exempt");
                         assertEquals(2, v.size(), all);
                     } finally { WtaFixtures.delete(root); }
                 })

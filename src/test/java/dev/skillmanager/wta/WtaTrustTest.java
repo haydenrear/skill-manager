@@ -27,7 +27,7 @@ import static dev.skillmanager._lib.test.Tests.assertTrue;
  *   <li>R2C-C7: the timeout covered only the process's exit, not reading its pipes -- a child
  *       holding stdout kept {@code run()} blocked for the child's whole life.</li>
  *   <li>R2C-C6: the client remedies are the catalog's Java ones (MRC-47's per-client remedies).</li>
- *   <li>DEF-MRC47-004: WTA-OP-STEP-FAILED is never ok; WTA-OP-INTERRUPTED is reported.</li>
+ *   <li>DEF-MRC47-004: a failed step (WTA-STEP-FAILED, MRC-49) is never ok; a warning (WTA-BRANCH-KEPT) is kept on an ok result.</li>
  *   <li>Nits: {@code "wta": 1.9} was accepted; duplicate keys took the last value.</li>
  * </ul>
  */
@@ -56,8 +56,8 @@ public final class WtaTrustTest {
                 .test("C2: every case is an object with an id and a class", () -> {
                     String refused = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"refused\",\"exit_code\":20,"
                             + "\"cases\":[%s],\"result\":{}}";
-                    disagrees(String.format(refused, "\"WTA-WORK-STASH\""), "case");
-                    disagrees(String.format(refused, "{\"id\":\"WTA-WORK-STASH\"}"), "class");
+                    disagrees(String.format(refused, "\"WTA-WT-LOCKED\""), "case");
+                    disagrees(String.format(refused, "{\"id\":\"WTA-WT-LOCKED\"}"), "class");
                     disagrees(String.format(refused, "{\"class\":\"refusal\"}"), "id");
                 })
 
@@ -79,7 +79,7 @@ public final class WtaTrustTest {
 
                 .test("nit: a duplicated key is DISAGREES, not the last value", () -> {
                     String dup = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"refused\",\"exit_code\":20,"
-                            + "\"cases\":[{\"id\":\"WTA-WORK-STASH\",\"class\":\"refusal\"}],"
+                            + "\"cases\":[{\"id\":\"WTA-WT-LOCKED\",\"class\":\"refusal\"}],"
                             + "\"outcome\":\"ok\",\"exit_code\":0,\"cases\":[],\"result\":{}}";
                     disagrees(dup, "duplicate");
                 })
@@ -200,17 +200,17 @@ public final class WtaTrustTest {
                 // ------------------------------------------------------------------ DEF-MRC47-004
 
                 .test("DEF-MRC47-004: a failed step is never ok -- error, exit 21, the case kept", () -> {
-                    String doc = WtaFixtures.doc("close-out", WtaCase.OP_STEP_FAILED);
+                    String doc = WtaFixtures.doc("close-out", WtaCase.STEP_FAILED);
                     WtaResult r = WtaResult.decode(doc, 21, "close-out");
                     assertFalse(r.ok(), "not ok");
                     assertEquals(21, r.exitCode(), "exit 21");
-                    assertEquals(WtaCase.OP_STEP_FAILED, r.stopping().orElseThrow().wtaCase(), "the stopping case");
+                    assertEquals(WtaCase.STEP_FAILED, r.stopping().orElseThrow().wtaCase(), "the stopping case");
                 })
 
-                .test("DEF-MRC47-004: an interrupted operation is kept on an ok result", () -> {
-                    WtaResult r = WtaResult.decode(WtaFixtures.doc("close-out", WtaCase.OP_INTERRUPTED), 0, "close-out");
+                .test("MRC-50: WTA-BRANCH-KEPT (a moved branch kept, MRC-49) is reported on an ok result, not a failure", () -> {
+                    WtaResult r = WtaResult.decode(WtaFixtures.doc("close-out", WtaCase.BRANCH_KEPT), 0, "close-out");
                     assertTrue(r.ok(), "completed");
-                    assertEquals(java.util.List.of(WtaCase.OP_INTERRUPTED), r.wtaCases(), "the case is reported");
+                    assertEquals(java.util.List.of(WtaCase.BRANCH_KEPT), r.wtaCases(), "the case is reported");
                 })
 
                 .runAll();
