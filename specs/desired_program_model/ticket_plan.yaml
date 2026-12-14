@@ -2714,7 +2714,8 @@ tickets:
   - id: MRC-51
     github_issue: https://github.com/haydenrear/skill-manager/issues/558
     title: "wta's plan names worktrees by identity and git's own 'checked out'; release converges after a kill; nested homes are kept"
-    status: planned
+    status: merged
+    merged: "b1aea2d0 (PR #561)"
     role: implementation
     schedule_revision: 14
     wave: 22
