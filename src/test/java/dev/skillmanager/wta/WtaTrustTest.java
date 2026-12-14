@@ -26,7 +26,8 @@ import static dev.skillmanager._lib.test.Tests.assertTrue;
  *   <li>R2C-C5: the document's {@code verb} was never checked against the verb run.</li>
  *   <li>R2C-C7: the timeout covered only the process's exit, not reading its pipes -- a child
  *       holding stdout kept {@code run()} blocked for the child's whole life.</li>
- *   <li>R2C-C6 (pending MRC-47): the client remedies are the catalog's Java ones.</li>
+ *   <li>R2C-C6: the client remedies are the catalog's Java ones (MRC-47's per-client remedies).</li>
+ *   <li>DEF-MRC47-004: WTA-OP-STEP-FAILED is never ok; WTA-OP-INTERRUPTED is reported.</li>
  *   <li>Nits: {@code "wta": 1.9} was accepted; duplicate keys took the last value.</li>
  * </ul>
  */
@@ -189,15 +190,27 @@ public final class WtaTrustTest {
 
                 // ------------------------------------------------------------------ C6 (pending MRC-47)
 
-                .test("C6: the client remedies are the catalog's Java ones (pending MRC-47)", () -> {
-                    if (WtaCase.byId("WTA-CACHE-NOT-JUDGED").isEmpty()) {
-                        System.out.println("    (skipped: pending MRC-47 -- the catalog has no per-client remedies yet)");
-                        return;
-                    }
+                .test("C6: the client remedies are the catalog's Java ones", () -> {
                     assertContains(WtaClientFailure.UNAVAILABLE.remedy(), "SKILL_MANAGER_WTA", "Java's override");
                     for (WtaClientFailure f : WtaClientFailure.values()) {
                         assertFalse(f.remedy().contains("SKT_WTA"), f.id() + " names skt's variable");
                     }
+                })
+
+                // ------------------------------------------------------------------ DEF-MRC47-004
+
+                .test("DEF-MRC47-004: a failed step is never ok -- error, exit 21, the case kept", () -> {
+                    String doc = WtaFixtures.doc("close-out", WtaCase.OP_STEP_FAILED);
+                    WtaResult r = WtaResult.decode(doc, 21, "close-out");
+                    assertFalse(r.ok(), "not ok");
+                    assertEquals(21, r.exitCode(), "exit 21");
+                    assertEquals(WtaCase.OP_STEP_FAILED, r.stopping().orElseThrow().wtaCase(), "the stopping case");
+                })
+
+                .test("DEF-MRC47-004: an interrupted operation is kept on an ok result", () -> {
+                    WtaResult r = WtaResult.decode(WtaFixtures.doc("close-out", WtaCase.OP_INTERRUPTED), 0, "close-out");
+                    assertTrue(r.ok(), "completed");
+                    assertEquals(java.util.List.of(WtaCase.OP_INTERRUPTED), r.wtaCases(), "the case is reported");
                 })
 
                 .runAll();

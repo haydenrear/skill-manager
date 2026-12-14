@@ -22,3 +22,17 @@ findings:
       reads, but it was not run; the PR body records it as not run, with this reason.
     reproduction: compare issue #551 "Before stopping, run skill-manager home close-out ..." with the dispatch's hard rules
     action: The epic agent runs it at wave close, or the assignment template drops it when the dispatch forbids it.
+  - id: DEF-MRC48-003
+    severity: low
+    kind: residue
+    disposition: partly fixed-inline (the client mapping); the consumer half recorded
+    owner: epic agent (MRC-34, which migrates skill-manager's close-out onto wta)
+    summary: "DEF-MRC47-004: clients must map WTA-OP-STEP-FAILED and WTA-OP-INTERRUPTED. MRC-48 pins the mapping in both clients; no Java code consumes a wta close-out yet."
+    detail: >
+      Fixed here, with tests: the Java WtaResult reads STEP-FAILED as error/21 (ok() is false, it is the stopping
+      case) and keeps INTERRUPTED on an ok result; skt status shows STEP-FAILED under "wta could not answer" and
+      INTERRUPTED as at risk, and `skt wta close-out` keeps exit 21 and the case. Not done: a skill-manager close-out
+      consumer that must not treat the home as closed after STEP-FAILED does not exist yet (home close-out is not on
+      wta; WtaCaseHandlers is empty). MRC-34 adds it with its migration.
+    reproduction: "jbang RunTests.java (WtaTrustTest DEF-MRC47-004 cases); plugin pytest -k 'failed_step or interrupted_operation'"
+    action: MRC-34's close-out migration checks WtaResult.ok() / the STEP-FAILED case before reporting a home closed.

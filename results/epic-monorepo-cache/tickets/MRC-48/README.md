@@ -57,3 +57,21 @@ RunTests all passed. Measured movement: on 4e703ff7, 10 of the 14 incomplete-doc
 `test_c2_c5_*` (and a duplicated key) read as "none at risk", and all 6 shapes in
 `test_c1_passthrough_*` left `skt wta` with exit 0 or 1; now every one is an SKM-WTA case
 (exit 21). The Java client's run on a 3 s timeout went from 25.2 s (ok) to 3.1 s (TIMEOUT).
+
+## After merging MRC-47 (epic tip deb886ec, merge commit on this branch)
+
+The plugin's `epic/monorepo-cache` had not moved (still 4e703ff7), so no merge was needed there.
+The four tests that waited for MRC-47 now run and pass:
+- the plugin tests for the real catalog's `skt` remedies, `close-out --check --fast`, and WTA-CACHE-NOT-JUDGED as an advisory line;
+- the Java test for the client remedies being Java's.
+
+Python `ClientCase.remedies["skt"]` is read; the Java `ClientCase.remedy()` is still Java's. Neither client needed a
+code change for MRC-47's interface. DEF-MRC47-004: both clients' mapping of WTA-OP-STEP-FAILED
+(never ok, exit 21) and WTA-OP-INTERRUPTED (reported) is pinned by new tests. The consumer half
+is DEF-MRC48-003, for MRC-34.
+
+| gate | result | file |
+| --- | --- | --- |
+| `jbang RunTests.java` | ALL PASSED: 2223 cases (the 1 "failed" is RealHomeGuardTest's deliberate inner case) | `runtests-after-mrc47.txt` |
+| plugin `pytest skills/skt/tests -q` | 838 passed, 7 skipped (all pre-existing, none MRC-48's) | `plugin-pytest-after-mrc47.txt` |
+| local signal `-k wta` | 131 passed, 4 skipped | `local-signal-after-mrc47.txt` |
