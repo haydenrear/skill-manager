@@ -529,6 +529,19 @@ class WtaCase(enum.Enum):
         ('design:announce-then-delete',),
         False,
     )
+    WT_KEPT = (
+        'WTA-WT-KEPT',
+        CaseClass.WARNING,
+        Severity.DATA_LOSS,
+        "an announced worktree's directory was kept: it is no longer that worktree",
+        "During an act, at a worktree step (MRC-51, step-2e R2E-E1): the directory at the registration's path is not that worktree any more -- its `.git` does not point into this store's `worktrees/<id>`, or that admin directory does not point back at it (another home's worktree added at a freed path, a copy, a plain directory). Also announced as state `foreign`.",
+        'OtherHomesUntouched',
+        "The directory is left as it is; only the stale registration that named the path is removed. Every other announced item is deleted. The result's `kept` names the directory and why.",
+        'Nothing at <checkout> was deleted. Look at what is there now (`git -C <checkout> rev-parse --git-common-dir`); it belongs to whoever made it.',
+        ('remove', 'release', 'close-out'),
+        ('design:announce-then-delete',),
+        False,
+    )
     STEP_FAILED = (
         'WTA-STEP-FAILED',
         CaseClass.ERROR,

@@ -1,0 +1,3 @@
+..
+2 passed in 1423.15s (0:23:43)
+WTA_PBT=announce WTA_PBT_OUT= uv run --project wta pytest  -q -s  583.74s user 666.77s system 87% cpu 23:43.38 total
