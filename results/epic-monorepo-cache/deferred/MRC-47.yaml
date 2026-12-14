@@ -51,6 +51,18 @@ findings:
       maps the case.
     reproduction: "wta/tests/test_regression_step2c.py -k 'journal'"
     action: MRC-48 maps WTA-OP-STEP-FAILED / WTA-OP-INTERRUPTED in both clients.
+  - id: DEF-MRC47-005
+    severity: low
+    kind: harness-gap
+    disposition: deferred
+    owner: epic agent
+    summary: "The wta-restore-later generator drew 0 operations in the 20x40 run; restore after a later op is covered by regression tests only."
+    detail: >
+      Its targets are trash entries (root, op id); the machine's home focus / scope filter appears to drop
+      them, so the draw table never offered one. The immediate restore check (127 restores, 0 missed) and
+      test_regression_step2c.py's E6 tests cover restore, including after a later release.
+    reproduction: "jq '.per_adapter[] | select(.adapter==\"wta-restore-later\")' results/epic-monorepo-cache/tickets/MRC-47/wta-pbt/baseline.json"
+    action: Give WtaRestoreLater targets a home (the entry's store's home) so the focus keeps them; re-run.
 resolved_inline:
   - id: DEF-MRC45-002
     how: "`wta prune --trash` sweeps `.<name>.wta-creating-<pid>-*` whose pid is gone (result key `swept`); test_regression_step2c.py::test_trash_prune_sweeps_a_stale_creating_dir_whose_pid_is_gone."

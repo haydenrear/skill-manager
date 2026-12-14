@@ -49,3 +49,18 @@ The fix is `wta journal --store S --resume`, which finishes an act from its jour
 paths. WTA-OP-STEP-FAILED now names it. Regression:
 `test_a_failed_step_after_the_checkout_moved_is_finished_by_journal_resume`. The harness follows the
 remedy: re-run, then `journal --resume` if the journal is still pending.
+
+## Property run (after the fix): `wta-pbt/`
+
+20 seeds x 40 examples, 814 examples, 1 h 34 min, **0 violations, 0 unmapped refusals**. 26 of 61 catalog
+cases reached. `restores_checked` 127, `restores_missed` 0, `items_prune_would_delete` 0 (the oracle counts
+work that only the trash holds as LOST if `prune --trash` without --force would delete it).
+
+What the new generators reached:
+- `wta-failstep` (367 ops):
+  - readonly parent: refused WTA-OP-PRECONDITION-FAILED (often alongside custody cases);
+  - xdev symlinked root: refused WTA-TRASH-CROSS-DEVICE;
+  - mid-act rename failure: WTA-OP-STEP-FAILED 10 times, followed by 16 abandons and 2 `journal --resume`, all finishing with no journal left.
+- `wta-print-race` (307 ops): 302 refused, 0 losses.
+- WTA-WT-BRANCH-CHECKED-OUT was reached through `git_checkout_outside`, and override remotes were drawn.
+- **Gap:** `wta-restore-later` drew 0 operations. Its targets fall outside the machine's home focus, so restore-after-a-later-op ran only through the regression tests (E6) and the 127 immediate restores. Recorded as DEF-MRC47-005.
