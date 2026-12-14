@@ -2771,7 +2771,8 @@ tickets:
   - id: MRC-52
     github_issue: https://github.com/haydenrear/skill-manager/issues/559
     title: "Clients read announcements strictly, print a confirm command that works, and never run an older wta's destructive verb unasked"
-    status: planned
+    status: merged
+    merged: "a9d01f82 (PR #560; plugin #326 -> ece7d54d)"
     role: implementation
     schedule_revision: 14
     wave: 22
