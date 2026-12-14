@@ -187,3 +187,10 @@ skt's shape check also held.
 - DEF-MRC48-001, 002 and 003 (for MRC-34);
 - DEF-EPIC-2B-001.
 - DEF-MRC45-002 was resolved by MRC-47.
+
+## Owner's answers (2026-12-14)
+
+- **Q1:** Not yet decided. The owner wants the worktree engine to stay the foundation for every unit, so it cannot be scoped down. Before any simplification, the owner wants design work: think critically about why review keeps finding loss paths that the property tests and TLA+ miss. Are we spinning on paths that would never happen? Is there a framing with far fewer issues, or one where the loss paths are known up front? **MRC-49 is held until that design is agreed.**
+- **Q2:** Yes: MRC-50, the clients ticket, runs alongside.
+- **Q3:** Keep the step small, with a **full** review (two reviewers).
+- **Q4:** `--fast` is for status only. A real close-out always judges the cache.
