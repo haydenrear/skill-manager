@@ -505,7 +505,7 @@ slice_models:
 # set or nothing. The invariants are the engine's mechanical guarantees G1-G4;
 # each _regression_<x> removes one mechanism and fails the guarantee it carries.
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete.cfg,                         expectation: pass}
-  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_twostore.cfg,                expectation: "pass", slow: "two stores, 2 user steps; RUN_TLC_SLOW=1; see README"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_twostore.cfg,                expectation: "pass", slow: "two stores, 2 user steps; RUN_TLC_SLOW=1; NOT YET COMPLETED: no verdict after 25 min at 4 workers (2026-12-14), past 57M states at 3 user steps"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_baredyes.cfg,     expectation: "regression-fails:DeletedWasAnnounced"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_nocas.cfg,        expectation: "regression-fails:DeletedWasAnnounced"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_inuse.cfg,        expectation: "regression-fails:OtherHomesUntouched"}
