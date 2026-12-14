@@ -2514,7 +2514,8 @@ tickets:
   - id: MRC-48
     github_issue: https://github.com/haydenrear/skill-manager/issues/551
     title: "wta clients trust only a complete answer to the verb they ran, and never hang"
-    status: planned
+    status: merged
+    merged: "4f17ecb9 (PR #552; plugin #324 -> 968a1406)"
     role: implementation
     schedule_revision: 12
     wave: 20
