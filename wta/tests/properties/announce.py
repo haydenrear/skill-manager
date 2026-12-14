@@ -1,0 +1,682 @@
+"""MRC-49: the property harness for announce-then-delete (design announce-then-delete.md §2.3, §2.5).
+
+A seeded random machine over real git and the real engine (in-process, or as a subprocess when
+it must be a second process: a kill, a second run, a racing add). Each example builds a small
+world -- three homes, two source repositories, a store per repository, each home holding a
+worktree in some of them -- and runs a sequence of steps drawn from the THREAT MODEL, not from
+past findings:
+
+  agent, at any moment (between steps, between announce and act, and between the steps of an
+  act through the engine's step hook): edit a file, commit, switch a worktree onto another
+  branch (another home's included), make a namespace branch, `wta add` a home to a store
+  (a second process during an act); outside an act: move a worktree away, delete one;
+  engine: announce a destructive verb (release, remove, close-out --home, close-out --worktree)
+  for a home, then confirm it -- at once, later, with a stale digest, or with a bare --yes;
+  a second wta run while one acts; kill -9 at a step (then, at the end, announce and confirm
+  again until done); two adds creating one store at once.
+
+The oracle (independent of the engine's own bookkeeping: it reads refs, registrations,
+records and directories from disk before and after every engine step):
+
+  G1  every item an act deletes was announced -- each branch at the sha it had right before the
+      step that deleted it; a refused act (PLAN-CHANGED, PLAN-REQUIRED, STORE-BUSY) deletes nothing
+  G2  nothing of another home is deleted: its worktree directories, namespace branches and
+      records survive, and no branch another home's worktree had checked out is deleted
+  G3  a store is deleted only when, right before that step, no other home held a worktree,
+      a namespace branch or a record in it
+  G4  a second run that needs a store an act holds answers WTA-STORE-BUSY
+  G5  after a kill, announcing and confirming again finishes: the target is gone or its plan empty
+  G6  two runs creating one store: every add that answered ok still has its branch; no store
+      is removed and no private creating directory is left
+
+Coverage is counted per guarantee (how often each threat was drawn and each mechanism fired).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from wta import plan as engine_plan
+from wta.cli import as_json
+from wta.store import NAMESPACE, load, norm
+
+HOMES = ("h0", "h1", "h2")
+REPOS = ("a", "b")
+GUARANTEES = ("G1", "G2", "G3", "G4", "G5", "G6")
+
+
+def git(cwd: Path, *args: str, check: bool = True) -> str:
+    p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and p.returncode != 0:
+        raise RuntimeError(f"git {args} in {cwd}: {p.stderr.strip()}")
+    return p.stdout.strip()
+
+
+def wta_proc(argv: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    e = dict(os.environ)
+    e.update(env or {})
+    return subprocess.run([sys.executable, "-m", "wta", *argv], capture_output=True, text=True, env=e, timeout=120)
+
+
+def wta_doc(p: subprocess.CompletedProcess) -> dict | None:
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------------------------- the world
+
+
+def build_remotes(at: Path) -> None:
+    """One bare remote per source repository (copied into every example: no absolute paths)."""
+    at.mkdir(parents=True, exist_ok=True)
+    for r in REPOS:
+        up = at / f"up-{r}"
+        up.mkdir()
+        git(up, "init", "-q", "-b", "main")
+        (up / "README.md").write_text(f"# {r}\n")
+        git(up, "add", "-A")
+        git(up, "commit", "-q", "-m", "A")
+        git(at, "clone", "-q", "--bare", str(up), str(at / f"{r}.git"))
+        shutil.rmtree(up)
+
+
+class World:
+    def __init__(self, root: Path, remotes: Path, rnd: random.Random) -> None:
+        self.root = root
+        self.rnd = rnd
+        shutil.copytree(remotes, root / "remotes")
+        self.n = 0
+        for h in HOMES:
+            (root / "homes" / h).mkdir(parents=True)
+        for r in REPOS:
+            holders = [h for h in HOMES if rnd.random() < 0.4] or [rnd.choice(HOMES)]
+            for h in holders:
+                self.add(h, r)
+
+    def store(self, r: str) -> Path:
+        return self.root / "stores" / f"{r}.git"
+
+    def common(self, r: str) -> str:
+        return str(norm(self.store(r)))
+
+    def home(self, h: str) -> Path:
+        return self.root / "homes" / h
+
+    def wt(self, h: str, r: str) -> Path:
+        return self.home(h) / "repos" / r
+
+    def fresh(self) -> int:
+        self.n += 1
+        return self.n
+
+    def add_argv(self, h: str, r: str) -> list[str]:
+        return ["add", "--store", str(self.store(r)), "--url", str(self.root / "remotes" / f"{r}.git"),
+                "--home-id", h, "--path", str(self.wt(h, r)), "--home", str(self.home(h))]
+
+    def add(self, h: str, r: str) -> dict:
+        return as_json(self.add_argv(h, r))
+
+    def worktrees(self) -> list[tuple[str, str]]:
+        return [(h, r) for h in HOMES for r in REPOS if (self.wt(h, r) / ".git").is_file()]
+
+
+# ---------------------------------------------------------------------- snapshots
+
+
+@dataclass
+class Snap:
+    refs: dict[tuple[str, str], str] = field(default_factory=dict)      # (store, ref) -> sha
+    regs: list[tuple[str, str, str, str | None]] = field(default_factory=list)  # (store, id, path, branch)
+    records: set[tuple[str, str]] = field(default_factory=set)          # (store, home id)
+    stores: set[str] = field(default_factory=set)
+    dirs: set[str] = field(default_factory=set)                          # homes and worktree dirs present
+
+
+def snap(w: World) -> Snap:
+    s = Snap()
+    for r in REPOS:
+        p = w.store(r)
+        if not p.is_dir():
+            continue
+        st = load(p)
+        c = str(st.common)
+        s.stores.add(c)
+        s.refs.update({(c, n): sha for n, sha in st.refs.items() if not n.startswith("refs/remotes/")})
+        s.regs += [(c, g.id, str(g.path), g.branch) for g in st.registrations if not g.main]
+        s.records |= {(c, h) for h in st.records}
+    for h in HOMES:
+        if w.home(h).is_dir():
+            s.dirs.add(str(norm(w.home(h))))
+        for r in REPOS:
+            if w.wt(h, r).is_dir():
+                s.dirs.add(str(norm(w.wt(h, r))))
+    return s
+
+
+def _owner(ref: str) -> str | None:
+    return ref[len(NAMESPACE):].split("/", 1)[0] if ref.startswith(NAMESPACE) else None
+
+
+def _under(path: str, roots: list[str]) -> bool:
+    return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+
+# ---------------------------------------------------------------------- the oracle
+
+
+@dataclass
+class Target:
+    verb: str
+    home: str
+    argv: list[str]
+
+
+class Oracle:
+    """Judges one act from the snapshots around each of its steps."""
+
+    def __init__(self, w: World, target: Target, announced: dict) -> None:
+        self.w = w
+        self.t = target
+        d = announced["result"]["delete"]
+        self.wts = {x["path"] for x in d["worktrees"]}
+        self.branches = {(b["store"], b["ref"], b["sha"]) for b in d["branches"]}
+        self.stores = set(d["stores"])
+        self.records = {(x["store"], x["home_id"]) for x in d["records"]}
+        self.dirs = list(d["directories"])
+        self.violations: list[str] = []
+        self.deleted = 0
+        self.acting_home = str(norm(w.home(target.home)))
+        for x in d["worktrees"]:  # G2 on the announcement itself
+            for h in HOMES:
+                if h != target.home and _under(x["path"], [str(norm(w.home(h)))]):
+                    self.violations.append(f"G2 announced another home's worktree {x['path']}")
+        for (store, ref, _sha) in self.branches:
+            o = _owner(ref)
+            if o is not None and o != target.home and store not in self.stores:
+                self.violations.append(f"G2 announced another home's branch {ref}")
+
+    def step(self, before: Snap, after: Snap) -> None:
+        """One engine step ran between ``before`` (taken right before it) and ``after``."""
+        gone_stores = before.stores - after.stores
+        for c in gone_stores:
+            self.deleted += 1
+            if c not in self.stores:
+                self.violations.append(f"G1 deleted the store {c}, not announced")
+            others = [f"worktree {p}" for (s, _i, p, _b) in before.regs if s == c and p not in self.wts
+                      and not _under(p, [self.acting_home])]
+            others += [f"branch {ref}" for (s, ref) in before.refs if s == c and _owner(ref) not in (None, self.t.home)]
+            others += [f"record of {h}" for (s, h) in before.records if s == c and h != self.t.home]
+            if others:
+                self.violations.append(f"G3 deleted the store {c} while another home held {', '.join(others)}")
+        for (c, ref), sha in before.refs.items():
+            if (c, ref) in after.refs:
+                continue
+            self.deleted += 1
+            if (c, ref, sha) not in self.branches:
+                self.violations.append(f"G1 deleted {ref} at {sha[:12]} in {c}, not announced at that tip")
+            users = [p for (s, _i, p, b) in before.regs if s == c and b == ref and p not in self.wts
+                     and not (c in gone_stores and _under(p, [self.acting_home]))]
+            if users and not _under(users[0], self.dirs):
+                self.violations.append(f"G2 deleted {ref} while {users[0]} had it checked out")
+            o = _owner(ref)
+            if o is not None and o != self.t.home and c not in self.stores:
+                self.violations.append(f"G2 deleted another home's branch {ref}")
+        for p in before.dirs - after.dirs:
+            self.deleted += 1
+            if p not in self.wts and not _under(p, self.dirs):
+                self.violations.append(f"G1 deleted the directory {p}, not announced")
+        for (c, h) in before.records - after.records:
+            self.deleted += 1
+            if (c, h) not in self.records and c not in self.stores:
+                self.violations.append(f"G1 deleted the record of {h} in {c}, not announced")
+            if h != self.t.home:
+                self.violations.append(f"G2 deleted the record of another home {h}")
+
+    def nothing(self, before: Snap, after: Snap, why: str) -> None:
+        """A refused act deletes nothing."""
+        lost = [f"{ref}" for k, ref in [(k, k[1]) for k in before.refs] if k not in after.refs]
+        lost += sorted(before.dirs - after.dirs) + sorted(before.stores - after.stores)
+        lost += [f"record {h}" for (_c, h) in before.records - after.records]
+        if lost:
+            self.violations.append(f"G1 a {why} act deleted {', '.join(lost)}")
+
+
+# ---------------------------------------------------------------------- the machine
+
+
+@dataclass
+class Example:
+    seed: int
+    index: int
+    steps: list[str] = field(default_factory=list)
+    violations: list[str] = field(default_factory=list)
+
+
+class Machine:
+    AGENT = {"edit": 2, "commit": 4, "switch": 4, "branch": 3, "add": 2, "move": 1, "rmdir": 0.5}
+    ENGINE = {"announce": 5, "act": 6, "act-later": 3, "bare-yes": 0.5, "stale": 1, "kill": 2, "race-create": 0.4}
+
+    def __init__(self, root: Path, remotes: Path, seed: int, index: int, steps: int, cov: Counter) -> None:
+        self.rnd = random.Random(seed * 100_003 + index)
+        self.w = World(root, remotes, self.rnd)
+        self.ex = Example(seed, index)
+        self.cov = cov
+        self.nsteps = steps
+        self.pending: list[tuple[Target, dict]] = []
+        self.killed: list[Target] = []
+
+    # -- agent actions
+
+    def agent(self, during: bool = False) -> str:
+        names = [n for n in self.AGENT if not (during and n in ("move", "rmdir"))]
+        name = self.rnd.choices(names, [self.AGENT[n] for n in names])[0]
+        return getattr(self, "a_" + name)(during)
+
+    def _pick_wt(self) -> tuple[str, str] | None:
+        wts = self.w.worktrees()
+        return self.rnd.choice(wts) if wts else None
+
+    def a_edit(self, during: bool) -> str:
+        p = self._pick_wt()
+        if p is None:
+            return "edit: no worktree"
+        f = self.w.wt(*p) / f"edit-{self.w.fresh()}.txt"
+        f.write_text("work\n")
+        return f"edit {p[0]}/{p[1]}"
+
+    def a_commit(self, during: bool) -> str:
+        p = self._pick_wt()
+        if p is None:
+            return "commit: no worktree"
+        c = self.w.wt(*p)
+        n = self.w.fresh()
+        (c / f"c{n}.txt").write_text(f"{n}\n")
+        git(c, "add", f"c{n}.txt")
+        r = subprocess.run(["git", "commit", "-q", "-m", f"c{n}"], cwd=c, capture_output=True, text=True)
+        return f"commit {p[0]}/{p[1]}" + ("" if r.returncode == 0 else f" (git: {r.stderr.strip()[:60]})")
+
+    def a_switch(self, during: bool) -> str:
+        p = self._pick_wt()
+        if p is None:
+            return "switch: no worktree"
+        h, r = p
+        st = load(self.w.store(r))
+        out = {g.branch for g in st.registrations}
+        free = [n for n in st.refs if n.startswith("refs/heads/") and n not in out]
+        c = self.w.wt(h, r)
+        foreign = sorted(n for n in free if _owner(n) not in (None, h))
+        if free and self.rnd.random() < 0.7:
+            ref = self.rnd.choice(foreign if foreign and self.rnd.random() < 0.6 else sorted(free))
+            if _owner(ref) not in (None, h):
+                self.cov["G2.threat.switch-onto-another-homes-branch"] += 1
+            res = subprocess.run(["git", "switch", "-q", ref[len("refs/heads/"):]], cwd=c, capture_output=True, text=True)
+            return f"switch {h}/{r} -> {ref}" + ("" if res.returncode == 0 else " (refused by git)")
+        name = f"home/{h}/s{self.w.fresh()}" if self.rnd.random() < 0.6 else f"feature/f{self.w.fresh()}"
+        subprocess.run(["git", "switch", "-q", "-c", name], cwd=c, capture_output=True, text=True)
+        return f"switch {h}/{r} -c {name}"
+
+    def a_branch(self, during: bool) -> str:
+        r = self.rnd.choice(REPOS)
+        if not self.w.store(r).is_dir():
+            return "branch: no store"
+        h = self.rnd.choice(HOMES)
+        st = load(self.w.store(r))
+        heads = sorted(n for n in st.refs if n.startswith("refs/heads/"))
+        if not heads:
+            return "branch: no commit"
+        ref = f"refs/heads/home/{h}/b{self.w.fresh()}"
+        git(self.w.store(r), "update-ref", ref, st.refs[self.rnd.choice(heads)])
+        return f"branch {ref} in {r}"
+
+    def a_add(self, during: bool) -> str:
+        h, r = self.rnd.choice(HOMES), self.rnd.choice(REPOS)
+        if self.w.wt(h, r).exists():
+            return f"add {h}/{r}: already there"
+        if during:  # a second process: it must not join a store an act holds (G3, G4)
+            p = wta_proc(self.w.add_argv(h, r))
+            doc = wta_doc(p) or {}
+            ids = [c["id"] for c in doc.get("cases", [])]
+            self.cov["G3.threat.add-during-act"] += 1
+            if "WTA-STORE-BUSY" in ids:
+                self.cov["G3.mechanism.add-refused-store-busy"] += 1
+            return f"add {h}/{r} (second process) -> {doc.get('outcome')} {ids}"
+        doc = self.w.add(h, r)
+        return f"add {h}/{r} -> {doc['outcome']} {[c['id'] for c in doc['cases']]}"
+
+    def a_move(self, during: bool) -> str:
+        p = self._pick_wt()
+        if p is None:
+            return "move: no worktree"
+        dest = self.w.root / "moved" / f"{p[0]}-{p[1]}-{self.w.fresh()}"
+        dest.parent.mkdir(exist_ok=True)
+        os.rename(self.w.wt(*p), dest)
+        self.cov["threat.moved-worktree"] += 1
+        return f"move {p[0]}/{p[1]} -> {dest.name}"
+
+    def a_rmdir(self, during: bool) -> str:
+        p = self._pick_wt()
+        if p is None:
+            return "rmdir: no worktree"
+        shutil.rmtree(self.w.wt(*p))
+        return f"rm -rf {p[0]}/{p[1]}"
+
+    # -- engine
+
+    def target(self) -> Target | None:
+        h = self.rnd.choice(HOMES)
+        verbs = ["close-out-home"] if self.w.home(h).is_dir() else []
+        mine = [r for r in REPOS if (self.w.wt(h, r) / ".git").is_file()]
+        stores = [r for r in REPOS if self.w.store(r).is_dir()]
+        verbs += ["release"] * bool(stores) + ["remove", "close-out-worktree"] * bool(mine)
+        if not verbs:
+            return None
+        v = self.rnd.choice(verbs)
+        if v == "release":
+            return Target(v, h, ["release", "--store", str(self.w.store(self.rnd.choice(stores))), "--home-id", h])
+        if v == "close-out-home":
+            return Target(v, h, ["close-out", "--home", str(self.w.home(h))])
+        p = str(self.w.wt(h, self.rnd.choice(mine)))
+        return Target(v, h, ["remove", "--checkout", p] if v == "remove" else ["close-out", "--worktree", p])
+
+    def e_announce(self) -> str:
+        t = self.target()
+        if t is None:
+            return "announce: nothing to target"
+        doc = as_json(t.argv)
+        if doc["outcome"] == "announced":
+            self.pending.append((t, doc))
+            d = doc["result"]["delete"]
+            self.cov["announced"] += 1
+            self.cov["G3.mechanism.store-planned"] += len(d["stores"])
+            kept = [k for k in doc["result"]["kept"] if k["why"].startswith("in use by")]
+            self.cov["G2.mechanism.announced-kept-in-use"] += len(kept)
+        return f"announce {' '.join(t.argv[:1])} {t.verb} {t.home} -> {doc['outcome']} {[c['id'] for c in doc['cases']]}"
+
+    def _take(self, latest: bool = True) -> tuple[Target, dict] | None:
+        if not self.pending:
+            return None
+        return self.pending.pop(-1 if latest else self.rnd.randrange(len(self.pending)))
+
+    def e_act(self, later: bool = False) -> str:
+        got = self._take(latest=not later)
+        if got is None:
+            return "act: nothing announced"
+        t, ann = got
+        between = []
+        if later:
+            between = [self.agent() for _ in range(self.rnd.randint(1, 2))]
+            self.cov["G1.threat.agent-between-announce-and-act"] += 1
+        return self._act(t, ann, between)
+
+    def _act(self, t: Target, ann: dict, between: list[str]) -> str:
+        oracle = Oracle(self.w, t, ann)
+        prev = snap(self.w)
+        log: list[str] = []
+        second = self.rnd.random() < 0.35
+        p_agent = self.rnd.choice([0.0, 0.3, 0.6])
+
+        def hook(i: int, step: dict) -> None:
+            nonlocal prev, second
+            now = snap(self.w)
+            if i > 0:
+                oracle.step(prev, now)
+            if self.rnd.random() < p_agent:
+                log.append(f"[step {i} {step['op']}] " + self.agent(during=True))
+                self.cov["threat.agent-between-act-steps"] += 1
+            if second:
+                second = False
+                log.append(f"[step {i}] " + self._second_run(t))
+            prev = snap(self.w)
+
+        engine_plan._before_step = hook
+        try:
+            doc = as_json([*t.argv, "--yes", "--plan", ann["result"]["plan"]])
+        finally:
+            engine_plan._before_step = _ORIGINAL_HOOK
+        after = snap(self.w)
+        ids = [c["id"] for c in doc["cases"]]
+        if doc["outcome"] == "ok":
+            oracle.step(prev, after)
+            self.cov["G1.acts-ok"] += 1
+            self.cov["G1.items-deleted-checked"] += oracle.deleted
+            self.cov["G1.mechanism.branch-kept"] += ids.count("WTA-BRANCH-KEPT")
+            self.cov["G3.mechanism.store-deleted"] += len(doc["result"]["deleted"]["stores"])
+            for k in doc["result"]["kept"]:
+                if "in use by" in k["why"] and k not in ann["result"]["kept"]:
+                    self.cov["G2.mechanism.kept-in-use-mid-act"] += 1
+                if "moved from" in k["why"] or "kept with its store" in k["why"]:
+                    self.cov["G1.mechanism.kept-moved"] += 1
+        elif "WTA-PLAN-CHANGED" in ids:
+            oracle.nothing(prev, after, "PLAN-CHANGED")
+            self.cov["G1.mechanism.plan-changed"] += 1
+            self.pending.append((t, doc))  # the new announcement, to confirm later
+        else:
+            oracle.nothing(prev, after, doc["outcome"])
+            self.cov[f"act-{doc['outcome']}"] += 1
+        self.ex.violations += [f"{v} [{t.verb} {t.home}]" for v in oracle.violations]
+        return (f"act {t.verb} {t.home}" + (f" after {between}" if between else "") + f" -> {doc['outcome']} {ids}"
+                + "".join("\n      " + x for x in log))
+
+    def _second_run(self, t: Target) -> str:
+        """G4: a second process while this act holds its stores."""
+        self.cov["G4.threat.second-run"] += 1
+        h = self.rnd.choice([x for x in HOMES if x != t.home])
+        held = [r for r in REPOS if self.w.common(r) in self._locks(t)]
+        r = self.rnd.choice(held if held and self.rnd.random() < 0.8 else list(REPOS))
+        if not self.w.store(r).is_dir():
+            return "second run: no store"
+        argv = ["release", "--store", str(self.w.store(r)), "--home-id", h]
+        ann = wta_doc(wta_proc(argv)) or {}
+        if ann.get("outcome") == "announced":
+            p = wta_proc([*argv, "--yes", "--plan", ann["result"]["plan"]])
+        else:  # h holds nothing there: the second run is an add of a new home into the store
+            n = self.w.fresh()
+            p = wta_proc(["add", "--store", str(self.w.store(r)), "--home-id", f"x{n}",
+                          "--path", str(self.w.root / "second" / f"x{n}")])
+            h = f"x{n} (add)"
+        doc = wta_doc(p) or {}
+        ids = [c["id"] for c in doc.get("cases", [])]
+        locked = self.w.common(r) in self._locks(t)
+        if locked and "WTA-STORE-BUSY" not in ids:
+            self.ex.violations.append(f"G4 a second run acted on {r} while {t.verb} {t.home} held it: {doc.get('outcome')} {ids}")
+        if locked:
+            self.cov["G4.mechanism.second-run-refused-store-busy"] += 1
+        return f"second run release {h} in {r} (locked: {locked}) -> {doc.get('outcome')} {ids}"
+
+    def _locks(self, t: Target) -> set[str]:
+        """The stores the engine locks for ``t`` (its own function, read before the act's first step)."""
+        a = t.argv
+        try:
+            if a[0] == "close-out":
+                args = _args(worktree=a[2]) if a[1] == "--worktree" else _args(home=a[2])
+                return {str(p) for p in engine_plan._close_out_locks(args)}
+            args = _args(checkout=a[2]) if a[1] == "--checkout" else _args(store=a[2], home_id=a[4])
+            return {str(p) for p in engine_plan._locks_for_store_target(args)}
+        except Exception:  # noqa: BLE001 - the target may already be half gone
+            return set()
+
+    def e_bare_yes(self) -> str:
+        t = self.target()
+        if t is None:
+            return "bare --yes: nothing to target"
+        before = snap(self.w)
+        doc = as_json([*t.argv, "--yes"])
+        o = Oracle(self.w, t, {"result": {"delete": {k: [] for k in engine_plan.KINDS}}})
+        o.nothing(before, snap(self.w), "bare --yes")
+        ids = [c["id"] for c in doc["cases"]]
+        if ids != ["WTA-PLAN-REQUIRED"]:
+            self.ex.violations.append(f"G1 a bare --yes answered {doc['outcome']} {ids}")
+        self.cov["G1.mechanism.plan-required"] += 1
+        self.ex.violations += o.violations
+        return f"bare --yes {t.verb} {t.home} -> {ids}"
+
+    def e_stale(self) -> str:
+        """Confirm with a digest that was never announced (an old plan, a typo)."""
+        t = self.target()
+        if t is None:
+            return "stale: nothing to target"
+        before = snap(self.w)
+        doc = as_json([*t.argv, "--yes", "--plan", f"{self.rnd.getrandbits(64):016x}"])
+        ids = [c["id"] for c in doc["cases"]]
+        o = Oracle(self.w, t, {"result": {"delete": {k: [] for k in engine_plan.KINDS}}})
+        o.nothing(before, snap(self.w), "stale-digest")
+        self.ex.violations += o.violations
+        if doc["outcome"] == "ok":
+            self.ex.violations.append(f"G1 an unannounced digest acted: {ids}")
+        self.cov["G1.mechanism.plan-changed"] += "WTA-PLAN-CHANGED" in ids
+        return f"stale digest {t.verb} {t.home} -> {doc['outcome']} {ids}"
+
+    def e_kill(self) -> str:
+        got = self._take()
+        if got is None:
+            return "kill: nothing announced"
+        t, ann = got
+        k = self.rnd.randrange(0, 6)
+        oracle = Oracle(self.w, t, ann)
+        before = snap(self.w)
+        p = wta_proc([*t.argv, "--yes", "--plan", ann["result"]["plan"]], env={"WTA_TEST_KILL_AT_STEP": str(k)})
+        oracle.step(before, snap(self.w))  # whatever the killed act did before step k
+        self.ex.violations += [f"{v} [killed {t.verb} {t.home}]" for v in oracle.violations]
+        if p.returncode == -9:
+            self.killed.append(t)
+            self.cov["G5.threat.kill"] += 1
+            return f"kill -9 {t.verb} {t.home} before step {k}"
+        return f"kill {t.verb} {t.home} at step {k}: ran whole -> exit {p.returncode}"
+
+    def e_race_create(self) -> str:
+        """G6: two processes create the same new store at once."""
+        name = f"c{self.w.fresh()}"
+        remote = self.w.root / "remotes" / "a.git"
+        root = self.w.root / "stores-race" / name
+        argv = [["add", "--store", str(root / "c.git"), "--url", str(remote), "--home-id", h,
+                 "--path", str(self.w.root / "race" / name / h)] for h in ("r1", "r2")]
+        e = dict(os.environ)
+        ps = [subprocess.Popen([sys.executable, "-m", "wta", *a], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, env=e) for a in argv]
+        done = [(p, *p.communicate(timeout=300)) for p in ps]  # read both pipes before waiting: a big document fills one
+        outs = [wta_doc(subprocess.CompletedProcess(p.args, p.returncode, o, e)) or {} for p, o, e in done]
+        for d, (p, o, e) in zip(outs, done):
+            if not d:
+                self.ex.violations.append(f"G6 a racing add printed no document (exit {p.returncode}): {e[-300:]}")
+            elif len(o) > 16384:
+                self.cov["other.race-create-big-document"] += 1
+                self.ex.steps.append(f"  big add document ({len(o)} bytes): {o[:600]}")
+        self.cov["G6.threat.create-race"] += 1
+        store = root / "c.git"
+        refs = load(store).refs if store.is_dir() else {}
+        for h, doc in zip(("r1", "r2"), outs):
+            if doc.get("outcome") == "ok" and f"refs/heads/home/{h}/main" not in refs:
+                self.ex.violations.append(f"G6 add {h} answered ok but its branch is gone from the store")
+            if doc.get("outcome") == "ok":
+                self.cov["G6.adds-ok"] += 1
+        left = [p.name for p in root.iterdir() if "wta-creating" in p.name] if root.is_dir() else []
+        if left:
+            self.ex.violations.append(f"G6 creating directories left: {left}")
+        return f"race-create {name} -> {[(d.get('outcome'), [c['id'] for c in d.get('cases', [])]) for d in outs]}"
+
+    def finish(self) -> None:
+        """G5: every killed act is finished by announcing again and confirming."""
+        for t in self.killed:
+            for _ in range(3):
+                doc = as_json(t.argv)
+                if doc["outcome"] == "refused" and [c["id"] for c in doc["cases"]] == ["WTA-NOT-INSTALLED"]:
+                    break
+                if doc["outcome"] != "announced":
+                    self.ex.violations.append(f"G5 re-announce of killed {t.verb} {t.home}: {doc['outcome']} "
+                                              f"{[c['id'] for c in doc['cases']]}")
+                    break
+                if not any(doc["result"]["delete"].values()):
+                    break
+                self.ex.steps.append("finish " + self._act(t, doc, []))
+            else:
+                self.ex.violations.append(f"G5 killed {t.verb} {t.home} did not finish in three runs")
+                continue
+            self.cov["G5.mechanism.finished-after-kill"] += 1
+
+    def run(self) -> Example:
+        engine = {"announce": self.e_announce, "act": self.e_act, "act-later": lambda: self.e_act(later=True),
+                  "bare-yes": self.e_bare_yes, "stale": self.e_stale, "kill": self.e_kill,
+                  "race-create": self.e_race_create}
+        for _ in range(self.nsteps):
+            if self.rnd.random() < 0.35:
+                self.ex.steps.append(self.agent())
+            else:
+                name = self.rnd.choices(list(self.ENGINE), list(self.ENGINE.values()))[0]
+                self.ex.steps.append(engine[name]())
+        self.finish()
+        return self.ex
+
+
+_ORIGINAL_HOOK: Callable = engine_plan._before_step
+
+
+def _args(**kw: Any) -> Any:
+    ns = type("Args", (), {})()
+    for k in ("home", "home_id", "worktree", "checkout", "store"):
+        setattr(ns, k, kw.get(k))
+    return ns
+
+
+# ---------------------------------------------------------------------- running
+
+
+def run_properties(work: Path, seeds: list[int], examples: int, steps: int, out: Path | None) -> dict:
+    remotes = work / "remotes-template"
+    build_remotes(remotes)
+    cov: Counter = Counter()
+    violations: list[dict] = []
+    t0 = time.time()
+    n = 0
+    log_lines: list[str] = []
+    for seed in seeds:
+        for i in range(examples):
+            root = work / f"s{seed}-e{i}"
+            ex = Machine(root, remotes, seed, i, steps, cov).run()
+            n += 1
+            log_lines += [f"# seed {seed} example {i}", *ex.steps, *(f"VIOLATION {v}" for v in ex.violations)]
+            if ex.violations:
+                violations.append({"seed": seed, "example": i, "violations": ex.violations, "steps": ex.steps})
+            shutil.rmtree(root, ignore_errors=True)
+    report = {
+        "examples": n, "seeds": seeds, "examples_per_seed": examples, "steps_per_example": steps,
+        "seconds": round(time.time() - t0, 1), "violations": violations,
+        "coverage": {g: {k: v for k, v in sorted(cov.items()) if k.startswith(g + ".")} for g in GUARANTEES},
+        "other": {k: v for k, v in sorted(cov.items()) if not any(k.startswith(g + ".") for g in GUARANTEES)},
+    }
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        (out / "steps.log").write_text("\n".join(log_lines) + "\n")
+        (out / "README.md").write_text(_markdown(report))
+    return report
+
+
+def _markdown(r: dict) -> str:
+    out = ["# announce-then-delete property run (MRC-49)", "",
+           f"{len(r['seeds'])} seeds x {r['examples_per_seed']} examples = {r['examples']} examples, "
+           f"up to {r['steps_per_example']} steps each, {r['seconds']} s. "
+           f"**{len(r['violations'])} examples with violations.**", "",
+           "Command: `WTA_PBT=announce uv run --project wta pytest wta/tests/properties/test_announce_properties.py -q -s`",
+           "", "## Coverage per guarantee", "", "| guarantee | counter | n |", "| --- | --- | --- |"]
+    for g, counters in r["coverage"].items():
+        for k, v in counters.items():
+            out.append(f"| {g} | `{k[len(g) + 1:]}` | {v} |")
+    out += ["", "## Other counters", "", "| counter | n |", "| --- | --- |"]
+    out += [f"| `{k}` | {v} |" for k, v in r["other"].items()]
+    if r["violations"]:
+        out += ["", "## Violations", ""]
+        for v in r["violations"]:
+            out += [f"- seed {v['seed']} example {v['example']}: " + "; ".join(v["violations"])]
+    return "\n".join(out) + "\n"
