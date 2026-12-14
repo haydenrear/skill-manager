@@ -1,0 +1,6 @@
+Uninstalled 1 package in 2ms
+Installed 1 package in 3ms
+.ss.........................ssssss...................................... [ 60%]
+................................................                         [100%]
+112 passed, 8 skipped in 83.21s (0:01:23)
+gen_catalog: 36 cases (0 retired), 6 client cases; 3 generated files current
