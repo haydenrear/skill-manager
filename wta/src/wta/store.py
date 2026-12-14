@@ -1,24 +1,20 @@
-"""Reading a repo store whole, from its files.
+"""Reading a repo store from its files.
 
 A store is a git repository's common directory: a bare store the engine made (it holds
-``wta/store.json``), or any repository whose worktrees the engine is asked to act on. Every
-read here comes from the files themselves, not from ``git for-each-ref`` or ``git worktree
-list``: for-each-ref skips a ref it cannot read with a warning and exit 0 (MAN3-1), and the
-engine must name that ref instead.
+``wta/store.json``), or any repository whose worktrees the engine is asked to act on. Refs are
+read from the files themselves, not from ``git for-each-ref``: for-each-ref skips a ref it cannot
+read with a warning and exit 0 (MAN3-1), and the engine must name that ref instead.
 
-What is read, for EVERY registration (present, moved or missing alike -- a registration's
-HEAD, reflog and per-worktree refs live in the store, not in the checkout):
+What is read:
 
-  refs        packed-refs and loose refs/**; an unreadable or garbage loose ref is BAD
-  HEADs       the main worktree's and each registration's (symbolic, detached, or BAD)
-  reflogs     logs/** and worktrees/<id>/logs/**: both sides of every entry
-  stash       refs/stash and its reflog, store-wide (git keeps one stash per repository,
-              not one per worktree)
-  records     wta/homes/<home-id>.json, the engine's own record of each home's checkout
+  refs           packed-refs and loose refs/**; an unreadable or garbage loose ref is BAD
+  registrations  the main worktree (a non-bare repository) and every worktrees/<id>: its
+                 recorded directory, whether it exists, its lock and its HEAD
+  records        wta/homes/<home-id>.json, the engine's own record of each home's checkout
+  locks          git's own lock files (index.lock, packed-refs.lock, ...)
 
-Each root carries an *owner*: the thing whose removal drops it. ``ref:<name>`` (a ref and
-its reflog go together), ``wt:<id>`` (a registration's HEAD, HEAD reflog and per-worktree
-refs go with the registration). An operation is described by the owners it drops.
+MRC-49: nothing here judges work. Reflogs and the stash are not read: the engine names what it
+will delete and the agent decides (design announce-then-delete.md).
 """
 
 from __future__ import annotations
@@ -35,24 +31,11 @@ from wta.cases import WtaCase
 from wta.outcome import refuse
 
 SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
-ZERO = re.compile(r"^0+$")
 NAMESPACE = "refs/heads/home/"
-#: MRC-45: the engine's trash (trash.py). Never custody: not a root, never a reason to refuse.
-TRASH_REFS = "refs/wta-trash/"
-OP_IN_PROGRESS = ("MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG")
 
 
 def norm(p: str | Path) -> Path:
     return Path(os.path.realpath(str(p)))
-
-
-@dataclass(frozen=True)
-class Root:
-    kind: str  # ref | remote | stash | head | reflog
-    name: str
-    sha: str
-    owner: str
-    named: bool
 
 
 @dataclass
@@ -65,11 +48,6 @@ class Registration:
     head: str | None  # "ref: refs/heads/..." or a sha; None when unreadable
     main: bool = False
     relative: bool = False
-    gitdir_error: str = ""
-
-    @property
-    def owner(self) -> str:
-        return f"wt:{self.id or '(main)'}"
 
     @property
     def label(self) -> str:
@@ -98,6 +76,11 @@ class Record:
         c = (self.data or {}).get("checkout")
         return norm(c) if c else None
 
+    @property
+    def home(self) -> Path | None:
+        h = (self.data or {}).get("home")
+        return norm(h) if h else None
+
 
 @dataclass
 class Store:
@@ -108,14 +91,8 @@ class Store:
     symrefs: dict[str, str] = field(default_factory=dict)
     bad_refs: dict[str, str] = field(default_factory=dict)
     registrations: list[Registration] = field(default_factory=list)
-    roots: list[Root] = field(default_factory=list)
     records: dict[str, Record] = field(default_factory=dict)
-    bad_logs: dict[str, str] = field(default_factory=dict)
     locks: list[str] = field(default_factory=list)
-    #: refs/wta-trash/* -> sha: kept for `wta trash`, never read as custody
-    trash_refs: dict[str, str] = field(default_factory=dict)
-
-    # ------------------------------------------------------------------ lookups
 
     @property
     def wta_dir(self) -> Path:
@@ -154,9 +131,6 @@ class Store:
 
     def stale(self) -> list[Registration]:
         return [r for r in self.registrations if not r.main and not r.exists]
-
-    def stash_entries(self) -> int:
-        return len([r for r in self.roots if r.kind == "stash"])
 
     def remedy_fill(self, checkout: str = "") -> dict[str, str]:
         return {"store": str(self.common), "checkout": checkout}
@@ -216,7 +190,6 @@ def locate(path: str | Path) -> Path:
         if not target.exists():
             raise refuse(WtaCase.WT_ORPHANED, str(p), f".git points at {target}, which does not exist",
                          checkout=str(p), store=str(target.parent.parent) if target.parent.name == "worktrees" else "")
-    # One git call for a checkout (MRC-47, --fast); a bare repository or git dir has no top level.
     both = git.run(["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], cwd=p)
     lines = both.out.strip().splitlines() if both.code == 0 else []
     if len(lines) == 2 and lines[0] and lines[1]:
@@ -235,7 +208,6 @@ def locate(path: str | Path) -> Path:
                          checkout=str(p))
         raise refuse(WtaCase.NOT_INSTALLED, str(p), "an empty directory, no git repository", checkout=str(p))
     common = norm(r.out.strip())
-    # A path that is merely INSIDE some outer repository is not a checkout of it.
     top = git.run(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd=p)
     if top.code == 0 and top.out.strip() and norm(top.out.strip()) != norm(p):
         raise refuse(WtaCase.NOT_INSTALLED, str(p),
@@ -251,7 +223,6 @@ def load(common: Path) -> Store:
     st = Store(common=common, bare=bare, managed=(common / "wta" / "store.json").is_file())
     _read_refs(st)
     _read_registrations(st)
-    _read_logs(st)
     _read_records(st)
     _read_locks(st)
     return st
@@ -264,21 +235,12 @@ def _read_refs(st: Store) -> None:
     for line in (packed or "").splitlines():
         parts = line.split()
         if len(parts) == 2 and SHA.match(parts[0]):
-            if parts[1].startswith(TRASH_REFS):
-                st.trash_refs[parts[1]] = parts[0]
-            else:
-                st.refs[parts[1]] = parts[0]
+            st.refs[parts[1]] = parts[0]
     files, errors = _walk_files(st.common / "refs")
     for d, e in errors:
-        if not str(d.relative_to(st.common)).startswith(TRASH_REFS):
-            st.bad_refs[str(d.relative_to(st.common))] = e
+        st.bad_refs[str(d.relative_to(st.common))] = e
     for f in files:
         name = str(f.relative_to(st.common))
-        if name.startswith(TRASH_REFS):
-            text, _ = _read(f)
-            if text is not None and SHA.match(text.strip()):
-                st.trash_refs[name] = text.strip()
-            continue
         if name.endswith(".lock"):
             st.locks.append(str(f))
             continue
@@ -295,14 +257,6 @@ def _read_refs(st: Store) -> None:
         else:
             st.bad_refs[name] = f"holds {value[:40]!r}, not an object name"
             st.refs.pop(name, None)
-    for name, sha in st.refs.items():
-        owner = f"ref:{name}"
-        if name == "refs/stash":
-            st.roots.append(Root("stash", name, sha, owner, True))
-        elif name.startswith("refs/remotes/"):
-            st.roots.append(Root("remote", name, sha, owner, True))
-        else:
-            st.roots.append(Root("ref", name, sha, owner, True))
 
 
 def _head(admin: Path, st: Store, label: str) -> str | None:
@@ -317,28 +271,18 @@ def _head(admin: Path, st: Store, label: str) -> str | None:
     return None
 
 
-def _add_head_root(st: Store, reg: Registration) -> None:
-    sha = reg.detached
-    if sha:
-        st.roots.append(Root("head", f"HEAD of {reg.label}", sha, reg.owner, True))
-
-
 def _read_registrations(st: Store) -> None:
     if not st.bare and st.common.name == ".git":
         main = Registration("", st.common, norm(st.common.parent), st.common.parent.is_dir(), None,
                             _head(st.common, st, str(st.common.parent)), main=True)
         st.registrations.append(main)
-        _add_head_root(st, main)
-    elif (st.common / "HEAD").exists():
-        # A bare store's HEAD names a branch nobody has checked out; it is not a worktree.
-        _head(st.common, st, "the store")
     wroot = st.common / "worktrees"
     if not wroot.is_dir():
         return
     for d in sorted(wroot.iterdir()):
         if not d.is_dir():
             continue
-        gtext, gerr = _read(d / "gitdir")
+        gtext, _ = _read(d / "gitdir")
         path = None
         relative = False
         exists = False
@@ -348,60 +292,9 @@ def _read_registrations(st: Store) -> None:
             exists = gitfile.exists()
         locked_text, _ = _read(d / "locked")
         locked = None if not (d / "locked").exists() else (locked_text or "").strip() or "(no reason given)"
-        reg = Registration(d.name, norm(d), path, exists, locked, None, relative=relative,
-                           gitdir_error=gerr if gtext is None else "")
+        reg = Registration(d.name, norm(d), path, exists, locked, None, relative=relative)
         reg.head = _head(d, st, reg.label)
         st.registrations.append(reg)
-        _add_head_root(st, reg)
-        files, errors = _walk_files(d / "refs")
-        for f, e in errors:
-            st.bad_refs[f"{reg.label}: {f.name}"] = e
-        for f in files:
-            text, e = _read(f)
-            v = (text or "").strip()
-            if text is None or not SHA.match(v):
-                st.bad_refs[f"worktrees/{d.name}/{f.relative_to(d)}"] = e or f"holds {v[:40]!r}"
-            else:
-                st.roots.append(Root("ref", f"worktrees/{d.name}/{f.relative_to(d)}", v, reg.owner, True))
-
-
-def _read_logs(st: Store) -> None:
-    dirs: list[tuple[Path, str | None]] = [(st.common / "logs", None)]
-    for reg in st.registrations:
-        if not reg.main:
-            dirs.append((reg.admin / "logs", reg.owner))
-    main = next((r for r in st.registrations if r.main), None)
-    for top, wt_owner in dirs:
-        files, errors = _walk_files(top)
-        for d, e in errors:
-            if TRASH_REFS not in str(d):
-                st.bad_logs[str(d)] = e
-        for f in files:
-            rel = str(f.relative_to(top))
-            if rel.startswith(TRASH_REFS):
-                continue  # MRC-45: trash is never custody
-            if rel == "HEAD":
-                if wt_owner is not None:
-                    owner = wt_owner
-                elif main is not None:
-                    owner = main.owner
-                else:
-                    owner = "store-head"
-            elif wt_owner is not None:
-                owner = wt_owner
-            else:
-                owner = f"ref:{rel}"
-            text, e = _read(f)
-            if text is None:
-                st.bad_logs[str(f)] = e
-                continue
-            kind = "stash" if rel == "refs/stash" else "reflog"
-            for line in text.splitlines():
-                parts = line.split(" ", 2)
-                for sha in parts[:2]:
-                    if SHA.match(sha) and not ZERO.match(sha):
-                        st.roots.append(Root(kind, f"{rel} reflog" + (f" of {owner}" if wt_owner else ""), sha,
-                                             owner, kind == "stash"))
 
 
 def _read_records(st: Store) -> None:

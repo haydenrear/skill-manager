@@ -1,9 +1,9 @@
 """Running git. A query that fails or warns is a refusal, never an empty answer.
 
-``query`` is for every git command whose output answers a custody question: a non-zero exit,
+``query`` is for every git command whose output answers a question the engine acts on: a non-zero exit,
 or a ``warning:`` on stderr, refuses with WTA-GIT-QUERY-FAILED (or WTA-GIT-TOO-OLD when git
 does not know a repository extension). ``effect`` is for the commands that change something:
-a failure there is a failed step, which the caller turns into WTA-OP-STEP-FAILED after its
+a failure there is a failed step, which the caller turns into WTA-STEP-FAILED after its
 rollback.
 """
 
@@ -44,7 +44,7 @@ _PASS = re.compile(r"^GIT_(?:AUTHOR_|COMMITTER_|SSH|ASKPASS$|TRACE|HTTP_|SSL_|PR
 
 def _env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or _PASS.match(k)}
-    # GIT_NO_REPLACE_OBJECTS: custody reads the real history; a refs/replace/* object must not
+    # GIT_NO_REPLACE_OBJECTS: the engine reads the real history; a refs/replace/* object must not
     # make an unpushed commit read as an ancestor of a published one.
     env.update({"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
                 "GIT_NO_REPLACE_OBJECTS": "1"})
@@ -53,8 +53,8 @@ def _env() -> dict[str, str]:
 
 def run(args: list[str], cwd: Path | str | None = None, stdin: str | None = None, *,
         timeout: float | None = None, env: dict[str, str] | None = None) -> Result:
-    """``env``: variables the ENGINE sets for this one call (MRC-47: the trash judge names a
-    trashed worktree's git dir, common dir and work tree itself); never the caller's."""
+    """``env``: variables the ENGINE sets for this one call (the engine may name a
+    worktree's git dir, common dir and work tree itself); never the caller's."""
     argv = ["git", *args]
     e = _env()
     if env:

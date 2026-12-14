@@ -40,6 +40,10 @@ INVARIANTS: dict[str, str] = {
     'OwnNamespaceOnly': "An operation in one home touches only that home's worktree, its refs/heads/home/<home-id>/ namespace and its own registration; never another home's.",
     'RemediesRun': 'A remedy the engine prints works as printed, and addresses the thing it names unambiguously.',
     'OperatorCheckoutUntouched': 'The engine never commits onto, merges into or moves a checkout the operator works in directly (the project checkout) unless told to name it.',
+    'DeletedWasAnnounced': 'G1 (MRC-49): everything a destructive verb deletes, each branch at the tip it is deleted at, was in the announcement whose plan digest the agent confirmed.',
+    'OtherHomesUntouched': "G2 (MRC-49): a destructive verb never deletes another home's worktree or branch, or a branch another home's worktree has checked out.",
+    'StoreDeletedOnlyEmpty': 'G3 (MRC-49): a store is deleted only when no other home holds a worktree or a branch in it.',
+    'ReRunCompletes': 'G5 (MRC-49): every act step is idempotent, so an act that stopped part way is finished by announcing again and confirming.',
     'OperationsAreAtomic': 'An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back.',
 }
 
@@ -48,14 +52,22 @@ OPERATIONS: dict[str, str] = {
     'remove': "remove a home's worktree",
     'move': 'move a worktree to a new directory',
     'prune': 'forget a registration whose directory is gone',
-    'adopt': 'take an existing clone or copied unit into the repo store',
+    'adopt': 'take an existing clone or copied unit into the repo store (retired by MRC-49: design §7 Q3)',
     'sync': 'fetch and move a checkout to a target or pin',
     'publish': 'commit selected paths and push',
     'release': "drop a home's hold on a repository (worktree, namespace refs, records)",
-    'close-out': 'decide whether a whole home can be removed',
+    'close-out': 'announce, then delete, a whole home (--home) or one worktree (--worktree)',
     'show': 'report on a checkout (read only)',
-    'trash': "list, restore or empty the engine's trash (MRC-45)",
-    'journal': "show or abandon an interrupted operation's journal (MRC-45)",
+    'trash': "list, restore or empty the engine's trash (MRC-45; retired with the trash by MRC-49)",
+    'journal': "show or abandon an interrupted operation's journal (MRC-45; retired with the journal by MRC-49)",
+}
+
+#: the outcomes a document can carry: name -> (exit code, meaning) (MRC-49)
+OUTCOMES: dict[str, tuple[int, str]] = {
+    'ok': (0, 'The operation completed (warnings included).'),
+    'announced': (0, "A destructive verb run without --yes deleted nothing. Its result names the exact deletion set, the warning, git's own status lines (information, never judged) and the plan digest; `--yes --plan <digest>` deletes exactly that set."),
+    'refused': (20, 'A refusal case: nothing was changed.'),
+    'error': (21, 'An error case: the operation could not complete; the cases say what was done.'),
 }
 
 
@@ -73,6 +85,7 @@ class WtaCase(enum.Enum):
         'Make the ref readable again (`chmod u+r <checkout>/.git/refs/heads/<b>`), or inspect it (`git -C <checkout> fsck`) and, only if you decide its commits are not wanted, delete it with `git -C <checkout> update-ref -d <ref>`. Then re-run.',
         ('add', 'remove', 'prune', 'sync', 'release', 'close-out', 'show', 'adopt'),
         ('MAN3-1', 'MAN3-15', 'git:unreadable-ref'),
+        False,
     )
     WORK_UNPUSHED_BRANCH = (
         'WTA-WORK-UNPUSHED-BRANCH',
@@ -85,6 +98,7 @@ class WtaCase(enum.Enum):
         'Push each named branch (`git -C <checkout> push <remote> <branch>`), or merge it into the merge target, or -- if it is not wanted -- delete it yourself (`git -C <checkout> branch -D <branch>`, `git tag -d <tag>`). Then re-run.',
         ('remove', 'prune', 'release', 'close-out', 'adopt'),
         ('MAN2-2', 'REVIEW-8iw2_xqs-1'),
+        True,
     )
     WORK_STASH = (
         'WTA-WORK-STASH',
@@ -97,6 +111,7 @@ class WtaCase(enum.Enum):
         'Apply the stash to a branch and push it (`git -C <checkout> stash branch <name>`), or drop entries you do not want (`git -C <checkout> stash drop stash@{n}`). Then re-run.',
         ('remove', 'release', 'close-out'),
         ('MAN2-1', 'MAN2-2', 'git:stash'),
+        True,
     )
     WORK_REFLOG_ONLY = (
         'WTA-WORK-REFLOG-ONLY',
@@ -109,6 +124,7 @@ class WtaCase(enum.Enum):
         'Keep it on a branch (`git -C <checkout> branch rescue/<sha> <sha>`, then push), or -- if it is not wanted -- expire it: `git -C <checkout> reflog delete <ref>@{n}` (or `git reflog expire --expire-unreachable=now <ref>`). `git branch -D` does not clear a reflog entry.',
         ('remove', 'prune', 'release', 'close-out', 'adopt'),
         ('MAN3-6', 'MAN3-14', 'git:reflog-only-commits'),
+        True,
     )
     WORK_DETACHED_COMMITS = (
         'WTA-WORK-DETACHED-COMMITS',
@@ -121,6 +137,7 @@ class WtaCase(enum.Enum):
         'Name the commits: `git -C <worktree> switch -c <branch>`, then push or merge it. Then re-run.',
         ('remove', 'release', 'close-out', 'prune', 'adopt'),
         ('MAN2-3',),
+        True,
     )
     WORK_UNCOMMITTED = (
         'WTA-WORK-UNCOMMITTED',
@@ -133,6 +150,7 @@ class WtaCase(enum.Enum):
         "Commit the changes on this home's branch and push them, or discard them yourself (`git -C <checkout> restore <path>`). Then re-run.",
         ('remove', 'release', 'close-out', 'sync', 'move'),
         ('REVIEW-8iw2_xqs-1',),
+        True,
     )
     WORK_UNTRACKED_FILE = (
         'WTA-WORK-UNTRACKED-FILE',
@@ -145,6 +163,7 @@ class WtaCase(enum.Enum):
         'Commit the file, move it out of the checkout, or delete it yourself. Then re-run.',
         ('remove', 'release', 'close-out'),
         ('git:untracked-operator-files',),
+        True,
     )
     WORK_IGNORED_FILE = (
         'WTA-WORK-IGNORED-FILE',
@@ -157,6 +176,7 @@ class WtaCase(enum.Enum):
         'Move the named files out of the checkout, or delete them yourself if they are not wanted. Then re-run.',
         ('remove', 'release', 'close-out'),
         ('REVIEW-be7kuo4r-2', 'git:ignored-operator-files'),
+        True,
     )
     WORK_HIDDEN_BY_INDEX_FLAG = (
         'WTA-WORK-HIDDEN-BY-INDEX-FLAG',
@@ -169,6 +189,7 @@ class WtaCase(enum.Enum):
         'Clear the flag and look (`git -C <checkout> update-index --no-skip-worktree --no-assume-unchanged <path>`, then `git status`), commit or discard the change. Then re-run.',
         ('remove', 'release', 'close-out', 'sync'),
         ('git:sparse-checkout',),
+        True,
     )
     WORK_NESTED_REPO = (
         'WTA-WORK-NESTED-REPO',
@@ -181,6 +202,7 @@ class WtaCase(enum.Enum):
         'Move the nested repository out of the checkout (or push its work and delete it yourself). Then re-run.',
         ('remove', 'release', 'close-out'),
         ('git:submodules',),
+        True,
     )
     WT_SUBMODULE = (
         'WTA-WT-SUBMODULE',
@@ -193,6 +215,7 @@ class WtaCase(enum.Enum):
         "Push or commit the submodule's work (`git -C <checkout>/<path> push`), or deinitialize it yourself (`git -C <checkout> submodule deinit <path>`) once nothing in it is wanted. Then re-run.",
         ('remove', 'release', 'close-out', 'move'),
         ('git:submodules',),
+        True,
     )
     REPO_UNREADABLE = (
         'WTA-REPO-UNREADABLE',
@@ -205,18 +228,20 @@ class WtaCase(enum.Enum):
         'Find out what the directory is (`ls -la <checkout>`, `cat <checkout>/.git`). Repair it (see WTA-WT-ORPHANED), or move its files out yourself, then re-run.',
         ('remove', 'move', 'prune', 'adopt', 'sync', 'release', 'close-out', 'show'),
         ('REVIEW-be7kuo4r-1',),
+        False,
     )
     GIT_QUERY_FAILED = (
         'WTA-GIT-QUERY-FAILED',
         CaseClass.REFUSAL,
         Severity.DATA_LOSS,
         'a git query the engine relies on failed or warned',
-        'A git command used to answer a custody question exits non-zero, or exits 0 with a warning on stderr, for any reason other than an unreadable ref: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), an unreadable reflog. A ref or HEAD git cannot read is WTA-REF-UNREADABLE, never this case: the engine reads ref files itself, so it names the ref rather than the command that skipped it.',
+        'A git command whose answer the engine needs exits non-zero, or exits 0 with a warning on stderr, for any reason other than an unreadable ref: a corrupt index, a bad config value (`status.showUntrackedFiles bogus`), a missing object (`rev-list` fails), an unreadable reflog. A ref or HEAD git cannot read is WTA-REF-UNREADABLE, never this case: the engine reads ref files itself, so it names the ref rather than the command that skipped it.',
         'CannotSayRefuses',
         'Refuse. The command, its exit code and its stderr are named; its stdout is not used as an answer.',
         'Run the named git command yourself in <checkout>, fix what it reports (`git fsck`, `git config --unset <key>`, `rm <checkout>/.git/index && git reset` for a corrupt index after checking for staged work), then re-run.',
         ('add', 'remove', 'prune', 'adopt', 'sync', 'publish', 'release', 'close-out', 'show', 'trash'),
         ('design:worktree_engine',),
+        False,
     )
     GIT_TOO_OLD = (
         'WTA-GIT-TOO-OLD',
@@ -229,6 +254,7 @@ class WtaCase(enum.Enum):
         'Install a newer git (`git --version` must be at least the version named) and re-run.',
         ('add', 'remove', 'move', 'prune', 'adopt', 'sync', 'publish', 'release', 'close-out', 'show'),
         ('git:relative-gitdir',),
+        False,
     )
     WT_MOVED = (
         'WTA-WT-MOVED',
@@ -237,10 +263,11 @@ class WtaCase(enum.Enum):
         'a registered worktree is not where git recorded it',
         '`.git/worktrees/<name>/gitdir` names a directory that does not exist, and a directory elsewhere has a `.git` file pointing back at `<store>/.git/worktrees/<name>` (a home was moved with `mv`).',
         'NoSilentLoss',
-        "Refuse to remove the store or prune that registration; it is a live worktree that moved. The registration is never pruned on the engine's own initiative. close-out refuses a worktree moved INTO the home it closes (its registration names a directory elsewhere): it is judged, never deleted unjudged. `move-detect --repair` refuses when two or more directories point back at one registration (copies), naming them all: the engine does not pick one.",
+        "`move-detect --repair` refuses when two or more directories point back at one registration (copies), naming them all: the engine does not pick one, and a directory that points back but that git does not answer from as that worktree. `remove`/`release` of a checkout addressed at its new path refuse (the registration names another directory). The registration is never pruned on the engine's own initiative.",
         "From the worktree's new location run `git -C <new-path> worktree repair` (or `git -C <store> worktree repair <new-path>`), then re-run.",
         ('remove', 'move', 'prune', 'release', 'close-out'),
         ('MAN2-3', 'MAN3-2', 'git:moved-worktree-dir', 'design:step-2-review'),
+        False,
     )
     WT_MISSING = (
         'WTA-WT-MISSING',
@@ -249,10 +276,11 @@ class WtaCase(enum.Enum):
         "a registered worktree's directory is gone and the engine cannot tell moved from deleted",
         'The registration an operation targets (the worktree it removes or releases, a registration it would prune, or any registration of a store it would delete) has no directory at its recorded path, and no directory pointing back at it is known to the engine. git cannot tell a moved checkout from a deleted one, and neither can the engine; it does not guess.',
         'NoSilentLoss',
-        'Refuse to remove the store, and refuse to remove, release or prune that registration unless the operator names it gone (`--gone <recorded-path>`); even then its HEAD and HEAD reflog are judged like any other ref first. The worktree and its HEAD commit are named. A missing registration the operation does NOT target is never this case: it is left in place and named by WTA-PRUNE-SIBLING-KEPT.',
-        'Decide. If it moved, find and repair it (`wta move-detect --store <store> --search <dir> --repair`). If it is gone for good, re-run naming it gone (`wta prune --store <store> --gone <checkout>`); the engine still refuses if its HEAD holds the only name of a commit.',
+        'A destructive verb ANNOUNCES the registration as `missing` (MRC-49: it does not guess moved or deleted); confirming deletes only the registration. `prune` without `--gone` names each missing registration and forgets none. `list` and `move-detect` label it. A missing registration the operation does NOT target is left in place and named by WTA-PRUNE-SIBLING-KEPT.',
+        'Decide. If it moved, find and repair it (`wta move-detect --store <store> --search <dir> --repair`). If it is gone for good, forget it (`wta prune --store <store> --gone <checkout>`).',
         ('add', 'remove', 'prune', 'release', 'close-out', 'move'),
         ('MAN3-2', 'git:deleted-worktree-dir'),
+        False,
     )
     PRUNE_SIBLING_KEPT = (
         'WTA-PRUNE-SIBLING-KEPT',
@@ -265,6 +293,7 @@ class WtaCase(enum.Enum):
         'Nothing for this operation. For each listed registration, see WTA-WT-MOVED / WTA-WT-MISSING.',
         ('remove', 'release', 'prune'),
         ('MAN3-2', 'git:prune'),
+        False,
     )
     WT_ORPHANED = (
         'WTA-WT-ORPHANED',
@@ -277,6 +306,7 @@ class WtaCase(enum.Enum):
         'If the store moved, `git -C <store> worktree repair <checkout>`. If the registration was pruned, its HEAD commit may still be in the store: look with `git -C <store> fsck --lost-found`, keep it on a branch, then re-add the worktree with `git -C <store> worktree add`.',
         ('remove', 'move', 'prune', 'adopt', 'sync', 'release', 'close-out', 'show'),
         ('MAN3-2',),
+        False,
     )
     WT_UNACCOUNTED = (
         'WTA-WT-UNACCOUNTED',
@@ -289,6 +319,7 @@ class WtaCase(enum.Enum):
         'Look at it (`git -C <checkout> rev-parse --git-dir`). Move it out of the home if you want it kept, or bring its git dir inside (`rm <checkout>/.git && mv <git-dir> <checkout>/.git`, then `git -C <checkout> config --unset core.worktree`) so the engine judges it as a clone; delete it yourself only if nothing in it is wanted. Then re-run.',
         ('close-out',),
         ('design:step-2-review',),
+        True,
     )
     WT_LOCKED = (
         'WTA-WT-LOCKED',
@@ -301,6 +332,7 @@ class WtaCase(enum.Enum):
         'Read the reason; if it no longer applies, `git -C <store> worktree unlock <path>`, then re-run.',
         ('remove', 'move', 'prune', 'release', 'close-out', 'adopt'),
         ('git:locked',),
+        False,
     )
     WT_RELATIVE_GITDIR = (
         'WTA-WT-RELATIVE-GITDIR',
@@ -313,6 +345,7 @@ class WtaCase(enum.Enum):
         'Nothing. With a git older than 2.48 see WTA-GIT-TOO-OLD.',
         ('add', 'remove', 'move', 'prune', 'adopt', 'release', 'show'),
         ('git:relative-gitdir',),
+        False,
     )
     WT_BRANCH_CHECKED_OUT = (
         'WTA-WT-BRANCH-CHECKED-OUT',
@@ -325,6 +358,7 @@ class WtaCase(enum.Enum):
         "Use this home's own branch (the engine names it), or detach (`git -C <checkout> switch --detach <commit>`); if two homes share a home id, give one a new id. When close-out or release names it, the branch it would drop is checked out at <checkout>: remove or release that checkout first, or switch it to another branch.",
         ('add', 'sync', 'adopt', 'move', 'close-out', 'release'),
         ('git:branch-checked-out-twice',),
+        False,
     )
     WT_PER_WORKTREE_CONFIG = (
         'WTA-WT-PER-WORKTREE-CONFIG',
@@ -337,6 +371,7 @@ class WtaCase(enum.Enum):
         'Nothing, unless you want a named setting elsewhere: copy it with `git -C <other> config --worktree <key> <value>`.',
         ('remove', 'move', 'adopt', 'release'),
         ('git:per-worktree-config',),
+        False,
     )
     WT_SPARSE = (
         'WTA-WT-SPARSE',
@@ -349,6 +384,7 @@ class WtaCase(enum.Enum):
         'Nothing.',
         ('add', 'remove', 'move', 'adopt', 'sync', 'publish', 'show'),
         ('git:sparse-checkout',),
+        False,
     )
     STORE_HAS_DEPENDENTS = (
         'WTA-STORE-HAS-DEPENDENTS',
@@ -361,6 +397,7 @@ class WtaCase(enum.Enum):
         'Release each named dependent from its own home (`skill-manager repo release <repo> --home <home>`), or repair a moved one (WTA-WT-MOVED); then re-run.',
         ('remove', 'release', 'close-out', 'adopt'),
         ('MAN2-3', 'MAN3-2', 'DEF-MRC12-002', 'REVIEW-be7kuo4r-5'),
+        False,
     )
     STORE_BUSY = (
         'WTA-STORE-BUSY',
@@ -373,6 +410,7 @@ class WtaCase(enum.Enum):
         "Wait and re-run. If no git or wta process is running (`ps -ax | grep -E 'git|wta'`), the lock is stale: delete the named lock file yourself, then re-run.",
         ('add', 'remove', 'move', 'prune', 'adopt', 'sync', 'publish', 'release', 'close-out', 'trash', 'journal'),
         ('git:concurrent-writer',),
+        False,
     )
     REC_UNREADABLE = (
         'WTA-REC-UNREADABLE',
@@ -385,6 +423,7 @@ class WtaCase(enum.Enum):
         'Restore the record from its backup or the parent home, or re-create it (`skill-manager home repair --home <home> --fix`), then re-run.',
         ('add', 'remove', 'prune', 'adopt', 'sync', 'release', 'close-out', 'show', 'trash', 'journal'),
         ('MAN3-3', 'git:corrupt-record'),
+        False,
     )
     REC_BASELINE_UNPUBLISHED = (
         'WTA-REC-BASELINE-UNPUBLISHED',
@@ -397,6 +436,7 @@ class WtaCase(enum.Enum):
         'Push the authored commits so the baseline is published, or re-read the checkout (`skill-manager repo show <repo>`) and let the engine re-record from what a remote has; then re-run.',
         ('sync', 'publish', 'release'),
         ('MAN3-4', 'REVIEW-be7kuo4r-7', 'REVIEW-be7kuo4r-6'),
+        True,
     )
     REC_HOLDING_DISAGREES = (
         'WTA-REC-HOLDING-DISAGREES',
@@ -409,6 +449,7 @@ class WtaCase(enum.Enum):
         'Nothing required; `skill-manager repo show <repo>` shows the holding the engine read.',
         ('show', 'sync', 'release'),
         ('MAN-3',),
+        True,
     )
     OP_INTERRUPTED = (
         'WTA-OP-INTERRUPTED',
@@ -421,6 +462,7 @@ class WtaCase(enum.Enum):
         'Nothing; re-run the command you meant to run. If the journal itself is unreadable the engine refuses with WTA-REC-UNREADABLE.',
         ('add', 'remove', 'move', 'prune', 'adopt', 'sync', 'publish', 'release', 'close-out', 'journal'),
         ('MAN-12', 'git:interrupted-operation'),
+        True,
     )
     GIT_OP_IN_PROGRESS = (
         'WTA-GIT-OP-IN-PROGRESS',
@@ -433,6 +475,7 @@ class WtaCase(enum.Enum):
         'Finish it (`git -C <checkout> rebase --continue`, `merge --continue`, ...) or abort it yourself (`git -C <checkout> rebase --abort`, `merge --abort`, `bisect reset`), then re-run.',
         ('remove', 'move', 'sync', 'publish', 'release', 'close-out', 'adopt'),
         ('git:interrupted-operation',),
+        False,
     )
     OP_STEP_FAILED = (
         'WTA-OP-STEP-FAILED',
@@ -445,6 +488,7 @@ class WtaCase(enum.Enum):
         'Fix what the failed step names, then re-run the same command.',
         ('add', 'remove', 'move', 'prune', 'adopt', 'sync', 'publish', 'release', 'close-out', 'show', 'trash'),
         ('REVIEW-8iw2_xqs-3', 'REVIEW-be7kuo4r-3', 'REVIEW-be7kuo4r-6'),
+        True,
     )
     CHANGED_DURING_OP = (
         'WTA-CHANGED-DURING-OP',
@@ -457,6 +501,7 @@ class WtaCase(enum.Enum):
         'Let the other writer finish (or stop it), then re-run the same command: it is judged again from scratch and the new work is counted.',
         ('remove', 'release', 'prune', 'close-out', 'move'),
         ('design:step2b-review',),
+        True,
     )
     OP_PRECONDITION_FAILED = (
         'WTA-OP-PRECONDITION-FAILED',
@@ -469,6 +514,7 @@ class WtaCase(enum.Enum):
         'Fix the named path (make its parent writable, or name a --trash-root outside what is deleted and on the same filesystem), then re-run.',
         ('remove', 'release', 'prune', 'close-out', 'adopt'),
         ('design:step2c-review',),
+        True,
     )
     TRASH_CROSS_DEVICE = (
         'WTA-TRASH-CROSS-DEVICE',
@@ -481,6 +527,7 @@ class WtaCase(enum.Enum):
         'Re-run with `--trash-root <dir>` on the same filesystem as what is deleted (named in the detail).',
         ('remove', 'release', 'prune', 'close-out', 'adopt'),
         ('design:step2b-review',),
+        True,
     )
     TRASH_RESTORE_BLOCKED = (
         'WTA-TRASH-RESTORE-BLOCKED',
@@ -493,6 +540,7 @@ class WtaCase(enum.Enum):
         'Move aside what now occupies the named path (or restore the store first: `wta trash list --root <trash-root>`), then re-run `wta trash restore <op-id>`.',
         ('trash',),
         ('design:step2b-review',),
+        True,
     )
     TRASH_HOLDS_WORK = (
         'WTA-TRASH-HOLDS-WORK',
@@ -505,6 +553,7 @@ class WtaCase(enum.Enum):
         'See what it holds (`wta trash list --root <trash-root>`), restore it (`wta trash restore <op-id> --root <trash-root>`) and push or copy the work out, then re-run; or delete it anyway: `wta prune --trash --root <trash-root> --force`.',
         ('trash', 'prune'),
         ('design:step2c-review',),
+        True,
     )
     CACHE_NOT_JUDGED = (
         'WTA-CACHE-NOT-JUDGED',
@@ -517,6 +566,7 @@ class WtaCase(enum.Enum):
         'Nothing for a status check. Before deleting the home, run `wta close-out --home <home> --check` (no --fast) to judge the cache too.',
         ('close-out',),
         ('design:step2c-review',),
+        True,
     )
     SYNC_NEEDS_MERGE = (
         'WTA-SYNC-NEEDS-MERGE',
@@ -529,6 +579,7 @@ class WtaCase(enum.Enum):
         'Re-run with `--merge` (addressing the checkout by the name the engine prints), or push your commits first.',
         ('sync',),
         ('MAN2-14',),
+        False,
     )
     SYNC_PIN_DISCARDS_COMMITS = (
         'WTA-SYNC-PIN-DISCARDS-COMMITS',
@@ -541,6 +592,7 @@ class WtaCase(enum.Enum):
         'Push the commits (or put them on a branch: `git -C <checkout> branch keep/<name> HEAD`) and re-run; or pin to a commit that contains them.',
         ('sync',),
         ('MAN3-4',),
+        False,
     )
     SYNC_MANIFEST_REFUSED = (
         'WTA-SYNC-MANIFEST-REFUSED',
@@ -553,6 +605,7 @@ class WtaCase(enum.Enum):
         'Fix the manifest upstream (or pin an earlier commit), then sync again.',
         ('sync',),
         ('REVIEW-be7kuo4r-8',),
+        False,
     )
     PUBLISH_PATHS_NOT_STAGED = (
         'WTA-PUBLISH-PATHS-NOT-STAGED',
@@ -565,6 +618,7 @@ class WtaCase(enum.Enum):
         'Report it with the named paths; meanwhile commit those paths yourself (`git -C <checkout> add -- <path>` then `git commit`) and publish again.',
         ('publish',),
         ('MAN2-5',),
+        False,
     )
     PUBLISH_STRAY_PATHS = (
         'WTA-PUBLISH-STRAY-PATHS',
@@ -577,6 +631,7 @@ class WtaCase(enum.Enum):
         'Decide per path: commit it with a later publish, move it, or delete it.',
         ('publish',),
         ('MAN-10',),
+        False,
     )
     PUBLISH_PUSH_REJECTED = (
         'WTA-PUBLISH-PUSH-REJECTED',
@@ -589,6 +644,7 @@ class WtaCase(enum.Enum):
         'Fetch and merge the remote (`skill-manager sync <repo> --merge`), then publish again; for auth, fix credentials and re-run.',
         ('publish',),
         ('REVIEW-be7kuo4r-7',),
+        False,
     )
     OPERATOR_CHECKOUT = (
         'WTA-OPERATOR-CHECKOUT',
@@ -601,6 +657,7 @@ class WtaCase(enum.Enum):
         'Publish or merge from a ticket worktree, or name the project checkout explicitly if you mean it (the engine prints the flag).',
         ('sync', 'publish', 'close-out'),
         ('REVIEW-be7kuo4r-4', 'MAN-10'),
+        False,
     )
     LINK_READ_ONLY = (
         'WTA-LINK-READ-ONLY',
@@ -613,6 +670,7 @@ class WtaCase(enum.Enum):
         "Give this home its own worktree: `skill-manager repo release <repo> --home <home>` then `SKILL_MANAGER_HOME=<home> skill-manager install <coordinate>` (or the engine's add, once it ships).",
         ('sync', 'publish', 'add'),
         ('MAN-5',),
+        False,
     )
     PARENT_GONE = (
         'WTA-PARENT-GONE',
@@ -625,6 +683,7 @@ class WtaCase(enum.Enum):
         "Decide: restore the parent at its recorded path, or give this home its own checkout from the remote (see WTA-LINK-READ-ONLY's remedy).",
         ('show', 'sync', 'release', 'close-out'),
         ('MAN2-7', 'MAN3-9', 'MAN3-10'),
+        False,
     )
     HOME_OPERATOR_FILE = (
         'WTA-HOME-OPERATOR-FILE',
@@ -637,6 +696,7 @@ class WtaCase(enum.Enum):
         'Move each named file out of the home, or delete it yourself, then re-run close-out.',
         ('close-out',),
         ('MAN3-5',),
+        True,
     )
     HOME_TREE_EDITED = (
         'WTA-HOME-TREE-EDITED',
@@ -649,6 +709,7 @@ class WtaCase(enum.Enum):
         'Copy what you want to keep out of the tree, then rebuild it (`SKILL_MANAGER_HOME=<home> skill-manager build --force <target>`) or delete the edit; then re-run close-out.',
         ('close-out',),
         ('MAN2-4',),
+        True,
     )
     NAME_AMBIGUOUS = (
         'WTA-NAME-AMBIGUOUS',
@@ -661,6 +722,7 @@ class WtaCase(enum.Enum):
         'Re-run with one of the listed names.',
         ('remove', 'sync', 'publish', 'release', 'show'),
         ('MAN2-6', 'MAN3-12'),
+        False,
     )
     PATH_ESCAPES_CHECKOUT = (
         'WTA-PATH-ESCAPES-CHECKOUT',
@@ -673,6 +735,7 @@ class WtaCase(enum.Enum):
         'Replace the link with the content it should hold inside the checkout, or remove the link yourself; then re-run.',
         ('remove', 'sync', 'publish', 'show', 'adopt'),
         ('REVIEW-ua6s9qh9-4',),
+        False,
     )
     PATH_SIBLING_PREFIX = (
         'WTA-PATH-SIBLING-PREFIX',
@@ -685,6 +748,7 @@ class WtaCase(enum.Enum):
         'Nothing.',
         ('add', 'remove', 'move', 'adopt', 'close-out', 'show'),
         ('MAN-6',),
+        False,
     )
     CHECKOUT_PATH_OCCUPIED = (
         'WTA-CHECKOUT-PATH-OCCUPIED',
@@ -697,6 +761,7 @@ class WtaCase(enum.Enum):
         'Look at the kept copy; merge what you need, then delete it.',
         ('add', 'sync', 'move', 'adopt'),
         ('REVIEW-hkhc5v67-5',),
+        False,
     )
     ADOPT_FULL_CLONE = (
         'WTA-ADOPT-FULL-CLONE',
@@ -709,6 +774,7 @@ class WtaCase(enum.Enum):
         'Nothing; the report lists the refs carried.',
         ('adopt',),
         ('MAN2-2', 'design:worktree_engine'),
+        True,
     )
     ADOPT_COPIED_UNIT = (
         'WTA-ADOPT-COPIED-UNIT',
@@ -721,6 +787,7 @@ class WtaCase(enum.Enum):
         'Nothing; review `git -C <checkout> status` for the differences carried.',
         ('adopt',),
         ('design:worktree_engine',),
+        True,
     )
     ADOPT_NO_PROVENANCE = (
         'WTA-ADOPT-NO-PROVENANCE',
@@ -733,6 +800,7 @@ class WtaCase(enum.Enum):
         'Name the source and commit explicitly (the engine prints the flags), or install the unit fresh and copy your changes over.',
         ('adopt',),
         ('design:worktree_engine',),
+        True,
     )
     ADOPT_COMMIT_UNKNOWN = (
         'WTA-ADOPT-COMMIT-UNKNOWN',
@@ -745,6 +813,7 @@ class WtaCase(enum.Enum):
         'Name a commit the remote has that the copy derives from, or push the missing commit from wherever it exists, then re-run.',
         ('adopt',),
         ('design:worktree_engine',),
+        True,
     )
     ADOPT_REMOTE_MISMATCH = (
         'WTA-ADOPT-REMOTE-MISMATCH',
@@ -757,6 +826,7 @@ class WtaCase(enum.Enum):
         "Adopt into the store for the clone's own URL (`wta adopt <checkout> --store-root <dir> --home-id <id>` derives it), or, if the clone really is of this store's repository, point its origin there (`git -C <checkout> remote set-url origin <url>`). Then re-run.",
         ('adopt',),
         ('design:worktree_engine',),
+        True,
     )
     ADOPT_CANNOT_CARRY = (
         'WTA-ADOPT-CANNOT-CARRY',
@@ -769,6 +839,7 @@ class WtaCase(enum.Enum):
         'Resolve the named state by hand (`git -C <checkout> submodule deinit` after pushing submodule work, `git -C <checkout> fetch --unshallow`, `git -C <checkout> repack -a -d` then delete `objects/info/alternates`), or keep this directory as an independent clone. Then re-run.',
         ('adopt',),
         ('design:worktree_engine',),
+        True,
     )
     NOT_INSTALLED = (
         'WTA-NOT-INSTALLED',
@@ -781,6 +852,7 @@ class WtaCase(enum.Enum):
         'Check the name against `wta list --store <store>`; if the checkout was moved, `wta move-detect --store <store> --search <dir>`. Then re-run with a name the engine lists.',
         ('add', 'remove', 'move', 'prune', 'sync', 'publish', 'release', 'close-out', 'show', 'adopt', 'trash', 'journal'),
         ('design:worktree_engine',),
+        False,
     )
     USAGE_INVALID = (
         'WTA-USAGE-INVALID',
@@ -793,6 +865,59 @@ class WtaCase(enum.Enum):
         'Run `wta <verb> --help` and correct the argument named. Then re-run.',
         ('add', 'remove', 'move', 'prune', 'adopt', 'sync', 'publish', 'release', 'close-out', 'show', 'trash', 'journal'),
         ('design:worktree_engine',),
+        False,
+    )
+    PLAN_CHANGED = (
+        'WTA-PLAN-CHANGED',
+        CaseClass.REFUSAL,
+        Severity.DATA_LOSS,
+        'the deletion set is not the one announced with this plan digest',
+        '`--yes --plan <digest>` where the deletion set recomputed under the store locks differs from the announced one in any way: a new worktree, a branch whose tip moved, another home joining a store, a digest that was never announced.',
+        'DeletedWasAnnounced',
+        "Delete nothing. The result carries the NEW announcement: the deletion set, the warning, git's status lines and the new plan digest.",
+        'Read the new announcement in this result. If you still want exactly that deleted, re-run with `--yes --plan <the new plan>`.',
+        ('remove', 'release', 'close-out'),
+        ('design:announce-then-delete',),
+        False,
+    )
+    PLAN_REQUIRED = (
+        'WTA-PLAN-REQUIRED',
+        CaseClass.REFUSAL,
+        Severity.DATA_LOSS,
+        '--yes without --plan <digest>',
+        'A destructive verb (remove, release, close-out) run with `--yes` and no `--plan`: the agent has not confirmed a set it read.',
+        'DeletedWasAnnounced',
+        'Delete nothing and announce nothing. Nothing ever prompts: the digest of an announcement is the only confirmation.',
+        'Run the same command without `--yes`, read what it would delete, then re-run with `--yes --plan <digest>`.',
+        ('remove', 'release', 'close-out'),
+        ('design:announce-then-delete',),
+        False,
+    )
+    BRANCH_KEPT = (
+        'WTA-BRANCH-KEPT',
+        CaseClass.WARNING,
+        Severity.DATA_LOSS,
+        'an announced branch was kept: it moved, or another worktree has it checked out',
+        'During an act, immediately before a branch step: a worktree the act is not deleting has the branch checked out, or `git update-ref -d <ref> <announced sha>` fails because the branch no longer points at the announced commit. A store whose branches moved after the announcement is kept for the same reason.',
+        'DeletedWasAnnounced',
+        "The branch (and its store) are left as they are; every other announced item is deleted. The result's `kept` names each one and why.",
+        'Nothing was lost. Inspect the branch (`git -C <store> log <ref>`); to delete it now, announce again and confirm the new plan.',
+        ('remove', 'release', 'close-out'),
+        ('design:announce-then-delete',),
+        False,
+    )
+    STEP_FAILED = (
+        'WTA-STEP-FAILED',
+        CaseClass.ERROR,
+        Severity.UNTRUE_RECORD,
+        'a git or filesystem step failed',
+        "A step the engine runs fails: `git worktree add`, a fetch, a store's creation, or an act step (disk full, a permission error, a directory that cannot be removed). An engine fault is reported the same way.",
+        'ReRunCompletes',
+        'Stop at that step. An act has deleted only announced items before it; the rest are untouched. An add leaves any store it created in place (never removed).',
+        'Fix what the detail names (space, permissions), then re-run: for a destructive verb, announce again (it names what is left) and confirm the new plan.',
+        ('add', 'remove', 'release', 'close-out', 'prune', 'move'),
+        ('design:announce-then-delete',),
+        False,
     )
 
     def __init__(
@@ -807,6 +932,7 @@ class WtaCase(enum.Enum):
         remedy: str,
         operations: tuple[str, ...],
         seeded_by: tuple[str, ...],
+        retired: bool,
     ) -> None:
         self.id = case_id
         self.case_class = case_class
@@ -818,6 +944,8 @@ class WtaCase(enum.Enum):
         self.remedy = remedy
         self.operations = operations
         self.seeded_by = seeded_by
+        #: MRC-49: the engine no longer meets this case; it stays for the clients
+        self.retired = retired
 
     @property
     def exit_code(self) -> int:

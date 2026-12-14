@@ -316,10 +316,3 @@ def test_triggers_are_tied_to_what_the_operation_acts_on(sb: Sandbox) -> None:
     assert {"WTA-WORK-STASH", "WTA-WORK-UNTRACKED-FILE"} <= on_skill
     assert c.is_dir()
 
-
-def test_the_race_wrapper_compiles_and_wraps_the_store_lock() -> None:
-    """MRC-42: wta-race runs RACE with `python -c`; a syntax error there made every race op an
-    uncataloged exit 1 (caught by the 20x40 run as an unmapped refusal)."""
-    from .adapters.wta_engine import RACE
-    compile(RACE, "<race>", "exec")
-    assert "ops.store_lock = racy" in RACE

@@ -200,6 +200,81 @@ def test_the_client_section_names_the_six_client_cases_with_exit_21(catalog):
     assert "## Client cases" in doc and all(f"### {cid}" in doc for cid in CLIENT_IDS)
 
 
-def test_mrc45_cases_are_in_the_catalog():
+def test_mrc45_cases_are_kept_retired_in_the_catalog():
+    """MRC-49 retired them; a retired case is never deleted (the Java enum keeps its constant)."""
     for cid in ("WTA-CHANGED-DURING-OP", "WTA-TRASH-CROSS-DEVICE", "WTA-TRASH-RESTORE-BLOCKED"):
         assert WtaCase.by_id(cid).case_class is CaseClass.REFUSAL
+        assert WtaCase.by_id(cid).retired
+
+
+def test_client_cases_carry_a_remedy_per_client() -> None:
+    """R2C-C6 (moved from the retired test_regression_step2c.py): skt reads SKT_WTA, Java
+    SKILL_MANAGER_WTA; each client's remedy names its own."""
+    from wta.cases import ClientCase
+    for c in ClientCase:
+        assert set(c.remedies) == {"java", "skt"}, c
+        assert c.remedy == c.remedies["skt"] and c.remedy_for("java") == c.remedies["java"]
+        assert "SKILL_MANAGER_WTA" not in c.remedies["skt"], c
+        assert "SKT_WTA" not in c.remedies["java"], c
+    assert "SKT_WTA" in ClientCase.UNAVAILABLE.remedies["skt"]
+    assert "SKILL_MANAGER_WTA" in ClientCase.UNAVAILABLE.remedies["java"]
+    java = gen_catalog.JAVA_OUT.read_text(encoding="utf-8")
+    assert "remedyFor" in java and "remedySkt" in java
+
+
+# ---------------------------------------------------------------------- MRC-49: retired cases and outcomes
+
+RETIRED_BY_MRC49 = {
+    "WTA-WORK-UNCOMMITTED", "WTA-WORK-STASH", "WTA-WT-UNACCOUNTED", "WTA-OP-INTERRUPTED",
+    "WTA-OP-STEP-FAILED", "WTA-CHANGED-DURING-OP", "WTA-TRASH-HOLDS-WORK", "WTA-CACHE-NOT-JUDGED",
+    "WTA-HOME-OPERATOR-FILE", "WTA-ADOPT-FULL-CLONE",
+}
+
+
+def test_retired_cases_stay_in_every_generated_file(catalog):
+    retired = {c.id for c in catalog.retired}
+    assert RETIRED_BY_MRC49 <= retired, RETIRED_BY_MRC49 - retired
+    assert not retired & {c.id for c in catalog.live}
+    java = gen_catalog.JAVA_OUT.read_text(encoding="utf-8")
+    doc = gen_catalog.DOC_OUT.read_text(encoding="utf-8")
+    assert "## Retired cases" in doc
+    for c in catalog.retired:
+        assert WtaCase.by_id(c.id).retired
+        assert f'"{c.id}"' in java
+        assert f"### {c.id}" in doc
+    assert "boolean retired()" in java or "public boolean retired()" in java
+    assert not WtaCase.by_id("WTA-PLAN-CHANGED").retired
+
+
+def test_the_new_cases_and_the_announced_outcome(catalog):
+    from wta.cases import OUTCOMES
+    assert list(OUTCOMES) == ["ok", "announced", "refused", "error"]
+    assert {k: v[0] for k, v in OUTCOMES.items()} == {"ok": 0, "announced": 0, "refused": 20, "error": 21}
+    assert list(catalog.outcomes) == list(OUTCOMES)
+    for cid, cls in (("WTA-PLAN-CHANGED", CaseClass.REFUSAL), ("WTA-PLAN-REQUIRED", CaseClass.REFUSAL),
+                     ("WTA-BRANCH-KEPT", CaseClass.WARNING), ("WTA-STEP-FAILED", CaseClass.ERROR)):
+        assert WtaCase.by_id(cid).case_class is cls
+    java = gen_catalog.JAVA_OUT.read_text(encoding="utf-8")
+    assert "enum Outcome" in java and "ANNOUNCED" in java
+    assert "| `announced` | 0 |" in gen_catalog.DOC_OUT.read_text(encoding="utf-8") or "`announced`" in \
+        gen_catalog.DOC_OUT.read_text(encoding="utf-8")
+
+
+def test_lint_refuses_a_bad_retired_field_and_a_wrong_outcome_table(tmp_path):
+    raw = yaml.safe_load(gen_catalog.CATALOG.read_text(encoding="utf-8"))
+    raw["cases"][0]["retired"] = "yes"
+    raw["outcomes"] = {k: v for k, v in raw["outcomes"].items() if k != "announced"}
+    with pytest.raises(gen_catalog.CatalogError) as e:
+        gen_catalog.load(_write(tmp_path, raw))
+    assert "retired" in str(e.value) and "outcomes" in str(e.value), str(e.value)
+
+
+def test_the_engine_lint_finds_a_retired_case_named_in_engine_code(tmp_path, catalog):
+    src = tmp_path / "wta"
+    src.mkdir()
+    (src / "ok.py").write_text("from .cases import WtaCase\nx = WtaCase.PLAN_CHANGED\n")
+    assert gen_catalog.engine_uses_retired(catalog, src) == []
+    (src / "bad.py").write_text("x = WtaCase.WORK_STASH\ny = 'WTA-TRASH-HOLDS-WORK'\n")
+    found = gen_catalog.engine_uses_retired(catalog, src)
+    assert len(found) == 2 and "WTA-WORK-STASH" in found[0], found
+    assert gen_catalog.engine_uses_retired(catalog) == []  # the real engine names none
