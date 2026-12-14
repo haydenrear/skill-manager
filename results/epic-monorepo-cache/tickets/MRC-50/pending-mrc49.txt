@@ -1,0 +1,6 @@
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:388: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:398: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:406: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:418: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:430: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+43 passed, 5 skipped in 7.34s

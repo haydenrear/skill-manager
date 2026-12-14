@@ -1,0 +1,28 @@
+........................................................................ [  8%]
+........................................................................ [ 16%]
+................s........................ss............................. [ 24%]
+........................................................................ [ 32%]
+........................................................................ [ 40%]
+........................................................................ [ 48%]
+........................................................................ [ 56%]
+........................................................................ [ 64%]
+........................................................................ [ 72%]
+........................................................................ [ 80%]
+..............................ssss...................................... [ 88%]
+.....sssss.............................................................. [ 96%]
+.............................                                            [100%]
+=========================== short test summary info ============================
+SKIPPED [1] skills/skt/tests/test_check.py:804: fixture does not materialize a store checkout
+SKIPPED [1] skills/skt/tests/test_cli.py:61: got empty parameter set for (command)
+SKIPPED [1] skills/skt/tests/test_cli.py:69: got empty parameter set for (command)
+SKIPPED [1] skills/skt/tests/test_wta.py:595: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta.py:607: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta.py:628: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta.py:678: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:388: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:398: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:406: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:418: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+SKIPPED [1] skills/skt/tests/test_wta_meaning.py:430: pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet
+881 passed, 12 skipped in 443.62s (0:07:23)
+exit=0
