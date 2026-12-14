@@ -1,0 +1,30 @@
+    def announce(argv: list[str]) -> dict:
+        doc = run(argv)
+>       assert doc["outcome"] == "announced" and doc["exit_code"] == 0, doc
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: {'wta': 1, 'verb': 'release', 'outcome': 'ok', 'exit_code': 0, 'cases': [], 'result': {'store': '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-288/test_the_step_hook_kill_is_a_r0/stores/repo.git', 'home_id': 'h1', 'removed_checkout': '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-288/test_the_step_hook_kill_is_a_r0/homes/h1/repos/repo', 'deleted_refs': ['refs/heads/home/h1/main'], 'store_removed': True, 'trash': {'op_id': '20261214T132054Z-release-27030-2fffd9', 'root': '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-288/test_the_step_hook_kill_is_a_r0/stores/trash', 'items': 3}}}
+
+tests/gitworld.py:133: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_guarantees.py::test_announce_deletes_nothing_and_names_the_set_the_warning_and_the_key
+FAILED tests/test_guarantees.py::test_guarantee_g1_a_bare_yes_is_refused_plan_required
+FAILED tests/test_guarantees.py::test_guarantee_g1_a_commit_between_announce_and_act_is_plan_changed_and_deletes_nothing
+FAILED tests/test_guarantees.py::test_guarantee_g1_a_digest_that_was_never_announced_deletes_nothing
+FAILED tests/test_guarantees.py::test_guarantee_g1_a_branch_that_moves_between_steps_is_kept[store-kept]
+FAILED tests/test_guarantees.py::test_guarantee_g1_a_branch_that_moves_between_steps_is_kept[store-planned]
+FAILED tests/test_guarantees.py::test_guarantee_g2_another_homes_worktree_and_branches_are_never_in_a_plan
+FAILED tests/test_guarantees.py::test_guarantee_g2_a_branch_another_home_has_checked_out_is_announced_kept
+FAILED tests/test_guarantees.py::test_guarantee_g2_another_home_switching_onto_the_branch_mid_act_keeps_it
+FAILED tests/test_guarantees.py::test_guarantee_g3_a_store_is_planned_only_when_no_other_home_holds_anything[nothing]
+FAILED tests/test_guarantees.py::test_guarantee_g3_a_store_is_planned_only_when_no_other_home_holds_anything[worktree]
+FAILED tests/test_guarantees.py::test_guarantee_g3_a_store_is_planned_only_when_no_other_home_holds_anything[branch-only]
+FAILED tests/test_guarantees.py::test_guarantee_g3_an_add_between_announce_and_act_is_plan_changed
+FAILED tests/test_guarantees.py::test_guarantee_g3_wta_add_takes_the_store_lock
+FAILED tests/test_guarantees.py::test_guarantee_g4_a_second_run_never_acts_while_one_holds_the_store
+FAILED tests/test_guarantees.py::test_guarantee_g4_an_act_refuses_while_another_process_holds_the_lock
+FAILED tests/test_guarantees.py::test_guarantee_g5_a_kill_at_every_step_re_announces_and_completes[release-last]
+FAILED tests/test_guarantees.py::test_guarantee_g5_a_kill_at_every_step_re_announces_and_completes[remove]
+FAILED tests/test_guarantees.py::test_guarantee_g5_a_kill_at_every_step_re_announces_and_completes[close-out-home]
+FAILED tests/test_guarantees.py::test_guarantee_g5_a_kill_at_every_step_re_announces_and_completes[close-out-worktree]
+FAILED tests/test_guarantees.py::test_the_step_hook_kill_is_a_real_sigkill - ...
+21 failed, 3 passed in 46.76s

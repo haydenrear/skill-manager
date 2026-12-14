@@ -1,0 +1,7 @@
+# harness sensitivity: the announce harness (2 seeds x 6 examples, 12 steps) against the engine with BranchCAS and the store step's ref re-check removed (scratchpad mutrun.py nocas: update-ref -d without the old value; _store_changed -> []). Run before the generator tuning in 203a15f6.
+nocas violations: 1
+   ['G1 deleted refs/heads/home/h2/main at db6d8b5d9892 in <scratch>/s2-e1/stores/b.git, not announced at that tip [close-out-home h2]']
+{
+
+# the same run on the intact engine (after tuning)
+none violations: 0

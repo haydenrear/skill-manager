@@ -1,15 +1,18 @@
-"""Outcomes: every verb ends in one JSON document carrying success or catalog cases.
+"""Outcomes: every verb ends in one JSON document carrying success, an announcement, or catalog cases.
 
 A *finding* is one catalog case met by an operation, with what it is about (``subject``),
 the evidence (``detail``) and the remedy, its placeholders filled in. An operation that
 meets a refusal or an error stops by raising :class:`Stop`; the CLI renders the outcome.
 
-    {"wta": 1, "verb": "remove", "outcome": "ok" | "refused" | "error", "exit_code": 0 | 20 | 21,
+    {"wta": 1, "verb": "remove", "outcome": "ok" | "announced" | "refused" | "error",
+     "exit_code": 0 | 20 | 21,
      "cases": [{"id", "class", "severity", "title", "subject", "detail", "remedy"}, ...],
      "result": {...verb-specific...}}
 
 The exit code is the class's (wta/catalog/cases.yaml ``classes:``): 20 when any case is a
-refusal, else 21 when any is an error, else 0 (warnings and adoptions complete).
+refusal, else 21 when any is an error, else 0. ``announced`` (MRC-49) is a destructive verb run
+without ``--yes``: it deleted nothing, exits 0, and its result names what ``--yes --plan
+<digest>`` would delete (catalog ``outcomes:``).
 """
 
 from __future__ import annotations
@@ -28,6 +31,11 @@ class Finding:
     subject: str = ""
     detail: str = ""
     fill: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # MRC-49: a retired case stays in the catalog for the clients, but the engine never meets it.
+        if self.case.retired:
+            raise RuntimeError(f"the engine tried to emit the retired case {self.case.id}")
 
     def remedy(self) -> str:
         text = self.case.remedy
@@ -49,14 +57,12 @@ class Finding:
 
 
 class Stop(Exception):
-    """Raised to end an operation with one or more refusal/error findings (nothing changed,
-    or the recorded rollback ran)."""
+    """Raised to end an operation with one or more refusal/error findings."""
 
-    def __init__(self, findings: list[Finding] | Finding, *, rolled_back: bool = False) -> None:
+    def __init__(self, findings: list[Finding] | Finding, result: dict[str, Any] | None = None) -> None:
         self.findings = findings if isinstance(findings, list) else [findings]
-        #: MRC-47: the state is what it was before the step that raised this (nothing acted, or
-        #: the step's rollback ran). Only such a Stop lets ops.journal() drop its journal.
-        self.rolled_back = rolled_back
+        #: what the outcome's ``result`` carries (WTA-PLAN-CHANGED: the new announcement)
+        self.result = result
         super().__init__("; ".join(f"{f.case.id} {f.subject}" for f in self.findings))
 
 
@@ -69,6 +75,8 @@ class Report:
     verb: str
     findings: list[Finding] = field(default_factory=list)
     result: dict[str, Any] = field(default_factory=dict)
+    #: MRC-49: a destructive verb without --yes: it named its deletion set and deleted nothing
+    announced: bool = False
 
     def add(self, case: WtaCase, subject: str = "", detail: str = "", **fill: str) -> None:
         self.findings.append(Finding(case, subject, detail, dict(fill)))
@@ -80,7 +88,7 @@ class Report:
             return "refused"
         if CaseClass.ERROR in classes:
             return "error"
-        return "ok"
+        return "announced" if self.announced else "ok"
 
     @property
     def exit_code(self) -> int:

@@ -1,0 +1,21 @@
+== Closing out /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49 ==
+  worktree:  /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49
+  home:      /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49/.skill-manager
+  into:      /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+  probing:   for a skill-manager that answers `home close-out` (one CLI start per candidate)
+  integrity: intact (measured now)
+  cli:       /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49/.skill-manager/bin/cli/skill-manager
+
+== Gate: does this worktree still hold work? ==
+  running:   /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49/.skill-manager/bin/cli/skill-manager home close-out --home /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49/.skill-manager --into /Users/hayde/IdeaProjects/skill-manager/.skill-manager --json
+  updated        plugin:tla-spec-dev - the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to the source copy
+
+  BLOCKED  plugin:tla-spec-dev (updated)
+      run: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49/.skill-manager/bin/cli/skill-manager home sync --from /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49/.skill-manager --to /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+
+refusing to remove /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-49
+  `home close-out` exited 1: this worktree holds work that removing it would destroy.
+  Each blocker above names the command that clears it. Run them, then re-run this script.
+
+  Clear the blockers above, or discard them deliberately:
+    /Users/hayde/.skill-manager/plugins/tla-spec-dev/skills/git-issue-workflow/scripts/close-change.sh mrc-49-announce-then-delete --force

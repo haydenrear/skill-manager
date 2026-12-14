@@ -1,0 +1,2 @@
+jbang RunTests.java on this branch: ALL PASSED, exit 0.
+2223 [PASS] lines; the one [FAIL] line is RealHomeGuardTest/inner, labelled "this inner FAIL is the expected result" (its outer case passes).
