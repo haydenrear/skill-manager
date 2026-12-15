@@ -411,6 +411,17 @@ public enum WtaCase {
             "Nothing at <checkout> was deleted. Look at what is there now (`git -C <checkout> rev-parse --git-common-dir`); it belongs to whoever made it.",
             List.of("remove", "release", "close-out"),
             false),
+    HOME_NESTED(
+            "WTA-HOME-NESTED",
+            CaseClass.REFUSAL,
+            Severity.DATA_LOSS,
+            "OtherHomesUntouched",
+            "a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read",
+            "A destructive verb would remove a directory (a home, a worktree, a repository, a leftover `.<name>.wta-deleting-*`), and the walk of that directory -- which descends into checkouts and follows no symlink -- finds another home (a skill-manager home layout, `installed/` and `skills/`, or a home a wta record of a store it reaches names, other than the home being closed out; a ticket worktree's own `<worktree>/.skill-manager` is that worktree's home, not another), the `.git` file of a worktree registered in any store that this plan does not delete (another home's worktree, by the `home_id` its record names, or a worktree moved there), or a directory it cannot list (MRC-53, step-2f owner Q1).",
+            "Refuse; nothing is deleted and nothing is kept on a guess. Each finding names one directory and says which of the three it is. An act walks each directory again under the store locks right before removing it and stops with WTA-STEP-FAILED (that directory not removed) on anything new.",
+            "Nothing was deleted. The detail says which it is. Another home: close it out first (`wta close-out --home <home>`). A worktree not in this plan: close it out first (`wta close-out --worktree <checkout>`), or, if it is this home's, announce again naming its home id (`--home-id`). A directory that cannot be read: make it readable (`chmod u+rwx <repo>`) and look at what it holds. Then announce again.",
+            List.of("remove", "release", "close-out"),
+            false),
     STEP_FAILED(
             "WTA-STEP-FAILED",
             CaseClass.ERROR,

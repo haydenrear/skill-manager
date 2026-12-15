@@ -67,7 +67,7 @@ What the act guarantees (each is a test in `tests/test_guarantees.py` and a prop
 | | guarantee | mechanism |
 | --- | --- | --- |
 | G1 | nothing is deleted that was not announced, branch tips included | plan digest; each branch deleted with `update-ref -d <ref> <announced sha>` (a moved branch is kept, `WTA-BRANCH-KEPT`); a store deleted only while its refs are exactly the announced ones |
-| G2 | another home is never touched | plans are computed for the target home only; a branch checked out elsewhere is announced as kept, and re-checked just before its delete |
+| G2 | another home is never touched | plans are computed for the target home only (a record is the home its `home_id` names); a branch checked out elsewhere is announced as kept, and re-checked just before its delete; a directory holding another home is refused (below) |
 | G3 | a store is deleted only when no other home holds anything in it | the store step re-checks registrations, namespaces and records under the lock; `add` takes the same lock |
 | G4 | two runs on one store do not interleave | the store lock (`<store>/wta.lock`, `WTA-STORE-BUSY`), held from recompute to the last step |
 | G5 | a killed act is finished by running again | each step's effect re-discovers as an empty plan item: announce again and confirm |
@@ -79,6 +79,18 @@ What the act guarantees (each is a test in `tests/test_guarantees.py` and a prop
   store-wide `git worktree prune`; registrations it does not target are left and named
   (`WTA-PRUNE-SIBLING-KEPT`). `prune --gone P` forgets a registration the operator says is
   gone; it never deletes a branch.
+- **A directory holding another home is refused, never kept** (MRC-53, owner Q1 at step 2f).
+  Every directory a verb would remove is walked whole -- into checkouts, following no
+  symlink. If it holds another home (a skill-manager home layout, `installed/` and `skills/`,
+  or a home a wta record names), the `.git` file of a worktree this plan does not delete
+  (another home's, by the `home_id` its record names, or one moved there), or a directory
+  that cannot be listed, the answer is `WTA-HOME-NESTED`, one case per thing found, and
+  nothing is deleted: close the named home or worktree out first, or make the directory
+  readable, then announce again. A worktree's own `<worktree>/.skill-manager` is that
+  worktree's home, not another. Each act step walks its directory again under the locks
+  right before removing it and stops (`WTA-STEP-FAILED`, that directory kept) on anything new.
+- **Strict argv.** No option abbreviations (`--ye` is `WTA-USAGE-INVALID`, never `--yes`);
+  `wta [<verb>] --help` answers one JSON document whose `result.help` is the text.
 - **`close-out --worktree P`** is a ticket worktree's close-out (skt): the worktree, its
   branch when that branch is not in another home's namespace and nothing else has it out, and
   the owning home's record.

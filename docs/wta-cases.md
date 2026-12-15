@@ -54,7 +54,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `ReRunCompletes` | G5 (MRC-49): every act step is idempotent, so an act that stopped part way is finished by announcing again and confirming. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (37 cases; 0 retired, listed after them)
+## Index (38 cases; 0 retired, listed after them)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -94,6 +94,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-PLAN-REQUIRED`](#wta-plan-required) | refusal | data-loss | --yes without --plan <digest> |
 | [`WTA-BRANCH-KEPT`](#wta-branch-kept) | warning | data-loss | an announced branch was kept: it moved, or another worktree has it checked out |
 | [`WTA-WT-KEPT`](#wta-wt-kept) | warning | data-loss | an announced worktree's directory was kept: it is no longer that worktree |
+| [`WTA-HOME-NESTED`](#wta-home-nested) | refusal | data-loss | a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read |
 | [`WTA-STEP-FAILED`](#wta-step-failed) | error | untrue-record | a git or filesystem step failed |
 
 ## Cases
@@ -455,6 +456,16 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Trigger:** During an act, at a worktree step (MRC-51, step-2e R2E-E1): the directory at the registration's path is not that worktree any more -- its `.git` does not point into this store's `worktrees/<id>`, or that admin directory does not point back at it (another home's worktree added at a freed path, a copy, a plain directory). Also announced as state `foreign`.
 - **Effect:** The directory is left as it is; only the stale registration that named the path is removed. Every other announced item is deleted. The result's `kept` names the directory and why.
 - **Remedy:** Nothing at <checkout> was deleted. Look at what is there now (`git -C <checkout> rev-parse --git-common-dir`); it belongs to whoever made it.
+- **Operations:** `remove`, `release`, `close-out`
+- **Seeded by:** `design:announce-then-delete`
+
+### WTA-HOME-NESTED
+
+**a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read** — `refusal` (exit 20), severity `data-loss`, invariant `OtherHomesUntouched`.
+
+- **Trigger:** A destructive verb would remove a directory (a home, a worktree, a repository, a leftover `.<name>.wta-deleting-*`), and the walk of that directory -- which descends into checkouts and follows no symlink -- finds another home (a skill-manager home layout, `installed/` and `skills/`, or a home a wta record of a store it reaches names, other than the home being closed out; a ticket worktree's own `<worktree>/.skill-manager` is that worktree's home, not another), the `.git` file of a worktree registered in any store that this plan does not delete (another home's worktree, by the `home_id` its record names, or a worktree moved there), or a directory it cannot list (MRC-53, step-2f owner Q1).
+- **Effect:** Refuse; nothing is deleted and nothing is kept on a guess. Each finding names one directory and says which of the three it is. An act walks each directory again under the store locks right before removing it and stops with WTA-STEP-FAILED (that directory not removed) on anything new.
+- **Remedy:** Nothing was deleted. The detail says which it is. Another home: close it out first (`wta close-out --home <home>`). A worktree not in this plan: close it out first (`wta close-out --worktree <checkout>`), or, if it is this home's, announce again naming its home id (`--home-id`). A directory that cannot be read: make it readable (`chmod u+rwx <repo>`) and look at what it holds. Then announce again.
 - **Operations:** `remove`, `release`, `close-out`
 - **Seeded by:** `design:announce-then-delete`
 

@@ -21,7 +21,7 @@ ticket's evidence, `results/epic-monorepo-cache/tickets/MRC-49/README.md`).
 | `machine.py` | one rule, `act`: each step draws an operator action or a product operation from an explicit weight table with its own uniform `Random`; examples that ran no product operation are rejected |
 | `harness.py` | explore at the budget, shrink each (adapter, case) class, write the report |
 | `test_baseline.py` | the baseline run (marked `baseline`, skipped unless `WTA_PBT` is set); ~2 h at the defaults |
-| `announce.py` | MRC-49: the engine's harness -- a seeded random machine over real git and the real engine, agent actions between announce and act and between act steps (the engine's step hook), second runs, kills, a create race; the G1-G6 oracle from disk snapshots; coverage per guarantee |
+| `announce.py` | MRC-49: the engine's harness -- a seeded random machine over real git and the real engine, agent actions between announce and act and between act steps (the engine's step hook), second runs, kills, a create race; the G1-G6 oracle from disk snapshots; coverage per guarantee. MRC-53: nested homes (in a home, inside a checkout, behind an unreadable directory; on a store outside, a store inside the parent, or a skill-manager layout) and unreadable directories, each nested home's only file checked after every engine step |
 | `test_announce_properties.py` | MRC-49: a 2-example smoke always; the full run with `WTA_PBT=announce` (20 seeds x 40 examples, writes `results/epic-monorepo-cache/tickets/MRC-49/property-run/`) |
 | `test_mrc27_traces.py` | sensitivity check: MRC-27's six traces spelled in the machine's vocabulary must be judged as their MAN3 path (not counted as found) |
 | `../adapters/refusals.py` | THE table from today's refusal text to case ids |

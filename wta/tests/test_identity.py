@@ -10,7 +10,7 @@ review/step-2e/review.md §3; repros in review/step-2e/repros/engine/).
     E4  G3            the store step matches registrations by identity, never by id
     E5  G2            a worktree whose HEAD cannot be read is refused, not ignored
     E6  G5            a `.wta-deleting-*` left by a kill is announced and removed by the next act
-    Q3  G2            a nested child home is kept by its parent's close-out
+    Q3  G2            a nested child home refuses its parent's close-out (MRC-53: never kept)
     dir G2/G3         the directory step never removes a worktree of an unplanned store added after
                       the re-plan
 
@@ -380,26 +380,20 @@ def _nested(w: W) -> tuple[Path, Path]:
     return parent, child
 
 
-def test_nested_a_child_home_is_kept_by_its_parents_close_out(w: W) -> None:
+def test_nested_a_child_home_refuses_its_parents_close_out(w: W) -> None:
+    """MRC-53 supersedes MRC-51's "kept": a child home inside the parent refuses the parent's
+    close-out, naming the child; nothing is deleted. Once the child is closed out, the parent goes."""
     parent, child = _nested(w)
     g(w.store, "update-ref", "refs/heads/home/C/side", g(w.store, "rev-parse", "refs/heads/home/C/main"))
     argv = ["close-out", "--home", str(parent)]
-    ann = announce(argv)
-    r = ann["result"]
-    text = repr(r["delete"])
-    assert "home/C/" not in text and str(child) not in text, r["delete"]
-    assert [x["home_id"] for x in r["delete"]["records"]] == ["P"], r["delete"]
-    assert r["delete"]["directories"] == [] and r["delete"]["stores"] == [], r["delete"]
-    whys = {k["ref"]: k["why"] for k in r["kept"]}
-    assert "a nested home, close it out first" in whys[str(child)], whys
-    assert str(parent) in whys, whys
-    doc = act(argv, ann)
-    assert doc["outcome"] == "ok", doc
-    deleted_within_announced(ann, doc)
-    assert (child / "repos" / "repo" / "child-work.txt").read_text() == "the child's\n"
-    assert {"refs/heads/home/C/main", "refs/heads/home/C/side"} <= set(w.refs())
-    assert "refs/heads/home/P/main" not in w.refs() and not (parent / "repos" / "repo").exists()
-    # once the child is closed out, the parent's directory goes
+    before = w.refs()
+    doc = run(argv)
+    assert_refused(doc, "WTA-HOME-NESTED")
+    subjects = {c["subject"] for c in doc["cases"]}
+    assert str((child / "repos" / "repo").resolve()) in subjects and str(child.resolve()) in subjects, doc
+    assert doc["result"] == {}, doc
+    assert w.refs() == before and (child / "repos" / "repo" / "child-work.txt").read_text() == "the child's\n"
+    assert (parent / "repos" / "repo").is_dir()
     child_ann = announce(["close-out", "--home", str(child)])
     assert act(["close-out", "--home", str(child)], child_ann)["outcome"] == "ok"
     last = announce(argv)
