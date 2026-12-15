@@ -212,3 +212,17 @@ The model anchor lands from me first.
 - DEF-MRC51-001 and 003 (not losses);
 - DEF-MRC52-001 and 002 (to MRC-53 and 54);
 - DEF-EPIC-2B-001.
+
+## Owner's answers (2026-12-14)
+
+- **Q1: (a) refuse, never keep.** If anything inside the set to be deleted is another home or an unplanned worktree, the whole answer is refused, naming it, and nothing is deleted. An unreadable directory refuses too. This goes to MRC-53, and the model anchor `RefuseNested` / `_regression_nestedkeep` lands first.
+- **Q2/Q3:** MRC-53 (engine) runs alongside MRC-54 (clients).
+- **Q6:**
+  - **The answer, in the owner's words:** "skt close-out provides a manifest / plan that can be applied. I think we need to build on that for the close-out - skt close-out - the agent produces it. We'll want to build on that and integrate that as well. The dry-run for that that the close-out agent can run (they can't actually apply it) will also show the info, such as deny nested, then they can include it in the plan. The epic agent, however, applies it."
+  - **What it means:** the ticket close-out plan (`skt ticket closeout`) gains the home close-out and the worktree close-out as steps.
+  - **Who does what:**
+    - the close-out or ticket agent rehearses them, which is a dry run that shows wta's announcement, including a nested-home refusal, and carries them in the plan;
+    - only the epic agent applies;
+    - ticket agents no longer attempt `home close-out` themselves.
+  - **Ticket:** this is MRC-55, after MRC-53 and 54.
+- **Defaults kept:** the review after this step is full (Q4), and steps stay at two or three tickets until a review finds no major engine escape (Q5).

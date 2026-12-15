@@ -490,9 +490,11 @@ slice_models:
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_inuse.cfg,        expectation: "regression-fails:OtherHomesUntouched"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_addnolock.cfg,    expectation: "regression-fails:StoreDeletedOnlyEmpty"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_storeskipscas.cfg, expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_nestedkeep.cfg,   expectation: "regression-fails:OtherHomesUntouched"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_pathreuse.cfg,    expectation: "regression-fails:OtherHomesUntouched"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_keptforeign.cfg,       expectation: "probe-1-violations:ProbeNeverKeptForeign"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_storegone.cfg,         expectation: "probe-1-violations:ProbeNeverStoreGone"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_refusednested.cfg,     expectation: "probe-1-violations:ProbeNeverRefusedNested"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_keepstore.cfg,         expectation: "probe-1-violations:ProbeNeverKeepsStore"}
   - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_reach.cfg,             expectation: "probe-5-violations:ProbeNeverPlanChanged"}
 

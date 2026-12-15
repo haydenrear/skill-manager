@@ -178,3 +178,12 @@ These protect other homes and the store's integrity. None needs tracing.
 **Step-2e amendments (owner, 2026-12-14; `review/step-2e/review.md` §5):**
 - **G2 covers nested homes.** A child home nested inside a home is another home. `close-out --home` lists it as kept ("a nested home, close it out first") and never deletes it.
 - **G1/G2 cover identity.** Each worktree is announced with its state (present, missing, or a directory that is no longer it). A worktree step removes a directory only if it is still that worktree.
+
+**Step-2f amendment (owner, 2026-12-14; `review/step-2f/review.md` §5):**
+- **Nested homes are refused, never kept.** This supersedes the step-2e "kept" rule. If a directory to be deleted holds another home, or a worktree not in the plan, the answer is a refusal naming it ("close out <child> first"), and nothing is deleted.
+  - An unreadable directory refuses.
+  - The act walks the directory again under the lock before removing it, and stops on anything new.
+  - A record belongs to the home it names, never to the home it sits inside.
+- **Close-out is part of the ticket close-out plan.** `skt ticket closeout` plans the home close-out and the worktree close-out:
+  - the close-out agent rehearses them as a dry run of the announcement;
+  - only the epic agent applies them, confirming with the announced digest.
