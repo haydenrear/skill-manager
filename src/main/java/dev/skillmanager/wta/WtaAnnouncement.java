@@ -61,8 +61,9 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
     public record Record(String store, String homeId) {}
 
     /**
-     * A branch wta keeps ({@code kind} null), or (MRC-51) a directory, worktree or home it keeps:
-     * {@code ref} is then the path, {@code sha} null and {@code kind} names which.
+     * A branch wta keeps ({@code kind} null), or (MRC-51) a directory it keeps (WTA-WT-KEPT):
+     * {@code ref} is then the path, {@code sha} null and {@code kind} names which. A nested home
+     * is no longer kept: since MRC-53 it is refused (WTA-HOME-NESTED). Any kind is shown as given.
      */
     public record Kept(String ref, String sha, String why, String kind) {
         public Kept(String ref, String sha, String why) { this(ref, sha, why, null); }

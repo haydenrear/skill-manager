@@ -37,6 +37,10 @@ import static dev.skillmanager._lib.test.Tests.assertTrue;
  * <p>C2/C3 are belt and braces: MRC-53 sets {@code allow_abbrev=False}, after which wta refuses a
  * prefix. The real-engine tests accept either engine, but never DISAGREES and never a printed
  * confirm command the engine refuses. (R2F-C1 is skt's status; it has no Java half.)
+ *
+ * <p>MRC-53 (merged first): WTA-HOME-NESTED refuses a verb whose deletion holds another home; both
+ * {@code WtaCommand} and RunWta read it with no DISAGREES, print each subject and detail, and
+ * delete nothing (real engine, R2F-E1's layout).
  */
 public final class WtaClients2fTest {
 
@@ -172,7 +176,109 @@ public final class WtaClients2fTest {
                     }
                 })
 
+                // ------------------------------------------------------------------ MRC-53: WTA-HOME-NESTED
+
+                .test("MRC-53: a nested home refuses close-out, announce and remove through WtaCommand and RunWta; each subject is rendered, nothing is deleted", () -> {
+                    nestedEngine((client, parent, child) -> {
+                        Path checkout = parent.resolve("repos/repo");
+                        for (List<String> args : List.of(
+                                List.of("close-out", "--home", parent.toString()),
+                                List.of("close-out", "--worktree", checkout.toString()),
+                                List.of("remove", "--checkout", checkout.toString()),
+                                List.of("release", "--checkout", checkout.toString()))) {
+                            WtaResult r = client.run(args);
+                            assertEquals(WtaResult.Outcome.REFUSED, r.outcome(), args + ": refused: " + r.toJson());
+                            assertEquals(20, r.exitCode(), args + ": exit 20");
+                            assertTrue(r.unknownCases().isEmpty(), args + ": no unknown case");
+                            assertFalse(r.cases().isEmpty(), args + ": names what it found");
+                            for (WtaFinding f : r.cases()) assertEquals(WtaCase.HOME_NESTED, f.wtaCase(), args + ": HOME-NESTED");
+                            assertTrue(r.announcement().isEmpty(), args + ": nothing announced");
+
+                            WtaFixtures.Captured shown = WtaFixtures.capture(() ->
+                                    assertEquals(20, WtaCommand.render(r, args), args + ": WtaCommand exit 20"));
+                            assertContains(shown.err(), "refused (exit 20)", args + ": the headline");
+                            assertContains(shown.err(), "nothing was deleted", args + ": says nothing was deleted");
+                            assertFalse(shown.err().contains("--yes --plan"), args + ": no confirm command");
+                            for (WtaFinding f : r.cases()) {
+                                assertContains(shown.err(), "WTA-HOME-NESTED: " + WtaCase.HOME_NESTED.title() + " -- " + f.subject(),
+                                        args + ": each subject");
+                                assertContains(shown.err(), "detail: " + f.detail(), args + ": each detail");
+                            }
+
+                            SkillEffect.RunWta e = new SkillEffect.RunWta(args);
+                            EffectReceipt rec = WtaEffects.run(e, e.argv(), client, WtaCaseHandlers.defaultHandlers(), null);
+                            assertEquals(EffectStatus.FAILED, rec.status(), args + ": RunWta FAILED");
+                            assertEquals(20, WtaEffects.exitCode(List.of(rec)), args + ": RunWta exit 20");
+                            List<String> subjects = new ArrayList<>();
+                            for (ContextFact f : rec.facts()) {
+                                if (f instanceof ContextFact.WtaCaseMet m) {
+                                    assertEquals(WtaCase.HOME_NESTED, m.wtaCase(), args + ": the fact's case");
+                                    assertFalse(m.detail().isBlank(), args + ": the fact's detail");
+                                    subjects.add(m.subject());
+                                }
+                            }
+                            List<String> want = new ArrayList<>();
+                            for (WtaFinding f : r.cases()) want.add(f.subject());
+                            assertEquals(want, subjects, args + ": every subject reaches the receipt (ConsoleProgramRenderer prints each)");
+                            assertTrue(Files.isRegularFile(child.resolve("repos/repo/child-work.txt"))
+                                    && Files.exists(checkout.resolve(".git")), args + ": nothing deleted");
+                        }
+                    });
+                })
+
+                .test("MRC-53: the engine refuses an abbreviation (WTA-USAGE-INVALID); the client reads it, prints no confirm, deletes nothing", () -> {
+                    realEngine("wta-mrc53-abbrev-", (client, wt) -> {
+                        String digest = client.run("close-out", "--worktree", wt.toString()).announcement().orElseThrow().plan();
+                        for (List<String> args : List.of(
+                                List.of("close-out", "--worktree", wt.toString(), "--ye", "--pl", digest),
+                                List.of("close-out", "--worktree", wt.toString(), "--chec"))) {
+                            WtaResult r = client.run(args);
+                            assertEquals(List.of(WtaCase.USAGE_INVALID), r.wtaCases(), args + ": " + r.toJson());
+                            List<String> self = new ArrayList<>(List.of("skill-manager", "wta"));
+                            self.addAll(args);
+                            assertTrue(WtaCaseRendering.announcement(r, self).isEmpty(), args + ": no confirm command");
+                            assertTrue(Files.isDirectory(wt), args + ": nothing deleted");
+                        }
+                    });
+                })
+
                 .runAll();
+    }
+
+    @FunctionalInterface
+    interface NestedBody { void run(WtaClient client, Path parent, Path child) throws Exception; }
+
+    /** Home P with a checkout, and home C nested INSIDE P's checkout (R2F-E1's layout), with work in C. Real engine. */
+    private static void nestedEngine(NestedBody body) throws Exception {
+        String uv = WtaRealEngineTest.which("uv");
+        String git = WtaRealEngineTest.which("git");
+        if (uv == null || git == null) {
+            System.out.println("    [SKIP] needs uv and git on PATH");
+            return;
+        }
+        Path scratch = WtaFixtures.tmp("wta-mrc53-nested-");
+        try {
+            Path up = Files.createDirectories(scratch.resolve("upstream"));
+            WtaStrictTest.git(up, "init", "-q", "-b", "main");
+            Files.writeString(up.resolve("README.md"), "# repo\n");
+            WtaStrictTest.git(up, "add", "-A");
+            WtaStrictTest.git(up, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "A");
+            Path repo = WtaFixtures.repoRoot();
+            WtaClient client = WtaClient.locate(n -> WtaClient.ENV_INSTALL_DIR.equals(n) ? repo.toString() : null,
+                    Files.createDirectories(scratch.resolve("smhome")), uv).withTimeout(Duration.ofSeconds(120));
+            Path parent = scratch.resolve("homes/P");
+            Path child = parent.resolve("repos/repo/sub/C");
+            for (Object[] h : new Object[][] {{"P", parent}, {"C", child}}) {
+                Path home = (Path) h[1];
+                WtaResult r = client.run("add", "--store-root", scratch.resolve("stores").toString(), "--url", up.toString(),
+                        "--home-id", (String) h[0], "--path", home.resolve("repos/repo").toString(), "--home", home.toString());
+                assertTrue(r.ok(), "add " + h[0] + ": " + r.toJson());
+            }
+            Files.writeString(child.resolve("repos/repo/child-work.txt"), "the child's\n");
+            body.run(client, parent.toRealPath(), child.toRealPath());
+        } finally {
+            WtaFixtures.delete(scratch);
+        }
     }
 
     @FunctionalInterface

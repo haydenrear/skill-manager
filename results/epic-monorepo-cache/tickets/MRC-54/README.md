@@ -18,4 +18,28 @@ Files:
 - `skt-tests.txt` -- the full plugin skt suite with `SKT_WTA=<worktree>/wta`, the regen check, and the local signal.
 
 C2/C3 are belt and braces: the real-engine tests accept either engine (abbreviations accepted -> ok and deleted / a working confirm; refused after MRC-53 -> refused, nothing deleted, no confirm printed), never DISAGREES.
-Pending: the MRC-53 nested-home refusal mapping (issue item 5) waits for MRC-53's merge.
+
+## Reconciled with MRC-53 (epic tip caf43783)
+
+The branch was rebased onto caf43783 with no conflict.
+
+**What MRC-53 changed, and what this branch does about it:**
+
+- **WTA-HOME-NESTED (refusal, 20), one case per thing found.**
+  - Both clients read it with no DISAGREES and render each case in words: id, title, subject, detail and remedy, with "nothing was deleted".
+    - Java: `WtaCaseRendering.refusal`, printed by `WtaCommand.render`. RunWta carries one `WtaCaseMet` per subject, and `ConsoleProgramRenderer` prints each.
+    - skt: `refusal_lines` in the passthrough. Status lists each as a named case, with information "not known".
+  - Real-engine tests use R2F-E1's layout, home C inside home P's checkout:
+    - plugin `test_mrc53_nested_*`: status, `skt close-out --home`, `skt wta close-out --home`, `skt wta close-out --worktree` and `skt wta remove --checkout`;
+    - Java "MRC-53: a nested home refuses ...": close-out --home and --worktree, plus remove and release, through `WtaCommand.render` and RunWta.
+  - Every one of them is refused, exit 20, deletes nothing, and prints no confirm command.
+- **Kept "home" entries are gone.**
+  - MRC-52's plugin test `test_mrc51_a_nested_child_home_is_kept...` is now `test_mrc53_a_nested_child_home_is_refused...`.
+  - The Java and plugin synthetic kept-"home" fixtures were dropped, and the reference doc was rewritten.
+  - The kept "directory" (WTA-WT-KEPT) is unchanged.
+- **`allow_abbrev=False`.**
+  - The clients never send or expand a prefix: the confirm line always spells `--yes --plan`.
+  - Prefix resolution only reads an answer. Against the bundled engine a prefix is WTA-USAGE-INVALID, and both clients report it as such, with no confirm and nothing deleted. Tests: plugin `test_mrc53_the_engine_refuses_an_abbreviation...` and Java "MRC-53: the engine refuses an abbreviation ...".
+  - Resolution is kept only for a home pinned to a pre-MRC-53 wta.
+
+**Re-run after the reconcile:** `gen-catalog-check.txt` (38 cases), `wta-tests.txt`, `runtests.txt`, `skt-tests.txt`.

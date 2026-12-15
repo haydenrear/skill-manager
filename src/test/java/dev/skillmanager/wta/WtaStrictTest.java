@@ -282,10 +282,11 @@ public final class WtaStrictTest {
 
                 // ------------------------------------------------------------------ MRC-51's engine
 
-                .test("MRC-51: WTA-WT-KEPT and a kept directory/home render on an announced and an ok answer", () -> {
+                // MRC-53 removed MRC-51's kept "home" entries (a nested home is refused, WTA-HOME-NESTED);
+                // a kept directory (WTA-WT-KEPT) remains.
+                .test("MRC-51: WTA-WT-KEPT and a kept directory render on an announced and an ok answer", () -> {
                     String kept = ",\"kept\":[{\"store\":\"/s\",\"ref\":\"/w\",\"sha\":null,\"kind\":\"directory\","
-                            + "\"why\":\"no longer this worktree\"},{\"store\":\"\",\"ref\":\"/h/child\",\"sha\":null,"
-                            + "\"kind\":\"home\",\"why\":\"a nested home, close it out first\"}]";
+                            + "\"why\":\"no longer this worktree\"}]";
                     String cases = "[{\"id\":\"WTA-WT-KEPT\",\"class\":\"warning\",\"subject\":\"/w\"}]";
                     String ann = announced("close-out", FIVE.replace("[\"/w\"]",
                             "[{\"path\":\"/w\",\"state\":\"foreign\"}]"), INFO, cases).replace(",\"kept\":[]", kept);
@@ -295,7 +296,6 @@ public final class WtaStrictTest {
                             assertEquals(0, WtaCommand.render(r, List.of("close-out", "--home", "/h")), "exit 0"));
                     assertContains(out.err(), "WTA-WT-KEPT", "the case");
                     assertContains(out.err(), "kept      directory /w — no longer this worktree", "kept directory");
-                    assertContains(out.err(), "kept      home /h/child — a nested home, close it out first", "kept home");
                     assertContains(out.err(), "/w (foreign: no longer this worktree", "foreign state");
                     String ok = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"ok\",\"exit_code\":0,\"cases\":" + cases
                             + ",\"result\":{\"verb\":\"close-out\",\"plan\":\"p\",\"deleted\":{}" + kept + ",\"notes\":[]}}";

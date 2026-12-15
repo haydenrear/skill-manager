@@ -80,6 +80,10 @@ public final class WtaCommand implements Callable<Integer> {
         if (r.ok() || r.announced()) for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
             for (String line : WtaCaseRendering.lines(f)) System.err.println(line);
         }
+        // MRC-54: a refusal or error is said in words too -- WTA-HOME-NESTED (MRC-53) names each
+        // nested home, unplanned worktree or unreadable directory as its own case, so every
+        // subject and detail is printed, not only the JSON on stdout.
+        if (!r.ok() && !r.announced()) for (String line : WtaCaseRendering.refusal(r)) System.err.println(line);
         return r.exitCode();
     }
 

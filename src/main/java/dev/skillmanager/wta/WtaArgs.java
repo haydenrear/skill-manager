@@ -14,8 +14,10 @@ import java.util.Set;
  * that parser it is a prefix of -- against {@link #OPTIONS}, which mirrors
  * {@code wta/src/wta/cli.py _parser}.
  *
- * <p>Kept after MRC-53 sets {@code allow_abbrev=False} as belt and braces: then a prefix is a
- * usage refusal, which nothing here mistakes for a confirm.
+ * <p>Since MRC-53 wta's parsers have {@code allow_abbrev=False}: a prefix is WTA-USAGE-INVALID
+ * (20), so this never meets an ok or an announcement from the bundled engine. No client sends or
+ * expands a prefix -- the confirm command always spells {@code --yes --plan} -- this only READS
+ * an answer, kept as belt and braces for an override pinned to a pre-MRC-53 wta.
  */
 public final class WtaArgs {
 
