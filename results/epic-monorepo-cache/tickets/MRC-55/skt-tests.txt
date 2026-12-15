@@ -1,0 +1,2 @@
+$ cd <plugin 10c3c294> && SKT_WTA=<worktree>/wta uv run --project skills/skt pytest skills/skt/tests -q
+966 passed, 3 skipped in 460.47s (0:07:40)

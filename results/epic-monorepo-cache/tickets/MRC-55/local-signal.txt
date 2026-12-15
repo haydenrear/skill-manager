@@ -1,0 +1,2 @@
+$ SKT_WTA=<worktree>/wta uv run --project skills/skt pytest skills/skt/tests -q -k closeout   # local_signal
+50 passed, 919 deselected in 69.76s (0:01:09)

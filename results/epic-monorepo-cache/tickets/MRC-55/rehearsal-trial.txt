@@ -1,0 +1,19 @@
+close-out ticket-MRC-55-1 (ticket MRC-55): BLOCKED
+  [!!] closeout home-close-out: skill-manager home close-out --home=/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-55/.skill-manager --into=/Users/hayde/IdeaProjects/skill-manager/.skill-manager --json
+           | {"home":"/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-55/.skill-manager","into":"/Users/hayde/IdeaProjects/skill-manager/.skill-manager","safe":false,"exitCode":1,"blockers":[{"unit":"plugin:tla-spec-dev","status":"updated","detail":"the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to
+           | …
+           | ll-the-next-session/graders/state-no-hook-skill-or-subrepo.md","evals/mono-repo/w-mr-tell-the-next-session/graders/within-budget.md","evals/mono-repo/w-mr-tool-in-a-ticket-home","evals/mono-repo/w-mr-tool-in-a-ticket-home/case.yaml","evals/mono-repo/w-mr-tool-in-a-ticket-home/expect.json","evals/mono-repo/w-mr-tool-in-a-ticket-home/fixture","evals/mono-repo/w-mr-tool-in-a-ticket-home/
+  [ok] closeout worktree-close-out: wta close-out --worktree /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-55 --yes --plan d7a8fe5de6325747
+           | wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
+           |   worktree  /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-55
+           |   branch    refs/heads/feature/mrc-55-closeout-plan at 59b8da281c29576967b277af2bd52b0ede77e18d  [/Users/hayde/IdeaProjects/skill-manager/.git]
+           | WARNING: This will permanently delete everything listed below. Nothing is kept and nothing can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this for you.
+           | For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does not judge them.
+           |   /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-55
+           |     git status --short: (clean)
+           |     git log --oneline @{u}..:
+           |       no upstream
+           | To delete exactly this set, run:
+           |   wta close-out --worktree /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-55 --yes --plan d7a8fe5de6325747  (skt ticket closeout apply)
+  PROBLEM home-close-out: refused (exit 1): a blocker, not a step; its output is in the rehearsal
+this plan closes out the worktree: a ticket or close-out agent rehearses it and includes it in the hand-back; it never applies it. Only the epic agent applies, at retire.

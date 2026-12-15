@@ -1,0 +1,53 @@
+findings:
+  - id: DEF-MRC55-001
+    severity: medium
+    kind: workflow-drift
+    disposition: recorded
+    owner: plugin/git-issue (skills/git-issue/references/epic-assignment.md), outside MRC-55's conflict keys
+    summary: "The epic assignment template still tells a ticket agent to run `skill-manager home close-out` before stopping and to state its verdict in the PR body."
+    detail: >
+      MRC-55 changed git-epic-workflow references/epic-ticket.md, worktree-lifecycle.md and git-issue-workflow so the close
+      step is "rehearse the close-out plan and include it in the hand-back". The assignment block a planner renders comes
+      from skills/git-issue/references/epic-assignment.md:143, which still says to run `home close-out`, and issue #564's own
+      block says the same. A ticket dispatched from that template gets two contradictory close steps.
+    reproduction: "grep -n 'home close-out' .skill-manager/plugins/tla-spec-dev/skills/git-issue/references/epic-assignment.md"
+    action: "Replace the line with the rehearsal step (skt ticket closeout new/plan, push false; never apply) in the template the epic agent renders."
+  - id: DEF-MRC55-002
+    severity: medium
+    kind: design-gap
+    disposition: recorded
+    owner: wta (plan.py _info) / owner design announce-then-delete §2.1
+    summary: "`wta close-out --worktree <ticket worktree>` deletes repositories inside the worktree's own home (e.g. a plugin dev checkout under .skill-manager/plugins) without listing their git state in the information lines."
+    detail: >
+      Rehearsing MRC-55's own worktree: the announcement lists the worktree and its branch, and git's information line for
+      the worktree reads "(clean)" because .skill-manager is gitignored. The plugin checkout inside it held this ticket's
+      unpushed plugin branch at the time. The home close-out step, which the plan runs first, is what named it
+      (plugin:tla-spec-dev "updated"). Under the design wta does not judge work, so this is the agent's to read, but the
+      announcement gives it no line to read for a nested repository.
+    reproduction: "skt ticket closeout plan <id> in a ticket worktree whose .skill-manager/plugins/<p> has an unpushed commit: the worktree-close-out rehearsal shows git status (clean) and nothing for <p>"
+    action: "Owner decision: either add git's status/@{u}.. lines for every repository wta's walk finds inside the deleted directory, or keep the home close-out step as the only reader and say so in the announcement."
+  - id: DEF-MRC55-003
+    severity: low
+    kind: tooling
+    disposition: recorded
+    owner: plugin/skt-closeout (closeout.py closeout_steps, audit_gates)
+    summary: "The home close-out step (like the gate before it) runs a bare `skill-manager` from PATH, not the home's pinned CLI."
+    detail: >
+      references/skill-homes.md warns that an older release first on PATH exits 2. The rehearsal of MRC-55's own worktree
+      put <worktree>/.skill-manager/bin/cli first on PATH to get the pin. The step keeps the existing gate's argv so the
+      digest and the tests stay comparable; resolving the pin is a behaviour change for the epic gate too.
+    reproduction: "PATH=/opt/homebrew/bin:$PATH skt ticket closeout plan <id>   # runs brew's skill-manager"
+    action: "Resolve <main>/.skill-manager/bin/cli/skill-manager (else PATH) for both the step and the gate."
+  - id: DEF-MRC55-004
+    severity: low
+    kind: design-limit
+    disposition: recorded
+    owner: plugin/skt-closeout
+    summary: "A ticket plan that commits close outputs cannot also close out the worktree in the same plan; it is blocked and needs two plans."
+    detail: >
+      wta's digest covers the branch tip, and the plan's commit step moves it, so the confirm could only answer
+      WTA-PLAN-CHANGED. MRC-55 blocks the combination at plan time (close_worktree false for the first plan) rather than
+      re-announcing during apply, which the owner's protocol forbids. Ticket agents' hand-back plans have no commit, so the
+      retire path is unaffected; `skt agent run closeout --ticket` with spec closes needs the two-plan sequence.
+    reproduction: "draft with commit_message and an untracked file in a ticket worktree: plan exits 4 naming WTA-PLAN-CHANGED (test_a_plan_that_commits_cannot_also_close_the_worktree)"
+    action: "Owner decision whether a close-out agent's full plan should split automatically into commit-plan then close-out-plan."
