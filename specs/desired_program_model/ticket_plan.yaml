@@ -2933,7 +2933,8 @@ tickets:
   - id: MRC-55
     github_issue: https://github.com/haydenrear/skill-manager/issues/564
     title: "skt ticket closeout plans the home and worktree close-out: the agent rehearses, the epic agent applies"
-    status: planned
+    status: merged
+    merged: "4ee22ebb (PR #567; plugin #328 -> d0d42e91)"
     role: implementation
     schedule_revision: 15
     wave: 24
