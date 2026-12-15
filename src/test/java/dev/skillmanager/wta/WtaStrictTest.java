@@ -307,7 +307,7 @@ public final class WtaStrictTest {
                     disagrees(ann.replace("\"ref\":\"/w\",\"sha\":null", "\"ref\":null,\"sha\":null"), "kept");
                 })
 
-                .test("MRC-51: the real engine's nested home and foreign worktree read and render (no DISAGREES)", () -> {
+                .test("MRC-53: the real engine's nested-home refusal and MRC-51's foreign worktree read and render (no DISAGREES)", () -> {
                     String uv = WtaRealEngineTest.which("uv");
                     String git = WtaRealEngineTest.which("git");
                     if (uv == null || git == null) {
@@ -331,10 +331,23 @@ public final class WtaStrictTest {
                         Path parent = scratch.resolve("homes/P"), child = parent.resolve("child-home");
                         add(client, store, remote, "P", parent);
                         add(client, store, remote, "C", child);
+                        // MRC-53 (step-2f owner Q1): a nested home is REFUSED, never kept -- one
+                        // WTA-HOME-NESTED per thing found (the child home and its worktree), nothing announced
                         WtaResult nested = client.run("close-out", "--home", parent.toString());
-                        assertTrue(nested.announced(), "announced: " + nested.toJson());
-                        String text = String.join("\n", WtaCaseRendering.announcement(nested, List.of("x")));
-                        assertContains(text, "kept      home " + child + " — a nested home, close it out first", "nested home kept");
+                        assertEquals(WtaResult.Outcome.REFUSED, nested.outcome(), "refused: " + nested.toJson());
+                        assertEquals(20, nested.exitCode(), "exit 20");
+                        assertTrue(nested.unknownCases().isEmpty(), "every case is in the catalog: " + nested.toJson());
+                        assertEquals(List.of(WtaCase.HOME_NESTED, WtaCase.HOME_NESTED), nested.wtaCases(), "two HOME-NESTED");
+                        assertEquals(WtaCase.HOME_NESTED, nested.stopping().orElseThrow().wtaCase(), "stopping case");
+                        assertTrue(nested.announcement().isEmpty(), "nothing announced for deletion");
+                        String subjects = nested.toJson().toString();
+                        assertContains(subjects, child.resolve("repos/repo").toRealPath().toString(), "the child's worktree named");
+                        assertContains(subjects, child.toRealPath().toString(), "the child home named");
+                        WtaFixtures.Captured shown = WtaFixtures.capture(() ->
+                                assertEquals(20, WtaCommand.render(nested, List.of("close-out", "--home", parent.toString())), "exit 20"));
+                        assertContains(shown.out(), "\"WTA-HOME-NESTED\"", "the refusal's document on stdout");
+                        assertTrue(Files.isDirectory(child.resolve("repos/repo")) && Files.isDirectory(parent.resolve("repos/repo")),
+                                "nothing deleted");
 
                         Path a = add(client, store, remote, "A", scratch.resolve("homes/A"));
                         WtaFixtures.delete(a);
