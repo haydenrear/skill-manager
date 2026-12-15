@@ -2829,7 +2829,8 @@ tickets:
   - id: MRC-53
     github_issue: https://github.com/haydenrear/skill-manager/issues/562
     title: "wta refuses, never keeps, a directory holding another home; ownership by record; strict argv"
-    status: planned
+    status: merged
+    merged: "28d5b199 (PR #566)"
     role: implementation
     schedule_revision: 15
     wave: 23
