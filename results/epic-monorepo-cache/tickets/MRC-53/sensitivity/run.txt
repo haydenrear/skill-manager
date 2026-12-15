@@ -1,0 +1,6 @@
+VIOLATING EXAMPLES 3
+1 6 ["G2 nested home n2's only file was deleted (after act-later)"]
+1 7 ["G2 nested home n3's only file was deleted (after act)", 'G5 killed remove h2 did not finish in six runs']
+3 3 ['G5 killed release-checkout h0 did not finish in six runs', 'G5 left aside by a kill, announced by no next verb: homes/h0/repos/.b.wta-deleting-77089-0ce926']
+.
+1 passed in 47.47s

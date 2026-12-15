@@ -356,7 +356,11 @@ class Machine:
         c = self.w.wt(*p)
         n = self.w.fresh()
         (c / f"c{n}.txt").write_text(f"{n}\n")
-        git(c, "add", f"c{n}.txt")
+        # an orphan (an act stopped after its store or registration went: MRC-53's re-walk, a kill)
+        # is not a repository any more: git refuses, and that is the agent's answer, not the harness's
+        a = subprocess.run(["git", "add", f"c{n}.txt"], cwd=c, capture_output=True, text=True)
+        if a.returncode != 0:
+            return f"commit {p[0]}/{p[1]} (git add: {a.stderr.strip()[:60]})"
         r = subprocess.run(["git", "commit", "-q", "-m", f"c{n}"], cwd=c, capture_output=True, text=True)
         return f"commit {p[0]}/{p[1]}" + ("" if r.returncode == 0 else f" (git: {r.stderr.strip()[:60]})")
 
@@ -513,10 +517,13 @@ class Machine:
         """WTA-HOME-NESTED at G5's finish: do what the remedy says -- close the named home out, or
         make the named directory readable. True when every named thing was handled."""
         handled = True
+        closed: list[str] = []
         for c in doc["cases"]:
             if c["id"] != "WTA-HOME-NESTED":
                 return False
             subj = c["subject"]
+            if _under(subj, closed):  # a second case about a home this call already closed out
+                continue
             lk = next((x for x in self.w.locked if str(norm(x)) == subj or str(x) == subj), None)
             if lk is not None:
                 self.w.unlock(lk)
@@ -527,6 +534,7 @@ class Machine:
                 handled = False
                 continue
             v = self.w.nested.pop(n)
+            closed.append(str(v["path"]))
             if v["lock"] in self.w.locked:
                 self.w.unlock(v["lock"])
             argv = ["close-out", "--home", str(v["path"])]

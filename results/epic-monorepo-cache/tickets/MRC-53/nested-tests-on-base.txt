@@ -1,0 +1,33 @@
+# wta/tests/test_nested.py run against 7aef48d0's wta/ (git archive into scratch; wta/ there equals 0132354d's engine plus the step-2g model commits, which touch no wta file)
+        #   this case, func is updated before subsequent operations and passed to
+        # * path: Path of file to operate upon. This is passed to onexc() if an
+_ test_unreadable_a_failed_removal_is_step_failed_and_the_leftover_is_announced_next _
+restore_modes = [PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-385/test_unreadable_a_failed_remov0/w/homes/.h1.wta-deleting-53190-fe3295/data/deep')]
+    def test_unreadable_a_failed_removal_is_step_failed_and_the_leftover_is_announced_next(
+FAILED wta/tests/test_nested.py::test_nested_e1_a_home_inside_the_parents_checkout_refuses[close-out-home]
+FAILED wta/tests/test_nested.py::test_nested_e1_a_home_inside_the_parents_checkout_refuses[close-out-worktree]
+FAILED wta/tests/test_nested.py::test_nested_e1_a_home_inside_the_parents_checkout_refuses[remove]
+FAILED wta/tests/test_nested.py::test_nested_e1_a_home_inside_the_parents_checkout_refuses[release]
+FAILED wta/tests/test_nested.py::test_unreadable_e2_an_unsearchable_rebase_dir_refuses_release
+FAILED wta/tests/test_nested.py::test_unreadable_e2_the_act_keeps_the_branch_when_the_rebase_dir_turns_unsearchable
+FAILED wta/tests/test_nested.py::test_nested_e3_a_record_belongs_to_the_home_it_names
+FAILED wta/tests/test_nested.py::test_unreadable_e4_an_unreadable_directory_refuses_close_out
+FAILED wta/tests/test_nested.py::test_unreadable_rmtree_never_calls_the_failing_fd_function
+FAILED wta/tests/test_nested.py::test_unreadable_a_failed_removal_is_step_failed_and_the_leftover_is_announced_next
+FAILED wta/tests/test_nested.py::test_nested_e5_a_home_on_a_store_inside_the_parent_refuses[True]
+FAILED wta/tests/test_nested.py::test_nested_e5_a_home_on_a_store_inside_the_parent_refuses[False]
+FAILED wta/tests/test_nested.py::test_nested_a_skill_manager_home_layout_inside_refuses_but_the_worktrees_own_does_not
+FAILED wta/tests/test_nested.py::test_nested_a_home_appearing_between_announce_and_act_refuses_the_act
+FAILED wta/tests/test_nested.py::test_nested_the_act_walks_again_right_before_each_directory[directory]
+FAILED wta/tests/test_nested.py::test_nested_the_act_walks_again_right_before_each_directory[worktree]
+FAILED wta/tests/test_nested.py::test_nested_argv_no_abbreviation_is_accepted[argv0]
+FAILED wta/tests/test_nested.py::test_nested_argv_no_abbreviation_is_accepted[argv1]
+FAILED wta/tests/test_nested.py::test_nested_argv_no_abbreviation_is_accepted[argv2]
+FAILED wta/tests/test_nested.py::test_nested_argv_close_out_check_abbreviation_is_refused
+FAILED wta/tests/test_nested.py::test_nested_help_is_one_json_document_on_stdout[argv0]
+FAILED wta/tests/test_nested.py::test_nested_help_is_one_json_document_on_stdout[argv1]
+FAILED wta/tests/test_nested.py::test_nested_help_is_one_json_document_on_stdout[argv2]
+FAILED wta/tests/test_nested.py::test_nested_help_is_one_json_document_on_stdout[argv3]
+FAILED wta/tests/test_nested.py::test_nested_help_is_one_json_document_on_stdout[argv4]
+FAILED wta/tests/test_nested.py::test_nested_help_as_a_process_prints_only_json
+26 failed, 2 passed in 21.61s

@@ -623,6 +623,13 @@ def _gitfile(d: Path, h: Holdings) -> None:
     h.worktrees.append((d, norm(target)))
 
 
+def _aside_of(c: Path, reg: Registration) -> bool:
+    """``c`` is ``reg``'s worktree renamed aside by this engine and left by a kill (R2E-E6): a
+    ``.<name>.wta-deleting-*`` beside the registered path, which is gone."""
+    return (reg.path is not None and ".wta-deleting-" in c.name and norm(_original(c)) == norm(reg.path)
+            and not os.path.lexists(reg.path))
+
+
 def _original(root: Path) -> Path:
     """What a leftover ``.<name>.wta-deleting-*`` was (its own path otherwise)."""
     if root.name.startswith(".") and ".wta-deleting-" in root.name:
@@ -656,7 +663,7 @@ def _foreign(plan: Plan, root: Path, cache: dict[str, Store] | None = None) -> l
         reg = st.registration_id(admin.name)
         if reg is None:
             continue
-        here = reg.path is not None and norm(reg.path) == norm(c)
+        here = reg.path is not None and (norm(reg.path) == norm(c) or _aside_of(c, reg))
         if not here and reg.path is not None and os.path.lexists(reg.path):
             continue  # a copy of a worktree that is still at its own path: this directory's content
         rec = st.record_for(reg)
@@ -750,6 +757,12 @@ def plan_close_out_home(args: Any) -> Plan:
             plan.show.append(str(c))
             continue
         reg = st.registration_id(admin.name)
+        if reg is not None and not reg.main and _aside_of(c, reg):
+            # this engine's own rename aside, killed before the registration went (R2E-E6): the
+            # registration is planned (announced missing) and the leftover with it
+            outside.setdefault(str(common), st)
+            found.append((c, reg, str(common)))
+            continue
         if reg is None or reg.main or not admin_points_at(admin, c):
             if reg is not None and reg.path is not None and os.path.lexists(reg.path):
                 plan.notes.append(f"{c}: a copy of the worktree at {reg.label} (its registration is there); "

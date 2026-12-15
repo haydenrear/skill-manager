@@ -28,7 +28,7 @@ import pytest
 from wta import plan
 from wta.cli import main
 
-from .gitworld import W, act, announce, assert_refused, g, ids, run, scratch_env  # noqa: F401
+from .gitworld import W, act, announce, assert_refused, g, ids, run, scratch_env, wta_subprocess  # noqa: F401
 
 
 @pytest.fixture()
@@ -415,3 +415,23 @@ def test_nested_help_as_a_process_prints_only_json(tmp_path: Path) -> None:
     p = subprocess.run([sys.executable, "-m", "wta", "close-out", "--help"], capture_output=True, text=True)
     assert p.returncode == 0 and json.loads(p.stdout)["result"]["help"].startswith("usage: wta close-out")
     assert p.stdout.lstrip().startswith("{")
+
+
+def test_nested_this_homes_own_worktree_left_aside_by_a_kill_is_not_another(w: W) -> None:
+    """Found by MRC-53's property run: close-out --home killed between its worktree's rename aside
+    and the registration's removal leaves `.repo.wta-deleting-*` inside the home, whose `.git`
+    names a registration at the (gone) original path. It is this home's own: the re-run plans that
+    registration (announced missing) and the leftover, and finishes; it is not refused as nested."""
+    w.add("h1")
+    w.add("h2")
+    argv = ["close-out", "--home", str(w.home("h1"))]
+    ann = announce(argv)
+    p = wta_subprocess([*argv, "--yes", "--plan", ann["result"]["plan"]], env={"WTA_TEST_KILL_AFTER_RENAME": "0"})
+    assert p.returncode == -9, p.stdout + p.stderr
+    assert [x.name for x in (w.home("h1") / "repos").iterdir() if ".wta-deleting-" in x.name]
+    again = announce(argv)
+    d = again["result"]["delete"]
+    assert [x["state"] for x in d["worktrees"]] == ["missing"], d
+    assert act(argv, again)["outcome"] == "ok" and not w.home("h1").exists()
+    assert [r for r in g(w.store, "worktree", "list", "--porcelain").splitlines() if "homes/h1" in r] == []
+    assert w.checkout("h2").is_dir()
