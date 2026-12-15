@@ -101,6 +101,12 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
         }
         for (String kind : DELETE_KINDS) {
             if (!delete.has(kind)) throw new Unreadable("has no result.delete." + kind);
+            // R2F-C5: JSON null is not "nothing to delete" -- it is a set this build cannot show.
+            if (!delete.get(kind).isArray()) {
+                throw new Unreadable("has result.delete." + kind + " that is "
+                        + (delete.get(kind).isNull() ? "null" : delete.get(kind).getNodeType().name().toLowerCase())
+                        + ", not a list");
+            }
         }
         JsonNode warning = result.path("warning");
         if (!warning.isTextual() || warning.asText().isBlank()) throw new Unreadable("has no warning (result.warning)");

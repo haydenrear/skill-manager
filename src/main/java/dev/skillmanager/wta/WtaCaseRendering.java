@@ -149,17 +149,13 @@ public final class WtaCaseRendering {
 
     /**
      * {@code command --yes --plan <digest>}, shell-quoted, any {@code --yes} and {@code --plan} it
-     * had dropped, and every announce-only flag ({@link #ANNOUNCE_ONLY_FLAGS}) with them: wta
-     * refuses {@code --check --yes} (MRC-52, R2E-C1).
+     * had dropped, and every announce-only flag of its verb ({@link #ANNOUNCE_ONLY_FLAGS}) with
+     * them: wta refuses {@code --check --yes} (MRC-52, R2E-C1). Each is recognised by any prefix
+     * wta accepts for it -- {@code --chec}, {@code --ye}, {@code --pl D} (MRC-54, R2F-C3;
+     * {@link WtaArgs#withoutConfirm}).
      */
     public static String confirmCommand(List<String> command, String digest) {
-        List<String> kept = new ArrayList<>();
-        for (int i = 0; i < command.size(); i++) {
-            String a = command.get(i);
-            if (a.equals("--yes") || a.startsWith("--plan=") || ANNOUNCE_ONLY_FLAGS.contains(a)) continue;
-            if (a.equals("--plan")) { i++; continue; }
-            kept.add(a);
-        }
+        List<String> kept = WtaArgs.withoutConfirm(command);
         kept.add("--yes");
         kept.add("--plan");
         kept.add(digest);

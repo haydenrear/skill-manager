@@ -1,0 +1,3 @@
+skt: exit 0; wt1 still there: no
+
+java: EXIT=0

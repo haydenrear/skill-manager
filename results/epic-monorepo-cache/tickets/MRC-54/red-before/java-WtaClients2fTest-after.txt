@@ -1,0 +1,7 @@
+  [PASS] R2F-C2: any prefix of --yes wta accepts is a confirm; an ok there is not DISAGREES
+  [PASS] R2F-C2: an abbreviated confirm against the real engine is ok (deleted) or refused (kept), never DISAGREES
+  [PASS] R2F-C3: the confirm command drops every prefix of --check, --yes and --plan wta accepts
+  [PASS] R2F-C3: a --chec announcement's printed confirm runs against the real engine (or no confirm is printed)
+  [PASS] R2F-C4: RunWta never starts an older wta's destructive verb; WtaClient.run refuses it for every caller
+  [PASS] R2F-C5: a deletion kind of JSON null is DISAGREES, never an empty set
+FAILURES=0

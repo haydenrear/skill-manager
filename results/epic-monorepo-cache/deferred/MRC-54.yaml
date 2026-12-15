@@ -1,0 +1,26 @@
+findings:
+  - id: DEF-MRC54-001
+    severity: low
+    kind: tooling
+    disposition: recorded
+    owner: epic agent (review/step-2f/repros/clients/DEF-MRC52-002.sh)
+    summary: "The DEF-MRC52-002 repro exits 1 even when the defect is fixed: its last line `[ $rc -ne 0 ] && {...; exit 1; }` returns the `[` test's 1 when rc is 0."
+    detail: >
+      After MRC-54 the repro prints no `skt closeout` match and no BUG line (regen_closeout_briefs.py --check exits 0),
+      yet the script's own exit is 1, so run-all.sh would still list it as failing. The other R2F-C repros end with an
+      explicit exit and read 0. Evidence: tickets/MRC-54/repros-after/DEF-MRC52-002.txt (empty: nothing found).
+    reproduction: "bash results/epic-monorepo-cache/review/step-2f/repros/clients/DEF-MRC52-002.sh; echo $?   # 1, with no BUG line"
+    action: "Append `exit 0` (or `exit $bad`) to the repro."
+  - id: DEF-MRC54-002
+    severity: low
+    kind: drift-risk
+    disposition: recorded
+    owner: java/wta-client + plugin/skt-wta (WtaArgs.OPTIONS, skt wta.WTA_OPTIONS)
+    summary: "Both clients now resolve option prefixes against a hand-copied table of wta's per-verb options; a new wta option is not in it until the table is edited."
+    detail: >
+      The tables mirror wta/src/wta/cli.py _parser for close-out, remove and release (and the top level). While wta
+      accepts abbreviations, a new option that shares a prefix with --yes/--plan/--check would make the client's
+      resolution differ from argparse's. Once MRC-53's allow_abbrev=False lands a prefix is a usage refusal and the
+      table only matters for exact names, so the risk ends there. No test pins the table to the parser.
+    reproduction: "diff the option lists in wta/src/wta/cli.py against WtaArgs.OPTIONS / skt.wta.WTA_OPTIONS"
+    action: "After MRC-53, either drop prefix resolution or add a test that builds the table from wta's parser (wta --help JSON once DEF-MRC52-001 is fixed)."

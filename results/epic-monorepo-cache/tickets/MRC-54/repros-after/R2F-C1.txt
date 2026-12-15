@@ -1,0 +1,3 @@
+engine announces delete.directories: ['/private/tmp/claude-501/s/781985507452/scratchpad/jr/rerun/run/R2F-C1/home'] | information.worktrees: []
+skt status: worktrees  a close-out would delete 1 item(s), as announced (nothing was deleted): 1 directory
+worktrees  information: no present worktree, so no git status to show (the set above is still deleted on confirm)

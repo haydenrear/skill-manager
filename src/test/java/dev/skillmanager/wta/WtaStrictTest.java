@@ -224,7 +224,7 @@ public final class WtaStrictTest {
                         WtaCommand.refuseOlderEngine(c, List.of("list", "--store", "/s")); // a read verb runs
                         assertTrue(Files.isDirectory(victim), "nothing ran, nothing was deleted");
 
-                        Path fake = WtaFixtures.fakeWta(dir.resolve("loose"), "{}", 0);
+                        Path fake = WtaFixtures.looseFakeWta(dir.resolve("loose"), "{}", 0);
                         assertFalse(WtaClient.locate(env(fake), dir, null).announces(),
                                 "a wta whose catalog cannot be found is not trusted to announce");
                         Path repo = WtaFixtures.repoRoot();
@@ -411,7 +411,7 @@ public final class WtaStrictTest {
         }
     }
 
-    private static void git(Path cwd, String... args) throws Exception {
+    static void git(Path cwd, String... args) throws Exception {
         List<String> cmd = new ArrayList<>(List.of("git"));
         cmd.addAll(List.of(args));
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(cwd.toFile()).redirectErrorStream(true);

@@ -124,7 +124,7 @@ public final class WtaTrustTest {
                 // ------------------------------------------------------------------ C7
 
                 .test("C7: a child holding stdout does not outlive the deadline (R2C-C7.sh)", () -> {
-                    Path dir = WtaFixtures.tmp("wta-c7-");
+                    Path dir = WtaFixtures.announces(WtaFixtures.tmp("wta-c7-"));
                     try {
                         Path pid = dir.resolve("child.pid");
                         Path holder = script(dir, "holder", "sleep 25 &\necho $! > '" + pid + "'\necho '" + OK + "'\n");
@@ -144,7 +144,7 @@ public final class WtaTrustTest {
                 })
 
                 .test("C7: a wta that never exits is killed at the deadline with every process it started", () -> {
-                    Path dir = WtaFixtures.tmp("wta-c7b-");
+                    Path dir = WtaFixtures.announces(WtaFixtures.tmp("wta-c7b-"));
                     try {
                         Path pid = dir.resolve("child.pid");
                         Path hang = script(dir, "hang", "sleep 300 &\necho $! > '" + pid + "'\nwait\n");
@@ -163,7 +163,7 @@ public final class WtaTrustTest {
                 })
 
                 .test("C7: stdout over the cap is SKM-WTA-NOT-JSON, not an unbounded read", () -> {
-                    Path dir = WtaFixtures.tmp("wta-cap-");
+                    Path dir = WtaFixtures.announces(WtaFixtures.tmp("wta-cap-"));
                     try {
                         Path big = script(dir, "big", "head -c 200000 /dev/zero | tr '\\0' ' '\necho '" + OK + "'\n");
                         WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, big.toString()), dir, null)
@@ -180,7 +180,7 @@ public final class WtaTrustTest {
                 })
 
                 .test("C7: a valid answer with a lot of stderr is still read", () -> {
-                    Path dir = WtaFixtures.tmp("wta-err-");
+                    Path dir = WtaFixtures.announces(WtaFixtures.tmp("wta-err-"));
                     try {
                         Path noisy = script(dir, "noisy", "head -c 300000 /dev/zero | tr '\\0' 'e' >&2\necho '" + OK + "'\n");
                         WtaResult r = WtaClient.locate(env(WtaClient.ENV_WTA, noisy.toString()), dir, null)

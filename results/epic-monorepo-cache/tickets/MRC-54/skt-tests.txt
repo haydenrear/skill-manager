@@ -1,0 +1,9 @@
+$ (cd <plugin> && SKT_WTA=<worktree>/wta uv run --project skills/skt pytest skills/skt/tests -q)
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+951 passed, 3 skipped, 10 warnings in 465.75s (0:07:45)
+$ python3 evals/skt/regen_closeout_briefs.py --check
+exit=0
+$ local signal: uv run --project skills/skt pytest skills/skt/tests -q -k 'wta or status'
+298 passed, 656 deselected, 16 warnings in 67.23s (0:01:07)
