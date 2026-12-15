@@ -108,6 +108,7 @@ worktrees at any moment, and an act can be killed between steps.
 | `DeletedWasAnnounced` | G1: everything deleted, at the tip it was deleted at, was announced | `PlanDigest`, `BranchCAS` (`update-ref -d <ref> <sha>`) | `_regression_baredyes`, `_regression_nocas` |
 | `OtherHomesUntouched` | G2: no other home's worktree or branch, and no branch another home has checked out | `BranchInUseRecheck` | `_regression_inuse` |
 | `StoreDeletedOnlyEmpty` | G3: a store goes only when no other home holds anything in it | `AddTakesLock` and `StoreRechecksRefs`: either alone keeps G3 | `_regression_addnolock` (both off) |
+| `OtherHomesUntouched` (nested) | G2 through nesting: a home whose directory holds another home is refused, never deleted or kept (step-2f Q1; R2F-E1, E4, E5) | `RefuseNested` | `_regression_nestedkeep` |
 | `OtherHomesUntouched` (identity) | G2 through a reused path: a worktree step removes the directory only if it is still that worktree; the announcement names each worktree's state (present, missing, foreign) (R2E-E1) | `ActVerifiesIdentity` | `_regression_pathreuse` |
 | `DeletedWasAnnounced` (store step) | G1 through a store: every ref deleted with the store is logged at its tip, and the step keeps the store unless each ref left was announced at that tip (DEF-MRC49-001) | `StoreRechecksRefs` | `_regression_storeskipscas` |
 | `OneActAtATime` | G4: the store lock | | |
@@ -123,6 +124,15 @@ Worktree identity (R2E-E1, step 2e): `dir[h][s]` is what sits at a
 registration's path (present, missing, or a foreign directory another home
 added there); the announcement names it, and `ActVerifiesIdentity` keeps a
 foreign directory.
+Nested homes (step 2f): `nest[h]` is the other homes inside h's directory, `hd`
+is the home's own directory (removed last), and `RefuseNested` makes `Plan(h)`
+a refusal while `nest[h]` is non-empty, re-checked by the `hd` step.
+**A known weakness of this signal:** it has no liveness. When the `hd` item
+first shared the store step's ordering guard, an act holding a store could
+never finish, and nothing failed, because `Kill` always ends a stuck act;
+only `_probe_keepstore` and `_regression_storeskipscas` going unreached showed
+it. Any change to step ordering must re-read every probe and regression as
+declared, not just the main configuration's pass.
 
 ## Worktree engine (MRC-27, #516): retired
 
