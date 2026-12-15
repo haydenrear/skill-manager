@@ -2886,7 +2886,8 @@ tickets:
   - id: MRC-54
     github_issue: https://github.com/haydenrear/skill-manager/issues/563
     title: "Clients: status reads the delete set; the older-wta guard on every path; null kinds disagree; the refusal is rendered"
-    status: planned
+    status: merged
+    merged: "51e58f1d (PR #565; plugin #327 -> b6a1cdd2)"
     role: implementation
     schedule_revision: 15
     wave: 23
