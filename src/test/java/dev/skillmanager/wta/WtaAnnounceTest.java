@@ -95,16 +95,18 @@ public final class WtaAnnounceTest {
                     Path here = cwd.resolve(name);
                     Path pathDir = WtaFixtures.tmp("wta-c5-path-");
                     try {
-                        script(here, "echo '{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"refused\",\"exit_code\":20,"
+                        script(here, "echo '{\"wta\":1,\"verb\":\"list\",\"outcome\":\"refused\",\"exit_code\":20,"
                                 + "\"cases\":[{\"id\":\"WTA-NOT-INSTALLED\",\"class\":\"refusal\"}],\"result\":{}}'\nexit 20\n");
-                        script(pathDir.resolve(name), "echo '{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"ok\","
+                        script(pathDir.resolve(name), "echo '{\"wta\":1,\"verb\":\"list\",\"outcome\":\"ok\","
                                 + "\"exit_code\":0,\"cases\":[],\"result\":{}}'\n");
                         WtaClient c = WtaClient.locate(env(WtaClient.ENV_WTA, name), cwd, null)
                                 .withInherited(Map.of("PATH", pathDir + ":" + System.getenv("PATH")));
                         assertTrue(Path.of(c.command().get(0)).isAbsolute(),
                                 "the override is run by the absolute path checked: " + c.command());
                         assertEquals(here.toString(), c.command().get(0), "the file in the working directory");
-                        WtaResult r = c.run("close-out", "--home", "/h");
+                        // A read verb: these scripts sit in no wta project, and a destructive verb is not
+                        // started on a wta whose catalog cannot be read (MRC-54, R2F-C4).
+                        WtaResult r = c.run("list", "--store", "/h");
                         assertEquals(WtaResult.Outcome.REFUSED, r.outcome(),
                                 "the file checked (refuses) is the file run, not PATH's (ok): " + r);
                     } finally {
@@ -198,7 +200,7 @@ public final class WtaAnnounceTest {
                 })
 
                 .test("announce: the client returns at once -- it never reads stdin or waits for an answer", () -> {
-                    Path dir = WtaFixtures.tmp("wta-ann-");
+                    Path dir = WtaFixtures.announces(WtaFixtures.tmp("wta-ann-"));
                     try {
                         // A wta that would block on stdin if the client offered it one.
                         Files.writeString(dir.resolve("answer.json"), announced("close-out"));

@@ -80,22 +80,20 @@ public final class WtaCommand implements Callable<Integer> {
         if (r.ok() || r.announced()) for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
             for (String line : WtaCaseRendering.lines(f)) System.err.println(line);
         }
+        // MRC-54: a refusal or error is said in words too -- WTA-HOME-NESTED (MRC-53) names each
+        // nested home, unplanned worktree or unreadable directory as its own case, so every
+        // subject and detail is printed, not only the JSON on stdout.
+        if (!r.ok() && !r.announced()) for (String line : WtaCaseRendering.refusal(r)) System.err.println(line);
         return r.exitCode();
     }
 
     /**
-     * R2E-C6: a destructive verb is not run on a wta that does not announce before it deletes
+     * R2E-C6 (and R2F-C4, via {@link WtaClient#refuseOlderEngine}): a destructive verb is not run on a wta that does not announce before it deletes
      * ({@link WtaClient#announces}): SKM-WTA-UNAVAILABLE, and wta is never started.
      */
     public static void refuseOlderEngine(WtaClient client, List<String> args) throws WtaUnavailableException {
-        String destructive = WtaClient.destructiveVerb(args);
-        if (destructive != null && !client.announces()) {
-            throw new WtaUnavailableException("skill-manager wta " + destructive + ": the wta it would run ("
-                    + client.describedAs() + ") predates announce-then-confirm (its catalog has no "
-                    + WtaResult.ANNOUNCE_MARK + ", or cannot be read); it would delete on the first run, so it is "
-                    + "not run",
-                    "Run a wta that announces: unset " + WtaClient.ENV_WTA + " so the bundled one runs, or point it "
-                            + "into a wta project whose catalog has " + WtaResult.ANNOUNCE_MARK + ". Then re-run.");
-        }
+        // MRC-54 (R2F-C4): the guard lives in WtaClient, which run() applies on every path; this
+        // names the passthrough's own command in the refusal, before the venv note is printed.
+        client.refuseOlderEngine(args, "skill-manager wta");
     }
 }

@@ -306,6 +306,9 @@ public final class WtaClient {
             throw new WtaProtocolException(WtaClientFailure.TIMEOUT, "wta " + String.join(" ", args)
                     + " was not run: its timeout " + timeout + " leaves no time (a timeout must be greater than zero)");
         }
+        // R2F-C4: the older-engine guard is here, so every path -- the passthrough and RunWta
+        // (WtaEffects.run) alike -- refuses before starting a wta that would delete on the first run.
+        refuseOlderEngine(args, "wta");
         List<String> prefix = groupLeaderPrefix();
         List<String> argv = new ArrayList<>(prefix);
         argv.addAll(command);
@@ -383,12 +386,29 @@ public final class WtaClient {
      * case: an {@code ok} there means it acted -- an older wta -- or contradicts the protocol.
      */
     static String protocolProblem(WtaResult r, List<String> args) {
+        // R2F-C2: "--yes" is any prefix wta's parser accepts for it (--ye), not only the literal token.
         if (r.outcome() == WtaResult.Outcome.OK && WtaResult.ANNOUNCING_VERBS.contains(r.verb())
-                && !args.contains("--yes") && !args.contains("--help") && !args.contains("-h")) {
+                && !WtaArgs.confirms(args)) {
             return "wta answered 'ok' to " + r.verb() + " run without --yes, which must announce and delete nothing "
                     + "(a wta that acts here predates announce-then-confirm)";
         }
         return null;
+    }
+
+    /**
+     * R2E-C6, R2F-C4: a destructive verb is never started on a wta that does not announce before
+     * it deletes ({@link #announces}): SKM-WTA-UNAVAILABLE, naming {@code command} (what the
+     * caller ran, e.g. {@code skill-manager wta}). {@link #run} calls it for every caller.
+     */
+    public void refuseOlderEngine(List<String> args, String command) throws WtaUnavailableException {
+        String destructive = destructiveVerb(args);
+        if (destructive == null || announces()) return;
+        throw new WtaUnavailableException(command + " " + destructive + ": the wta it would run ("
+                + describedAs + ") predates announce-then-confirm (its catalog has no "
+                + WtaResult.ANNOUNCE_MARK + ", or cannot be read); it would delete on the first run, so it is "
+                + "not run",
+                "Run a wta that announces: unset " + ENV_WTA + " so the bundled one runs, or point it "
+                        + "into a wta project whose catalog has " + WtaResult.ANNOUNCE_MARK + ". Then re-run.");
     }
 
     /** The announcing verb {@code wta <args>} runs (its first word that is not an option), or null. */

@@ -1,0 +1,3 @@
+$ uv run --project wta python wta/tools/gen_catalog.py --check
+gen_catalog: 38 cases (0 retired), 6 client cases; 3 generated files current
+exit 0

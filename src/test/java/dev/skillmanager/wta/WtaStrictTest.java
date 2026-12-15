@@ -224,7 +224,7 @@ public final class WtaStrictTest {
                         WtaCommand.refuseOlderEngine(c, List.of("list", "--store", "/s")); // a read verb runs
                         assertTrue(Files.isDirectory(victim), "nothing ran, nothing was deleted");
 
-                        Path fake = WtaFixtures.fakeWta(dir.resolve("loose"), "{}", 0);
+                        Path fake = WtaFixtures.looseFakeWta(dir.resolve("loose"), "{}", 0);
                         assertFalse(WtaClient.locate(env(fake), dir, null).announces(),
                                 "a wta whose catalog cannot be found is not trusted to announce");
                         Path repo = WtaFixtures.repoRoot();
@@ -282,10 +282,11 @@ public final class WtaStrictTest {
 
                 // ------------------------------------------------------------------ MRC-51's engine
 
-                .test("MRC-51: WTA-WT-KEPT and a kept directory/home render on an announced and an ok answer", () -> {
+                // MRC-53 removed MRC-51's kept "home" entries (a nested home is refused, WTA-HOME-NESTED);
+                // a kept directory (WTA-WT-KEPT) remains.
+                .test("MRC-51: WTA-WT-KEPT and a kept directory render on an announced and an ok answer", () -> {
                     String kept = ",\"kept\":[{\"store\":\"/s\",\"ref\":\"/w\",\"sha\":null,\"kind\":\"directory\","
-                            + "\"why\":\"no longer this worktree\"},{\"store\":\"\",\"ref\":\"/h/child\",\"sha\":null,"
-                            + "\"kind\":\"home\",\"why\":\"a nested home, close it out first\"}]";
+                            + "\"why\":\"no longer this worktree\"}]";
                     String cases = "[{\"id\":\"WTA-WT-KEPT\",\"class\":\"warning\",\"subject\":\"/w\"}]";
                     String ann = announced("close-out", FIVE.replace("[\"/w\"]",
                             "[{\"path\":\"/w\",\"state\":\"foreign\"}]"), INFO, cases).replace(",\"kept\":[]", kept);
@@ -295,7 +296,6 @@ public final class WtaStrictTest {
                             assertEquals(0, WtaCommand.render(r, List.of("close-out", "--home", "/h")), "exit 0"));
                     assertContains(out.err(), "WTA-WT-KEPT", "the case");
                     assertContains(out.err(), "kept      directory /w — no longer this worktree", "kept directory");
-                    assertContains(out.err(), "kept      home /h/child — a nested home, close it out first", "kept home");
                     assertContains(out.err(), "/w (foreign: no longer this worktree", "foreign state");
                     String ok = "{\"wta\":1,\"verb\":\"close-out\",\"outcome\":\"ok\",\"exit_code\":0,\"cases\":" + cases
                             + ",\"result\":{\"verb\":\"close-out\",\"plan\":\"p\",\"deleted\":{}" + kept + ",\"notes\":[]}}";
@@ -411,7 +411,7 @@ public final class WtaStrictTest {
         }
     }
 
-    private static void git(Path cwd, String... args) throws Exception {
+    static void git(Path cwd, String... args) throws Exception {
         List<String> cmd = new ArrayList<>(List.of("git"));
         cmd.addAll(List.of(args));
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(cwd.toFile()).redirectErrorStream(true);

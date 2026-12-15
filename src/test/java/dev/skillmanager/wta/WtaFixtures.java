@@ -20,8 +20,31 @@ final class WtaFixtures {
      * A fake wta: an executable script in {@code dir} that appends its argv to
      * {@code argv.log}, writes its working directory to {@code cwd.log}, prints
      * {@code out.json} and exits with the code in {@code exit}.
+     *
+     * <p>{@code dir} is made a wta project whose catalog has {@link WtaResult#ANNOUNCE_MARK}, so
+     * the fake stands for an engine that announces: {@link WtaClient#run} refuses a destructive
+     * verb on any other (MRC-54, R2F-C4). {@link #looseFakeWta} is the same fake with no catalog.
      */
     static Path fakeWta(Path dir, String json, int exit) throws IOException {
+        Path script = looseFakeWta(dir, json, exit);
+        announces(dir);
+        return script;
+    }
+
+    /**
+     * Make {@code dir} a wta project whose catalog has {@link WtaResult#ANNOUNCE_MARK}: a fake
+     * script in it stands for an engine that announces, so {@link WtaClient#run} starts its
+     * destructive verbs (MRC-54, R2F-C4). Returns {@code dir}.
+     */
+    static Path announces(Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("src/wta"));
+        Files.writeString(dir.resolve("pyproject.toml"), "[project]\nname = \"wta\"\nversion = \"0.0.0-fake\"\n");
+        Files.writeString(dir.resolve("src/wta/cases.py"), "PLAN_REQUIRED = ('" + WtaResult.ANNOUNCE_MARK + "',)\n");
+        return dir;
+    }
+
+    /** {@link #fakeWta} with no catalog above it: a wta nobody can name, not trusted to announce. */
+    static Path looseFakeWta(Path dir, String json, int exit) throws IOException {
         Files.createDirectories(dir);
         Path script = dir.resolve("wta");
         Files.writeString(script, """
