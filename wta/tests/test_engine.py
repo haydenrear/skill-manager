@@ -350,17 +350,19 @@ def test_close_out_home_announces_a_branch_checked_out_outside_as_kept(w: W) -> 
     assert "refs/heads/home/h1/side" in w.refs()
 
 
-def test_close_out_home_with_a_moved_in_worktree_deletes_only_the_directory(w: W) -> None:
-    """A worktree moved INTO the home (registered elsewhere) is a directory of the home: it is
-    deleted with it and its store and registration are untouched (announced in the notes)."""
+def test_close_out_home_with_a_moved_in_worktree_refuses_nested(w: W) -> None:
+    """MRC-53 (owner Q1, step 2f): another home's worktree moved INTO the home is a worktree not in
+    the plan: the close-out is refused naming it, and nothing is deleted (it was deleted with the
+    home before)."""
     w.add("h1")
     w.add("h2")
     moved = w.home("h1") / "moved-in"
     os.rename(w.checkout("h2"), moved)
-    ann, _ = both(["close-out", "--home", str(w.home("h1"))])
-    assert any(str(moved) in n for n in ann["result"]["notes"])
-    assert "refs/heads/home/h2/main" in w.refs()
-    assert [r.label for r in load(w.store).registrations] == [str(w.checkout("h2"))]
+    doc = checked(["close-out", "--home", str(w.home("h1"))])
+    assert_refused(doc, "WTA-HOME-NESTED")
+    assert [c["subject"] for c in doc["cases"]] == [str(moved.resolve())], doc
+    assert "moved here" in doc["cases"][0]["detail"]
+    assert moved.is_dir() and "refs/heads/home/h2/main" in w.refs() and "refs/heads/home/h1/main" in w.refs()
 
 
 # ---------------------------------------------------------------------- close-out --worktree

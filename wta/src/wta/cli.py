@@ -31,8 +31,21 @@ from wta.outcome import Report, Stop, refuse
 
 
 class _Parser(argparse.ArgumentParser):
+    """Strict (MRC-53): no option abbreviations (`--ye --pl D` is USAGE-INVALID, never `--yes
+    --plan D`: R2F-C2/C3), and nothing is printed -- help is the JSON document's (DEF-MRC52-001)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs["allow_abbrev"] = False
+        super().__init__(*args, **kwargs)
+
     def error(self, message: str) -> None:  # noqa: D401 - argparse hook
         raise refuse(WtaCase.USAGE_INVALID, self.prog, message)
+
+    def print_help(self, file: Any = None) -> None:  # argparse's -h prints, then exits: answer in JSON instead
+        raise _HelpShown(self.prog, self.format_help())
+
+    def print_usage(self, file: Any = None) -> None:
+        raise _HelpShown(self.prog, self.format_usage())
 
     def exit(self, status: int = 0, message: str | None = None) -> None:
         if status == 0:
@@ -41,7 +54,10 @@ class _Parser(argparse.ArgumentParser):
 
 
 class _HelpShown(Exception):
-    pass
+    def __init__(self, prog: str = "wta", text: str = "") -> None:
+        super().__init__(prog)
+        self.prog = prog
+        self.text = text
 
 
 def _confirm(s: argparse.ArgumentParser) -> None:
@@ -123,8 +139,8 @@ def execute(argv: list[str]) -> tuple[Report, bool]:
         report.verb = args.verb
         git.check_version()
         VERBS[args.verb](args, report)
-    except _HelpShown:
-        report.result = {"help": _parser().format_help()}
+    except _HelpShown as shown:
+        report.result = {"help": shown.text or _parser().format_help(), "prog": shown.prog}
     except Stop as stop:
         report.findings += stop.findings
         if stop.result is not None:

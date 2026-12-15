@@ -151,6 +151,16 @@ class Store:
 # ---------------------------------------------------------------------- reading
 
 
+def present(p: Path) -> bool:
+    """Whether something is at ``p``, raising OSError when that cannot be said (MRC-53: an
+    unsearchable parent directory; ``os.path.lexists`` answers False there, and pathlib raises)."""
+    try:
+        os.lstat(p)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
 def _read(p: Path) -> tuple[str | None, str]:
     try:
         return p.read_text(errors="replace"), ""
@@ -190,11 +200,17 @@ def locate(path: str | Path) -> Path:
     Refuses WTA-NOT-INSTALLED when nothing is there, WTA-WT-ORPHANED when ``path`` is a
     worktree whose registration is gone, WTA-REPO-UNREADABLE when git cannot read it."""
     p = Path(path)
-    if not p.exists():
+    try:
+        here = present(p) and os.path.exists(p)
+        dotgit_file = (p / ".git").is_file() if here else False
+    except OSError as exc:
+        raise refuse(WtaCase.REPO_UNREADABLE, str(p), f"cannot be read: {type(exc).__name__}: {exc.strerror or exc}",
+                     checkout=str(p))
+    if not here:
         raise refuse(WtaCase.NOT_INSTALLED, str(p), "no file or directory at this path",
                      checkout=str(p), store=str(p))
     dotgit = p / ".git"
-    if dotgit.is_file():
+    if dotgit_file:
         text, err = _read(dotgit)
         if text is None:
             raise refuse(WtaCase.REPO_UNREADABLE, str(p), f".git file unreadable: {err}", checkout=str(p))
@@ -300,7 +316,15 @@ def _held(reg: Registration, st: Store) -> None:
         reg.holds.append(reg.branch)
     for rel in (*REBASE_HEADS, "BISECT_START", "rebase-merge/update-refs"):
         f = reg.admin / rel
-        if not os.path.lexists(f):
+        # MRC-53 (R2F-E2): lexists() answers False on EACCES (an unsearchable rebase-merge/), which
+        # read as "no rebase". Only a path that is proven absent is absent; any other error is unreadable.
+        try:
+            os.lstat(f)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as exc:
+            bad.append(rel)
+            st.bad_refs[f"{rel} of {reg.label}"] = f"{type(exc).__name__}: {exc.strerror or exc}"
             continue
         text, e = _read(f)
         if text is None:
@@ -330,7 +354,10 @@ def reread_registrations(st: Store) -> list[Registration]:
 def gitfile_target(checkout: Path) -> Path | None:
     """Where ``<checkout>/.git`` points when it is a gitdir file; None when it is not one."""
     dotgit = checkout / ".git"
-    if dotgit.is_symlink() or not dotgit.is_file():
+    try:
+        if dotgit.is_symlink() or not dotgit.is_file():
+            return None
+    except OSError:  # cannot be read: not a gitdir file this engine can follow
         return None
     text, _ = _read(dotgit)
     if not text or not text.strip():
@@ -345,9 +372,12 @@ def worktree_state(common: Path, rid: str, path: Path) -> str:
       present  its ``.git`` file points into this store's ``worktrees/<id>``, and that admin
                directory, while it exists, points back at that ``.git`` file;
       missing  nothing is at the path;
-      foreign  something else is: another store's worktree, a plain directory, a copy."""
-    if not os.path.lexists(path):
+      foreign  something else is: another store's worktree, a plain directory, a copy.
+
+    Raises OSError when what is at the path cannot be read (MRC-53): never "missing" on a guess."""
+    if not present(path):
         return "missing"
+    present(Path(path) / ".git")  # raises when the directory cannot be searched
     admin = norm(common / "worktrees" / rid)
     if gitfile_target(path) != admin:
         return "foreign"
@@ -385,7 +415,10 @@ def _read_registrations(st: Store) -> None:
         if gtext is not None and gtext.strip():
             gitfile, relative = _resolve_gitdir_file(d / "gitdir", gtext.strip())
             path = gitfile.parent
-            exists = gitfile.exists()
+            try:
+                exists = present(gitfile)
+            except OSError:  # behind a directory that cannot be searched: not proven gone, so not stale
+                exists = True
         locked_text, _ = _read(d / "locked")
         locked = None if not (d / "locked").exists() else (locked_text or "").strip() or "(no reason given)"
         reg = Registration(d.name, norm(d), path, exists, locked, None, relative=relative)
