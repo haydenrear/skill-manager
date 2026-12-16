@@ -1,0 +1,13 @@
+# jbang RunTests.java after the MRC-58 rebase (epic 00f70288); PASS lines: 2275
+  [FAIL] swallows a refusal on purpose (this inner FAIL is the expected result): [HOME-GUARD] RealHomeGuardTest/inner / swallows a refusal on purpose (this inner FAIL is the expected result): 1 resolu
+== WtaR2hTest (7 cases)
+  [PASS] R2H-C2: a local-only branch and a stash inside are alarmed, never 'clean, nothing unpushed'
+  [PASS] R2H-C2 control: nothing only here is said as such, without an alarm
+  [PASS] R2H-C2: a store git cannot read is an alarm, never 'nothing only here'
+  [PASS] R2H-C6: a state kind without status, or a value of the wrong type, is DISAGREES (as in skt)
+  [PASS] MRC-58: a stash@{1}, a refs/worktree commit and a submodule commit are each 'only here'
+  [PASS] MRC-58: store_states names the worktree outside that loses its store
+  [PASS] MRC-58: its fields are read strictly, the documents skt refuses (MRC58_REFUSED)
+   → 7 passed, 0 failed
+ALL PASSED
+exit=0

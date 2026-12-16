@@ -2,7 +2,7 @@ findings:
   - id: DEF-MRC59-001
     severity: low
     kind: client
-    disposition: recorded
+    disposition: fixed-inline
     owner: plugin/skt-closeout (gitlink items), engine (MRC-58)
     summary: "A gitlink item (a submodule checkout) carries no `refs`, so neither client can tell which of its commits exist only here; the clients print its HEAD state without the word clean, and alarm only on HEAD's state."
     detail: >
@@ -11,7 +11,7 @@ findings:
       per item, submodules included; the clients render that field once it lands (the epic agent
       messages this ticket).
     reproduction: "wta close-out --worktree W where W holds a submodule with a local-only branch: the gitlink row has no only-here alarm."
-    action: "Render MRC-58's field for every item kind after MRC-58 merges."
+    action: "Done after MRC-58 merged (c4105ba3): both clients render only_here_count/only_here/only_here_from on every item kind, gitlinks included, and on deleted worktrees and store_states (test_mrc58_every_commit_only_here_is_named_in_the_rehearsal[submodule], WtaR2hTest)."
   - id: DEF-MRC59-002
     severity: low
     kind: protocol
