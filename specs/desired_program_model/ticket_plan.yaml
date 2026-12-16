@@ -3066,7 +3066,8 @@ tickets:
   - id: MRC-57
     github_issue: https://github.com/haydenrear/skill-manager/issues/569
     title: "Close-out plan: no close-out after local steps, no git prompt hang, honest apply charges, no runnable --yes outside apply; clients render the itemised listing"
-    status: planned
+    status: merged
+    merged: "72544b28 (PR #570; plugin #329 -> 17c16f74)"
     role: implementation
     schedule_revision: 16
     wave: 25
