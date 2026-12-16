@@ -3001,7 +3001,8 @@ tickets:
   - id: MRC-56
     github_issue: https://github.com/haydenrear/skill-manager/issues/568
     title: "wta lists and deletes: every git entry and home inside a deleted directory is announced with its state; no ownership judgement"
-    status: planned
+    status: merged
+    merged: "b2f6f84a (PR #571)"
     role: implementation
     schedule_revision: 16
     wave: 25
