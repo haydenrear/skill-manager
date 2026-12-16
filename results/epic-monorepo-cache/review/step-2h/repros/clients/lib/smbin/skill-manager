@@ -1,0 +1,9 @@
+#!/bin/bash
+# fake skill-manager: `home close-out` only reads; records argv in $SMSTATE/sm-calls; exit from $SMSTATE/sm-exit;
+# stdout from $SMSTATE/sm-out; on call N runs $SMSTATE/hook-N (a stand-in for another process acting meanwhile).
+echo "$*" >> "$SMSTATE/sm-calls"
+n=$(wc -l < "$SMSTATE/sm-calls" | tr -d ' ')
+[ -x "$SMSTATE/hook-$n" ] && "$SMSTATE/hook-$n"
+code=$(cat "$SMSTATE/sm-exit" 2>/dev/null || echo 0)
+if [ -f "$SMSTATE/sm-out" ]; then cat "$SMSTATE/sm-out"; else echo '{"safe": true, "blockers": []}'; fi
+exit $code

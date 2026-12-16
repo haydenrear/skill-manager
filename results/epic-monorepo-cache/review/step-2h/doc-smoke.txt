@@ -1,0 +1,85 @@
+sweep 20261216-040638: doc-smoke (continuing past red graphs)
+notice: legacy Test Graph provider symlinks remain supported; migrate when ready with:
+  /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/migrate-bindings.py --test-graph-root /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph
+  Migration is explicit: it adds a portable provider manifest, untracks only the three generated links, and leaves copied SDK paths alone.
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :build-logic:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :build-logic:compileKotlin UP-TO-DATE
+> Task :build-logic:compileJava NO-SOURCE
+> Task :build-logic:pluginDescriptors UP-TO-DATE
+> Task :build-logic:processResources UP-TO-DATE
+> Task :build-logic:classes UP-TO-DATE
+> Task :build-logic:jar UP-TO-DATE
+
+> Task :doc-smoke
+[toolchain] jbang=0.137.0 (path: /opt/homebrew/bin/jbang)
+[toolchain] uv=0.13.7 (path: /opt/homebrew/bin/uv)
+testGraph 'doc-smoke' run=20261216-040708 steps=23 fullPlanSteps=23 traceId=ee83e454ee6e1c79511b3bf25646a061
+  plan[1/23] env.prepared  [fixture, jbang]  sources/common/EnvPrepared.java
+  plan[2/23] resolver.cycles.verified  [assertion, jbang]  sources/resolve/ResolverCyclesVerified.java
+  plan[3/23] cli.metadata.catalog.covered  [assertion, jbang]  sources/smoke/doc/CliMetadataCatalogCovered.java
+  plan[4/23] cli.skill-docs.catalog.covered  [assertion, jbang]  sources/smoke/doc/CliSkillDocsCatalogCovered.java
+  plan[5/23] cli.help.progressive  [assertion, jbang]  sources/smoke/doc/CliHelpProgressiveDisclosure.java
+  plan[6/23] cli.agent.context.output  [assertion, jbang]  sources/smoke/doc/CliAgentContextOutput.java
+  plan[7/23] skill-manager.skill.docs.projected  [assertion, jbang]  sources/smoke/doc/SkillManagerSkillDocsProjected.java
+  plan[8/23] skill-manager.env.project.context  [assertion, jbang]  sources/smoke/doc/SkillManagerEnvReportsProjectContext.java
+  plan[9/23] doc.repo.installed  [action, jbang]  sources/smoke/doc/DocRepoInstalled.java
+  plan[10/23] doc.markdown.import.targets  [assertion, jbang]  sources/smoke/doc/DocMarkdownImportTargets.java
+  plan[11/23] doc.bound.to.project  [action, jbang]  sources/smoke/doc/DocBoundToProject.java
+  plan[12/23] doc.sync.upgrade  [assertion, jbang]  sources/smoke/doc/DocSyncUpgrade.java
+  plan[13/23] doc.sync.local.edit.preserved  [assertion, jbang]  sources/smoke/doc/DocSyncLocalEditPreserved.java
+  plan[14/23] doc.sync.force.clobbers  [assertion, jbang]  sources/smoke/doc/DocSyncForceClobbers.java
+  plan[15/23] doc.unbind.cleans.up  [assertion, jbang]  sources/smoke/doc/DocUnbindCleansUp.java
+  plan[16/23] doc.bind.two.sources  [action, jbang]  sources/smoke/doc/DocBindTwoSources.java
+  plan[17/23] doc.unbind.one.of.two  [assertion, jbang]  sources/smoke/doc/DocUnbindOneOfTwo.java
+  plan[18/23] doc.unbind.last.section.and.dir.gone  [assertion, jbang]  sources/smoke/doc/DocUnbindLastSectionAndDirGone.java
+  plan[19/23] doc.rebind.after.all.removed  [assertion, jbang]  sources/smoke/doc/DocRebindAfterAllRemoved.java
+  plan[20/23] doc.command.coverage  [assertion, jbang]  sources/smoke/doc/DocCommandCoverage.java
+  plan[21/23] doc.repo.uninstalled  [assertion, jbang]  sources/smoke/doc/DocRepoUninstalled.java
+  plan[22/23] home.fixpoint.law  [assertion, jbang]  sources/common/HomeFixpointLaw.java
+  plan[23/23] home.membership.law  [assertion, jbang]  sources/common/HomeMembershipLaw.java
+  [1/23] env.prepared (jbang)
+  [2/23] resolver.cycles.verified (jbang)
+  [3/23] cli.metadata.catalog.covered (jbang)
+  [4/23] cli.skill-docs.catalog.covered (jbang)
+  [5/23] cli.help.progressive (jbang)
+  [6/23] cli.agent.context.output (jbang)
+  [7/23] skill-manager.skill.docs.projected (jbang)
+  [8/23] skill-manager.env.project.context (jbang)
+  [9/23] doc.repo.installed (jbang)
+  [10/23] doc.markdown.import.targets (jbang)
+  [11/23] doc.bound.to.project (jbang)
+  [12/23] doc.sync.upgrade (jbang)
+  [13/23] doc.sync.local.edit.preserved (jbang)
+  [14/23] doc.sync.force.clobbers (jbang)
+  [15/23] doc.unbind.cleans.up (jbang)
+  [16/23] doc.bind.two.sources (jbang)
+  [17/23] doc.unbind.one.of.two (jbang)
+  [18/23] doc.unbind.last.section.and.dir.gone (jbang)
+  [19/23] doc.rebind.after.all.removed (jbang)
+  [20/23] doc.command.coverage (jbang)
+  [21/23] doc.repo.uninstalled (jbang)
+  [22/23] home.fixpoint.law (jbang)
+  [23/23] home.membership.law (jbang)
+wrote /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-reports/20261216-040708/summary.json + /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-reports/20261216-040708/report.md
+testGraph 'doc-smoke' done. traceId=ee83e454ee6e1c79511b3bf25646a061 reports: /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-reports/20261216-040708
+
+[Incubating] Problems report is available at: file:///Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 11s
+5 actionable tasks: 1 executed, 4 up-to-date
+
+== test graph sweep 20261216-040638 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=1  graphs_executed=1  graphs_passed=1  graphs_failed=0  graphs_errored=0  graphs_not_run=0
+  PASSED   doc-smoke  125.6s  build/validation-reports/20261216-040708
+sweep record: /Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-sweeps/20261216-040638/sweep.json
+/Users/hayde/IdeaProjects/skill-manager-worktrees/epic-monorepo-cache/test_graph/build/validation-sweeps/20261216-040638/outcome.json
+exit=0
