@@ -3131,7 +3131,8 @@ tickets:
   - id: MRC-58
     github_issue: https://github.com/haydenrear/skill-manager/issues/572
     title: "wta: a listed repository's state is git's view plus every commit that exists only here; the small step-2h engine findings"
-    status: planned
+    status: merged
+    merged: "c4105ba3 (PR #575)"
     role: implementation
     schedule_revision: 17
     wave: 26
