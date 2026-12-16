@@ -135,6 +135,20 @@
 #     (wave 20); MRC-35/36 (21), MRC-37 (22), MRC-38/39 (23), MRC-40 (24).
 # Nothing dispatched is renumbered; MRC-34..40 shift wave +1, promotion_order +2.
 #
+# REVISION 17 (step-2h review, 2026-12-16; results/epic-monorepo-cache/review/step-2h/review.md).
+# MRC-56/57 merged green; "whose is it" is closed. The review found the listing
+# incomplete (3 major: submodules, per-worktree refs, store borrowers) and one
+# client loss (HEAD-only summaries). The owner answered:
+#   - Q1: a listed repository's state is git's own view (status incl. untracked,
+#     plus a hash of `git diff HEAD`) plus every commit that exists only here
+#     (all refs, stash, reflogs, worktree refs, submodules; not on a remote).
+#     No fingerprint of every file; ignored files are not looked at (MRC-58).
+#   - Q2: `--shared` clones are out of scope; wta only makes worktrees.
+#   - Q3: MRC-58 (engine) alongside MRC-59 (clients, close-out, Codex's plugin
+#     copy), wave 26. Full review after; then MRC-34 alone (27), MRC-35/36 (28),
+#     MRC-37 (29), MRC-38/39 (30), MRC-40 (31).
+# Nothing dispatched is renumbered; MRC-34..40 shift wave +1, promotion_order +2.
+#
 # REVISION 16 (step-2g review, 2026-12-15; results/epic-monorepo-cache/review/step-2g/review.md).
 # MRC-53/54/55 merged green and closed all of step 2f; the review found 5 major
 # engine escapes (the walk deciding what inside a directory is someone else's)
@@ -210,7 +224,7 @@
 # Step: four boundaries, each one review over the whole step (owner: "batch
 # the fixes, then review"). Inside a step tickets run repository_unit only.
 version: 1
-schedule_revision: 16
+schedule_revision: 17
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -402,7 +416,7 @@ review_policy:
   cadence: milestone
   gate: true
   merges: owner
-  milestones: [15, 17, 18, 19, 20, 21, 22, 24, 25, 26, 28]
+  milestones: [15, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29]
   walkthrough: required
   artifact_root: results/epic-monorepo-cache/review
   rule: >
@@ -3007,7 +3021,7 @@ tickets:
     schedule_revision: 16
     wave: 25
     depends_on: ["MRC-53"]
-    blocks: ["MRC-34", "MRC-35", "MRC-40"]
+    blocks: ["MRC-58", "MRC-34", "MRC-35", "MRC-40"]
     promotion_order: 48
     promotion_predecessor: MRC-55
     feature_branch: feature/mrc-56-list-and-delete
@@ -3072,7 +3086,7 @@ tickets:
     schedule_revision: 16
     wave: 25
     depends_on: ["MRC-55"]
-    blocks: ["MRC-34", "MRC-35", "MRC-40"]
+    blocks: ["MRC-59", "MRC-34", "MRC-35", "MRC-40"]
     promotion_order: 49
     promotion_predecessor: MRC-56
     feature_branch: feature/mrc-57-closeout-hardening
@@ -3114,17 +3128,127 @@ tickets:
     goals:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "every R2G-C repro passes; the close-out plan never deletes its own output, never hangs, never prints a confirm outside apply", local_signal: "uv run --project skills/skt pytest skills/skt/tests -q -k 'closeout or wta'"}
 
+  - id: MRC-58
+    github_issue: https://github.com/haydenrear/skill-manager/issues/572
+    title: "wta: a listed repository's state is git's view plus every commit that exists only here; the small step-2h engine findings"
+    status: planned
+    role: implementation
+    schedule_revision: 17
+    wave: 26
+    depends_on: ["MRC-56"]
+    blocks: ["MRC-34", "MRC-35", "MRC-40"]
+    promotion_order: 50
+    promotion_predecessor: MRC-57
+    feature_branch: feature/mrc-58-commits-only-here
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-58
+    objective: >
+      Owner Q1/Q2 at step 2h (results/epic-monorepo-cache/review/step-2h/review.md,
+      "Owner's answers"; design amendment "Step-2h" at the end of
+      results/epic-monorepo-cache/design/announce-then-delete.md). All in wta/.
+      (1) COMMITS ONLY HERE: for every repository wta lists (inside a deleted
+      directory, and the target worktree's own repository), ask git for every
+      commit reachable from any branch, stash entry, reflog or per-worktree ref
+      (refs/worktree/*), in the repository and in each submodule's git directory
+      (`.git/modules/*`, `<store>/worktrees/<id>/modules/*`), and from no
+      remote-tracking ref; list them on the item (count and shas, bounded with
+      a count when long) (R2H-E1, E7). (2) CHANGES = GIT'S VIEW: the item's
+      state, and so the digest and the act's re-walk, covers `git status`
+      porcelain v2 with untracked files reported individually (-uall, no
+      --ignored) plus a hash of `git diff HEAD`, so a second edit to a modified
+      file or a new file in an untracked directory is PLAN-CHANGED (R2H-E2); the
+      target worktree's own state is in the digest the same way (R2H-E3).
+      Ignored files and anything git does not report are NOT looked at: say so
+      in the warning text and the catalog. NO fingerprint of every file. (3) A
+      failed `git status` or ref read refuses like an unreadable directory
+      (R2H-E11); the walk checks readability inside `.git` and bare
+      directories (R2H-E5); a tree too deep refuses instead of `internal`
+      (R2H-E8); test `.git` before "bare" (R2H-E9); worktree verbs lock stores
+      found inside the directory, as `close-out --home` does (R2H-E6,
+      DEF-MRC56-001); write the home marker when the home directory is
+      created (R2H-E4); one level up lists a store's users like one level
+      down (DEF-MRC56-002). (4) OUT OF SCOPE (owner Q2): clones borrowing a
+      store's objects (`--shared`/`--reference`); correct the
+      STORE-HAS-DEPENDENTS text that mentions alternates borrowers. Every
+      R2H-E repro in results/epic-monorepo-cache/review/step-2h/repros/engine
+      except E10 becomes a test that fails on the epic base and passes after;
+      the property harness gains submodules, per-worktree refs, stash history,
+      local-only branches, ignored files (expected NOT covered) and re-edits;
+      20 seeds x 40. Describe the new item fields precisely in the PR body
+      with one real example (MRC-59 renders them).
+    slice: "Engine, catalog and harness."
+    desired_actions: ["Announce", "Act", "Step"]
+    implementation_scope: ["wta/src/wta", "wta/tests", "wta/catalog", "wta/tools/gen_catalog.py", "src/main/java/dev/skillmanager/wta/WtaCase.java", "docs/wta-cases.md"]
+    conflict_keys: {production: ["wta/core", "wta/catalog"], tla: [], adapters: ["adapters/wta"], test_graph: [], workflow: []}
+    validation:
+      when: step
+      repository_unit: "uv run --project wta pytest wta/tests -q && uv run --project wta python wta/tools/gen_catalog.py --check && bash specs/program_model/run_tlc.sh AnnounceThenDelete"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-58/
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "every commit that exists only in a deleted repository is named; every change git reports after the announcement is PLAN-CHANGED; each R2H-E repro (but E10) passes", local_signal: "uv run --project wta pytest wta/tests -q -k 'inside or only_here or guarantee'"}
+
+  - id: MRC-59
+    github_issue: https://github.com/haydenrear/skill-manager/issues/573
+    title: "Clients and close-out: show commits only here and never hide an alarm; apply refuses from inside the worktree it closes; Codex's plugin copy is clean"
+    status: planned
+    role: implementation
+    schedule_revision: 17
+    wave: 26
+    depends_on: ["MRC-57"]
+    blocks: ["MRC-34", "MRC-35", "MRC-40"]
+    promotion_order: 51
+    promotion_predecessor: MRC-58
+    feature_branch: feature/mrc-59-clients-only-here
+    worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59
+    objective: >
+      Step-2h review §3 clients R2H-C1..C8 and owner Q3
+      (results/epic-monorepo-cache/review/step-2h/review.md). (1) C1, C2:
+      neither client prints "clean" or "nothing unpushed" from HEAD alone; any
+      local ref (branch, stash) the engine lists that no remote-tracking ref
+      contains is an alarm; after MRC-58 merges (the epic agent will message
+      you) render its "commits only here" field and alarm on any. (2) C3:
+      `skt status` text never cuts an alarmed row and never says "nothing
+      uncommitted/unpushed" when any item alarms. (3) C5: name every home
+      close-out blocker in the plan, whatever the output cap. (4) C6: a state
+      kind without `status` is DISAGREES, non-list/non-dict values are refused,
+      and skt and Java agree on the same document. (5) C7: `skt ticket
+      closeout apply` refuses a plan that closes a worktree when run from
+      inside that worktree, and the rehearsal prints no runnable apply line
+      (it names the digest and says the epic agent applies). (6) C8: the
+      "only the epic agent applies" role line and the local-steps block apply
+      to epic tickets only; an ordinary ticket keeps its documented flow
+      (git-issue-workflow SKILL.md), or the doc changes; say which. (7) C4: the
+      docs say what PLAN-CHANGED covers: git's view (tracked changes and
+      untracked files git reports), not ignored files. (8) CODEX'S PLUGIN COPY:
+      find where skill-manager materialises
+      `.codex/plugins/cache/<...>/<plugin>/<version>` and make the copy keep
+      symlinks (or otherwise match its source) so `git status` there is clean;
+      check whether that copy is stale (the epic worktree's is at an old
+      commit) and say what keeps it current. Each R2H-C repro in
+      results/epic-monorepo-cache/review/step-2h/repros/clients becomes a test.
+    slice: "skt wta/closeout (plugin), Java wta clients, skill-manager's Codex agent sync; their references."
+    desired_actions: []
+    implementation_scope: ["plugin:skills/skt/src/skt", "plugin:skills/skt/tests", "plugin:skills/skt/references", "plugin:skills/git-issue-workflow", "plugin:evals/skt", "src/main/java/dev/skillmanager/wta", "src/test/java/dev/skillmanager/wta", "src/main/java/dev/skillmanager/agent", "src/test/java/dev/skillmanager"]
+    conflict_keys: {production: ["plugin/skt-closeout", "java/wta-clients", "java/agent-sync"], tla: [], adapters: [], test_graph: [], workflow: ["plugin/epic-workflow-docs"]}
+    validation:
+      when: step
+      repository_unit: "cd <plugin> && SKT_WTA=<worktree>/wta uv run --project skills/skt pytest skills/skt/tests -q && python3 evals/skt/regen_closeout_briefs.py --check; jbang RunTests.java"
+      graphs: []
+      evidence_root: results/epic-monorepo-cache/tickets/MRC-59/
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "no client hides a commit that exists only here or an alarmed row; apply cannot run from the worktree it deletes; ticket rehearsals carry no standing false alarm", local_signal: "uv run --project skills/skt pytest skills/skt/tests -q -k 'closeout or wta'"}
+
   - id: MRC-34
     github_issue: https://github.com/haydenrear/skill-manager/issues/523
     title: "Every unit in the root home is a worktree of the repo store: install, uninstall, sync and publish go through wta"
     status: planned
     role: implementation
-    schedule_revision: 16
-    wave: 26
-    depends_on: ["MRC-31", "MRC-32", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57"]
+    schedule_revision: 17
+    wave: 27
+    depends_on: ["MRC-31", "MRC-32", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59"]
     blocks: ["MRC-36", "MRC-40"]
-    promotion_order: 50
-    promotion_predecessor: MRC-57
+    promotion_order: 52
+    promotion_predecessor: MRC-59
     feature_branch: feature/mrc-34-units-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-34
     objective: >
@@ -3163,11 +3287,11 @@ tickets:
     title: "skt's project-repo worktrees go through wta: ticket new, sweep, regress and close-out"
     status: planned
     role: implementation
-    schedule_revision: 16
-    wave: 27
-    depends_on: ["MRC-33", "MRC-43", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57"]
+    schedule_revision: 17
+    wave: 28
+    depends_on: ["MRC-33", "MRC-43", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59"]
     blocks: ["MRC-38", "MRC-39", "MRC-40"]
-    promotion_order: 51
+    promotion_order: 53
     promotion_predecessor: MRC-34
     feature_branch: feature/mrc-35-skt-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-35
@@ -3194,11 +3318,11 @@ tickets:
     title: "A mono-repo is an ordinary wta repository; the special custody path is deleted"
     status: planned
     role: implementation
-    schedule_revision: 16
-    wave: 27
+    schedule_revision: 17
+    wave: 28
     depends_on: ["MRC-34"]
     blocks: ["MRC-37", "MRC-40"]
-    promotion_order: 52
+    promotion_order: 54
     promotion_predecessor: MRC-35
     feature_branch: feature/mrc-36-monorepo-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-36
@@ -3225,11 +3349,11 @@ tickets:
     title: "A child or ticket home holds worktrees of its parent's repos and copies no unit"
     status: planned
     role: implementation
-    schedule_revision: 16
-    wave: 28
+    schedule_revision: 17
+    wave: 29
     depends_on: ["MRC-36"]
     blocks: ["MRC-38", "MRC-40"]
-    promotion_order: 53
+    promotion_order: 55
     promotion_predecessor: MRC-36
     feature_branch: feature/mrc-37-child-homes-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-37
@@ -3260,11 +3384,11 @@ tickets:
     title: "tla-spec-dev is a mono-repo built and tested through moon, and so is wta"
     status: planned
     role: implementation
-    schedule_revision: 16
-    wave: 29
+    schedule_revision: 17
+    wave: 30
     depends_on: ["MRC-37", "MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 54
+    promotion_order: 56
     promotion_predecessor: MRC-37
     feature_branch: feature/mrc-38-tsd-moon
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-38
@@ -3291,11 +3415,11 @@ tickets:
     status: held
     held: "Owner 2026-12-11: evals skipped until the owner says. Not dispatched; GOAL-evals-pass is undecided until then."
     role: implementation
-    schedule_revision: 16
-    wave: 29
+    schedule_revision: 17
+    wave: 30
     depends_on: ["MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 55
+    promotion_order: 57
     promotion_predecessor: MRC-38
     feature_branch: feature/mrc-39-wta-evals
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-39
@@ -3321,11 +3445,11 @@ tickets:
     status: planned
     role: evaluation
     owns_goals: ["GOAL-no-silent-loss", "GOAL-errors-are-cataloged-effects", "GOAL-child-home-shares-units", "GOAL-evals-pass", "GOAL-moon-cache-savings"]
-    schedule_revision: 16
-    wave: 30
-    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39", "MRC-41", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57"]
+    schedule_revision: 17
+    wave: 31
+    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39", "MRC-41", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59"]
     blocks: []
-    promotion_order: 56
+    promotion_order: 58
     promotion_predecessor: MRC-39
     feature_branch: feature/mrc-40-evaluate-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-40

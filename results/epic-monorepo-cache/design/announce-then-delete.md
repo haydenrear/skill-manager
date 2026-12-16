@@ -203,3 +203,10 @@ These protect other homes and the store's integrity. None needs tracing.
   - **WTA-HOME-NESTED is no longer a refusal.** A nested home is listed and deleted on confirm. The case either goes or becomes information.
 - **Who confirms:** the ticket agent rehearses and puts the listing in its hand-back. The epic agent reads it and applies. Rehearsal from the agent's own worktree against the real project repo is allowed (plan only, never apply).
 - **Model:** `ListNested` and `ActRewalks` replace `RefuseNested`. `_regression_nestedsilent` (listing off) and `_regression_norewalk` (no re-walk) each fail G1 (`DeletedWasAnnounced`). G2 now lets another home's things go only as named items, which G1 requires to be announced.
+
+**Step-2h amendment (owner, 2026-12-16; `review/step-2h/review.md` §5):**
+- **A listed repository's state is git's own view, plus the commits that exist only here.**
+  - **Commits only here:** every commit reachable from any branch, stash entry, reflog or per-worktree ref in the repository or its submodules, and from no remote-tracking ref. They are listed with count and shas, and the clients alarm on any.
+  - **Changes:** the digest covers `git status` (tracked changes, and untracked files git reports, including inside untracked directories) and a hash of `git diff HEAD`, for the target worktree as well as every repository inside.
+  - **Not covered:** ignored files, and anything git does not report. They are not named and do not cause PLAN-CHANGED.
+- **Out of scope:** a clone that borrows a store's objects (`git clone --shared` / `--reference`). wta never makes one.
