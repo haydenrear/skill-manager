@@ -1,0 +1,5 @@
+VIOLATING EXAMPLES 1
+9 1 ['G1 a commit only here (submodule 4d051ca791e4 in /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-511/test_announce_sensitivity_only0/s9-e1/stores/a.git/worktrees/a1/modules/sub1) was lost; the confirmed announcement never names it [close-out-worktree h1]']
+.
+1 passed, 3 deselected in 224.07s (0:03:44)
+exit=0

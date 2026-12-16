@@ -16,7 +16,7 @@ violations.
 MRC-58 sensitivity (the step-2h rule): with "commits only here" and the git-state digest switched
 off (no only_here sets, a constant git status and diff), the harness must find violations.
 
-    WTA_PBT=sensitivity-only-here WTA_PBT_SEEDS=1,2,3,4,5 WTA_PBT_EXAMPLES=8 \
+    WTA_PBT=sensitivity-only-here WTA_PBT_SEEDS=1,2,3,4,5 WTA_PBT_EXAMPLES=8 [WTA_PBT_OFF=only-here|state] \
         uv run --project wta pytest wta/tests/properties/test_announce_properties.py -q -s -k only_here
 """
 
@@ -74,10 +74,13 @@ def test_announce_sensitivity_only_here_and_git_state_off(tmp_path: Path, monkey
         return ({"branch": None, "tip": None, "upstream": None, "unpushed": None, "changes": 0, "untracked": 0,
                  "status": "off", "diff": "off"}, "off")
 
-    monkeypatch.setattr(plan, "only_here_repo", lambda repo: ([], []))
-    monkeypatch.setattr(plan, "only_here_worktree", lambda *a: ([], []))
-    monkeypatch.setattr(plan, "_git_state", no_state)
-    monkeypatch.setattr(plan, "_work_sig", lambda *a: "off")
+    off = os.environ.get("WTA_PBT_OFF", "both")  # only-here | state | both
+    if off in ("only-here", "both"):
+        monkeypatch.setattr(plan, "only_here_repo", lambda repo: ([], []))
+        monkeypatch.setattr(plan, "only_here_worktree", lambda *a: ([], []))
+    if off in ("state", "both"):
+        monkeypatch.setattr(plan, "_git_state", no_state)
+        monkeypatch.setattr(plan, "_work_sig", lambda *a: "off")
     seeds = [int(s) for s in os.environ.get("WTA_PBT_SEEDS", "1,2,3,4,5").split(",") if s.strip()]
     r = run_properties(tmp_path, seeds, int(os.environ.get("WTA_PBT_EXAMPLES", "8")),
                        int(os.environ.get("WTA_PBT_STEPS", "12")),

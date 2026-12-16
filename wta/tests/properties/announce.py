@@ -1270,7 +1270,7 @@ def run_properties(work: Path, seeds: list[int], examples: int, steps: int, out:
 
 def _markdown(r: dict) -> str:
     out = ["# announce-then-delete property run (MRC-49; MRC-51 kill points; MRC-53 nested homes, unreadable dirs; "
-           "MRC-56 list and delete, the step-2g layouts)", "",
+           "MRC-56 list and delete, the step-2g layouts; MRC-58 commits only here and git's view of changes)", "",
            f"{len(r['seeds'])} seeds x {r['examples_per_seed']} examples = {r['examples']} examples, "
            f"up to {r['steps_per_example']} steps each, {r['seconds']} s. "
            f"**{len(r['violations'])} examples with violations.**", "",
