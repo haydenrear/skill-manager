@@ -329,14 +329,19 @@ def test_close_out_home_holding_its_own_clone_announces_the_clone_and_its_branch
     assert not home.exists()
 
 
-def test_close_out_home_refuses_a_store_inside_it_that_a_worktree_outside_uses(w: W) -> None:
+def test_close_out_home_lists_a_store_inside_it_that_a_worktree_outside_uses(w: W) -> None:
+    """MRC-56 (owner step-2g Q1, R2G-E3): no longer STORE-HAS-DEPENDENTS. The repository inside the
+    home is listed with the worktree outside that uses it, and goes with the home on confirm."""
     home = w.home("c")
     clone = home / "repos" / "clone"
     clone.parent.mkdir(parents=True)
     g(w.tmp, "clone", "-q", str(w.remote), str(clone))
     g(clone, "worktree", "add", "-q", str(w.tmp / "outside"), "-b", "side")
-    assert_refused(checked(["close-out", "--home", str(home)]), "WTA-STORE-HAS-DEPENDENTS")
-    assert clone.is_dir()
+    ann, _ = both(["close-out", "--home", str(home)])
+    [repo] = [i for d in ann["result"]["inside"] for i in d["items"] if i["kind"] == "repository"]
+    assert [u["path"] for u in repo["users"]] == [str((w.tmp / "outside").resolve())], repo
+    assert repo["users"][0]["branch"] == "refs/heads/side"
+    assert not home.exists() and (w.tmp / "outside").is_dir()
 
 
 def test_close_out_home_announces_a_branch_checked_out_outside_as_kept(w: W) -> None:
@@ -350,19 +355,19 @@ def test_close_out_home_announces_a_branch_checked_out_outside_as_kept(w: W) -> 
     assert "refs/heads/home/h1/side" in w.refs()
 
 
-def test_close_out_home_with_a_moved_in_worktree_refuses_nested(w: W) -> None:
-    """MRC-53 (owner Q1, step 2f): another home's worktree moved INTO the home is a worktree not in
-    the plan: the close-out is refused naming it, and nothing is deleted (it was deleted with the
-    home before)."""
+def test_close_out_home_lists_a_moved_in_worktree(w: W) -> None:
+    """MRC-56 (owner step-2g Q1, R2G-E6): another home's worktree moved INTO the home is listed --
+    registered elsewhere, home h2's by its record -- and deleted with the home on confirm; its
+    registration, record and branch are h2's and stay."""
     w.add("h1")
     w.add("h2")
     moved = w.home("h1") / "moved-in"
     os.rename(w.checkout("h2"), moved)
-    doc = checked(["close-out", "--home", str(w.home("h1"))])
-    assert_refused(doc, "WTA-HOME-NESTED")
-    assert [c["subject"] for c in doc["cases"]] == [str(moved.resolve())], doc
-    assert "moved here" in doc["cases"][0]["detail"]
-    assert moved.is_dir() and "refs/heads/home/h2/main" in w.refs() and "refs/heads/home/h1/main" in w.refs()
+    ann, _ = both(["close-out", "--home", str(w.home("h1"))])
+    [item] = [i for d in ann["result"]["inside"] for i in d["items"] if i["kind"] == "worktree"]
+    assert (item["path"], item["registration"], item["home_id"]) == (str(moved.resolve()), "elsewhere", "h2"), item
+    assert item["registered_at"] == str(w.checkout("h2").resolve())
+    assert not moved.exists() and "refs/heads/home/h2/main" in w.refs() and "refs/heads/home/h1/main" not in w.refs()
 
 
 # ---------------------------------------------------------------------- close-out --worktree

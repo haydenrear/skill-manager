@@ -282,8 +282,8 @@ public final class WtaStrictTest {
 
                 // ------------------------------------------------------------------ MRC-51's engine
 
-                // MRC-53 removed MRC-51's kept "home" entries (a nested home is refused, WTA-HOME-NESTED);
-                // a kept directory (WTA-WT-KEPT) remains.
+                // MRC-53 removed MRC-51's kept "home" entries (a nested home was refused, WTA-HOME-NESTED;
+                // MRC-56 lists it instead, result.inside); a kept directory (WTA-WT-KEPT) remains.
                 .test("MRC-51: WTA-WT-KEPT and a kept directory render on an announced and an ok answer", () -> {
                     String kept = ",\"kept\":[{\"store\":\"/s\",\"ref\":\"/w\",\"sha\":null,\"kind\":\"directory\","
                             + "\"why\":\"no longer this worktree\"}]";
@@ -307,7 +307,7 @@ public final class WtaStrictTest {
                     disagrees(ann.replace("\"ref\":\"/w\",\"sha\":null", "\"ref\":null,\"sha\":null"), "kept");
                 })
 
-                .test("MRC-53: the real engine's nested-home refusal and MRC-51's foreign worktree read and render (no DISAGREES)", () -> {
+                .test("MRC-56: the real engine's nested-home listing and MRC-51's foreign worktree read and render (no DISAGREES)", () -> {
                     String uv = WtaRealEngineTest.which("uv");
                     String git = WtaRealEngineTest.which("git");
                     if (uv == null || git == null) {
@@ -331,21 +331,21 @@ public final class WtaStrictTest {
                         Path parent = scratch.resolve("homes/P"), child = parent.resolve("child-home");
                         add(client, store, remote, "P", parent);
                         add(client, store, remote, "C", child);
-                        // MRC-53 (step-2f owner Q1): a nested home is REFUSED, never kept -- one
-                        // WTA-HOME-NESTED per thing found (the child home and its worktree), nothing announced
+                        // MRC-56 (step-2g owner Q1, list and delete; supersedes MRC-53's refusal): a nested
+                        // home is LISTED -- announced, the child home and its worktree itemised in
+                        // result.inside and in the notes this client renders -- nothing refused, nothing deleted
                         WtaResult nested = client.run("close-out", "--home", parent.toString());
-                        assertEquals(WtaResult.Outcome.REFUSED, nested.outcome(), "refused: " + nested.toJson());
-                        assertEquals(20, nested.exitCode(), "exit 20");
+                        assertTrue(nested.announced(), "announced: " + nested.toJson());
+                        assertEquals(0, nested.exitCode(), "exit 0");
                         assertTrue(nested.unknownCases().isEmpty(), "every case is in the catalog: " + nested.toJson());
-                        assertEquals(List.of(WtaCase.HOME_NESTED, WtaCase.HOME_NESTED), nested.wtaCases(), "two HOME-NESTED");
-                        assertEquals(WtaCase.HOME_NESTED, nested.stopping().orElseThrow().wtaCase(), "stopping case");
-                        assertTrue(nested.announcement().isEmpty(), "nothing announced for deletion");
-                        String subjects = nested.toJson().toString();
-                        assertContains(subjects, child.resolve("repos/repo").toRealPath().toString(), "the child's worktree named");
-                        assertContains(subjects, child.toRealPath().toString(), "the child home named");
+                        String doc = nested.toJson().toString();
+                        assertContains(doc, "inside=", "result.inside");
+                        assertContains(doc, child.resolve("repos/repo").toRealPath().toString(), "the child's worktree listed");
+                        assertContains(doc, child.toRealPath().toString(), "the child home listed");
                         WtaFixtures.Captured shown = WtaFixtures.capture(() ->
-                                assertEquals(20, WtaCommand.render(nested, List.of("close-out", "--home", parent.toString())), "exit 20"));
-                        assertContains(shown.out(), "\"WTA-HOME-NESTED\"", "the refusal's document on stdout");
+                                assertEquals(0, WtaCommand.render(nested, List.of("close-out", "--home", parent.toString())), "exit 0"));
+                        assertContains(shown.out() + shown.err(), child.resolve("repos/repo").toRealPath().toString(),
+                                "the child's worktree is shown (notes)");
                         assertTrue(Files.isDirectory(child.resolve("repos/repo")) && Files.isDirectory(parent.resolve("repos/repo")),
                                 "nothing deleted");
 

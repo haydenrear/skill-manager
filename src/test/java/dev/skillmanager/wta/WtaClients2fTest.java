@@ -38,9 +38,12 @@ import static dev.skillmanager._lib.test.Tests.assertTrue;
  * prefix. The real-engine tests accept either engine, but never DISAGREES and never a printed
  * confirm command the engine refuses. (R2F-C1 is skt's status; it has no Java half.)
  *
- * <p>MRC-53 (merged first): WTA-HOME-NESTED refuses a verb whose deletion holds another home; both
+ * <p>MRC-53 (merged first): WTA-HOME-NESTED refused a verb whose deletion holds another home; both
  * {@code WtaCommand} and RunWta read it with no DISAGREES, print each subject and detail, and
- * delete nothing (real engine, R2F-E1's layout).
+ * delete nothing (real engine, R2F-E1's layout). MRC-56 (step-2g owner Q1, list and delete)
+ * retired that refusal: the nested home is listed. The only refusal left for what is inside a
+ * deleted directory is an unreadable one (WTA-DIR-UNREADABLE), which this test now drives through
+ * the same two clients, in the same layout, with the directory holding the child made unreadable.
  */
 public final class WtaClients2fTest {
 
@@ -176,11 +179,14 @@ public final class WtaClients2fTest {
                     }
                 })
 
-                // ------------------------------------------------------------------ MRC-53: WTA-HOME-NESTED
+                // ------------------------------------------------------------------ MRC-56: WTA-DIR-UNREADABLE
 
-                .test("MRC-53: a nested home refuses close-out, announce and remove through WtaCommand and RunWta; each subject is rendered, nothing is deleted", () -> {
+                .test("MRC-56: an unreadable directory refuses close-out, announce and remove through WtaCommand and RunWta; each subject is rendered, nothing is deleted", () -> {
                     nestedEngine((client, parent, child) -> {
                         Path checkout = parent.resolve("repos/repo");
+                        Path hidden = checkout.resolve("sub");
+                        Files.setPosixFilePermissions(hidden, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+                        try {
                         for (List<String> args : List.of(
                                 List.of("close-out", "--home", parent.toString()),
                                 List.of("close-out", "--worktree", checkout.toString()),
@@ -191,7 +197,7 @@ public final class WtaClients2fTest {
                             assertEquals(20, r.exitCode(), args + ": exit 20");
                             assertTrue(r.unknownCases().isEmpty(), args + ": no unknown case");
                             assertFalse(r.cases().isEmpty(), args + ": names what it found");
-                            for (WtaFinding f : r.cases()) assertEquals(WtaCase.HOME_NESTED, f.wtaCase(), args + ": HOME-NESTED");
+                            for (WtaFinding f : r.cases()) assertEquals(WtaCase.DIR_UNREADABLE, f.wtaCase(), args + ": DIR-UNREADABLE");
                             assertTrue(r.announcement().isEmpty(), args + ": nothing announced");
 
                             WtaFixtures.Captured shown = WtaFixtures.capture(() ->
@@ -200,7 +206,7 @@ public final class WtaClients2fTest {
                             assertContains(shown.err(), "nothing was deleted", args + ": says nothing was deleted");
                             assertFalse(shown.err().contains("--yes --plan"), args + ": no confirm command");
                             for (WtaFinding f : r.cases()) {
-                                assertContains(shown.err(), "WTA-HOME-NESTED: " + WtaCase.HOME_NESTED.title() + " -- " + f.subject(),
+                                assertContains(shown.err(), "WTA-DIR-UNREADABLE: " + WtaCase.DIR_UNREADABLE.title() + " -- " + f.subject(),
                                         args + ": each subject");
                                 assertContains(shown.err(), "detail: " + f.detail(), args + ": each detail");
                             }
@@ -212,7 +218,7 @@ public final class WtaClients2fTest {
                             List<String> subjects = new ArrayList<>();
                             for (ContextFact f : rec.facts()) {
                                 if (f instanceof ContextFact.WtaCaseMet m) {
-                                    assertEquals(WtaCase.HOME_NESTED, m.wtaCase(), args + ": the fact's case");
+                                    assertEquals(WtaCase.DIR_UNREADABLE, m.wtaCase(), args + ": the fact's case");
                                     assertFalse(m.detail().isBlank(), args + ": the fact's detail");
                                     subjects.add(m.subject());
                                 }
@@ -220,9 +226,12 @@ public final class WtaClients2fTest {
                             List<String> want = new ArrayList<>();
                             for (WtaFinding f : r.cases()) want.add(f.subject());
                             assertEquals(want, subjects, args + ": every subject reaches the receipt (ConsoleProgramRenderer prints each)");
-                            assertTrue(Files.isRegularFile(child.resolve("repos/repo/child-work.txt"))
-                                    && Files.exists(checkout.resolve(".git")), args + ": nothing deleted");
+                            assertTrue(Files.exists(checkout.resolve(".git")), args + ": nothing deleted");
                         }
+                        } finally {
+                            Files.setPosixFilePermissions(hidden, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+                        }
+                        assertTrue(Files.isRegularFile(child.resolve("repos/repo/child-work.txt")), "the child's work is there");
                     });
                 })
 

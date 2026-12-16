@@ -1,0 +1,5 @@
+# local signal: uv run --project wta pytest wta/tests -q -k 'nested or inside or guarantee or unreadable'
+## this branch
+92 passed, 102 deselected in 118.64s (0:01:58)
+## epic base 6be0b1a6 wta + this branch's test_list_inside.py
+24 failed, 69 passed, 100 deselected in 111.84s (0:01:51)

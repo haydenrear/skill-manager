@@ -33,6 +33,19 @@ def scratch_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(var, raising=False)
 
 
+def case_insensitive(d: Path) -> bool:
+    """Whether the file system holding directory ``d`` folds case: create a lower-case probe file
+    in ``d`` and stat its upper-case spelling. (Comparing a path's own swapcase misleads when a
+    component has no letters or is already upper case.)"""
+    d.mkdir(parents=True, exist_ok=True)
+    probe = d / ".wta-case-probe"
+    probe.write_text("")
+    try:
+        return (d / ".WTA-CASE-PROBE").exists()
+    finally:
+        probe.unlink()
+
+
 def g(cwd: Path, *args: str, check: bool = True) -> str:
     p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
     if check and p.returncode != 0:

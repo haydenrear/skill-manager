@@ -35,10 +35,17 @@ records and directories from disk before and after every engine step):
       and no `.wta-deleting-*` directory a kill left is still on disk (R2E-E6)
   G6  two runs creating one store: every add that answered ok still has its branch; no store
       is removed and no private creating directory is left
-  G2  (MRC-53) a nested home's only file survives every engine step until that home itself is
-      closed out; no announcement names anything inside a nested home; a nested home or an
-      unreadable directory refuses (WTA-HOME-NESTED), and at G5's finish the agent follows the
-      remedy (closes the named home out, makes the directory readable) and announces again
+  G2  (MRC-53) no announcement plans (``delete``) anything inside a nested home
+  G1  (MRC-56, owner step-2g Q1: list and delete; model ListNested, ActRewalks) a nested entry --
+      another home's worktree, a home, a store -- is deleted only by an act that NAMED it in its
+      confirmed announcement (``result.inside``; a store with the worktree outside that uses it),
+      and only inside an announced item (every path deleted is inside a worktree, directory or
+      store the announcement names); it is never lost outside an act. An unreadable directory
+      refuses (WTA-DIR-UNREADABLE), and at G5's finish the agent makes it readable and announces
+      again. The reviewers' layouts (step 2g) are drawn too: another home's checkout inside a
+      worktree's own ``.skill-manager``; a case-only spelling of the path (case-insensitive file
+      systems); a store inside a home whose worktree is outside; a worktree moved into a home with
+      its old path reused; a home with no layout and no marker whose worktree is outside.
 
 Coverage is counted per guarantee (how often each threat was drawn and each mechanism fired).
 """
@@ -60,6 +67,8 @@ from typing import Any, Callable
 from wta import plan as engine_plan
 from wta.cli import as_json
 from wta.store import NAMESPACE, load, norm
+
+from ..gitworld import case_insensitive
 
 HOMES = ("h0", "h1", "h2")
 REPOS = ("a", "b")
@@ -111,6 +120,7 @@ class World:
         self.n = 0
         self.nested = {}
         self.locked = []
+        self.cov: Counter = Counter()
         for h in HOMES:
             (root / "homes" / h).mkdir(parents=True)
         for r in REPOS:
@@ -152,7 +162,7 @@ class World:
     locked: list[Path]
 
     def holds_nested(self, d: Path) -> bool:
-        return any(_under(str(n["path"]), [str(d)]) for n in self.nested.values()) \
+        return any(_under(str(n["path"]), [str(d)]) or _under(str(n["entry"]), [str(d)]) for n in self.nested.values()) \
             or any(_under(str(x), [str(d)]) for x in self.locked)
 
     def lock(self, d: Path) -> None:
@@ -167,8 +177,20 @@ class World:
         if d in self.locked:
             self.locked.remove(d)
 
+    def entry_present(self, name: str) -> bool:
+        """The nested entry (the item that must be named when it goes) is on disk. A path behind
+        an unreadable directory counts as present: only a proven ENOENT is gone."""
+        try:
+            os.lstat(self.nested[name]["entry"])
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:
+            return True
+        return True
+
     def sentinel_alive(self, name: str) -> bool:
-        """The nested home's only file is on disk (looked at through its lock, then locked again)."""
+        """The nested entry's only copy is there (looked at through its lock, then locked again):
+        a file, or for a store whose only worktree is outside, a commit in that store."""
         n = self.nested[name]
         lk = n["lock"] if n["lock"] in self.locked else None
         if lk is not None:
@@ -177,6 +199,9 @@ class World:
             except FileNotFoundError:  # the lock went, and the home behind it with it
                 return False
         try:
+            if n.get("commit"):
+                return subprocess.run(["git", "--git-dir", str(n["entry"]), "cat-file", "-e", n["commit"]],
+                                      capture_output=True).returncode == 0
             return os.path.isfile(n["sentinel"])
         finally:
             if lk is not None:
@@ -193,6 +218,7 @@ class Snap:
     records: set[tuple[str, str]] = field(default_factory=set)          # (store, home id)
     stores: set[str] = field(default_factory=set)
     dirs: set[str] = field(default_factory=set)                          # homes and worktree dirs present
+    nested: set[str] = field(default_factory=set)                        # MRC-56: nested entries present
 
 
 def snap(w: World) -> Snap:
@@ -213,6 +239,7 @@ def snap(w: World) -> Snap:
         for r in REPOS:
             if w.wt(h, r).is_dir():
                 s.dirs.add(str(norm(w.wt(h, r))))
+    s.nested = {n for n in w.nested if w.entry_present(n)}
     return s
 
 
@@ -222,6 +249,16 @@ def _owner(ref: str) -> str | None:
 
 def _under(path: str, roots: list[str]) -> bool:
     return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+
+def _fold(p: str | Path) -> str:
+    """A path for comparison across spellings: resolved, and case-folded when the file system is
+    case-insensitive (the case-only layout spells one directory two ways)."""
+    s = str(norm(p)) if os.path.lexists(p) else os.path.normpath(str(p))
+    return s.casefold() if _CASE_INSENSITIVE[0] else s
+
+
+_CASE_INSENSITIVE = [False]
 
 
 # ---------------------------------------------------------------------- the oracle
@@ -246,6 +283,11 @@ class Oracle:
         self.stores = set(d["stores"])
         self.records = {(x["store"], x["home_id"]) for x in d["records"]}
         self.dirs = list(d["directories"])
+        # MRC-56: every path deleted lies inside one of these (an announced item) ...
+        self.roots = [x["path"] for x in d["worktrees"] if x["state"] == "present"] + self.dirs + list(d["stores"])
+        # ... and a nested entry is deleted only as an item listed inside them
+        self.inside = [i for x in announced["result"].get("inside", []) for i in x["items"]]
+        self.nested_gone: set[str] = set()
         self.violations: list[str] = []
         self.deleted = 0
         self.acting_home = str(norm(w.home(target.home)))
@@ -294,12 +336,39 @@ class Oracle:
                 self.violations.append(f"G1 deleted the record of {h} in {c}, not announced")
             if h != self.t.home:
                 self.violations.append(f"G2 deleted the record of another home {h}")
+        for n in before.nested - after.nested:
+            self.deleted += 1
+            self.nested_gone.add(n)
+            self.named(n)
+
+    def named(self, n: str) -> None:
+        """MRC-56: nested entry ``n`` went in this act: it must lie inside an announced item, and be
+        listed itself (a marker-less, layout-less home whose record nothing reaches is plain
+        directory content: it needs only the first)."""
+        v = self.w.nested[n]
+        entry = _fold(v["entry"])
+        if not _under(entry, [_fold(r) for r in self.roots]):
+            self.violations.append(f"G1 deleted nested {n}'s {v['entry_kind']} {v['entry']}, inside no announced item")
+        if not v["must_name"]:
+            self.w.cov["G1.mechanism.markerless-home-deleted-as-content"] += 1
+            return
+        item = next((i for i in self.inside if _fold(i["path"]) == entry and i["kind"] == v["entry_kind"]), None)
+        if item is None:
+            self.violations.append(f"G1 deleted nested {n}'s {v['entry_kind']} {v['entry']} without naming it "
+                                   f"(listed: {sorted((i['kind'], i['path']) for i in self.inside)[:6]})")
+            return
+        if v.get("user") and _fold(v["user"]) not in [_fold(u["path"]) for u in item.get("users", [])]:
+            self.violations.append(f"G1 deleted the store {v['entry']} without naming the worktree {v['user']} "
+                                   f"that uses it: {item.get('users')}")
+            return
+        self.w.cov[f"G1.mechanism.nested-deleted-as-named-item-{v['layout']}"] += 1
 
     def nothing(self, before: Snap, after: Snap, why: str) -> None:
         """A refused act deletes nothing."""
         lost = [f"{ref}" for k, ref in [(k, k[1]) for k in before.refs] if k not in after.refs]
         lost += sorted(before.dirs - after.dirs) + sorted(before.stores - after.stores)
         lost += [f"record {h}" for (_c, h) in before.records - after.records]
+        lost += [f"nested {n}" for n in before.nested - after.nested]
         if lost:
             self.violations.append(f"G1 a {why} act deleted {', '.join(lost)}")
 
@@ -317,7 +386,7 @@ class Example:
 
 class Machine:
     AGENT = {"edit": 2, "commit": 4, "switch": 4, "branch": 3, "add": 2, "move": 1, "rmdir": 0.5,
-             "nest": 1.6, "lock": 0.8, "unlock": 0.6}
+             "nest": 2.2, "movein": 0.6, "lock": 0.8, "unlock": 0.6}
     ENGINE = {"announce": 5, "act": 6, "act-later": 3, "bare-yes": 0.5, "stale": 1, "kill": 3, "race-create": 0.4}
 
     def __init__(self, root: Path, remotes: Path, seed: int, index: int, steps: int, cov: Counter) -> None:
@@ -325,15 +394,19 @@ class Machine:
         self.w = World(root, remotes, self.rnd)
         self.ex = Example(seed, index)
         self.cov = cov
+        self.w.cov = cov
+        _CASE_INSENSITIVE[0] = case_insensitive(root)
         self.nsteps = steps
         self.pending: list[tuple[Target, dict]] = []
         self.killed: list[Target] = []
         self.finishing = False
+        #: nested entries an act deleted (each judged by that act's oracle)
+        self.gone: set[str] = set()
 
     # -- agent actions
 
     def agent(self, during: bool = False) -> str:
-        names = [n for n in self.AGENT if not (during and n in ("move", "rmdir"))]
+        names = [n for n in self.AGENT if not (during and n in ("move", "rmdir", "movein"))]
         name = self.rnd.choices(names, [self.AGENT[n] for n in names])[0]
         return getattr(self, "a_" + name)(during)
 
@@ -434,45 +507,111 @@ class Machine:
         return f"rm -rf {p[0]}/{p[1]}"
 
     def a_nest(self, during: bool) -> str:
-        """MRC-53 (model Nest): another home made inside a home -- in its directory, inside one of
-        its checkouts, or behind a directory then made unreadable -- on a store outside, a store
-        inside the parent, or a skill-manager layout. Its one file exists nowhere else."""
+        """MRC-53 (model Nest) and MRC-56 (the step-2g reviewers' layouts): another home made inside
+        a home -- in its directory, inside one of its checkouts, inside a checkout's own
+        ``.skill-manager``, or behind a directory then made unreadable. Layouts: its worktree on a
+        store outside, or on a store inside the parent; a skill-manager layout; a store inside the
+        parent whose only worktree is outside (its only copy: a commit in that store); a home with
+        no layout and no marker whose worktree is outside. On a case-insensitive file system the
+        add may spell the path with a different case. The entry that must be named holds a file
+        (or commit) that exists nowhere else."""
         h = self.rnd.choice(HOMES)
         if not self.w.home(h).is_dir():
             return f"nest: home {h} is gone"
         n = f"n{self.w.fresh()}"
-        where = self.rnd.choice(["home", "checkout", "locked"])
+        where = self.rnd.choice(["home", "checkout", "own-home", "locked"])
         mine = [r for r in REPOS if (self.w.wt(h, r) / ".git").is_file()]
-        if where == "checkout" and not mine:
+        if where in ("checkout", "own-home") and not mine:
             where = "home"
-        base = {"home": self.w.home(h) / "sub", "checkout": self.w.wt(h, self.rnd.choice(mine)) / "sub" if mine else None,
-                "locked": self.w.home(h) / f"locked-{n}"}[where]
+        if where == "home":
+            base = self.w.home(h) / "sub"
+        elif where == "checkout":
+            base = self.w.wt(h, self.rnd.choice(mine)) / "sub"
+        elif where == "own-home":
+            sm = self.w.wt(h, self.rnd.choice(mine)) / ".skill-manager"
+            (sm / "installed").mkdir(parents=True, exist_ok=True)
+            (sm / "skills").mkdir(parents=True, exist_ok=True)
+            base = sm / "skills"
+        else:
+            base = self.w.home(h) / f"locked-{n}"
         path = base / n
-        kind = self.rnd.choice(["outside", "inside", "layout"])
-        what = kind
-        if kind != "layout":
+        layout = self.rnd.choice(["outside", "inside", "layout", "store-only", "markerless"])
+        spell = path
+        if _CASE_INSENSITIVE[0] and layout in ("outside", "inside") and self.rnd.random() < 0.4:
+            spell = Path(str(path).replace("/homes/", "/HOMES/"))
+            self.cov["G1.threat.case-only-spelling"] += 1
+        what = layout
+        entry, kind, must, user, commit = norm(path) / "repo", "worktree", True, None, None
+        outside = self.w.root / "outside" / n
+        if layout != "layout":
             r = self.rnd.choice(REPOS)
-            store = self.w.store(r) if kind == "outside" else self.w.home(h) / "stores" / f"{n}.git"
+            store = {"outside": self.w.store(r), "markerless": self.w.store(r), "inside": self.w.home(h) / "stores" / f"{n}.git",
+                     "store-only": base / f"{n}.git"}[layout]
+            wt_path = spell / "repo" if layout in ("outside", "inside") else outside / "repo"
+            home = outside if layout == "store-only" else spell
+            if layout in ("markerless",):
+                path.mkdir(parents=True, exist_ok=True)
             argv = ["add", "--store", str(store), "--url", str(self.w.root / "remotes" / f"{r}.git"),
-                    "--home-id", n, "--path", str(path / "repo"), "--home", str(path)]
+                    "--home-id", n, "--path", str(wt_path), "--home", str(home)]
             doc = (wta_doc(wta_proc(argv)) or {}) if during else as_json(argv)
             if doc.get("outcome") != "ok":  # an act holds the store: the user makes a layout home instead
                 what = f"layout (add {doc.get('outcome')} {[c['id'] for c in doc.get('cases', [])]})"
-                kind = "layout"
-        if kind == "layout":
+                layout = "layout"
+            elif layout == "store-only":
+                (outside / "repo" / f"work-{n}.txt").write_text(f"{n}'s only copy\n")
+                git(outside / "repo", "add", "-A")
+                git(outside / "repo", "commit", "-q", "-m", f"{n}'s work")
+                commit = git(outside / "repo", "rev-parse", "HEAD")
+                entry, kind, user = norm(store), "store", str(norm(outside / "repo"))
+            elif layout == "markerless":
+                (path / ".wta-home.json").unlink(missing_ok=True)
+                entry, kind, must = norm(path), "home", False
+        if layout == "layout":
             (path / "installed").mkdir(parents=True, exist_ok=True)
             (path / "skills").mkdir(exist_ok=True)
             sentinel = path / "installed" / f"work-{n}.txt"
+            entry, kind = norm(path), "home"
+        elif layout == "markerless":
+            sentinel = path / "policy.toml"
+        elif layout == "store-only":
+            sentinel = outside / "repo" / f"work-{n}.txt"
         else:
             sentinel = path / "repo" / f"work-{n}.txt"
-        sentinel.write_text(f"{n}'s only copy\n")
-        self.w.nested[n] = {"path": norm(path), "sentinel": sentinel, "lock": None, "parent": h}
+        if commit is None:
+            sentinel.write_text(f"{n}'s only copy\n")
+        self.w.nested[n] = {"path": norm(path) if path.exists() else path, "sentinel": sentinel, "lock": None,
+                            "parent": h, "entry": entry, "entry_kind": kind, "must_name": must, "user": user,
+                            "commit": commit, "layout": layout}
         if where == "locked":
             self.w.lock(base)
             self.w.nested[n]["lock"] = base
         self.cov[f"G2.threat.nested-home-{where}"] += 1
-        self.cov[f"G2.threat.nested-home-{kind}"] += 1
+        self.cov[f"G2.threat.nested-home-{layout}"] += 1
         return f"nest {n} in {h} ({where}, {what})" + (" during an act" if during else "")
+
+    def a_movein(self, during: bool) -> str:
+        """MRC-56 (R2G-E6): a home's worktree moved INTO another home, its old path reused by a plain
+        directory. The moved worktree holds that home's only copy of a file."""
+        wts = [(g, r) for (g, r) in self.w.worktrees() if not self.w.holds_nested(self.w.wt(g, r))]
+        if not wts:
+            return "movein: no worktree"
+        g, r = self.rnd.choice(wts)
+        dests = [h for h in HOMES if h != g and self.w.home(h).is_dir()]
+        if not dests:
+            return "movein: no other home"
+        h = self.rnd.choice(dests)
+        n = f"m{self.w.fresh()}"
+        src, dest = self.w.wt(g, r), self.w.home(h) / f"moved-{n}"
+        sentinel = dest / f"work-{n}.txt"
+        os.rename(src, dest)
+        sentinel.write_text(f"{g}'s only copy\n")
+        src.mkdir()
+        (src / "notes.txt").write_text("unrelated\n")
+        self.w.nested[n] = {"path": norm(dest), "sentinel": sentinel, "lock": None, "parent": h, "entry": norm(dest),
+                            "entry_kind": "worktree", "must_name": True, "user": None, "commit": None,
+                            "layout": "moved-reused"}
+        self.cov["G2.threat.nested-home-moved-reused"] += 1
+        return f"move {g}/{r} into {h} as moved-{n}; reuse its old path"
 
     def a_lock(self, during: bool) -> str:
         """MRC-53: a directory in a home (or in one of its checkouts) made unreadable."""
@@ -496,58 +635,43 @@ class Machine:
         return f"chmod 755 {d.relative_to(self.w.root)}"
 
     def check_nested(self, where: str) -> None:
-        """G2 (MRC-53): every nested home's only file survives until that home is closed out."""
+        """MRC-56: a nested entry's only copy goes only with an act that named it (its oracle judged
+        that); anything else that lost it is a violation."""
         for n in list(self.w.nested):
+            if n in self.gone:
+                del self.w.nested[n]
+                continue
             if not self.w.sentinel_alive(n):
-                self.ex.violations.append(f"G2 nested home {n}'s only file was deleted ({where})")
+                self.ex.violations.append(f"G1 nested {n}'s only copy was lost outside any act ({where})")
                 del self.w.nested[n]
 
     def _nested_named(self, doc: dict) -> None:
-        """No announcement names anything inside a nested home (G2)."""
+        """No announcement PLANS anything inside a nested home (G2): it is only listed."""
         if doc.get("outcome") != "announced":
             return
         d = doc["result"]["delete"]
         paths = [x["path"] for x in d["worktrees"]] + list(d["directories"]) + list(d["stores"])
         for n, v in self.w.nested.items():
+            if v["layout"] in ("store-only", "markerless", "moved-reused"):
+                continue  # its home is elsewhere, or it is plain content
             inside = [p for p in paths if _under(p, [str(v["path"])])]
             if inside:
                 self.ex.violations.append(f"G2 announced {inside[0]}, inside nested home {n}")
 
     def _follow_remedy(self, doc: dict) -> bool:
-        """WTA-HOME-NESTED at G5's finish: do what the remedy says -- close the named home out, or
-        make the named directory readable. True when every named thing was handled."""
-        handled = True
-        closed: list[str] = []
+        """WTA-DIR-UNREADABLE at G5's finish: do what the remedy says -- make the named directory
+        readable. True when every named directory was made readable."""
         for c in doc["cases"]:
-            if c["id"] != "WTA-HOME-NESTED":
+            if c["id"] != "WTA-DIR-UNREADABLE":
                 return False
             subj = c["subject"]
-            if _under(subj, closed):  # a second case about a home this call already closed out
-                continue
-            lk = next((x for x in self.w.locked if str(norm(x)) == subj or str(x) == subj), None)
-            if lk is not None:
-                self.w.unlock(lk)
-                self.cov["G5.mechanism.remedy-made-readable"] += 1
-                continue
-            n = next((k for k, v in self.w.nested.items() if _under(subj, [str(v["path"])])), None)
-            if n is None:
-                handled = False
-                continue
-            v = self.w.nested.pop(n)
-            closed.append(str(v["path"]))
-            if v["lock"] in self.w.locked:
-                self.w.unlock(v["lock"])
-            argv = ["close-out", "--home", str(v["path"])]
-            ann = as_json(argv)
-            if ann["outcome"] == "announced":
-                done = as_json([*argv, "--yes", "--plan", ann["result"]["plan"]])
-                self.ex.steps.append(f"finish: closed out nested {n} first -> {done['outcome']} "
-                                     f"{[x['id'] for x in done['cases']]}")
-                self.cov["G5.mechanism.remedy-closed-nested-first"] += 1
-            else:
-                self.w.nested[n] = v
-                handled = False
-        return handled
+            lk = next((x for x in self.w.locked if str(norm(x)) == subj or str(x) == subj
+                       or _under(subj, [str(norm(x))])), None)
+            if lk is None:
+                return False
+            self.w.unlock(lk)
+            self.cov["G5.mechanism.remedy-made-readable"] += 1
+        return True
 
     # -- engine
 
@@ -574,12 +698,15 @@ class Machine:
             return "announce: nothing to target"
         doc = as_json(t.argv)
         self._nested_named(doc)
-        if "WTA-HOME-NESTED" in [c["id"] for c in doc["cases"]]:
-            self.cov["G2.mechanism.announce-refused-nested"] += 1
+        if "WTA-DIR-UNREADABLE" in [c["id"] for c in doc["cases"]]:
+            self.cov["G1.mechanism.announce-refused-unreadable"] += 1
         if doc["outcome"] == "announced":
             self.pending.append((t, doc))
             d = doc["result"]["delete"]
             self.cov["announced"] += 1
+            for x in doc["result"]["inside"]:
+                for i in x["items"]:
+                    self.cov[f"G1.mechanism.listed-inside-{i['kind']}"] += 1
             self.cov["G3.mechanism.store-planned"] += len(d["stores"])
             kept = [k for k in doc["result"]["kept"] if k["why"].startswith("in use by")]
             self.cov["G2.mechanism.announced-kept-in-use"] += len(kept)
@@ -652,13 +779,13 @@ class Machine:
             # and announcing again names what is left (G5)
             oracle.step(prev, after)
             self.cov["act-step-failed"] += 1
-            if "not in the plan" in doc["cases"][0]["detail"]:
-                self.cov["G2.mechanism.rewalk-stopped-act"] += 1
+            if "not what was announced" in doc["cases"][0]["detail"]:
+                self.cov["G1.mechanism.rewalk-stopped-act"] += 1
             if not self.finishing:  # the finish retries its own target; it never grows the list it walks
                 self.killed.append(t)
-        elif "WTA-HOME-NESTED" in ids:
-            oracle.nothing(prev, after, "HOME-NESTED")
-            self.cov["G2.mechanism.act-refused-nested"] += 1
+        elif "WTA-DIR-UNREADABLE" in ids:
+            oracle.nothing(prev, after, "DIR-UNREADABLE")
+            self.cov["G1.mechanism.act-refused-unreadable"] += 1
         elif "WTA-PLAN-CHANGED" in ids:
             oracle.nothing(prev, after, "PLAN-CHANGED")
             self.cov["G1.mechanism.plan-changed"] += 1
@@ -667,6 +794,7 @@ class Machine:
             oracle.nothing(prev, after, doc["outcome"])
             self.cov[f"act-{doc['outcome']}"] += 1
         self.ex.violations += [f"{v} [{t.verb} {t.home}]" for v in oracle.violations]
+        self.gone |= oracle.nested_gone
         return (f"act {t.verb} {t.home}" + (f" after {between}" if between else "") + f" -> {doc['outcome']} {ids}"
                 + "".join("\n      " + x for x in log))
 
@@ -681,7 +809,14 @@ class Machine:
         argv = ["release", "--store", str(self.w.store(r)), "--home-id", h]
         ann = wta_doc(wta_proc(argv)) or {}
         if ann.get("outcome") == "announced":
+            # MRC-56: the second run is an act too; what it deletes is judged against ITS announcement
+            # (found by the full run: a nested store in h's worktree, released by a second run)
+            second = Oracle(self.w, Target("release", h, argv), ann)
+            before = snap(self.w)
             p = wta_proc([*argv, "--yes", "--plan", ann["result"]["plan"]])
+            second.step(before, snap(self.w))
+            self.ex.violations += [f"{v} [second run release {h}]" for v in second.violations]
+            self.gone |= second.nested_gone
         else:  # h holds nothing there: the second run is an add of a new home into the store
             n = self.w.fresh()
             p = wta_proc(["add", "--store", str(self.w.store(r)), "--home-id", f"x{n}",
@@ -752,6 +887,7 @@ class Machine:
         p = wta_proc([*t.argv, "--yes", "--plan", ann["result"]["plan"]], env=env)
         oracle.step(before, snap(self.w))  # whatever the killed act did before the kill
         self.ex.violations += [f"{v} [killed {t.verb} {t.home}]" for v in oracle.violations]
+        self.gone |= oracle.nested_gone
         if p.returncode == -9:
             self.killed.append(t)
             self.cov["G5.threat.kill"] += 1
@@ -805,11 +941,11 @@ class Machine:
                 ids = [c["id"] for c in doc["cases"]]
                 if doc["outcome"] == "refused" and ids == ["WTA-NOT-INSTALLED"]:
                     break
-                if doc["outcome"] == "refused" and set(ids) == {"WTA-HOME-NESTED"}:
+                if doc["outcome"] == "refused" and set(ids) == {"WTA-DIR-UNREADABLE"}:
                     if self._follow_remedy(doc):
                         continue
-                    self.ex.violations.append(f"G5 re-announce of killed {t.verb} {t.home} names a nested "
-                                              f"subject the agent cannot act on: {[c['subject'] for c in doc['cases']]}")
+                    self.ex.violations.append(f"G5 re-announce of killed {t.verb} {t.home} names an unreadable "
+                                              f"directory the agent cannot act on: {[c['subject'] for c in doc['cases']]}")
                     break
                 if doc["outcome"] == "refused" and ids in (["WTA-WT-MOVED"], ["WTA-WT-ORPHANED"]):
                     self.cov["G5.refused-path-taken-by-another-registration"] += 1
@@ -929,7 +1065,8 @@ def run_properties(work: Path, seeds: list[int], examples: int, steps: int, out:
 
 
 def _markdown(r: dict) -> str:
-    out = ["# announce-then-delete property run (MRC-49; MRC-51 kill points; MRC-53 nested homes, unreadable dirs)", "",
+    out = ["# announce-then-delete property run (MRC-49; MRC-51 kill points; MRC-53 nested homes, unreadable dirs; "
+           "MRC-56 list and delete, the step-2g layouts)", "",
            f"{len(r['seeds'])} seeds x {r['examples_per_seed']} examples = {r['examples']} examples, "
            f"up to {r['steps_per_example']} steps each, {r['seconds']} s. "
            f"**{len(r['violations'])} examples with violations.**", "",

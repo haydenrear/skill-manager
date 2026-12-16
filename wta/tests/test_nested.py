@@ -3,6 +3,11 @@ test that fails on 0132354d / 7aef48d0 and passes after (results/epic-monorepo-c
 step-2f/review.md §3; repros in review/step-2f/repros/engine/). Owner Q1: a directory holding
 another home is REFUSED (WTA-HOME-NESTED), never kept. Model: RefuseNested, _regression_nestedkeep.
 
+MRC-56 (step-2g owner Q1, list and delete) supersedes the refusal: each nested test below now
+expects the other home inside to be LISTED (`result.inside`) and deleted only as that named item on
+confirm; a change inside after the announcement is PLAN-CHANGED, or stops the act's re-walk; only
+an unreadable directory refuses (WTA-DIR-UNREADABLE). The step-2g findings are test_list_inside.py.
+
     E1  G2   a home nested inside the parent's checkout refuses every verb that removes the checkout
     E2  G2   an unsearchable rebase-merge/ is unreadable: release refuses, and an act keeps the branch
     E3  G2   a record belongs to the home its home_id names, never to the home its checkout sits in
@@ -89,20 +94,24 @@ def _e1(w: W) -> tuple[Path, Path]:
 
 
 @pytest.mark.parametrize("verb", ["close-out-home", "close-out-worktree", "remove", "release"])
-def test_nested_e1_a_home_inside_the_parents_checkout_refuses(w: W, verb: str) -> None:
-    """R2F-E1: home B at A/repo/sub/B. The MRC-51 walk stopped at A/repo, listed B as "kept" and
-    then A's worktree step removed A/repo with B inside; the worktree verbs deleted it unannounced."""
+def test_nested_e1_a_home_inside_the_parents_checkout_is_listed(w: W, verb: str) -> None:
+    """R2F-E1: home B at A/repo/sub/B. The MRC-51 walk stopped at A/repo and the worktree verbs
+    deleted B unannounced; MRC-53 refused. MRC-56: B's home and worktree are listed (its commit,
+    on B's branch, stays in the store), and go with A/repo on confirm as those named items."""
     a, b = _e1(w)
     argv = {"close-out-home": ["close-out", "--home", str(a)],
             "close-out-worktree": ["close-out", "--worktree", str(a / "repo")],
             "remove": ["remove", "--checkout", str(a / "repo")],
             "release": ["release", "--checkout", str(a / "repo")]}[verb]
-    refs = w.refs()
-    doc = act_if_announced(argv)
-    assert (b / "repo" / "work.txt").read_text() == "B's work\n", f"B's home was deleted: {doc}"
-    assert_refused(doc, "WTA-HOME-NESTED")
-    assert str((b / "repo").resolve()) in [c["subject"] for c in doc["cases"]], doc
-    assert w.refs() == refs and (a / "repo" / ".git").is_file()
+    ann = announce(argv)
+    items = {(i["kind"], i["path"]): i for x in ann["result"]["inside"] for i in x["items"]}
+    assert ("home", str(b.resolve())) in items, items
+    wt = items[("worktree", str((b / "repo").resolve()))]
+    assert (wt["home_id"], wt["branch"]) == ("B", "refs/heads/home/B/main"), wt
+    b_main = w.refs()["refs/heads/home/B/main"]
+    done = act(argv, ann)
+    assert done["outcome"] == "ok", done
+    assert not (b / "repo").exists() and w.refs().get("refs/heads/home/B/main") == b_main
 
 
 def test_nested_e1_the_parent_goes_once_the_child_is_closed_out(w: W) -> None:
@@ -179,7 +188,8 @@ def test_unreadable_e2_the_act_keeps_the_branch_when_the_rebase_dir_turns_unsear
 
 def test_nested_e3_a_record_belongs_to_the_home_it_names(w: W) -> None:
     """R2F-E3: B's record (home_id B, no `home`) has its checkout inside A. close-out --home A
-    --home-id A took it as A's and deleted B's worktree, branch and store. It is B's: refused."""
+    --home-id A took it as A's and deleted B's worktree, branch and store. It is B's: listed with
+    its home, and only its directory goes with A; B's registration, branch and the store stay."""
     a = w.home("A")
     add(w, "A", a / "repo", a)
     add(w, "B", a / "b-repo", None)
@@ -187,10 +197,14 @@ def test_nested_e3_a_record_belongs_to_the_home_it_names(w: W) -> None:
     g(a / "b-repo", "add", "b.txt")
     g(a / "b-repo", "commit", "-qm", "B's commit")
     b_main = w.refs()["refs/heads/home/B/main"]
-    doc = act_if_announced(["close-out", "--home", str(a), "--home-id", "A"])
-    assert w.store.is_dir() and w.refs().get("refs/heads/home/B/main") == b_main, f"home B deleted: {doc}"
-    assert_refused(doc, "WTA-HOME-NESTED")
-    assert "home B" in doc["cases"][0]["detail"], doc
+    argv = ["close-out", "--home", str(a), "--home-id", "A"]
+    ann = announce(argv)
+    d = ann["result"]["delete"]
+    assert [r["home_id"] for r in d["records"]] == ["A"] and d["stores"] == [], d
+    [item] = [i for x in ann["result"]["inside"] for i in x["items"] if i["kind"] == "worktree"]
+    assert (item["home_id"], item["home_by"]) == ("B", "record"), item
+    assert act(argv, ann)["outcome"] == "ok"
+    assert w.store.is_dir() and w.refs().get("refs/heads/home/B/main") == b_main
 
 
 def test_nested_e3_a_record_outside_naming_another_home_is_never_claimed(w: W) -> None:
@@ -228,7 +242,7 @@ def test_unreadable_e4_an_unreadable_directory_refuses_close_out(w: W, tmp_path:
             act(argv, again)
     os.chmod(a / "sub", 0o755)
     assert (b / "repo" / "work.txt").exists(), f"nested home B deleted with A: {doc}"
-    assert_refused(doc, "WTA-HOME-NESTED")
+    assert_refused(doc, "WTA-DIR-UNREADABLE")
     assert [c["subject"] for c in doc["cases"]] == [str((a / "sub").resolve())], doc
     assert "cannot be read" in doc["cases"][0]["detail"]
 
@@ -278,9 +292,9 @@ def test_unreadable_a_failed_removal_is_step_failed_and_the_leftover_is_announce
     assert doc["outcome"] == "error" and ids(doc) == ["WTA-STEP-FAILED"], doc
     assert "internal" not in doc["cases"][0]["detail"] and "TypeError" not in doc["cases"][0]["detail"], doc
     monkeypatch.setattr(plan, "_after_rename", real)
-    # still unreadable: the next run refuses on it rather than deleting what it cannot see
+    # still unreadable: the next run refuses on it rather than deleting what it cannot list
     again = run(argv)
-    assert_refused(again, "WTA-HOME-NESTED")
+    assert_refused(again, "WTA-DIR-UNREADABLE")
     for p in restore_modes:
         os.chmod(p, 0o755)
     again = announce(argv)
@@ -293,9 +307,10 @@ def test_unreadable_a_failed_removal_is_step_failed_and_the_leftover_is_announce
 
 
 @pytest.mark.parametrize("inside", [True, False])
-def test_nested_e5_a_home_on_a_store_inside_the_parent_refuses(w: W, inside: bool) -> None:
+def test_nested_e5_a_home_on_a_store_inside_the_parent_is_listed(w: W, inside: bool) -> None:
     """R2F-E5: home B's worktree is of a store INSIDE home A; MRC-51 looked for homes only in
-    stores outside, so A's directory and the store (with home/B/main) were A's. Refused either way."""
+    stores outside. MRC-56: B's home and worktree are listed either way (and, inside, the store
+    with home B's branch), and go with A on confirm."""
     a = w.home("A")
     b = a / "sub" / "B"
     store = (a / "stores" / "s.git") if inside else w.store
@@ -303,18 +318,25 @@ def test_nested_e5_a_home_on_a_store_inside_the_parent_refuses(w: W, inside: boo
     add(w, "A", a / "repo", a, store=store)
     add(w, "B", b / "repo", b, store=store)
     (b / "repo" / "work.txt").write_text("B's uncommitted work\n")
-    doc = act_if_announced(["close-out", "--home", str(a)])
-    assert (b / "repo" / "work.txt").exists(), f"nested home B deleted: {doc}"
-    assert_refused(doc, "WTA-HOME-NESTED")
-    assert str(b.resolve()) in [c["subject"] for c in doc["cases"]], doc
+    argv = ["close-out", "--home", str(a)]
+    ann = announce(argv)
+    items = {(i["kind"], i["path"]): i for x in ann["result"]["inside"] for i in x["items"]}
+    assert ("home", str(b.resolve())) in items, items
+    assert items[("worktree", str((b / "repo").resolve()))]["untracked"] == 1
+    if inside:
+        assert "refs/heads/home/B/main" in items[("store", str(store.resolve()))]["refs"]
+    assert act(argv, ann)["outcome"] == "ok" and not a.exists()
+    if not inside:
+        assert "refs/heads/home/B/main" in w.refs()
 
 
 # ---------------------------------------------------------------------- what is and is not "another home"
 
 
-def test_nested_a_skill_manager_home_layout_inside_refuses_but_the_worktrees_own_does_not(w: W) -> None:
+def test_nested_a_skill_manager_home_layout_inside_is_listed_the_worktrees_own_too(w: W) -> None:
     """A skill-manager home (installed/ and skills/) is recognised by its layout, not by any store.
-    A ticket worktree's own <worktree>/.skill-manager is that worktree's home, not another."""
+    MRC-56: no exemption -- the worktree's own <worktree>/.skill-manager is listed like any other
+    home; a home made inside after the announcement changes the plan."""
     clone = w.tmp / "project"
     g(w.tmp, "clone", "-q", str(w.remote), str(clone))
     wt = w.tmp / "wt-T1"
@@ -322,20 +344,19 @@ def test_nested_a_skill_manager_home_layout_inside_refuses_but_the_worktrees_own
     for d in ("installed", "skills"):
         (wt / ".skill-manager" / d).mkdir(parents=True)
     argv = ["close-out", "--worktree", str(wt)]
-    announce(argv)
+    ann = announce(argv)
+    assert [(i["kind"], i["path"]) for x in ann["result"]["inside"] for i in x["items"]] == \
+        [("home", str((wt / ".skill-manager").resolve()))]
     other = wt / "nested" / "child"
     for d in ("installed", "skills"):
         (other / d).mkdir(parents=True)
-    doc = run(argv)
-    assert_refused(doc, "WTA-HOME-NESTED")
-    assert [c["subject"] for c in doc["cases"]] == [str(other.resolve())], doc
-    assert "--home " + str(other.resolve()) in doc["cases"][0]["remedy"]
-    shutil.rmtree(wt / "nested")
+    assert_refused(act(argv, ann), "WTA-PLAN-CHANGED")
     ann = announce(argv)
+    assert ("home", str(other.resolve())) in [(i["kind"], i["path"]) for x in ann["result"]["inside"] for i in x["items"]]
     assert act(argv, ann)["outcome"] == "ok" and not wt.exists()
 
 
-def test_nested_a_home_appearing_between_announce_and_act_refuses_the_act(w: W) -> None:
+def test_nested_a_home_appearing_between_announce_and_act_changes_the_plan(w: W) -> None:
     w.add("h1")
     argv = ["close-out", "--home", str(w.home("h1"))]
     ann = announce(argv)
@@ -345,14 +366,14 @@ def test_nested_a_home_appearing_between_announce_and_act_refuses_the_act(w: W) 
     (child / "installed" / "x.json").write_text("{}")
     refs = w.refs()
     doc = act(argv, ann)
-    assert_refused(doc, "WTA-HOME-NESTED")
+    assert_refused(doc, "WTA-PLAN-CHANGED")
     assert w.refs() == refs and (child / "installed" / "x.json").exists() and w.checkout("h1").is_dir()
 
 
 @pytest.mark.parametrize("op", ["directory", "worktree"])
 def test_nested_the_act_walks_again_right_before_each_directory(
         w: W, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, op: str) -> None:
-    """Model Step "hd" under RefuseNested: a home made inside the directory after the act's re-plan
+    """Model Step "hd" under ActRewalks: a home made inside the directory after the act's re-plan
     stops the act at that directory (WTA-STEP-FAILED); it is not removed."""
     w.add("h1")
     w2 = W(tmp_path / "w2")
@@ -370,7 +391,7 @@ def test_nested_the_act_walks_again_right_before_each_directory(
     hook(monkeypatch, nest)
     doc = act(argv, ann)
     assert doc["outcome"] == "error" and ids(doc) == ["WTA-STEP-FAILED"], doc
-    assert "not in the plan" in doc["cases"][0]["detail"], doc
+    assert "not what was announced" in doc["cases"][0]["detail"], doc
     assert (child / "repo" / "c.txt").read_text() == "C's work\n"
     assert subprocess.run(["git", "-C", str(child / "repo"), "status"], capture_output=True).returncode == 0
 
@@ -432,6 +453,7 @@ def test_nested_this_homes_own_worktree_left_aside_by_a_kill_is_not_another(w: W
     again = announce(argv)
     d = again["result"]["delete"]
     assert [x["state"] for x in d["worktrees"]] == ["missing"], d
-    assert act(argv, again)["outcome"] == "ok" and not w.home("h1").exists()
+    done = act(argv, again)
+    assert done["outcome"] == "ok" and not w.home("h1").exists(), done["cases"]
     assert [r for r in g(w.store, "worktree", "list", "--porcelain").splitlines() if "homes/h1" in r] == []
     assert w.checkout("h2").is_dir()

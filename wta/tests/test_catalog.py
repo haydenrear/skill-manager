@@ -240,8 +240,11 @@ RETIRED_BY_MRC49 = {
 def test_the_cases_mrc49_retired_are_deleted_from_every_generated_file(catalog):
     """MRC-49 kept the 29 retired entries until the clients stopped naming them; MRC-50 removed
     the client references and deleted the entries in one commit. The `retired:` flag stays in
-    the schema for the next retirement."""
-    assert catalog.retired == ()
+    the schema for the next retirement: MRC-56 retired WTA-HOME-NESTED (owner step-2g Q1, list
+    and delete), kept until both clients stop naming it."""
+    assert [c.id for c in catalog.retired] == ["WTA-HOME-NESTED"]
+    assert WtaCase.by_id("WTA-HOME-NESTED").retired and not WtaCase.by_id("WTA-DIR-UNREADABLE").retired
+    assert WtaCase.by_id("WTA-DIR-UNREADABLE").case_class is CaseClass.REFUSAL
     ids = {c.id for c in catalog.cases}
     java = gen_catalog.JAVA_OUT.read_text(encoding="utf-8")
     doc = gen_catalog.DOC_OUT.read_text(encoding="utf-8")

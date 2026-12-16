@@ -67,7 +67,7 @@ What the act guarantees (each is a test in `tests/test_guarantees.py` and a prop
 | | guarantee | mechanism |
 | --- | --- | --- |
 | G1 | nothing is deleted that was not announced, branch tips included | plan digest; each branch deleted with `update-ref -d <ref> <announced sha>` (a moved branch is kept, `WTA-BRANCH-KEPT`); a store deleted only while its refs are exactly the announced ones |
-| G2 | another home is never touched | plans are computed for the target home only (a record is the home its `home_id` names); a branch checked out elsewhere is announced as kept, and re-checked just before its delete; a directory holding another home is refused (below) |
+| G2 | another home is never touched | plans are computed for the target home only (a record is the home its `home_id` names); a branch checked out elsewhere is announced as kept, and re-checked just before its delete; what is inside a deleted directory is listed by name (below) |
 | G3 | a store is deleted only when no other home holds anything in it | the store step re-checks registrations, namespaces and records under the lock; `add` takes the same lock |
 | G4 | two runs on one store do not interleave | the store lock (`<store>/wta.lock`, `WTA-STORE-BUSY`), held from recompute to the last step |
 | G5 | a killed act is finished by running again | each step's effect re-discovers as an empty plan item: announce again and confirm |
@@ -79,16 +79,22 @@ What the act guarantees (each is a test in `tests/test_guarantees.py` and a prop
   store-wide `git worktree prune`; registrations it does not target are left and named
   (`WTA-PRUNE-SIBLING-KEPT`). `prune --gone P` forgets a registration the operator says is
   gone; it never deletes a branch.
-- **A directory holding another home is refused, never kept** (MRC-53, owner Q1 at step 2f).
-  Every directory a verb would remove is walked whole -- into checkouts, following no
-  symlink. If it holds another home (a skill-manager home layout, `installed/` and `skills/`,
-  or a home a wta record names), the `.git` file of a worktree this plan does not delete
-  (another home's, by the `home_id` its record names, or one moved there), or a directory
-  that cannot be listed, the answer is `WTA-HOME-NESTED`, one case per thing found, and
-  nothing is deleted: close the named home or worktree out first, or make the directory
-  readable, then announce again. A worktree's own `<worktree>/.skill-manager` is that
-  worktree's home, not another. Each act step walks its directory again under the locks
-  right before removing it and stops (`WTA-STEP-FAILED`, that directory kept) on anything new.
+- **List and delete: everything inside a deleted directory is named** (MRC-56, owner Q1 at
+  step 2g; supersedes MRC-53's refusal). wta does not judge whose anything is. Every directory
+  a verb would remove is walked whole -- into checkouts and homes, with no exemption (a
+  worktree's own `<worktree>/.skill-manager` included), following no symlink -- and every git
+  entry and home inside it is itemised in `result.inside` (and, one line each, in `notes`):
+  a worktree's `.git` file (registered here, elsewhere, nowhere, or an orphan; its home by
+  record or namespace; branch, tip, uncommitted/untracked counts, unpushed count), a
+  repository, a bare repository or store (its refs, and every worktree OUTSIDE the directory
+  that uses it and so loses its store), a submodule's gitlink, and every home (by
+  skill-manager layout, by `home.runtime.json`, by the `.wta-home.json` marker `wta add
+  --home` writes, or by a record naming it). Paths compare by file identity, never as text;
+  there is no "copy" rule. The plan digest covers the listing, so any change inside is
+  `WTA-PLAN-CHANGED`; each act step walks its directory again under the locks right before
+  removing it and stops (`WTA-STEP-FAILED`, that directory kept) unless what is inside is
+  exactly what was announced. The only refusal left is a directory that cannot be read
+  (`WTA-DIR-UNREADABLE`): it cannot be listed. `WTA-HOME-NESTED` is retired.
 - **Strict argv.** No option abbreviations (`--ye` is `WTA-USAGE-INVALID`, never `--yes`);
   `wta [<verb>] --help` answers one JSON document whose `result.help` is the text.
 - **`close-out --worktree P`** is a ticket worktree's close-out (skt): the worktree, its
