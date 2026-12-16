@@ -1,0 +1,55 @@
+# Deferred findings of MRC-56 (#568): wta lists and deletes -- every git entry and home inside a
+# deleted directory is announced with its state; no ownership judgement (step-2g owner Q1).
+version: 1
+epic: monorepo-cache
+ticket: MRC-56
+findings:
+  - id: DEF-MRC56-001
+    found_at: "2026-12-15"
+    severity: minor
+    disposition: deferred
+    owner: engine (wta/src/wta/plan.py), next engine ticket or the step-2h review
+    summary: >
+      The worktree verbs (remove, release, close-out --worktree) lock only the target's own store.
+      A store found INSIDE the directory they remove (R2G-E3's layout) is listed -- refs and the
+      worktrees outside that use it -- and the act's re-walk compares it again right before the
+      removal, but its lock is not held, so a `wta add` into that inside store between the
+      re-walk and the rename aside is not excluded by G4's lock (close-out --home does lock its
+      inside stores). The window is one re-walk to one rename; nothing unannounced is deleted
+      unless an add lands exactly there.
+    reproduction: >
+      Home A's worktree A/repo holds store T (A/repo/vendor/t.git); `wta close-out --worktree
+      A/repo` announce; confirm with a step hook that runs `wta add --store T ...` (another
+      process) right after `_Act.rewalk(A/repo)` and before `_remove_dir`: the add succeeds and
+      its new worktree's store is removed with A/repo. With the lock held the add would be
+      WTA-STORE-BUSY.
+
+  - id: DEF-MRC56-002
+    found_at: "2026-12-15"
+    severity: minor
+    disposition: deferred
+    owner: plan owner (epic agent): a rule decision
+    summary: >
+      `remove`/`release --checkout <repository>` of a non-bare repository's MAIN worktree still
+      refuses WTA-STORE-HAS-DEPENDENTS when other worktrees or homes use that repository. MRC-56
+      lists a store found INSIDE a deleted directory (and deletes it on confirm), but kept this
+      refusal because there the repository is the verb's own target, not something inside it.
+      Under a strict reading of "the only refusal left is an unreadable directory" it would list
+      the dependents instead. Left for the owner to rule on.
+    reproduction: >
+      git clone R C; git -C C worktree add ../X; `wta remove --checkout C` ->
+      WTA-STORE-HAS-DEPENDENTS (unchanged from the epic base).
+
+  - id: DEF-MRC56-003
+    found_at: "2026-12-15"
+    severity: minor
+    disposition: deferred
+    owner: clients (MRC-57)
+    summary: >
+      The listing reaches a person through `result.notes` (one line per item, which both clients
+      already render) and the engine's `result.text`; neither Java's WtaAnnouncement nor skt
+      decodes `result.inside` as structured items yet, so a client cannot show it as a table or
+      check it. MRC-57 renders it after this merges; the JSON shape is in the PR body.
+    reproduction: >
+      `skill-manager wta close-out --worktree <wt>` with another home's checkout under
+      <wt>/.skill-manager: the items print as `note  deleted with <wt>: worktree ...` lines.

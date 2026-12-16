@@ -1,0 +1,237 @@
+{
+  "examples": 40,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "examples_per_seed": 8,
+  "steps_per_example": 12,
+  "seconds": 96.1,
+  "violations": [
+    {
+      "seed": 1,
+      "example": 7,
+      "violations": [
+        "G1 deleted nested n4's home /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-473/test_announce_sensitivity_list0/s1-e7/homes/h1/sub/n4 without naming it (listed: []) [close-out-home h1]"
+      ],
+      "steps": [
+        "kill: nothing announced",
+        "announce remove remove h2 -> announced []",
+        "switch h2/a -c home/h2/s1",
+        "commit h2/a",
+        "move h0/b -> h0-b-3",
+        "act remove h2 after ['nest n4 in h1 (home, layout)', 'move h2/a into h0 as moved-m5; reuse its old path'] -> refused ['WTA-REPO-UNREADABLE']",
+        "act: nothing announced",
+        "switch: no worktree",
+        "stale digest release h2 -> refused ['WTA-NOT-INSTALLED']",
+        "announce close-out close-out-home h1 -> announced []",
+        "act close-out-home h1 -> ok []",
+        "act: nothing announced"
+      ]
+    },
+    {
+      "seed": 2,
+      "example": 2,
+      "violations": [
+        "G1 deleted nested n3's worktree /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-473/test_announce_sensitivity_list0/s2-e2/homes/h0/repos/a/sub/n3/repo without naming it (listed: []) [close-out-home h0]",
+        "G1 deleted nested n2's store /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-473/test_announce_sensitivity_list0/s2-e2/homes/h2/locked-n2/n2.git without naming it (listed: []) [close-out-home h2]",
+        "G5 killed close-out-home h2 did not finish in six runs",
+        "G5 left aside by a kill, announced by no next verb: homes/.h2.wta-deleting-36158-246ae8"
+      ],
+      "steps": [
+        "announce close-out close-out-home h2 -> announced []",
+        "announce close-out close-out-home h2 -> announced []",
+        "announce close-out close-out-worktree h0 -> announced []",
+        "announce close-out close-out-home h0 -> announced []",
+        "commit h0/a",
+        "nest n2 in h2 (locked, store-only)",
+        "act close-out-home h0 -> refused ['WTA-PLAN-CHANGED']",
+        "act close-out-home h0 -> ok []\n      [step 0 branch] nest n3 in h0 (checkout, inside) during an act\n      [step 2 worktree] add h1/a: already there\n      [step 4 worktree] branch: no store\n      [step 5 directory] branch refs/heads/home/h0/b4 in a",
+        "branch refs/heads/home/h0/b5 in a",
+        "kill close-out-worktree h0 at rename 0: ran whole -> exit 20",
+        "nest n6 in h2 (locked, markerless)",
+        "act close-out-home h2 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h2 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] branch refs/heads/home/h0/b7 in a",
+        "finish act close-out-home h2 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h2 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h2 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h2 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] branch refs/heads/home/h0/b8 in a\n      [step 0] second run release x9 (add) in b (locked: False) -> ok []",
+        "finish act close-out-home h2 -> error ['WTA-STEP-FAILED']",
+        "sweep act close-out-home h2 -> error ['WTA-STEP-FAILED']\n      [step 0] second run release x10 (add) in b (locked: False) -> ok []"
+      ]
+    },
+    {
+      "seed": 2,
+      "example": 4,
+      "violations": [
+        "G5 killed remove h2 did not finish in six runs",
+        "G5 left aside by a kill, announced by no next verb: homes/h2/repos/.a.wta-deleting-36158-68a270"
+      ],
+      "steps": [
+        "chmod 000 homes/h2/repos/a/locked-1",
+        "announce release release h2 -> refused ['WTA-NOT-INSTALLED']",
+        "switch h1/a -c feature/f2",
+        "nest n3 in h0 (locked, outside)",
+        "branch refs/heads/home/h1/b4 in a",
+        "kill: nothing announced",
+        "announce close-out close-out-home h1 -> announced []",
+        "branch refs/heads/home/h0/b5 in b",
+        "announce remove remove h2 -> announced []",
+        "act remove h2 after ['branch refs/heads/home/h0/b6 in b'] -> error ['WTA-STEP-FAILED']",
+        "kill close-out-home h1 at rename 0: ran whole -> exit 20",
+        "switch h1/b -c feature/f7",
+        "finish act remove h2 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] nest n8 in h2 (locked, layout) during an act",
+        "finish act remove h2 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] switch h1/b -> refs/heads/home/h0/b6\n      [step 0] second run release h0 in b (locked: False) -> ok []",
+        "finish act remove h2 -> error ['WTA-STEP-FAILED']",
+        "finish act remove h2 -> error ['WTA-STEP-FAILED']",
+        "finish act remove h2 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] branch refs/heads/home/h0/b9 in a",
+        "finish act remove h2 -> error ['WTA-STEP-FAILED']",
+        "sweep act release-checkout h2 -> error ['WTA-STEP-FAILED']\n      [step 0] second run release h1 in b (locked: False) -> ok []"
+      ]
+    },
+    {
+      "seed": 3,
+      "example": 3,
+      "violations": [
+        "G5 killed release-checkout h0 did not finish in six runs",
+        "G5 left aside by a kill, announced by no next verb: homes/h0/repos/.b.wta-deleting-36158-65b21e"
+      ],
+      "steps": [
+        "announce release release h2 -> refused ['WTA-NOT-INSTALLED']",
+        "act: nothing announced",
+        "act: nothing announced",
+        "act: nothing announced",
+        "kill: nothing announced",
+        "stale digest remove h0 -> refused ['WTA-PLAN-CHANGED']",
+        "announce release release-checkout h0 -> announced []",
+        "stale digest release h2 -> refused ['WTA-PLAN-CHANGED']",
+        "act release-checkout h0 after ['chmod 000 homes/h0/repos/b/locked-1'] -> error ['WTA-STEP-FAILED']\n      [step 1 worktree] switch h0/b -c feature/f2",
+        "act: nothing announced",
+        "act: nothing announced",
+        "kill: nothing announced",
+        "finish act release-checkout h0 -> error ['WTA-STEP-FAILED']",
+        "finish act release-checkout h0 -> error ['WTA-STEP-FAILED']",
+        "finish act release-checkout h0 -> error ['WTA-STEP-FAILED']\n      [step 0] second run: no store",
+        "finish act release-checkout h0 -> error ['WTA-STEP-FAILED']",
+        "finish act release-checkout h0 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] nest n3 in h2 (locked, outside) during an act\n      [step 0] second run release x4 (add) in b (locked: False) -> ok []",
+        "finish act release-checkout h0 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] add h1/a (second process) -> ok []",
+        "sweep act release-checkout h0 -> error ['WTA-STEP-FAILED']\n      [step 0] second run release x5 (add) in b (locked: False) -> ok []"
+      ]
+    },
+    {
+      "seed": 4,
+      "example": 3,
+      "violations": [
+        "G5 killed close-out-worktree h0 did not finish in six runs",
+        "G5 left aside by a kill, announced by no next verb: homes/h0/repos/.a.wta-deleting-36158-4e9e64"
+      ],
+      "steps": [
+        "bare --yes close-out-home h2 -> ['WTA-PLAN-REQUIRED']",
+        "chmod 000 homes/h0/repos/a/locked-1",
+        "announce close-out close-out-worktree h0 -> announced []",
+        "act close-out-worktree h0 -> error ['WTA-STEP-FAILED']",
+        "race-create c2 -> [('ok', []), ('error', ['WTA-STORE-BUSY'])]",
+        "commit h1/a",
+        "act: nothing announced",
+        "act: nothing announced",
+        "kill: nothing announced",
+        "nest n4 in h1 (home, store-only)",
+        "kill: nothing announced",
+        "switch h1/a -c home/h1/s5",
+        "finish act close-out-worktree h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-worktree h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-worktree h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-worktree h0 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] edit h2/b",
+        "finish act close-out-worktree h0 -> error ['WTA-STEP-FAILED']\n      [step 0] second run release x7 (add) in a (locked: False) -> ok []",
+        "finish act close-out-worktree h0 -> error ['WTA-STEP-FAILED']",
+        "sweep act release-checkout h0 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] branch refs/heads/home/h0/b8 in b"
+      ]
+    },
+    {
+      "seed": 5,
+      "example": 0,
+      "violations": [
+        "G1 deleted nested n1's store /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-473/test_announce_sensitivity_list0/s5-e0/homes/h0/locked-n1/n1.git without naming it (listed: []) [close-out-home h0]",
+        "G5 killed close-out-home h0 did not finish in six runs",
+        "G5 left aside by a kill, announced by no next verb: homes/.h0.wta-deleting-36158-15d5cd"
+      ],
+      "steps": [
+        "nest n1 in h0 (locked, store-only)",
+        "add h2/b: already there",
+        "announce close-out close-out-home h0 -> announced []",
+        "switch h2/b -c home/h2/s2",
+        "commit h2/a",
+        "edit h2/a",
+        "switch h2/a -c feature/f5",
+        "nest n6 in h1 (own-home, markerless)",
+        "stale digest close-out-worktree h1 -> refused ['WTA-PLAN-CHANGED']",
+        "edit h1/a",
+        "commit h1/a",
+        "act close-out-home h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h0 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] switch h1/a -> refs/heads/home/h2/main",
+        "finish act close-out-home h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h0 -> error ['WTA-STEP-FAILED']",
+        "finish act close-out-home h0 -> error ['WTA-STEP-FAILED']",
+        "sweep act close-out-home h0 -> error ['WTA-STEP-FAILED']\n      [step 0 leftover] edit h2/a"
+      ]
+    }
+  ],
+  "coverage": {
+    "G1": {
+      "G1.acts-ok": 24,
+      "G1.items-deleted-checked": 66,
+      "G1.mechanism.branch-kept": 0,
+      "G1.mechanism.markerless-home-deleted-as-content": 1,
+      "G1.mechanism.plan-changed": 18,
+      "G1.mechanism.plan-required": 7,
+      "G1.threat.agent-between-announce-and-act": 12,
+      "G1.threat.case-only-spelling": 2
+    },
+    "G2": {
+      "G2.mechanism.announced-kept-in-use": 0,
+      "G2.threat.nested-home-checkout": 7,
+      "G2.threat.nested-home-home": 9,
+      "G2.threat.nested-home-inside": 5,
+      "G2.threat.nested-home-layout": 5,
+      "G2.threat.nested-home-locked": 12,
+      "G2.threat.nested-home-markerless": 6,
+      "G2.threat.nested-home-moved-reused": 6,
+      "G2.threat.nested-home-outside": 7,
+      "G2.threat.nested-home-own-home": 5,
+      "G2.threat.nested-home-store-only": 10,
+      "G2.threat.switch-onto-another-homes-branch": 7,
+      "G2.threat.unreadable-dir": 6
+    },
+    "G3": {
+      "G3.mechanism.store-deleted": 4,
+      "G3.mechanism.store-planned": 12,
+      "G3.threat.add-during-act": 1
+    },
+    "G4": {
+      "G4.mechanism.second-run-refused-store-busy": 6,
+      "G4.threat.second-run": 14
+    },
+    "G5": {
+      "G5.mechanism.finished-after-kill": 1,
+      "G5.threat.kill": 1,
+      "G5.threat.kill-release": 1,
+      "G5.threat.kill-step": 1
+    },
+    "G6": {
+      "G6.adds-ok": 7,
+      "G6.threat.create-race": 7
+    }
+  },
+  "other": {
+    "act-refused": 1,
+    "act-step-failed": 40,
+    "announced": 58,
+    "threat.agent-between-act-steps": 30,
+    "threat.moved-worktree": 8
+  }
+}
