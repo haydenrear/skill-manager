@@ -52,6 +52,7 @@ import java.nio.file.Path;
  *   git:&lt;url&gt;[@&lt;ref&gt;]              an upstream git source
  *   binding:&lt;bindingId&gt;             a persisted binding
  *   record:&lt;home-relative path&gt;     another state record
+ *   shared-store:&lt;class&gt;/&lt;fingerprint&gt;  the shared store entry a tree was materialized from
  * </pre>
  *
  * <p>Every scheme is home-independent for the same reason the ids are.
@@ -190,6 +191,11 @@ public final class ArtifactIds {
         return of(ArtifactKind.DOC_IMPORT, docUnitName);
     }
 
+    /** One build target of a mono-repo: {@code repo-build-target:<repo>/<project>:<task>} (MRC-13). */
+    public static String repoBuildTarget(String repo, String target) {
+        return of(ArtifactKind.REPO_BUILD_TARGET, repo + "/" + target);
+    }
+
     public static String unitDigest(String unitName) {
         return of(ArtifactKind.UNIT_DIGEST, unitName);
     }
@@ -217,6 +223,15 @@ public final class ArtifactIds {
     public static String bindingInput(String bindingId) { return "binding:" + bindingId; }
 
     public static String recordInput(String homeRelative) { return "record:" + homeRelative; }
+
+    /**
+     * {@code shared-store:<class>/<fingerprint>}: the per-user store entry a
+     * home's tree is a copy of (MRC-7). It names no path, so it is the same
+     * reference in every home that materialized the entry.
+     */
+    public static String sharedStoreInput(String cacheClass, String fingerprint) {
+        return "shared-store:" + cacheClass + "/" + fingerprint;
+    }
 
     // ------------------------------------------------------------- utilities
 

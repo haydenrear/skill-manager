@@ -1,0 +1,127 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/store/HomeCloner.java:2610-2618 (with src/main/java/dev/skillmanager/repo/MonoRepoDataGenerator.java declaredParentReference)",
+      "finding": "The verify exemption for cache/mono-repos/<repo>.json is whole-file. Once declaredParentReference returns a repo, the method returns before any content check, so every store-needle mention in that JSON is excused, not only the two declared fields (checkout.object_store and build.cache.primary_checkout). The guard that a parent reference is allowed only where it is declared is therefore weakened: any other field of a worktree or link home's derived file that names the source home is silently accepted (and only reported as a declared link when namesStore holds). The unit case at MonoRepoDerivedDataTest 'home clone: the copy's file names the parent's clone...' only covers a foreign-home file (rejected by the home-identity check), not an extra mention inside a legitimate file, so it cannot observe this."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/commands/RepoCommand.java describeCheckout (out.put(\"build\", build(store, name, true, problems))) reached from MonoRepos.restate (src/main/java/dev/skillmanager/store/MonoRepos.java:270) -> MonoRepoDerivedData.afterCheckoutMove -> MonoRepoDataGenerator.write; BuildRunner.java:668-693",
+      "finding": "Every checkout move now spawns the pinned runner. The write calls describeCheckout with withTargets=true, which calls BuildRunner.targets, which runs `moon query tasks` in the checkout and waits up to 120 s. This happens inside install, sync, pin, publish, home sync merge and child provisioning, although the write is documented as best-effort. A hung or slow runner therefore stalls the move that called restate. In BuildRunner.targets the err temp file is created before the try/finally and pb.start() sits outside the try, so the temp file leaks if start() throws. The docs and the MRC-14 evidence say derived data does no subprocess work; this one does not hold on the write path."
+    },
+    {
+      "location": "test_graph/sources/mono-repo/MonoRepoSktStatus.java (hooksUnchanged initialised true; the notChecked branches; the pass expression)",
+      "finding": "The node can pass without observing the change it guards. When the tla-spec-dev plugin is absent, SessionHooksKit.pluginSource() throws and the hook check is never run, yet hooksUnchanged stays true. When the plugin's skt predates the section, notChecked is set and the skt run is skipped, but sectionPrinted, repositoryLine, linesVerbatim and noStaleLine keep their default true. The pass expression still requires only childFile and fixtureLines, so a green result is possible with zero skt output and zero hook inspection. The node's pass condition should require the skipped checks to be recorded as NOT RUN, not as true."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/repo/RepoAgent.java relative() and problemsIn()",
+      "finding": "The documented rule that entry_points and notes must be 'paths inside the repository' is checked only lexically (leading slash, '..', drive letter). A symlink inside the checkout that points outside it passes the check. problemsIn() then uses Files.exists, which follows the link, and describe() reports the resolved absolute path as present. skt repo and skt status then print a path outside the checkout as the repository's read-first entry. This is read-only, so it is low severity, but it contradicts the stated contract."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "Status lines and summary from a mono-repo's [agent] table are printed verbatim into every session's skt status output. A repository installed from git can therefore place plain-text instructions in every agent's session-start context. Only control characters are stripped. No trust boundary or review of this text is stated or tested.",
+    "No compensation covers the derived file. Sync and install rollbacks restore records and the checkout but do not restore or delete cache/mono-repos/<repo>.json. Staleness detection should catch most cases, but no test exercises a rolled-back move and then checks derived.current.",
+    "MonoRepoDataGenerator.write and delete follow a symlinked cache/mono-repos directory or file without the write-confinement guard. A link that puts the directory in another home would be written through. No test covers this, and the claim 'never writes another home' is untested for this path.",
+    "repo derive --check is registered as a WRITE command in CommandHomeAccess, so a read-only staleness check is refused on a frozen home. The docs describe --check as writing nothing. This may be intended, but no test or doc states it.",
+    "Derived file 'problems' is a snapshot from write time, while repo show recomputes problems live. skt repo reads the file, so it can show problems that are no longer true until the next move. Not tested.",
+    "The 'no new hook' claim, the skt status line format and the hooks/ file count are verified only by evidence files and a graph node that can pass vacuously (see finding 3). Nothing in this tree observes the plugin change, so the claim is unverified here.",
+    "No unit case covers a LINK-holding home whose parent moves. The docs say it is reported stale, not rewritten, but no test checks that derive --all leaves it stale or that the parent's own file is untouched."
+  ],
+  "base": "de49a704b0ebc35c9fa601f9c0e8df1162fbd74a",
+  "head": "e97d9077e5e7041acde4e1045d745806fd3df155",
+  "attempt": "attempt-ua6s9qh9",
+  "executionId": "01a25352-ae24-7763-9db7-9a871a776423",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a25352-ae24-7763-9db7-9a871a776423",
+    "outcome": "succeeded",
+    "durationMillis": 89154,
+    "tokens": 2069063,
+    "cost_usd": 0.491979
+  },
+  "rows": [
+    {
+      "id": "REVIEW-ua6s9qh9-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/HomeCloner.java:2610-2618 (with src/main/java/dev/skillmanager/repo/MonoRepoDataGenerator.java declaredParentReference)",
+      "observed": "The verify exemption for cache/mono-repos/<repo>.json is whole-file. Once declaredParentReference returns a repo, the method returns before any content check, so every store-needle mention in that JSON is excused, not only the two declared fields (checkout.object_store and build.cache.primary_checkout). The guard that a parent reference is allowed only where it is declared is therefore weakened: any other field of a worktree or link home's derived file that names the source home is silently accepted (and only reported as a declared link when namesStore holds). The unit case at MonoRepoDerivedDataTest 'home clone: the copy's file names the parent's clone...' only covers a foreign-home file (rejected by the home-identity check), not an extra mention inside a legitimate file, so it cannot observe this."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/commands/RepoCommand.java describeCheckout (out.put(\"build\", build(store, name, true, problems))) reached from MonoRepos.restate (src/main/java/dev/skillmanager/store/MonoRepos.java:270) -> MonoRepoDerivedData.afterCheckoutMove -> MonoRepoDataGenerator.write; BuildRunner.java:668-693",
+      "observed": "Every checkout move now spawns the pinned runner. The write calls describeCheckout with withTargets=true, which calls BuildRunner.targets, which runs `moon query tasks` in the checkout and waits up to 120 s. This happens inside install, sync, pin, publish, home sync merge and child provisioning, although the write is documented as best-effort. A hung or slow runner therefore stalls the move that called restate. In BuildRunner.targets the err temp file is created before the try/finally and pb.start() sits outside the try, so the temp file leaks if start() throws. The docs and the MRC-14 evidence say derived data does no subprocess work; this one does not hold on the write path."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/mono-repo/MonoRepoSktStatus.java (hooksUnchanged initialised true; the notChecked branches; the pass expression)",
+      "observed": "The node can pass without observing the change it guards. When the tla-spec-dev plugin is absent, SessionHooksKit.pluginSource() throws and the hook check is never run, yet hooksUnchanged stays true. When the plugin's skt predates the section, notChecked is set and the skt run is skipped, but sectionPrinted, repositoryLine, linesVerbatim and noStaleLine keep their default true. The pass expression still requires only childFile and fixtureLines, so a green result is possible with zero skt output and zero hook inspection. The node's pass condition should require the skipped checks to be recorded as NOT RUN, not as true."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/repo/RepoAgent.java relative() and problemsIn()",
+      "observed": "The documented rule that entry_points and notes must be 'paths inside the repository' is checked only lexically (leading slash, '..', drive letter). A symlink inside the checkout that points outside it passes the check. problemsIn() then uses Files.exists, which follows the link, and describe() reports the resolved absolute path as present. skt repo and skt status then print a path outside the checkout as the repository's read-first entry. This is read-only, so it is low severity, but it contradicts the stated contract."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Status lines and summary from a mono-repo's [agent] table are printed verbatim into every session's skt status output. A repository installed from git can therefore place plain-text instructions in every agent's session-start context. Only control characters are stripped. No trust boundary or review of this text is stated or tested.",
+      "observed": "Status lines and summary from a mono-repo's [agent] table are printed verbatim into every session's skt status output. A repository installed from git can therefore place plain-text instructions in every agent's session-start context. Only control characters are stripped. No trust boundary or review of this text is stated or tested."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No compensation covers the derived file. Sync and install rollbacks restore records and the checkout but do not restore or delete cache/mono-repos/<repo>.json. Staleness detection should catch most cases, but no test exercises a rolled-back move and then checks derived.current.",
+      "observed": "No compensation covers the derived file. Sync and install rollbacks restore records and the checkout but do not restore or delete cache/mono-repos/<repo>.json. Staleness detection should catch most cases, but no test exercises a rolled-back move and then checks derived.current."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "MonoRepoDataGenerator.write and delete follow a symlinked cache/mono-repos directory or file without the write-confinement guard. A link that puts the directory in another home would be written through. No test covers this, and the claim 'never writes another home' is untested for this path.",
+      "observed": "MonoRepoDataGenerator.write and delete follow a symlinked cache/mono-repos directory or file without the write-confinement guard. A link that puts the directory in another home would be written through. No test covers this, and the claim 'never writes another home' is untested for this path."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "repo derive --check is registered as a WRITE command in CommandHomeAccess, so a read-only staleness check is refused on a frozen home. The docs describe --check as writing nothing. This may be intended, but no test or doc states it.",
+      "observed": "repo derive --check is registered as a WRITE command in CommandHomeAccess, so a read-only staleness check is refused on a frozen home. The docs describe --check as writing nothing. This may be intended, but no test or doc states it."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Derived file 'problems' is a snapshot from write time, while repo show recomputes problems live. skt repo reads the file, so it can show problems that are no longer true until the next move. Not tested.",
+      "observed": "Derived file 'problems' is a snapshot from write time, while repo show recomputes problems live. skt repo reads the file, so it can show problems that are no longer true until the next move. Not tested."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The 'no new hook' claim, the skt status line format and the hooks/ file count are verified only by evidence files and a graph node that can pass vacuously (see finding 3). Nothing in this tree observes the plugin change, so the claim is unverified here.",
+      "observed": "The 'no new hook' claim, the skt status line format and the hooks/ file count are verified only by evidence files and a graph node that can pass vacuously (see finding 3). Nothing in this tree observes the plugin change, so the claim is unverified here."
+    },
+    {
+      "id": "REVIEW-ua6s9qh9-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No unit case covers a LINK-holding home whose parent moves. The docs say it is reported stale, not rewritten, but no test checks that derive --all leaves it stale or that the parent's own file is untouched.",
+      "observed": "No unit case covers a LINK-holding home whose parent moves. The docs say it is reported stale, not rewritten, but no test checks that derive --all leaves it stale or that the parent's own file is untouched."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-ua6s9qh9/.meta-harness/evidence/01a25352-ae24-7763-9db7-9a871a776423",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-ua6s9qh9/review.json"
+}

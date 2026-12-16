@@ -1,0 +1,8 @@
+# close-out loses work as WTA-HOME-OPERATOR-FILE (MAN3-5)
+# seed 15; shrunk; topology mixed
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus p1, w1
+detach HEAD and commit detached-1 in homes/w1/.skill-manager/skills/pbt-skill [exit 0]
+drop operator file bin/cli/mytool in home p1
+PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST file homes/p1/.skill-manager/bin/cli/mytool (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5

@@ -233,6 +233,23 @@ public final class ArtifactBuild {
                 ? ArtifactFreshness.Freshness.UNVERIFIABLE : verdict.freshness();
         Artifact.Materialization materialization = artifact.materialization();
 
+        if (artifact.kind() == ArtifactKind.REPO_BUILD_TARGET) {
+            // MRC-13 (#476): the producer is the mono-repo's pinned runner, and
+            // whether anything is rebuilt is ITS decision: a cache hit restores
+            // the outputs and builds nothing. Selected only when named, or when
+            // the runner's last run failed; `--all` does not run a repository's
+            // tasks.
+            String runner = artifact.recorded().getOrDefault("runner", "moon") + "@"
+                    + artifact.recorded().getOrDefault("runner_version", "?")
+                    + " (pinned by mono-repo " + artifact.owner() + ")";
+            return new Step(artifact.id(), artifact.kind(), artifact.owner(),
+                    Action.REBUILD, before, materialization, runner,
+                    (force ? "--force: the runner is told to bypass its cache"
+                            : "delegated to the runner, which decides whether it is a cache hit")
+                            + "; its freshness stays the runner's answer and is not decided by "
+                            + "this home afterwards",
+                    null, artifact.owner(), true);
+        }
         ArtifactFreshness.CliProducer producer = cliProducerOf(artifact, producers);
         if (producer == null) {
             return new Step(artifact.id(), artifact.kind(), artifact.owner(),
@@ -256,7 +273,8 @@ public final class ArtifactBuild {
         }
         return new Step(artifact.id(), artifact.kind(), artifact.owner(),
                 Action.REBUILD, before, materialization, producerLabel,
-                rebuildReason(before, materialization, recordsNothing, force),
+                rebuildReason(before, materialization, recordsNothing, force)
+                        + fromSharedStore(artifact),
                 producer.dep(), producer.unitName(), recordsNothing);
     }
 
@@ -276,6 +294,20 @@ public final class ArtifactBuild {
                 ? head + "; its backend records no install fingerprint (#120), so this rebuild "
                         + "is unconditional and cannot be verified afterwards"
                 : head;
+    }
+
+    /**
+     * MRC-7: said at plan time when the artifact is a copy of a shared store
+     * entry. Its rebuild does not rewrite the entry or the tree in place: the
+     * install materializes the entry for the inputs as they are now, and builds
+     * that entry only when the store does not hold it.
+     */
+    private static String fromSharedStore(Artifact artifact) {
+        String entry = artifact.recorded().get("store_entry");
+        return entry == null ? ""
+                : "; it is a copy of shared store entry " + entry + ", so the rebuild "
+                        + "materializes the entry for its current inputs (building one only "
+                        + "if the store has none) and never rewrites an entry in place";
     }
 
     /**
@@ -375,6 +407,8 @@ public final class ArtifactBuild {
                     + nameOr(artifact, "<unit>") + "`";
             case UNIT_DIGEST -> "the drift digest is recomputed whole — "
                     + "`skill-manager home drift --record`";
+            case REPO_BUILD_TARGET -> "a build target is built by its mono-repo's runner — "
+                    + "`skt moon run " + artifact.recorded().getOrDefault("target", "<target>") + "`";
         };
     }
 

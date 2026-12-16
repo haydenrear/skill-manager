@@ -88,7 +88,7 @@ public final class BindingBackfill {
                     Path targetRoot = switch (rec.kind()) {
                         case SKILL -> proj.skillsDir();
                         case PLUGIN -> proj.pluginsDir();
-                        case DOC, HARNESS -> throw new IllegalStateException(
+                        case DOC, HARNESS, REPO -> throw new IllegalStateException(
                                 "doc-repos and harness templates are filtered earlier and "
                                         + "never reach the projector loop");
                     };
@@ -129,7 +129,7 @@ public final class BindingBackfill {
                     name, null, name,
                     java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(),
                     java.util.Map.of(), java.util.List.of(), null);
-            case DOC, HARNESS -> throw new IllegalStateException(
+            case DOC, HARNESS, REPO -> throw new IllegalStateException(
                     "doc-repos and harness templates are filtered before this call site");
         };
     }

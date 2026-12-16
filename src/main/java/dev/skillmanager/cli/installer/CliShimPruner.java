@@ -146,6 +146,13 @@ public final class CliShimPruner {
                 Fs.deleteRecursive(entry);
                 pruned.add(new Pruned(entry, reason));
                 Log.info("cli: pruned bin/cli/%s — %s", name, reason);
+                // MRC-21 (#504): the record of the entry point goes with it.
+                try {
+                    dev.skillmanager.store.TreeRecord.forget(homeRoot, ClassTools.entryPointRel(name));
+                } catch (IOException unreadable) {
+                    Log.warn("cli: pruned bin/cli/%s; its install record could not be removed (%s)",
+                            name, unreadable.getMessage());
+                }
             } catch (IOException cannotDelete) {
                 Log.warn("cli: could not prune bin/cli/%s (%s): %s",
                         name, reason, cannotDelete.getMessage());
@@ -194,7 +201,9 @@ public final class CliShimPruner {
     private static boolean refusedByVerify(Path entry, Path homeRoot) {
         if (Files.isSymbolicLink(entry)) return !Files.exists(entry);
         if (!Files.isRegularFile(entry) || !Files.isExecutable(entry)) return false;
-        return !HomeCloner.missingReferencesIn(entry, homeRoot).isEmpty();
+        // MRC-21 (#504): the pre-MRC-21 scan. A relative reference is read
+        // from an assignment; it is reported and rebuilt, not deleted on.
+        return !HomeCloner.missingAbsoluteReferencesIn(entry, homeRoot).isEmpty();
     }
 
     /**

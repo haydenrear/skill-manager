@@ -1,0 +1,21 @@
+# jbang RunTests.java on edcb41fb (tests only, base 7721d887) -- WtaAnnounceTest block and every [FAIL]
+== WtaAnnounceTest (12 cases)
+  [FAIL] R2D-C4: no Java client remedy names an skt command (R2D-C4.sh): expected false: SKM-WTA-TIMEOUT's Java remedy names skt: Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see
+  [FAIL] R2D-C5: a slash-less SKILL_MANAGER_WTA is resolved once; that file is checked and run: not true: the override is run by the absolute path checked: [.wta-r2d-c5-438358aa-ee04-4f3d-a3cf-64fee15a2c40]
+  [FAIL] nit: a timeout of -1 (or 0) says the timeout is not positive, not that wta did not finish: expected false: not 'did not finish within PT-1S': wta close-out did not finish within PT-1S (SKILL_MANAGER_WTA=/private
+  [FAIL] announce: an announced answer decodes as announced, exit 0 -- not ok, not an error: wta outcome "announced" is not ok, refused or error
+
+## every [FAIL] in that run
+== RealHomeGuardTest/inner (1 cases) ::   [FAIL] swallows a refusal on purpose (this inner FAIL is the expected result): [HOME-GUARD] RealHomeGuardTest/inner / swallows a refusal on purpose (this inner FAIL is the expected result): 1 resolu
+== WtaAnnounceTest (12 cases) ::   [FAIL] R2D-C4: no Java client remedy names an skt command (R2D-C4.sh): expected false: SKM-WTA-TIMEOUT's Java remedy names skt: Re-run. If it times out again, run the same command yourself (`skt wta
+== WtaAnnounceTest (12 cases) ::   [FAIL] R2D-C5: a slash-less SKILL_MANAGER_WTA is resolved once; that file is checked and run: not true: the override is run by the absolute path checked: [.wta-r2d-c5-438358aa-ee04-4f3d-a3cf-64fee15
+== WtaAnnounceTest (12 cases) ::   [FAIL] nit: a timeout of -1 (or 0) says the timeout is not positive, not that wta did not finish: expected false: not 'did not finish within PT-1S': wta close-out did not finish within PT-1S (SKILL_
+== WtaAnnounceTest (12 cases) ::   [FAIL] announce: an announced answer decodes as announced, exit 0 -- not ok, not an error: wta outcome "announced" is not ok, refused or error
+== WtaAnnounceTest (12 cases) ::   [FAIL] announce: the rendering names the set, the warning, the information and the confirm command: wta outcome "announced" is not ok, refused or error
+== WtaAnnounceTest (12 cases) ::   [FAIL] announce: an announcement with no digest or no deletion set is DISAGREES: names digest: expected <wta outcome "announced" is not ok, refused or error> to contain <digest>
+== WtaAnnounceTest (12 cases) ::   [FAIL] announce: a RunWta that is announced ends the program at once, exit 0, OK: wta outcome "announced" is not ok, refused or error
+== WtaAnnounceTest (12 cases) ::   [FAIL] announce: the client returns at once -- it never reads stdin or waits for an answer: wta outcome "announced" is not ok, refused or error (SKILL_MANAGER_WTA=/private/var/folders/b7/rsz3g6wn4hg
+== LauncherShimsTest (41 cases) ::   [FAIL] the cli entrypoint refuses when its pin is gone, and still ignores PATH: it refuses with the diagnostic, not with an incidental failure: expected <SHIM-DID-NOT-TERMINATE> to contain <the CLI 
+== DurableCliPinTest (20 cases) ::   [FAIL] CLAIM 1 CONTROL: the SAME home with a versioned pin is dead after it: the entrypoint did not terminate: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/his19-brew-18177458856167363573/homes/
+FAILURES: 10
+exit=1

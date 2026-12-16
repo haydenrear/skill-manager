@@ -1,0 +1,22 @@
+import os
+from pathlib import Path
+import pytest
+from ..gitworld import scratch_env  # noqa: F401
+from .announce import run_properties
+from wta import plan
+
+@pytest.mark.skipif(os.environ.get("WTA_SENS") != "1", reason="manual")
+def test_sens(tmp_path, monkeypatch):
+    import faulthandler, sys
+    faulthandler.dump_traceback_later(150, exit=True, file=sys.stderr)
+    monkeypatch.setattr(plan, "guard", lambda p: None)
+    monkeypatch.setattr(plan._Act, "rewalk", lambda self, p: None)
+    real = plan._Act.run
+    def run(self):
+        print("ACT", self.plan.verb, len(self.plan.steps), [s["op"] for s in self.plan.steps][:12], file=sys.stderr, flush=True)
+        return real(self)
+    monkeypatch.setattr(plan._Act, "run", run)
+    r = run_properties(tmp_path, [1, 2, 3], 8, 12, Path(os.environ["WTA_PBT_OUT"]))
+    print("VIOLATING EXAMPLES", len(r["violations"]))
+    for v in r["violations"][:8]:
+        print(v["seed"], v["example"], v["violations"][:2])

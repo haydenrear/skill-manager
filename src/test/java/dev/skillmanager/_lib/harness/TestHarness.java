@@ -9,12 +9,14 @@ import dev.skillmanager.effects.SkillEffect;
 import dev.skillmanager.model.UnitKind;
 import dev.skillmanager.source.InstalledUnit;
 import dev.skillmanager.source.UnitStore;
+import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.SkillStore;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,7 +58,14 @@ public final class TestHarness implements AutoCloseable {
     private final LiveInterpreter interpreter;
     private final Path tmpRoot;
 
-    private TestHarness(SkillStore store, Path tmpRoot) {
+    private final String priorSharedStore;
+
+    private final Map<String, Path> priorOverrides;
+
+    private TestHarness(SkillStore store, Path tmpRoot, String priorSharedStore,
+                        Map<String, Path> priorOverrides) {
+        this.priorSharedStore = priorSharedStore;
+        this.priorOverrides = priorOverrides;
         this.store = store;
         this.ctx = new EffectContext(store, null);
         this.interpreter = new LiveInterpreter(store);
@@ -78,6 +87,7 @@ public final class TestHarness implements AutoCloseable {
      */
     public static TestHarness createIn(Path tmp) throws IOException {
         Files.createDirectories(tmp);
+        Map<String, Path> priorOverrides = AgentHomes.snapshotOverrides();
         // Sandboxed agent homes — the harness CLI drivers in
         // HarnessPluginCli read via AgentHomes, which checks these
         // thread-local overrides BEFORE falling back to the real
@@ -98,10 +108,31 @@ public final class TestHarness implements AutoCloseable {
         AgentHomes.setOverride(AgentHomes.CLAUDE_CONFIG_DIR, claudeConfigDir);
         AgentHomes.setOverride(AgentHomes.CODEX_HOME, codexHome);
         AgentHomes.setOverride(AgentHomes.GEMINI_HOME, geminiHome);
+        // MRC-25 (#513): the store root, the user home and the shared store
+        // too. Without these a command the test runs (UninstallCommand, say)
+        // resolved SkillStore.defaultStore() through $SKILL_MANAGER_HOME or
+        // $HOME to the operator's real ~/.skill-manager, and the shared store
+        // to the real user cache. RealHomeGuard refuses that loudly; this is
+        // what keeps a harness test from needing it.
+        Path userHome = tmp.resolve("user-home");
+        Files.createDirectories(userHome);
+        AgentHomes.setOverride(AgentHomes.HOME, userHome);
+        AgentHomes.setOverride(AgentHomes.SKILL_MANAGER_HOME, tmp);
+        String priorSharedStore = System.getProperty(SharedStore.PROPERTY);
+        // Beside the home, never in it: the shared store belongs to no home,
+        // and one inside the home's root reads as a leak to `home verify`.
+        // A store the caller (or the case's scratch, Tests.Suite) already
+        // placed outside the real home is kept: a fixture that names its own
+        // store before building the harness asserts against that one.
+        if (priorSharedStore == null || priorSharedStore.isBlank()
+                || dev.skillmanager.agent.RealHomeGuard.inRealHome(Path.of(priorSharedStore))) {
+            System.setProperty(SharedStore.PROPERTY,
+                    tmp.resolveSibling(tmp.getFileName() + "-shared-store").toString());
+        }
 
         SkillStore store = new SkillStore(tmp);
         store.init();
-        return new TestHarness(store, tmp);
+        return new TestHarness(store, tmp, priorSharedStore, priorOverrides);
     }
 
     /**
@@ -126,7 +157,11 @@ public final class TestHarness implements AutoCloseable {
         // cleanup is left to JUnit's @TempDir / the OS — harness
         // doesn't try to rm -rf, because some tests inspect tmpRoot
         // post-close for assertion details.
-        AgentHomes.clearOverrides();
+        // Restored, not cleared (MRC-25): the case's scratch HOME (Tests.Suite)
+        // was set before this harness and must outlive it.
+        AgentHomes.restoreOverrides(priorOverrides);
+        if (priorSharedStore == null) System.clearProperty(SharedStore.PROPERTY);
+        else System.setProperty(SharedStore.PROPERTY, priorSharedStore);
     }
 
     /**

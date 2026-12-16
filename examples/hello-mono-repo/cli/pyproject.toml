@@ -1,0 +1,12 @@
+[project]
+name = "hello-mono"
+version = "0.1.0"
+description = "The built source of the hello-mono-repo example: a CLI that greets."
+requires-python = ">=3.9"
+
+[project.scripts]
+hello-mono = "hello_mono.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

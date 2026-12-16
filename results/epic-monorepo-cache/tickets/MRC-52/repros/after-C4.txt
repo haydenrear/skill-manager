@@ -1,0 +1,3 @@
+worktrees  information: not known -- 1 close-out(s) did not announce (close-out); see below. This is not "nothing to delete".
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+  SKM-WTA-DISAGREES wta close-out — wta close-out: an announced answer's announcement has an information entry for /w with no status [wta close-out]

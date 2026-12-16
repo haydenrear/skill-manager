@@ -1,0 +1,2 @@
+STOPPED at worktree-close-out: wta refused (WTA-HOME-NESTED); nothing was deleted (wta refused before it acted: its answer has no result.deleted).
+Left to run, in order, once the cause is dealt with:

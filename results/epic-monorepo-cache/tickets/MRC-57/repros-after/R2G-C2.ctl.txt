@@ -1,0 +1,6 @@
+closeout: refused, nothing ran; the plan's assumptions moved:
+  worktree-close-out: wta refused (WTA-HOME-NESTED, WTA-HOME-NESTED): a blocker, not a step; nothing was deleted
+    wta close-out refused (exit 20) -- nothing was deleted:
+      WTA-HOME-NESTED: a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read -- /private/tmp/claude-501/s/781985507452/scratchpad/mrc57-a
+/private/tmp/claude-501/s/781985507452/scratchpad/mrc57-after/run/R2G-C2/other      e482ced [main]
+/private/tmp/claude-501/s/781985507452/scratchpad/mrc57-after/run/R2G-C2/wt/build/p e482ced [side]

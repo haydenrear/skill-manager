@@ -1,0 +1,90 @@
+{
+  "examples": 800,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "examples_per_seed": 40,
+  "steps_per_example": 12,
+  "seconds": 1470.4,
+  "violations": [],
+  "coverage": {
+    "G1": {
+      "G1.acts-ok": 720,
+      "G1.items-deleted-checked": 1707,
+      "G1.mechanism.branch-kept": 31,
+      "G1.mechanism.kept-moved": 29,
+      "G1.mechanism.plan-changed": 341,
+      "G1.mechanism.plan-required": 165,
+      "G1.threat.agent-between-announce-and-act": 231
+    },
+    "G2": {
+      "G2.mechanism.act-refused-nested": 22,
+      "G2.mechanism.announce-refused-nested": 75,
+      "G2.mechanism.announced-kept-in-use": 4,
+      "G2.mechanism.kept-in-use-mid-act": 2,
+      "G2.mechanism.rewalk-stopped-act": 18,
+      "G2.threat.nested-home-checkout": 63,
+      "G2.threat.nested-home-home": 141,
+      "G2.threat.nested-home-inside": 93,
+      "G2.threat.nested-home-layout": 119,
+      "G2.threat.nested-home-locked": 113,
+      "G2.threat.nested-home-outside": 105,
+      "G2.threat.switch-onto-another-homes-branch": 117,
+      "G2.threat.unreadable-dir": 164
+    },
+    "G3": {
+      "G3.mechanism.add-refused-store-busy": 12,
+      "G3.mechanism.store-deleted": 90,
+      "G3.mechanism.store-planned": 237,
+      "G3.threat.add-during-act": 29
+    },
+    "G4": {
+      "G4.mechanism.second-run-refused-store-busy": 156,
+      "G4.threat.second-run": 229
+    },
+    "G5": {
+      "G5.mechanism.finished-after-kill": 133,
+      "G5.mechanism.leftover-removed-by-next-verb": 1,
+      "G5.mechanism.remedy-closed-nested-first": 10,
+      "G5.mechanism.remedy-made-readable": 13,
+      "G5.threat.kill": 117,
+      "G5.threat.kill-close-out-home": 53,
+      "G5.threat.kill-close-out-worktree": 18,
+      "G5.threat.kill-release": 18,
+      "G5.threat.kill-release-checkout": 18,
+      "G5.threat.kill-remove": 10,
+      "G5.threat.kill-rename": 50,
+      "G5.threat.kill-step": 67
+    },
+    "G6": {
+      "G6.adds-ok": 151,
+      "G6.threat.create-race": 151
+    }
+  },
+  "other": {
+    "act-refused": 33,
+    "act-step-failed": 18,
+    "announced": 1285,
+    "threat.agent-between-act-steps": 536,
+    "threat.moved-worktree": 204
+  }
+}

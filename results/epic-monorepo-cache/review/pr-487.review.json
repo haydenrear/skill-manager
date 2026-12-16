@@ -1,0 +1,119 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/app/RemoveUseCase.java:91-94 and :157; src/main/java/dev/skillmanager/effects/LiveInterpreter.java:2415-2428 (removeFromStore); src/main/java/dev/skillmanager/store/SkillStore.java unitDir() REPO arm",
+      "finding": "Deletion of a mono-repo's checkout is not guarded below the commands. RemoveUseCase.buildProgram reads the kind from the installed record, so a repository record yields kind REPO and emits RemoveUnitFromStore(name, REPO). removeFromStore has only a member-name guard (isMemberName), not a repository guard. It then calls ctx.store().unitDir(name, REPO), which returns MonoRepos.checkout(...), and Fs.deleteRecursive runs on that directory. For a PLACE_PROJECT repository that directory is the user's project root (the directory holding .skill-manager). For a PLACE_LINK home it is the parent home's checkout, so a child home deletes its parent's tree. The refusals in RemoveCommand, UninstallCommand and UpgradeCommand, and apartRefusal, exist only at the command layer. The program path (buildProgram, and the supersession retirement at LiveInterpreter ~1777, which calls buildProgram(store, gateway, retirement.unit(), ...)) has no refusal. Current retirement names come from a table of skill names, so the path is reached today only through a direct buildProgram call with a repository name, not through the CLI.",
+      "sev": "high"
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/effects/LiveInterpreter.java ~1196-1216 (RefreshHarnessPlugins reinstall/uninstall loops using UnitLocator.leaf(name)); src/main/java/dev/skillmanager/effects/MonoRepoInstaller.java runMemberProgram; InstallUseCase.buildProgramForPlacedUnits stage2 pluginNames(tailUnits)",
+      "finding": "Two member plugins with one leaf name (for example acme/x and zeta/x). PluginMarketplace and the projectors skip the later one, and the warning says it is 'not projected'. But the stage-2 RefreshHarnessPlugins.reinstallAll receives every member's name and maps each to leaf(name). The later member's install therefore calls reinstallPlugin('x', marketplace), which re-registers the first member's marketplace entry and reports success under the later member's name. The harness plugin state therefore describes the holder's copy as the later member's install, and the 'not projected' claim is untrue for that path.",
+      "sev": "medium"
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/effects/MonoRepoInstaller.java install(): the 'int exit = runMemberProgram(...)' block and the final 'return new Outcome(exit, repo, ...)' after the GATE_REFUSED branch",
+      "finding": "Rollback is applied only to the member program's effects, and only the policy gate (exit 5/6) is compensated by forgetting the records and deleting the checkout. Any other non-zero result from runMemberProgram (a CLI refusal, a markdown-import violation, or a rolled-back program, which Executor reports via outcome.rolledBack()) returns the Outcome with the repository record, the member records and the checkout all in place. The records were written by MonoRepos.restate before the program ran, and the units lock is not updated. The home then says the mono-repo is installed while the install reported failure and the member projections were rolled back. The worktree-provisioned child case has the same gap: after the gate refusal it leaves the git worktree registered and only warns.",
+      "sev": "medium"
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "The mono-repo graph (test_graph/sources/mono-repo/*) was never executed. Its nodes are compiled only, so none of the install, load, show, home-clone or ambiguity assertions has a reading on this head.",
+    "No test calls RemoveUseCase.buildProgram, or removeFromStore, with a REPO-kind record. The guard gap in finding 1 is therefore unobserved by any suite, and the 'kind REPO' arms in the switch statements are only exercised by compile-time coverage.",
+    "No test covers a same-leaf-name pair of member plugins with the harness CLI driver enabled (finding 2). The marketplace test covers the skip, not the reinstall loop.",
+    "No test covers a non-gate failure inside the member program followed by inspection of the repository record, the member records, and units-lock (finding 3).",
+    "HomeCloner adds 'repos' to CONTENT_ROOTS and the verification path for repos/<name>/.git. The tests check that the worktree file is listed as a declared link, but not that a dirty or partially written repos/ tree in the source home is excluded from the clone's copy walk. I could not confirm that the generic copy skips repos/ from the diff alone.",
+    "A member directory that is a symlink out of the checkout is followed by Files.isDirectory and by MonoRepoParser.loadUnit. No test covers this. Member removal is refused, so the exposure is read-only, but the boundary is not enforced.",
+    "Upgrade and sync of a mono-repo itself (MRC-12) are refused, and the refusal is pinned only by the message text. No test confirms that a refused command leaves the record and checkout unchanged across a real sync of the whole home."
+  ],
+  "base": "e5845e66311f25ecdf5c0cb7b65c274102f8cf62",
+  "head": "fecdf740e56a45522300635c6466a1bbcfd75188",
+  "attempt": "attempt-8iw2_xqs",
+  "executionId": "01a2534c-fcf9-72d3-9bba-140397d9a190",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a2534c-fcf9-72d3-9bba-140397d9a190",
+    "outcome": "succeeded",
+    "durationMillis": 69610,
+    "tokens": 2022775,
+    "cost_usd": 0.59449995
+  },
+  "rows": [
+    {
+      "id": "REVIEW-8iw2_xqs-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/app/RemoveUseCase.java:91-94 and :157; src/main/java/dev/skillmanager/effects/LiveInterpreter.java:2415-2428 (removeFromStore); src/main/java/dev/skillmanager/store/SkillStore.java unitDir() REPO arm",
+      "observed": "Deletion of a mono-repo's checkout is not guarded below the commands. RemoveUseCase.buildProgram reads the kind from the installed record, so a repository record yields kind REPO and emits RemoveUnitFromStore(name, REPO). removeFromStore has only a member-name guard (isMemberName), not a repository guard. It then calls ctx.store().unitDir(name, REPO), which returns MonoRepos.checkout(...), and Fs.deleteRecursive runs on that directory. For a PLACE_PROJECT repository that directory is the user's project root (the directory holding .skill-manager). For a PLACE_LINK home it is the parent home's checkout, so a child home deletes its parent's tree. The refusals in RemoveCommand, UninstallCommand and UpgradeCommand, and apartRefusal, exist only at the command layer. The program path (buildProgram, and the supersession retirement at LiveInterpreter ~1777, which calls buildProgram(store, gateway, retirement.unit(), ...)) has no refusal. Current retirement names come from a table of skill names, so the path is reached today only through a direct buildProgram call with a repository name, not through the CLI."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/effects/LiveInterpreter.java ~1196-1216 (RefreshHarnessPlugins reinstall/uninstall loops using UnitLocator.leaf(name)); src/main/java/dev/skillmanager/effects/MonoRepoInstaller.java runMemberProgram; InstallUseCase.buildProgramForPlacedUnits stage2 pluginNames(tailUnits)",
+      "observed": "Two member plugins with one leaf name (for example acme/x and zeta/x). PluginMarketplace and the projectors skip the later one, and the warning says it is 'not projected'. But the stage-2 RefreshHarnessPlugins.reinstallAll receives every member's name and maps each to leaf(name). The later member's install therefore calls reinstallPlugin('x', marketplace), which re-registers the first member's marketplace entry and reports success under the later member's name. The harness plugin state therefore describes the holder's copy as the later member's install, and the 'not projected' claim is untrue for that path."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/effects/MonoRepoInstaller.java install(): the 'int exit = runMemberProgram(...)' block and the final 'return new Outcome(exit, repo, ...)' after the GATE_REFUSED branch",
+      "observed": "Rollback is applied only to the member program's effects, and only the policy gate (exit 5/6) is compensated by forgetting the records and deleting the checkout. Any other non-zero result from runMemberProgram (a CLI refusal, a markdown-import violation, or a rolled-back program, which Executor reports via outcome.rolledBack()) returns the Outcome with the repository record, the member records and the checkout all in place. The records were written by MonoRepos.restate before the program ran, and the units lock is not updated. The home then says the mono-repo is installed while the install reported failure and the member projections were rolled back. The worktree-provisioned child case has the same gap: after the gate refusal it leaves the git worktree registered and only warns."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The mono-repo graph (test_graph/sources/mono-repo/*) was never executed. Its nodes are compiled only, so none of the install, load, show, home-clone or ambiguity assertions has a reading on this head.",
+      "observed": "The mono-repo graph (test_graph/sources/mono-repo/*) was never executed. Its nodes are compiled only, so none of the install, load, show, home-clone or ambiguity assertions has a reading on this head."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test calls RemoveUseCase.buildProgram, or removeFromStore, with a REPO-kind record. The guard gap in finding 1 is therefore unobserved by any suite, and the 'kind REPO' arms in the switch statements are only exercised by compile-time coverage.",
+      "observed": "No test calls RemoveUseCase.buildProgram, or removeFromStore, with a REPO-kind record. The guard gap in finding 1 is therefore unobserved by any suite, and the 'kind REPO' arms in the switch statements are only exercised by compile-time coverage."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers a same-leaf-name pair of member plugins with the harness CLI driver enabled (finding 2). The marketplace test covers the skip, not the reinstall loop.",
+      "observed": "No test covers a same-leaf-name pair of member plugins with the harness CLI driver enabled (finding 2). The marketplace test covers the skip, not the reinstall loop."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers a non-gate failure inside the member program followed by inspection of the repository record, the member records, and units-lock (finding 3).",
+      "observed": "No test covers a non-gate failure inside the member program followed by inspection of the repository record, the member records, and units-lock (finding 3)."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "HomeCloner adds 'repos' to CONTENT_ROOTS and the verification path for repos/<name>/.git. The tests check that the worktree file is listed as a declared link, but not that a dirty or partially written repos/ tree in the source home is excluded from the clone's copy walk. I could not confirm that the generic copy skips repos/ from the diff alone.",
+      "observed": "HomeCloner adds 'repos' to CONTENT_ROOTS and the verification path for repos/<name>/.git. The tests check that the worktree file is listed as a declared link, but not that a dirty or partially written repos/ tree in the source home is excluded from the clone's copy walk. I could not confirm that the generic copy skips repos/ from the diff alone."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "A member directory that is a symlink out of the checkout is followed by Files.isDirectory and by MonoRepoParser.loadUnit. No test covers this. Member removal is refused, so the exposure is read-only, but the boundary is not enforced.",
+      "observed": "A member directory that is a symlink out of the checkout is followed by Files.isDirectory and by MonoRepoParser.loadUnit. No test covers this. Member removal is refused, so the exposure is read-only, but the boundary is not enforced."
+    },
+    {
+      "id": "REVIEW-8iw2_xqs-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Upgrade and sync of a mono-repo itself (MRC-12) are refused, and the refusal is pinned only by the message text. No test confirms that a refused command leaves the record and checkout unchanged across a real sync of the whole home.",
+      "observed": "Upgrade and sync of a mono-repo itself (MRC-12) are refused, and the refusal is pinned only by the message text. No test confirms that a refused command leaves the record and checkout unchanged across a real sync of the whole home."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-8iw2_xqs/.meta-harness/evidence/01a2534c-fcf9-72d3-9bba-140397d9a190",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-8iw2_xqs/review.json"
+}

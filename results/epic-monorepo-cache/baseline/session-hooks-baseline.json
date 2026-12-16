@@ -1,0 +1,128 @@
+{
+  "run": "20261207-171649",
+  "sweep": "20261207-171634",
+  "measured_at": "fd7d5ef4 (epic/monorepo-cache) + the read-only report and the graph; refresh-plugins and the plugin hooks unmodified (plugin e5755a8d)",
+  "nodes": [
+    {
+      "node": "session.hooks.no.stale.enablement",
+      "status": "failed",
+      "assertions": [
+        {
+          "name": "setup_refresh_plugins_exits_0_in_every_tier_and_reports_parse",
+          "status": "passed"
+        },
+        {
+          "name": "control_before_the_refresh_every_tier_has_stale_enablements",
+          "status": "passed"
+        },
+        {
+          "name": "shape_no_enablement_names_an_unlisted_plugin",
+          "status": "failed"
+        },
+        {
+          "name": "shape_no_codex_hook_state_names_an_unlisted_plugin",
+          "status": "failed"
+        },
+        {
+          "name": "shape_the_operator_s_own_user_scope_entries_survive",
+          "status": "passed"
+        }
+      ],
+      "metrics": {
+        "stale_enablements.root": 2,
+        "stale_enablements_before_refresh.root": 2,
+        "stale_hook_states.root": 1,
+        "stale_enablements.project": 4,
+        "stale_enablements_before_refresh.project": 4,
+        "stale_hook_states.project": 1,
+        "stale_enablements.worktree": 4,
+        "stale_enablements_before_refresh.worktree": 4,
+        "stale_hook_states.worktree": 1
+      }
+    },
+    {
+      "node": "session.hooks.one.registration",
+      "status": "failed",
+      "assertions": [
+        {
+          "name": "setup_refresh_plugins_exits_0_in_every_tier_and_reports_parse",
+          "status": "passed"
+        },
+        {
+          "name": "control_before_the_refresh_project_and_worktree_load_two",
+          "status": "passed"
+        },
+        {
+          "name": "shape_each_tier_loads_one_session_start_skt_hook",
+          "status": "failed"
+        },
+        {
+          "name": "shape_the_one_loaded_is_the_owning_home_s_copy",
+          "status": "failed"
+        }
+      ],
+      "metrics": {
+        "session_start_skt_hook_registrations.root.claude": 1,
+        "session_start_skt_hook_registrations_before_refresh.root.claude": 1,
+        "session_start_skt_hook_registrations.root.codex": 1,
+        "session_start_skt_hook_registrations_before_refresh.root.codex": 1,
+        "session_start_skt_hook_registrations.project.claude": 2,
+        "session_start_skt_hook_registrations_before_refresh.project.claude": 2,
+        "session_start_skt_hook_registrations.project.codex": 2,
+        "session_start_skt_hook_registrations_before_refresh.project.codex": 2,
+        "session_start_skt_hook_registrations.worktree.claude": 2,
+        "session_start_skt_hook_registrations_before_refresh.worktree.claude": 2,
+        "session_start_skt_hook_registrations.worktree.codex": 2,
+        "session_start_skt_hook_registrations_before_refresh.worktree.codex": 2
+      }
+    },
+    {
+      "node": "session.hooks.status.names.owning.home",
+      "status": "failed",
+      "assertions": [
+        {
+          "name": "setup_refresh_plugins_exits_0_in_every_tier_and_reports_parse",
+          "status": "passed"
+        },
+        {
+          "name": "control_the_hook_prints_a_status_report",
+          "status": "passed"
+        },
+        {
+          "name": "control_another_session_gets_its_own_report",
+          "status": "passed"
+        },
+        {
+          "name": "shape_the_hook_never_exits_non_zero",
+          "status": "passed"
+        },
+        {
+          "name": "shape_the_status_names_the_home_that_owns_the_directory",
+          "status": "passed"
+        },
+        {
+          "name": "shape_the_skt_that_ran_is_the_owning_home_s",
+          "status": "failed"
+        },
+        {
+          "name": "shape_a_second_load_in_one_session_prints_nothing",
+          "status": "failed"
+        }
+      ],
+      "metrics": {
+        "hook_status_names_owning_home.root": 1,
+        "hook_skt_from_owning_home.root": 1,
+        "duplicate_hook_load_stdout_bytes.root": 1190,
+        "session_start_hook_loads_run.root": 1,
+        "hook_status_names_owning_home.project": 1,
+        "hook_skt_from_owning_home.project": 0,
+        "duplicate_hook_load_stdout_bytes.project": 1571,
+        "session_start_hook_loads_run.project": 2,
+        "hook_status_names_owning_home.worktree": 1,
+        "hook_skt_from_owning_home.worktree": 0,
+        "duplicate_hook_load_stdout_bytes.worktree": 1697,
+        "session_start_hook_loads_run.worktree": 2
+      }
+    }
+  ]
+}

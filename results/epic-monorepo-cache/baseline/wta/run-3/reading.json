@@ -1,0 +1,2225 @@
+{
+  "schema" : "agentic-cache-reading/v1",
+  "graph" : "agentic-cache",
+  "run_id" : "20261212-005231",
+  "recorded_at" : "2026-12-12T00:59:22.436581Z",
+  "commit" : "0d527c971f5be71f787b0268293b9d6ecae46f2d",
+  "dirty" : true,
+  "method" : {
+    "units" : "per home, each directory under skills/, plugins/, docs/, harnesses/ and repos/: a symlink is linked; a .git FILE is a worktree of a repo store elsewhere; a .git DIRECTORY is its own object store and a copied tree; no .git is a copied tree. unit_trees_copied = own_object_stores + plain copies. apparent_bytes sums regular-file sizes (never du); private_bytes is the extent probe's units class from the build census (files >= 4096 bytes only), null where the probe was not run. Read after every measuring node, before tear-down; the homes are as the graph left them",
+    "cli" : "the checkout's raw build (./skill-manager), never skt and never a home's pinned shim; wall times include its jbang/JVM start per command",
+    "free_space" : "sync, then df -kP on the volume holding the run's root, before and after each step. instrument.volume.kind says whether that volume is the run's own (dedicated: handed in through AGENTIC_CACHE_VOLUME, see sources/agentic-cache/volume.sh) or the host's (shared); on a shared volume read every delta against idle_before.spread_kib and summary.max_idle_spread_kib, and never compare readings of different kinds",
+    "wall_time" : "per CLI command, System.nanoTime around the process; read against cli_floor_ms (the same CLI running --version) and load_average_1m recorded beside it",
+    "attribution" : "sources/lib/extentprobe.py through classprobe.py: bytes per cache class and how many are backed by the project home, the package cache or the sibling worktree home; answers only for files of at least 4096 bytes (measurable_bytes), never du",
+    "create_steps" : "home clone, home policy live, home describe --write, home drift --record, sync --skip-mcp, home refresh-plugins, exec --print-env",
+    "not_measured" : "git worktree add and the project's [worktree] provision hook, which skt ticket new also runs",
+    "shared_store" : "two worktree homes of their own (shared-a, shared-b) cloned from the project home, each beside a skill-project.toml whose [cache] says skill-script = \"shared\"; home clone, home policy live, sync --skip-mcp, build --all --yes. The store is the run's own (SKILL_MANAGER_SHARED_STORE = <run root>/shared-store). No policy file is edited: the project layer decides; asserted by agentic.cache.shared.store",
+    "shared_uv_npm" : "two worktree homes of their own (uvnpm-a, uvnpm-b) cloned from the project home, each beside a skill-project.toml whose [cache] says skill-script, uv-tools and npm = \"shared\"; the same four commands as shared_store, on the same store. \"Without an install\" is read from the store (the entries the first home built stand unchanged and the second home holds a live reference to each) and from the second home's command logs; per-class private bytes are recorded and not judged, both trees being mostly files under the probe's 4096 bytes; asserted by agentic.cache.shared.uv.npm",
+    "description_layers" : "a probe home cloned from the project home; one layer set at a time from least to most specific, each to a different mode, and `cache describe --json` asked which layer decided skill-script. The clone's lazy_artifacts key is removed for the probe (description.clone is the untouched clone); [cache.creation] is written by the node; the mono-repo layer is not exercised until MRC-10",
+    "mono_repo_build" : "a mono-repo of its own (ac-mono) with one moon target whose output is 32 MiB, installed into a root home of its own; the pinned runner provisioned with `repo provision`; the target built once there, then once in each of two homes cloned from it (a git worktree each), one with the runner store shared and one with `repo provision --cache private`. The reading is the free-space delta and wall time of that one `build <artifact>`; the clone and the provisioning are recorded beside it. Real builds are counted by the build script, not taken from the runner. Skipped, with every value null, when the npm registry is unreachable",
+    "thresholds" : "none on cost: this graph records. Clause (b) is asserted by agentic.cache.description.layers"
+  },
+  "summary" : {
+    "worktree_a_create_wall_ms" : 21545,
+    "worktree_a_create_df_delta_kib" : 68084,
+    "worktree_a_build_wall_ms" : 2363,
+    "worktree_a_build_df_delta_kib" : 0,
+    "worktree_a_total_wall_ms" : 23908,
+    "worktree_a_total_df_delta_kib" : 68084,
+    "worktree_a_private_bytes" : 67191815,
+    "worktree_a_private_bytes_by_class" : {
+      "skill-script" : 67114924,
+      "uv-tools" : 8654,
+      "npm" : 68237,
+      "tools" : 0,
+      "pm" : 0,
+      "units" : 0,
+      "other" : 0
+    },
+    "worktree_b_create_wall_ms" : 20629,
+    "worktree_b_create_df_delta_kib" : 67984,
+    "worktree_b_build_wall_ms" : 2381,
+    "worktree_b_build_df_delta_kib" : 0,
+    "worktree_b_total_wall_ms" : 23010,
+    "worktree_b_total_df_delta_kib" : 67984,
+    "worktree_b_private_bytes" : 67191815,
+    "worktree_b_private_bytes_by_class" : {
+      "skill-script" : 67114924,
+      "uv-tools" : 8654,
+      "npm" : 68237,
+      "tools" : 0,
+      "pm" : 0,
+      "units" : 0,
+      "other" : 0
+    },
+    "max_idle_spread_kib" : 12,
+    "volume_kind" : "dedicated",
+    "description_layers_exercised" : 5,
+    "description_layers_deciding" : 5,
+    "shared_store_second_home_installs_run" : 0,
+    "shared_store_second_home_skill_script_private_bytes" : 6060,
+    "shared_uv_npm_second_home_took_both_without_an_install" : true,
+    "shared_uv_npm_second_home_uv_tools_private_bytes" : 4315,
+    "shared_uv_npm_second_home_npm_private_bytes" : 0,
+    "mono_repo_second_worktree_build_df_delta_kib_shared" : -64,
+    "mono_repo_second_worktree_build_wall_ms_shared" : 3114,
+    "mono_repo_second_worktree_build_df_delta_kib_private" : 33012,
+    "mono_repo_second_worktree_build_wall_ms_private" : 3056,
+    "mono_repo_second_worktree_real_builds_shared" : 0,
+    "cheap_create_wall_ms" : 13448,
+    "cheap_create_df_delta_kib" : 164,
+    "worktree_a_units" : {
+      "unit_trees_copied" : 4,
+      "own_object_stores" : 0,
+      "apparent_bytes" : 3141,
+      "private_bytes" : 0
+    },
+    "worktree_b_units" : {
+      "unit_trees_copied" : 4,
+      "own_object_stores" : 0,
+      "apparent_bytes" : 3141,
+      "private_bytes" : 0
+    }
+  },
+  "instrument" : {
+    "platform" : {
+      "os" : "Mac OS X",
+      "arch" : "aarch64",
+      "filesystem" : "apfs",
+      "probe_platform" : "darwin"
+    },
+    "volume" : {
+      "root" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258",
+      "filesystem" : "apfs",
+      "total_kib" : 6086616,
+      "dedicated_requested" : true,
+      "kind" : "dedicated"
+    },
+    "free_kib_at_start" : 6050460,
+    "load_average_1m" : 37.94,
+    "idle_noise" : {
+      "window_ms" : 10402,
+      "samples_kib" : [ 6050464, 6050464, 6050464, 6050464, 6050464, 6050464, 6050464, 6050464, 6050464, 6050464 ],
+      "spread_kib" : 0,
+      "drift_kib" : 0
+    },
+    "host_idle_noise" : {
+      "window_ms" : 10355,
+      "samples_kib" : [ 63852692, 63851764, 63852204, 63852264, 63851984, 63851600, 63850628, 63849832, 63848276, 63847208 ],
+      "spread_kib" : 5484,
+      "drift_kib" : 5484
+    },
+    "calibration" : {
+      "written_kib" : 32768,
+      "df_delta_kib" : 32764,
+      "error_kib" : -4,
+      "reclaimed_on_delete_kib" : 32768
+    },
+    "controls" : {
+      "hardlink_seen_shared" : true,
+      "bytecopy_seen_unshared" : true,
+      "jdk_copy_shares_blocks" : true
+    }
+  },
+  "fixture" : {
+    "units" : [ {
+      "name" : "ac-env-one",
+      "class" : "skill-script",
+      "cli_dependency" : "skill-script:ac-env-one-tool"
+    }, {
+      "name" : "ac-env-two",
+      "class" : "skill-script",
+      "cli_dependency" : "skill-script:ac-env-two-tool"
+    }, {
+      "name" : "ac-uv-tool",
+      "class" : "uv-tools",
+      "cli_dependency" : "pip:cowsay==6.1"
+    }, {
+      "name" : "ac-npm-cli",
+      "class" : "npm",
+      "cli_dependency" : "npm:semver@7.6.3"
+    } ],
+    "skill_script_payload_bytes" : 33554432,
+    "package_cache" : "per-run: UV_CACHE_DIR, npm_config_cache and PIP_CACHE_DIR point under the run's own root, so the project home's build is cold and each worktree home's build is warm",
+    "project_home" : {
+      "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/project/.skill-manager",
+      "wall_ms" : 23579,
+      "df_delta_kib" : 277552,
+      "load_average_1m" : 37.05,
+      "steps" : [ {
+        "name" : "install-ac-env-one",
+        "exit" : 0,
+        "wall_ms" : 6347,
+        "df_delta_kib" : 32864
+      }, {
+        "name" : "install-ac-env-two",
+        "exit" : 0,
+        "wall_ms" : 3085,
+        "df_delta_kib" : 32808
+      }, {
+        "name" : "install-ac-uv-tool",
+        "exit" : 0,
+        "wall_ms" : 3787,
+        "df_delta_kib" : 24664
+      }, {
+        "name" : "install-ac-npm-cli",
+        "exit" : 0,
+        "wall_ms" : 8520,
+        "df_delta_kib" : 187212
+      }, {
+        "name" : "home-describe-write",
+        "exit" : 0,
+        "wall_ms" : 1840,
+        "df_delta_kib" : 4
+      } ],
+      "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+      "census" : {
+        "classes" : {
+          "skill-script" : {
+            "files" : 10,
+            "apparent_bytes" : 67119745,
+            "measurable_bytes" : 67114924,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 67114924,
+            "probe_errors" : 0
+          },
+          "uv-tools" : {
+            "files" : 34,
+            "apparent_bytes" : 128465,
+            "measurable_bytes" : 99711,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 8657,
+            "probe_errors" : 0
+          },
+          "npm" : {
+            "files" : 52,
+            "apparent_bytes" : 95824,
+            "measurable_bytes" : 68237,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 68237,
+            "probe_errors" : 0
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "measurable_bytes" : 0,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "pm" : {
+            "files" : 4335,
+            "apparent_bytes" : 203319867,
+            "measurable_bytes" : 200063276,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 200063276,
+            "probe_errors" : 0
+          },
+          "units" : {
+            "files" : 10,
+            "apparent_bytes" : 3141,
+            "measurable_bytes" : 0,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "other" : {
+            "files" : 20,
+            "apparent_bytes" : 18103,
+            "measurable_bytes" : 0,
+            "shared_with_project_bytes" : null,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          }
+        },
+        "total" : {
+          "files" : 4461,
+          "apparent_bytes" : 270685145,
+          "measurable_bytes" : 267346148,
+          "shared_with_project_bytes" : null,
+          "shared_with_package_cache_bytes" : 91054,
+          "shared_with_sibling_bytes" : null,
+          "private_bytes" : 267255094,
+          "probe_errors" : 0
+        },
+        "probe_errors" : 0,
+        "probe_error_samples" : [ ]
+      }
+    }
+  },
+  "worktrees" : {
+    "a" : {
+      "create" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/wt-a/.skill-manager",
+        "wall_ms" : 21545,
+        "df_delta_kib" : 68084,
+        "idle_before" : {
+          "window_ms" : 2239,
+          "samples_kib" : [ 5781056, 5781044, 5781052, 5781052 ],
+          "spread_kib" : 12,
+          "drift_kib" : 4
+        },
+        "load_average_1m" : 33.14,
+        "cli_floor_ms" : 1340,
+        "steps" : [ {
+          "name" : "home-clone",
+          "exit" : 0,
+          "wall_ms" : 6085,
+          "df_delta_kib" : 2012
+        }, {
+          "name" : "home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1819,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "home-describe-write",
+          "exit" : 0,
+          "wall_ms" : 1638,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "home-drift-record",
+          "exit" : 0,
+          "wall_ms" : 1660,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 5694,
+          "df_delta_kib" : 66032
+        }, {
+          "name" : "home-refresh-plugins",
+          "exit" : 0,
+          "wall_ms" : 2847,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "exec-print-env",
+          "exit" : 0,
+          "wall_ms" : 1802,
+          "df_delta_kib" : 40
+        } ],
+        "provisioned_class_dirs_after_clone" : [ "pm" ],
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "every_declared_artifact_built" : true,
+        "census_after_clone" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 1,
+              "apparent_bytes" : 1660,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 28,
+              "apparent_bytes" : 30895,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4374,
+            "apparent_bytes" : 203355563,
+            "measurable_bytes" : 200063276,
+            "shared_with_project_bytes" : 200063276,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        },
+        "growth_after_clone" : {
+          "skill-script" : {
+            "files" : 10,
+            "apparent_bytes" : 67119745,
+            "private_bytes" : 67114924
+          },
+          "uv-tools" : {
+            "files" : 34,
+            "apparent_bytes" : 128444,
+            "private_bytes" : 8654
+          },
+          "npm" : {
+            "files" : 52,
+            "apparent_bytes" : 95824,
+            "private_bytes" : 68237
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 1,
+            "apparent_bytes" : -1770,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 97,
+            "apparent_bytes" : 67342243,
+            "private_bytes" : 67191815
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 11,
+              "apparent_bytes" : 67121405,
+              "measurable_bytes" : 67114924,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 67114924,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128444,
+              "measurable_bytes" : 99708,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 8654,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29125,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4471,
+            "apparent_bytes" : 270697806,
+            "measurable_bytes" : 267346145,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 67191815,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "build" : {
+        "wall_ms" : 2363,
+        "df_delta_kib" : 0,
+        "idle_before" : {
+          "window_ms" : 2090,
+          "samples_kib" : [ 5713004, 5713004, 5713004, 5713004 ],
+          "spread_kib" : 0,
+          "drift_kib" : 0
+        },
+        "load_average_1m" : 33.49,
+        "command" : "build --all --yes",
+        "exit" : 0,
+        "every_declared_artifact_built_before" : true,
+        "every_declared_artifact_built" : true,
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "home_verify_exit" : 0,
+        "growth" : {
+          "skill-script" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "uv-tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "npm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 11,
+              "apparent_bytes" : 67121405,
+              "measurable_bytes" : 67114924,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 67114924,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128444,
+              "measurable_bytes" : 99708,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 8654,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29625,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : null,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4471,
+            "apparent_bytes" : 270698306,
+            "measurable_bytes" : 267346145,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : null,
+            "private_bytes" : 67191815,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "total" : {
+        "wall_ms" : 23908,
+        "df_delta_kib" : 68084
+      }
+    },
+    "b" : {
+      "create" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/wt-b/.skill-manager",
+        "wall_ms" : 20629,
+        "df_delta_kib" : 67984,
+        "idle_before" : {
+          "window_ms" : 2507,
+          "samples_kib" : [ 5713008, 5713008, 5713008, 5713008 ],
+          "spread_kib" : 0,
+          "drift_kib" : 0
+        },
+        "load_average_1m" : 29.06,
+        "cli_floor_ms" : 1366,
+        "steps" : [ {
+          "name" : "home-clone",
+          "exit" : 0,
+          "wall_ms" : 6063,
+          "df_delta_kib" : 1952
+        }, {
+          "name" : "home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1890,
+          "df_delta_kib" : -4
+        }, {
+          "name" : "home-describe-write",
+          "exit" : 0,
+          "wall_ms" : 1748,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "home-drift-record",
+          "exit" : 0,
+          "wall_ms" : 1667,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 5535,
+          "df_delta_kib" : 66104
+        }, {
+          "name" : "home-refresh-plugins",
+          "exit" : 0,
+          "wall_ms" : 2125,
+          "df_delta_kib" : -72
+        }, {
+          "name" : "exec-print-env",
+          "exit" : 0,
+          "wall_ms" : 1601,
+          "df_delta_kib" : 4
+        } ],
+        "provisioned_class_dirs_after_clone" : [ "pm" ],
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "every_declared_artifact_built" : true,
+        "census_after_clone" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 1,
+              "apparent_bytes" : 1660,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 200063276,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 28,
+              "apparent_bytes" : 30895,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4374,
+            "apparent_bytes" : 203355563,
+            "measurable_bytes" : 200063276,
+            "shared_with_project_bytes" : 200063276,
+            "shared_with_package_cache_bytes" : 0,
+            "shared_with_sibling_bytes" : 200063276,
+            "private_bytes" : 0,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        },
+        "growth_after_clone" : {
+          "skill-script" : {
+            "files" : 10,
+            "apparent_bytes" : 67119745,
+            "private_bytes" : 67114924
+          },
+          "uv-tools" : {
+            "files" : 34,
+            "apparent_bytes" : 128444,
+            "private_bytes" : 8654
+          },
+          "npm" : {
+            "files" : 52,
+            "apparent_bytes" : 95824,
+            "private_bytes" : 68237
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 1,
+            "apparent_bytes" : -1770,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 97,
+            "apparent_bytes" : 67342243,
+            "private_bytes" : 67191815
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 11,
+              "apparent_bytes" : 67121405,
+              "measurable_bytes" : 67114924,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 67114924,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128444,
+              "measurable_bytes" : 99708,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : 91054,
+              "private_bytes" : 8654,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 200063276,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29125,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4471,
+            "apparent_bytes" : 270697806,
+            "measurable_bytes" : 267346145,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : 200154330,
+            "private_bytes" : 67191815,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "build" : {
+        "wall_ms" : 2381,
+        "df_delta_kib" : 0,
+        "idle_before" : {
+          "window_ms" : 2331,
+          "samples_kib" : [ 5645016, 5645016, 5645016, 5645004 ],
+          "spread_kib" : 12,
+          "drift_kib" : 12
+        },
+        "load_average_1m" : 27.22,
+        "command" : "build --all --yes",
+        "exit" : 0,
+        "every_declared_artifact_built_before" : true,
+        "every_declared_artifact_built" : true,
+        "provisioned_class_dirs" : [ "cache", "venvs", "npm", "pm" ],
+        "home_verify_exit" : 0,
+        "growth" : {
+          "skill-script" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "uv-tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "npm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "tools" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "pm" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "units" : {
+            "files" : 0,
+            "apparent_bytes" : 0,
+            "private_bytes" : 0
+          },
+          "other" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          },
+          "total" : {
+            "files" : 0,
+            "apparent_bytes" : 500,
+            "private_bytes" : 0
+          }
+        },
+        "census" : {
+          "classes" : {
+            "skill-script" : {
+              "files" : 11,
+              "apparent_bytes" : 67121405,
+              "measurable_bytes" : 67114924,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 67114924,
+              "probe_errors" : 0
+            },
+            "uv-tools" : {
+              "files" : 34,
+              "apparent_bytes" : 128444,
+              "measurable_bytes" : 99708,
+              "shared_with_project_bytes" : 91054,
+              "shared_with_package_cache_bytes" : 91054,
+              "shared_with_sibling_bytes" : 91054,
+              "private_bytes" : 8654,
+              "probe_errors" : 0
+            },
+            "npm" : {
+              "files" : 52,
+              "apparent_bytes" : 95824,
+              "measurable_bytes" : 68237,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 68237,
+              "probe_errors" : 0
+            },
+            "tools" : {
+              "files" : 0,
+              "apparent_bytes" : 0,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "pm" : {
+              "files" : 4335,
+              "apparent_bytes" : 203319867,
+              "measurable_bytes" : 200063276,
+              "shared_with_project_bytes" : 200063276,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 200063276,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "units" : {
+              "files" : 10,
+              "apparent_bytes" : 3141,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            },
+            "other" : {
+              "files" : 29,
+              "apparent_bytes" : 29625,
+              "measurable_bytes" : 0,
+              "shared_with_project_bytes" : 0,
+              "shared_with_package_cache_bytes" : 0,
+              "shared_with_sibling_bytes" : 0,
+              "private_bytes" : 0,
+              "probe_errors" : 0
+            }
+          },
+          "total" : {
+            "files" : 4471,
+            "apparent_bytes" : 270698306,
+            "measurable_bytes" : 267346145,
+            "shared_with_project_bytes" : 200154330,
+            "shared_with_package_cache_bytes" : 91054,
+            "shared_with_sibling_bytes" : 200154330,
+            "private_bytes" : 67191815,
+            "probe_errors" : 0
+          },
+          "probe_errors" : 0,
+          "probe_error_samples" : [ ]
+        }
+      },
+      "total" : {
+        "wall_ms" : 23010,
+        "df_delta_kib" : 67984
+      }
+    }
+  },
+  "description" : {
+    "probe_class" : "skill-script",
+    "probe_home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/layers/.skill-manager",
+    "legacy_key_removed_for_the_probe" : false,
+    "clone" : {
+      "lazy_artifacts_declared" : null,
+      "parent_home_recorded" : true,
+      "classes" : {
+        "skill-script" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        },
+        "uv-tools" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        },
+        "npm" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        },
+        "tools" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        },
+        "pm" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        },
+        "units" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        },
+        "repos" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        }
+      }
+    },
+    "layers" : {
+      "creation" : {
+        "exercised" : true,
+        "expected_mode" : "link",
+        "mode" : "link",
+        "decided_by" : "creation",
+        "decides" : true
+      },
+      "home" : {
+        "exercised" : true,
+        "expected_mode" : "lazy",
+        "mode" : "lazy",
+        "decided_by" : "home",
+        "decides" : true
+      },
+      "project" : {
+        "exercised" : true,
+        "expected_mode" : "shared",
+        "mode" : "shared",
+        "decided_by" : "project",
+        "decides" : true
+      },
+      "monorepo" : {
+        "exercised" : false,
+        "expected_mode" : null,
+        "mode" : null,
+        "decided_by" : null,
+        "decides" : null,
+        "not_exercised_because" : "no command reads a mono-repo manifest until MRC-10; the layer's precedence is pinned by CacheResolverTest"
+      },
+      "unit" : {
+        "exercised" : true,
+        "expected_mode" : "none",
+        "mode" : "none",
+        "decided_by" : "unit",
+        "decides" : true
+      },
+      "default" : {
+        "exercised" : true,
+        "expected_mode" : "private",
+        "mode" : "private",
+        "decided_by" : "default",
+        "decides" : true
+      }
+    },
+    "layers_exercised" : 5,
+    "layers_deciding" : 5,
+    "every_exercised_layer_decides" : true,
+    "cache_set_replaces_the_creation_choice" : true,
+    "unhonourable_mode_refused" : true,
+    "profile_full_every_class_private" : true,
+    "description_change_moved_nothing" : true
+  },
+  "shared_store" : {
+    "store" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/shared-store",
+    "project_layer" : "skill-project.toml [cache] skill-script = \"shared\"",
+    "homes" : {
+      "a" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/shared-a/.skill-manager",
+        "skill_script_mode" : "shared",
+        "skill_script_decided_by" : "project",
+        "wall_ms" : 15287,
+        "df_delta_kib" : 68012,
+        "steps" : [ {
+          "name" : "shared-a-home-clone",
+          "exit" : 0,
+          "wall_ms" : 6160,
+          "df_delta_kib" : 1936
+        }, {
+          "name" : "shared-a-home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1750,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "shared-a-sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 5142,
+          "df_delta_kib" : 66184
+        }, {
+          "name" : "shared-a-build-all",
+          "exit" : 0,
+          "wall_ms" : 2235,
+          "df_delta_kib" : -108
+        } ],
+        "skill_script_installs_run" : 2,
+        "every_declared_artifact_built" : true,
+        "home_verify_exit" : 0,
+        "materialized" : true
+      },
+      "b" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/shared-b/.skill-manager",
+        "skill_script_mode" : "shared",
+        "skill_script_decided_by" : "project",
+        "wall_ms" : 15319,
+        "df_delta_kib" : 2420,
+        "steps" : [ {
+          "name" : "shared-b-home-clone",
+          "exit" : 0,
+          "wall_ms" : 6353,
+          "df_delta_kib" : 1868
+        }, {
+          "name" : "shared-b-home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1688,
+          "df_delta_kib" : -24
+        }, {
+          "name" : "shared-b-sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 5004,
+          "df_delta_kib" : 540
+        }, {
+          "name" : "shared-b-build-all",
+          "exit" : 0,
+          "wall_ms" : 2274,
+          "df_delta_kib" : 36
+        } ],
+        "skill_script_installs_run" : 0,
+        "every_declared_artifact_built" : true,
+        "home_verify_exit" : 0,
+        "materialized" : true
+      }
+    },
+    "entries" : 2,
+    "first_home_installs_run" : 2,
+    "second_home_installs_run" : 0,
+    "cost" : {
+      "second_home_cache_measurable_bytes" : 67114924,
+      "second_home_cache_shared_with_first_home_bytes" : 67108864,
+      "second_home_cache_shared_with_store_bytes" : 67108864,
+      "second_home_cache_private_bytes" : 6060,
+      "near_zero_bound_bytes" : 671088,
+      "cost_assertion_applies" : true,
+      "profile_full_second_home_skill_script_private_bytes" : 67114924,
+      "probe_errors" : 0
+    },
+    "profile_full_wrote_nothing_to_the_store" : true,
+    "second_home_foreign_mentions" : [ ]
+  },
+  "shared_uv_npm" : {
+    "store" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/shared-store",
+    "project_layer" : "skill-project.toml [cache] skill-script, uv-tools and npm = \"shared\"",
+    "homes" : {
+      "a" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/uvnpm-a/.skill-manager",
+        "classes" : {
+          "uv-tools" : {
+            "mode" : "shared",
+            "decided_by" : "project"
+          },
+          "npm" : {
+            "mode" : "shared",
+            "decided_by" : "project"
+          }
+        },
+        "wall_ms" : 15516,
+        "df_delta_kib" : 2644,
+        "steps" : [ {
+          "name" : "uvnpm-a-home-clone",
+          "exit" : 0,
+          "wall_ms" : 6205,
+          "df_delta_kib" : 1920
+        }, {
+          "name" : "uvnpm-a-home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1737,
+          "df_delta_kib" : -12
+        }, {
+          "name" : "uvnpm-a-sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 5182,
+          "df_delta_kib" : 640
+        }, {
+          "name" : "uvnpm-a-build-all",
+          "exit" : 0,
+          "wall_ms" : 2392,
+          "df_delta_kib" : 96
+        } ],
+        "every_declared_artifact_built" : true,
+        "home_verify_exit" : 0,
+        "log_names_an_install" : true
+      },
+      "b" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/uvnpm-b/.skill-manager",
+        "classes" : {
+          "uv-tools" : {
+            "mode" : "shared",
+            "decided_by" : "project"
+          },
+          "npm" : {
+            "mode" : "shared",
+            "decided_by" : "project"
+          }
+        },
+        "wall_ms" : 14940,
+        "df_delta_kib" : 2200,
+        "steps" : [ {
+          "name" : "uvnpm-b-home-clone",
+          "exit" : 0,
+          "wall_ms" : 6080,
+          "df_delta_kib" : 2284
+        }, {
+          "name" : "uvnpm-b-home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1610,
+          "df_delta_kib" : -260
+        }, {
+          "name" : "uvnpm-b-sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 5033,
+          "df_delta_kib" : 252
+        }, {
+          "name" : "uvnpm-b-build-all",
+          "exit" : 0,
+          "wall_ms" : 2217,
+          "df_delta_kib" : -76
+        } ],
+        "every_declared_artifact_built" : true,
+        "home_verify_exit" : 0,
+        "log_names_an_install" : false
+      }
+    },
+    "classes" : {
+      "uv-tools" : {
+        "entries_after_first_home" : 1,
+        "entries_after_second_home" : 1,
+        "second_home_holds_a_live_reference" : true
+      },
+      "npm" : {
+        "entries_after_first_home" : 1,
+        "entries_after_second_home" : 1,
+        "second_home_holds_a_live_reference" : true
+      }
+    },
+    "second_home_took_both_without_an_install" : true,
+    "first_home_log_shows_installs" : true,
+    "second_home_log_names_an_install" : false,
+    "uv_tool_runs_from_second_home" : true,
+    "npm_tool_runs_from_second_home" : true,
+    "lock" : {
+      "[\"pip\".\"cowsay\"]" : {
+        "project_home_install_fingerprint" : "6df07fdd73813d505c04b5ce38394f3cfa473a945aa3a3eac72e93ae5c942dbe",
+        "second_home_install_fingerprint" : "6df07fdd73813d505c04b5ce38394f3cfa473a945aa3a3eac72e93ae5c942dbe",
+        "second_home_install_fingerprint_kind" : "resolved"
+      },
+      "[\"npm\".\"semver\"]" : {
+        "project_home_install_fingerprint" : "94eedf0c6786bd6c2dd26ff943f6cfda906e293af6a5b8e9db006d6d0f555671",
+        "second_home_install_fingerprint" : "94eedf0c6786bd6c2dd26ff943f6cfda906e293af6a5b8e9db006d6d0f555671",
+        "second_home_install_fingerprint_kind" : "resolved"
+      }
+    },
+    "lock_rows_read_as_a_private_installs" : true,
+    "cost" : {
+      "uv-tools" : {
+        "second_home_measurable_bytes" : 99711,
+        "second_home_shared_with_first_home_bytes" : 95396,
+        "second_home_shared_with_store_bytes" : 95396,
+        "second_home_private_bytes" : 4315,
+        "profile_full_second_home_private_bytes" : 8654
+      },
+      "npm" : {
+        "second_home_measurable_bytes" : 68237,
+        "second_home_shared_with_first_home_bytes" : 68237,
+        "second_home_shared_with_store_bytes" : 68237,
+        "second_home_private_bytes" : 0,
+        "profile_full_second_home_private_bytes" : 68237
+      }
+    },
+    "cost_probed_before_any_tool_run" : true,
+    "probe_errors" : 0,
+    "second_home_foreign_mentions" : [ ]
+  },
+  "clone_profiles" : {
+    "cheap" : {
+      "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/profile-cheap/.skill-manager",
+      "create" : {
+        "wall_ms" : 13448,
+        "df_delta_kib" : 164,
+        "idle_before" : {
+          "window_ms" : 2091,
+          "samples_kib" : [ 5567672, 5567660, 5567668, 5567668 ],
+          "spread_kib" : 12,
+          "drift_kib" : 4
+        },
+        "load_average_1m" : 23.2,
+        "steps" : [ {
+          "name" : "cheap-home-clone",
+          "exit" : 0,
+          "wall_ms" : 2351,
+          "df_delta_kib" : 92
+        }, {
+          "name" : "cheap-home-policy-live",
+          "exit" : 0,
+          "wall_ms" : 1551,
+          "df_delta_kib" : 16
+        }, {
+          "name" : "cheap-home-describe-write",
+          "exit" : 0,
+          "wall_ms" : 1605,
+          "df_delta_kib" : 0
+        }, {
+          "name" : "cheap-home-drift-record",
+          "exit" : 0,
+          "wall_ms" : 1566,
+          "df_delta_kib" : 44
+        }, {
+          "name" : "cheap-sync-skip-mcp",
+          "exit" : 0,
+          "wall_ms" : 2792,
+          "df_delta_kib" : 8
+        }, {
+          "name" : "cheap-home-refresh-plugins",
+          "exit" : 0,
+          "wall_ms" : 2018,
+          "df_delta_kib" : 12
+        }, {
+          "name" : "cheap-exec-print-env",
+          "exit" : 0,
+          "wall_ms" : 1565,
+          "df_delta_kib" : -8
+        } ],
+        "deferred_classes" : "skill-script,uv-tools,npm,tools,pm",
+        "full_home_wall_ms" : 21545,
+        "full_home_df_delta_kib" : 68084
+      },
+      "class_shape_after_clone" : {
+        "cache/skill-script-ac-env-one-ac-env-one-tool" : "link",
+        "cache/skill-script-ac-env-two-ac-env-two-tool" : "link",
+        "npm" : "link",
+        "pm" : "link",
+        "tools" : "absent",
+        "venvs" : "link"
+      },
+      "class_shape" : {
+        "cache/skill-script-ac-env-one-ac-env-one-tool" : "link",
+        "cache/skill-script-ac-env-two-ac-env-two-tool" : "link",
+        "npm" : "link",
+        "pm" : "link",
+        "tools" : "absent",
+        "venvs" : "link"
+      },
+      "wrong_shape" : [ ],
+      "description" : {
+        "skill-script" : {
+          "mode" : "link",
+          "decided_by" : "creation"
+        },
+        "uv-tools" : {
+          "mode" : "link",
+          "decided_by" : "creation"
+        },
+        "npm" : {
+          "mode" : "link",
+          "decided_by" : "creation"
+        },
+        "tools" : {
+          "mode" : "link",
+          "decided_by" : "creation"
+        },
+        "pm" : {
+          "mode" : "link",
+          "decided_by" : "creation"
+        },
+        "units" : {
+          "mode" : "private",
+          "decided_by" : "default"
+        },
+        "repos" : {
+          "mode" : "link",
+          "decided_by" : "creation"
+        }
+      },
+      "every_declared_artifact_resolves" : true,
+      "forced_build_exit" : 1,
+      "write_through_link_refused" : true,
+      "refused_write_changed_neither_home" : true,
+      "home_verify_exit" : 0,
+      "takes_less_disk_than_full" : true,
+      "disk_comparison_judged" : true
+    },
+    "full" : {
+      "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/profile-full/.skill-manager",
+      "provisioned_class_dirs_after_clone" : [ "pm" ],
+      "baseline_provisioned_class_dirs_after_clone" : [ "pm" ],
+      "class_shape" : {
+        "cache/skill-script-ac-env-one-ac-env-one-tool" : "absent",
+        "cache/skill-script-ac-env-two-ac-env-two-tool" : "absent",
+        "npm" : "absent",
+        "pm" : "directory",
+        "tools" : "absent",
+        "venvs" : "absent"
+      },
+      "shape_matches_baseline" : true
+    },
+    "project_decides" : {
+      "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/profile-project-decides/.skill-manager",
+      "skill_script" : {
+        "mode" : "shared",
+        "decided_by" : "project"
+      },
+      "lazy_artifacts_declared" : null,
+      "project_layer_decides" : true
+    }
+  },
+  "apply_report" : {
+    "store" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/apply-store",
+    "setup_exits" : {
+      "home-clone" : 0,
+      "home-policy-live" : 0,
+      "sync" : 0,
+      "build" : 0
+    },
+    "full" : {
+      "classes" : {
+        "skill-script" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "private",
+          "in_sync" : true,
+          "apparent_bytes" : 67108956,
+          "private_bytes" : 67117056,
+          "measured" : true,
+          "would_free_bytes" : 67117056,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "uv-tools" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "private",
+          "in_sync" : true,
+          "apparent_bytes" : 128451,
+          "private_bytes" : 86016,
+          "measured" : true,
+          "would_free_bytes" : 86016,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "npm" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "private",
+          "in_sync" : true,
+          "apparent_bytes" : 95824,
+          "private_bytes" : 266240,
+          "measured" : true,
+          "would_free_bytes" : 266240,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "tools" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "absent",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "pm" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "private",
+          "in_sync" : true,
+          "apparent_bytes" : 203319867,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "units" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "private",
+          "in_sync" : true,
+          "apparent_bytes" : 3141,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "repos" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "absent",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        }
+      },
+      "home_totals" : {
+        "apparent_bytes" : 270698377,
+        "private_bytes" : 67600384,
+        "measured" : true,
+        "measure_note" : null,
+        "files" : 4471,
+        "symlinks" : 11,
+        "would_free_bytes" : 67600384
+      },
+      "apply_needed" : [ ]
+    },
+    "agreement_with_probe" : {
+      "class" : "skill-script",
+      "report_private_bytes" : 67117056,
+      "probe_private_bytes" : 67108864,
+      "probe_errors" : 0,
+      "tolerance_bytes" : 1048668,
+      "tolerance_is" : "bytes in files under 4096 bytes, which the probe does not answer for, plus 1048576 for block rounding",
+      "judged" : true,
+      "within_tolerance" : true
+    },
+    "cheap" : {
+      "classes" : {
+        "skill-script" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "link",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "link",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 67108956
+        },
+        "uv-tools" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "link",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "link",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 128465
+        },
+        "npm" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "link",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "link",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 95824
+        },
+        "tools" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "absent",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "link",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "pm" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "link",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "link",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 203319867
+        },
+        "units" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "private",
+          "in_sync" : true,
+          "apparent_bytes" : 3141,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "repos" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "absent",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        }
+      },
+      "home_totals" : {
+        "apparent_bytes" : 34984,
+        "private_bytes" : 110592,
+        "measured" : true,
+        "measure_note" : null,
+        "files" : 42,
+        "symlinks" : 7,
+        "would_free_bytes" : 110592
+      },
+      "apply_needed" : [ ]
+    },
+    "cheap_apply" : {
+      "pm" : "applied",
+      "tools" : "unchanged",
+      "skill-script" : "applied",
+      "uv-tools" : "applied",
+      "npm" : "applied",
+      "units" : "skipped",
+      "repos" : "skipped"
+    },
+    "cheap_apply_bytes_freed" : 67469312,
+    "shared" : {
+      "classes" : {
+        "skill-script" : {
+          "mode" : "shared",
+          "layer" : "home",
+          "observed" : "shared",
+          "in_sync" : true,
+          "apparent_bytes" : 67108956,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "shared",
+          "shared_store_bytes" : 67109652,
+          "link_reachable_bytes" : 0
+        },
+        "uv-tools" : {
+          "mode" : "shared",
+          "layer" : "home",
+          "observed" : "shared",
+          "in_sync" : true,
+          "apparent_bytes" : 128544,
+          "private_bytes" : 36864,
+          "measured" : true,
+          "would_free_bytes" : 36864,
+          "applied_mode" : "shared",
+          "shared_store_bytes" : 128544,
+          "link_reachable_bytes" : 0
+        },
+        "npm" : {
+          "mode" : "shared",
+          "layer" : "home",
+          "observed" : "shared",
+          "in_sync" : true,
+          "apparent_bytes" : 95824,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "shared",
+          "shared_store_bytes" : 95824,
+          "link_reachable_bytes" : 0
+        },
+        "tools" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "absent",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "link",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "pm" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "link",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "link",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 203319867
+        },
+        "units" : {
+          "mode" : "private",
+          "layer" : "creation",
+          "observed" : "private",
+          "in_sync" : true,
+          "apparent_bytes" : 3141,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        },
+        "repos" : {
+          "mode" : "link",
+          "layer" : "home",
+          "observed" : "absent",
+          "in_sync" : true,
+          "apparent_bytes" : 0,
+          "private_bytes" : 0,
+          "measured" : true,
+          "would_free_bytes" : 0,
+          "applied_mode" : "private",
+          "shared_store_bytes" : 0,
+          "link_reachable_bytes" : 0
+        }
+      },
+      "home_totals" : {
+        "apparent_bytes" : 67383058,
+        "private_bytes" : 188416,
+        "measured" : true,
+        "measure_note" : null,
+        "files" : 139,
+        "symlinks" : 7,
+        "would_free_bytes" : 188416
+      },
+      "apply_needed" : [ ]
+    },
+    "shared_apply" : {
+      "pm" : "unchanged",
+      "tools" : "unchanged",
+      "skill-script" : "applied",
+      "uv-tools" : "applied",
+      "npm" : "applied",
+      "units" : "skipped",
+      "repos" : "skipped"
+    },
+    "store_after_shared" : {
+      "root" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/apply-store",
+      "entries" : 4,
+      "bytes" : 67334365,
+      "private_bytes" : 77824,
+      "measured" : true,
+      "references" : 4,
+      "stale_references" : 0,
+      "unreferenced_entries" : 0,
+      "unreferenced_bytes" : 0,
+      "reclaim_command" : null
+    },
+    "private_apply" : {
+      "pm" : "unchanged",
+      "tools" : "unchanged",
+      "skill-script" : "applied",
+      "uv-tools" : "unchanged",
+      "npm" : "unchanged",
+      "units" : "skipped",
+      "repos" : "skipped"
+    },
+    "differing_tree" : {
+      "kept" : true,
+      "marker_survives" : true,
+      "tree" : "cache/skill-script-ac-env-one-ac-env-one-tool"
+    },
+    "failed_classes" : [ ],
+    "refused_classes" : [ ],
+    "removal" : {
+      "live_references_before" : 4,
+      "entries_before" : 4,
+      "prune_would_remove_while_referenced" : 1,
+      "entries_after_prune" : 0,
+      "bytes_reclaimed" : 67334365,
+      "project_home_untouched" : true
+    },
+    "summary" : {
+      "measured" : true,
+      "instrument" : {
+        "name" : "getattrlist(ATTR_CMNEXT_PRIVATESIZE) via java.lang.foreign",
+        "measured" : true,
+        "reason" : null,
+        "private_bytes_means" : "bytes the filesystem says would be freed if the file were deleted, summed per regular file; links are counted and never followed"
+      },
+      "skill_script_private_bytes_full" : 67117056,
+      "skill_script_private_bytes_cheap" : 0,
+      "skill_script_private_bytes_shared" : 0,
+      "home_would_free_bytes_full" : 67600384,
+      "home_would_free_bytes_cheap" : 110592,
+      "home_would_free_bytes_shared" : 188416,
+      "dry_run_equals_real_run" : true,
+      "apply_twice_changes_nothing" : true,
+      "differing_tree_kept" : true,
+      "prune_reclaimed_after_removal" : true
+    }
+  },
+  "mono_repo_build" : {
+    "skipped" : false,
+    "skip_reason" : null,
+    "repo" : "ac-mono",
+    "target" : "payload:build",
+    "runner" : "moon",
+    "runner_version" : "2.6.8",
+    "payload_bytes" : 33554432,
+    "first" : {
+      "cache_mode" : "shared",
+      "cache_decided_by" : "monorepo",
+      "store" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/shared-store/moon-store/ac-mono-a125f0acb44e",
+      "build" : {
+        "name" : "mono-first-build",
+        "exit" : 0,
+        "wall_ms" : 3107,
+        "df_delta_kib" : 33064
+      },
+      "cache" : "miss",
+      "real_builds" : 1,
+      "output_bytes" : 33554432,
+      "store_in_checkout_bytes" : 0,
+      "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/mono/root/.skill-manager"
+    },
+    "second_shared" : {
+      "cache_mode" : "shared",
+      "cache_decided_by" : "monorepo",
+      "store" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/shared-store/moon-store/ac-mono-a125f0acb44e",
+      "build" : {
+        "name" : "mono-shared-build",
+        "exit" : 0,
+        "wall_ms" : 3114,
+        "df_delta_kib" : -64
+      },
+      "cache" : "hit",
+      "real_builds" : 0,
+      "output_bytes" : 33554432,
+      "store_in_checkout_bytes" : 0,
+      "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/mono/wt-shared/.skill-manager",
+      "clone" : {
+        "name" : "mono-shared-home-clone",
+        "exit" : 0,
+        "wall_ms" : 7150,
+        "df_delta_kib" : 2196
+      },
+      "provision" : {
+        "name" : "mono-shared-provision",
+        "exit" : 0,
+        "wall_ms" : 5383,
+        "df_delta_kib" : 46004
+      }
+    },
+    "second_private" : {
+      "cache_mode" : "private",
+      "cache_decided_by" : "home",
+      "store" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/mono/wt-private/.skill-manager/repos/ac-mono/.moon/cache",
+      "build" : {
+        "name" : "mono-private-build",
+        "exit" : 0,
+        "wall_ms" : 3056,
+        "df_delta_kib" : 33012
+      },
+      "cache" : "miss",
+      "real_builds" : 1,
+      "output_bytes" : 33554432,
+      "store_in_checkout_bytes" : 33555905,
+      "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/mono/wt-private/.skill-manager",
+      "clone" : {
+        "name" : "mono-private-home-clone",
+        "exit" : 0,
+        "wall_ms" : 7144,
+        "df_delta_kib" : 2068
+      },
+      "provision" : {
+        "name" : "mono-private-provision",
+        "exit" : 0,
+        "wall_ms" : 4883,
+        "df_delta_kib" : 46072
+      }
+    },
+    "second_worktree_build_df_delta_kib_shared_minus_private" : -33076
+  },
+  "units" : {
+    "method" : "per home, each directory under skills/, plugins/, docs/, harnesses/ and repos/: a symlink is linked; a .git FILE is a worktree of a repo store elsewhere; a .git DIRECTORY is its own object store and a copied tree; no .git is a copied tree. unit_trees_copied = own_object_stores + plain copies. apparent_bytes sums regular-file sizes (never du); private_bytes is the extent probe's units class from the build census (files >= 4096 bytes only), null where the probe was not run. Read after every measuring node, before tear-down; the homes are as the graph left them",
+    "homes" : {
+      "project" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/project/.skill-manager",
+        "unit_dirs" : 4,
+        "unit_trees_copied" : 4,
+        "own_object_stores" : 0,
+        "worktrees" : 0,
+        "linked" : 0,
+        "apparent_bytes" : 3141,
+        "object_store_apparent_bytes" : 0,
+        "dirs_per_root" : {
+          "skills" : 4,
+          "plugins" : 0,
+          "docs" : 0,
+          "harnesses" : 0,
+          "repos" : 0
+        },
+        "units" : [ {
+          "path" : "skills/ac-env-one",
+          "shape" : "copied",
+          "apparent_bytes" : 1152,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-env-two",
+          "shape" : "copied",
+          "apparent_bytes" : 1152,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-npm-cli",
+          "shape" : "copied",
+          "apparent_bytes" : 420,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-uv-tool",
+          "shape" : "copied",
+          "apparent_bytes" : 417,
+          "object_store_apparent_bytes" : 0
+        } ],
+        "private_bytes" : null
+      },
+      "a" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/wt-a/.skill-manager",
+        "unit_dirs" : 4,
+        "unit_trees_copied" : 4,
+        "own_object_stores" : 0,
+        "worktrees" : 0,
+        "linked" : 0,
+        "apparent_bytes" : 3141,
+        "object_store_apparent_bytes" : 0,
+        "dirs_per_root" : {
+          "skills" : 4,
+          "plugins" : 0,
+          "docs" : 0,
+          "harnesses" : 0,
+          "repos" : 0
+        },
+        "units" : [ {
+          "path" : "skills/ac-env-one",
+          "shape" : "copied",
+          "apparent_bytes" : 1152,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-env-two",
+          "shape" : "copied",
+          "apparent_bytes" : 1152,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-npm-cli",
+          "shape" : "copied",
+          "apparent_bytes" : 420,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-uv-tool",
+          "shape" : "copied",
+          "apparent_bytes" : 417,
+          "object_store_apparent_bytes" : 0
+        } ],
+        "private_bytes" : 0
+      },
+      "b" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/wt-b/.skill-manager",
+        "unit_dirs" : 4,
+        "unit_trees_copied" : 4,
+        "own_object_stores" : 0,
+        "worktrees" : 0,
+        "linked" : 0,
+        "apparent_bytes" : 3141,
+        "object_store_apparent_bytes" : 0,
+        "dirs_per_root" : {
+          "skills" : 4,
+          "plugins" : 0,
+          "docs" : 0,
+          "harnesses" : 0,
+          "repos" : 0
+        },
+        "units" : [ {
+          "path" : "skills/ac-env-one",
+          "shape" : "copied",
+          "apparent_bytes" : 1152,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-env-two",
+          "shape" : "copied",
+          "apparent_bytes" : 1152,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-npm-cli",
+          "shape" : "copied",
+          "apparent_bytes" : 420,
+          "object_store_apparent_bytes" : 0
+        }, {
+          "path" : "skills/ac-uv-tool",
+          "shape" : "copied",
+          "apparent_bytes" : 417,
+          "object_store_apparent_bytes" : 0
+        } ],
+        "private_bytes" : 0
+      },
+      "mono_root" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/mono/root/.skill-manager",
+        "unit_dirs" : 1,
+        "unit_trees_copied" : 1,
+        "own_object_stores" : 1,
+        "worktrees" : 0,
+        "linked" : 0,
+        "apparent_bytes" : 33794982,
+        "object_store_apparent_bytes" : 33658,
+        "dirs_per_root" : {
+          "skills" : 0,
+          "plugins" : 0,
+          "docs" : 0,
+          "harnesses" : 0,
+          "repos" : 1
+        },
+        "units" : [ {
+          "path" : "repos/ac-mono",
+          "shape" : "own_object_store",
+          "apparent_bytes" : 33794982,
+          "object_store_apparent_bytes" : 33658
+        } ],
+        "private_bytes" : null
+      },
+      "mono_wt_shared" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/mono/wt-shared/.skill-manager",
+        "unit_dirs" : 1,
+        "unit_trees_copied" : 0,
+        "own_object_stores" : 0,
+        "worktrees" : 1,
+        "linked" : 0,
+        "apparent_bytes" : 33562364,
+        "object_store_apparent_bytes" : 0,
+        "dirs_per_root" : {
+          "skills" : 0,
+          "plugins" : 0,
+          "docs" : 0,
+          "harnesses" : 0,
+          "repos" : 1
+        },
+        "units" : [ {
+          "path" : "repos/ac-mono",
+          "shape" : "worktree",
+          "apparent_bytes" : 33562364,
+          "object_store_apparent_bytes" : 0
+        } ],
+        "private_bytes" : null
+      },
+      "mono_wt_private" : {
+        "home" : "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/test_graph/build/agentic-cache-volume/mnt/sm-testgraph-15759877835852017258/mono/wt-private/.skill-manager",
+        "unit_dirs" : 1,
+        "unit_trees_copied" : 0,
+        "own_object_stores" : 0,
+        "worktrees" : 1,
+        "linked" : 0,
+        "apparent_bytes" : 67317446,
+        "object_store_apparent_bytes" : 0,
+        "dirs_per_root" : {
+          "skills" : 0,
+          "plugins" : 0,
+          "docs" : 0,
+          "harnesses" : 0,
+          "repos" : 1
+        },
+        "units" : [ {
+          "path" : "repos/ac-mono",
+          "shape" : "worktree",
+          "apparent_bytes" : 67317446,
+          "object_store_apparent_bytes" : 0
+        } ],
+        "private_bytes" : null
+      }
+    }
+  }
+}

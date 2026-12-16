@@ -1,0 +1,13 @@
+=========================== short test summary info ============================
+SKIPPED [1] skills/skt/tests/test_check.py:804: fixture does not materialize a store checkout
+SKIPPED [1] skills/skt/tests/test_cli.py:61: got empty parameter set for (command)
+SKIPPED [1] skills/skt/tests/test_cli.py:69: got empty parameter set for (command)
+SKIPPED [1] skills/skt/tests/test_wta.py:592: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta.py:604: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta.py:625: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta.py:675: no skill-manager checkout with wta/ near this plugin
+SKIPPED [1] skills/skt/tests/test_wta_trust.py:355: pending MRC-47: the real catalog has no WTA-CACHE-NOT-JUDGED / close-out --fast / per-client remedies yet
+SKIPPED [1] skills/skt/tests/test_wta_trust.py:436: pending MRC-47: the real catalog has no WTA-CACHE-NOT-JUDGED / close-out --fast / per-client remedies yet
+SKIPPED [1] skills/skt/tests/test_wta_trust.py:447: pending MRC-47: the real catalog has no WTA-CACHE-NOT-JUDGED / close-out --fast / per-client remedies yet
+rc=0
+progress: 833 passed, 10 skipped, 0 failed (counted from the -qq progress dots)

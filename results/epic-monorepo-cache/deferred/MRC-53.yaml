@@ -1,0 +1,83 @@
+# Deferred findings of MRC-53 (#562): wta refuses, never keeps, a directory holding another home;
+# ownership by record; strict argv.
+version: 1
+epic: monorepo-cache
+ticket: MRC-53
+findings:
+  - id: DEF-MRC53-001
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: fixed-inline
+    owner: engine (wta/src/wta/store.py)
+    summary: >
+      On Python 3.13 pathlib's exists/is_file/is_dir/is_symlink RAISE PermissionError for a path
+      behind a directory that cannot be searched, and os.path.lexists answers False. So a store
+      holding a worktree behind an unreadable directory could not be loaded at all
+      (`_read_registrations`: `gitfile.exists()` raised; every verb on that store answered
+      WTA-STEP-FAILED "internal"), `locate` and `gitfile_target` raised the same way, and
+      `worktree_state` read such a worktree as `missing` (only its registration announced, its
+      directory treated as gone). Found by MRC-53's property harness (a nested home behind a
+      locked directory: `snap` -> `store.load` raised). Fixed inside wta/core: `store.present()`
+      raises unless absence is proven; a registration that cannot be probed is not stale;
+      `locate` answers WTA-REPO-UNREADABLE; `worktree_state` raises and the planner refuses
+      WTA-HOME-NESTED ("cannot be read"); `gitfile_target` returns None.
+    reproduction: >
+      wta add home B's worktree at <A>/locked/B/repo; chmod 000 <A>/locked;
+      `wta list --store <store>` -> before: outcome error, WTA-STEP-FAILED "internal:
+      PermissionError"; after: ok. Property run seed 1-3 x 8 with nested homes "locked" (before the
+      fix: PermissionError in announce.py snap -> store.load).
+
+  - id: DEF-MRC53-002
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: deferred
+    owner: engine (wta/src/wta/plan.py), next engine ticket or the step-2g review
+    summary: >
+      Other pathlib probes in plan.py can still raise PermissionError on Python 3.13 when a path
+      they test lies behind an unsearchable directory: `Plan.leftovers` (`parent.is_dir()`,
+      `glob`), `_remnant` (`p.is_dir()`), `plan_close_out_home` (`home.is_dir()` of a home whose
+      PARENT cannot be searched), and the act steps' `common.is_dir()`. Each becomes an engine
+      fault (WTA-STEP-FAILED "internal"): at announce nothing is deleted; at act the act stops
+      before that step (G5: announce again). No loss, but the answer should be a named case.
+    reproduction: >
+      chmod 000 the parent directory of a home, then `wta close-out --home <home>` -> error,
+      WTA-STEP-FAILED with detail "internal: PermissionError ...".
+    why_deferred: >
+      Outside the nested-home rule this ticket implements; not a deletion. Replacing every probe
+      with store.present() is a mechanical sweep best done with a lint.
+
+  - id: DEF-MRC53-003
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: deferred
+    owner: engine (wta/src/wta/plan.py), MRC-34 (first production caller)
+    summary: >
+      The nested-home walk descends into every checkout of the directory it removes (the rule
+      requires it), so `close-out --home` of a real skill-manager home lists every directory
+      under it (venvs, npm, node_modules, every unit checkout), and every act step walks its
+      directory again. Not measured on a real home here (the ticket may not run wta against real
+      homes); in the scratch worlds a walk is milliseconds.
+    reproduction: >
+      Time `wta close-out --home <copy of a real home>` (announce only) before MRC-34 makes it a
+      production path.
+    why_deferred: >
+      A cost, not a loss; measuring it needs a real-sized home, which MRC-34 / MRC-40 have.
+
+  - id: DEF-MRC53-004
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: deferred
+    owner: engine (wta/src/wta/plan.py)
+    summary: >
+      The walk does not descend into a directory that looks like a bare repository (HEAD file,
+      objects/ and refs/ directories) -- a store's own files -- and treats a symlink as content
+      (a removal never follows it). A home placed INSIDE a bare repository's directory, or one
+      reached only through a symlink, is therefore not seen. The first is a layout no tool makes
+      (threat model: hostile layouts are out of scope); the second is never deleted (rmtree
+      does not follow symlinks), so only the first is a blind spot.
+    reproduction: >
+      mkdir -p <A>/fake/objects <A>/fake/refs; touch <A>/fake/HEAD; make a skill-manager home at
+      <A>/fake/objects/H (installed/, skills/); `wta close-out --home <A>` announces <A> whole.
+    why_deferred: >
+      Out of the threat model's in-scope list (design §2.5); recorded so a reviewer does not
+      count it as new.

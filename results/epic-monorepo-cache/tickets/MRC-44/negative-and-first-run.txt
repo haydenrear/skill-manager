@@ -1,0 +1,33 @@
+# Captured 2026-12-12 on macOS (Darwin 27.2.0, uv 0.13.7, java 21), worktree at feature/mrc-44-release-wta.
+# Each block: the command (scratch paths shortened to $S), then its output verbatim.
+
+## 1. The smoke goes red on a tarball with no share/wta (the pre-MRC-44 layout)
+# tar the staged tarball, rm -rf share/wta, re-tar as nowta.tar.gz, then:
+$ bash .github/scripts/release-tarball-smoke.sh $S/neg/nowta.tar.gz
+== smoke: $S/neg/nowta.tar.gz (version 0.30.0)
+SMOKE FAIL: tarball has no share/wta/pyproject.toml
+(exit 1)
+
+## 2. skill-manager against that install (no share/wta): WtaClient refuses with every probe
+$ env -i PATH=/usr/bin:/bin HOME=$S/neg/h SKILL_MANAGER_HOME=$S/neg/h/sm ... $S/neg/skill-manager-0.30.0/bin/skill-manager wta list --store /nonexistent
+wta: unavailable: no wta for home $S/neg/h/sm -- tried: SKILL_MANAGER_WTA: unset; $S/neg/run: not a skill-manager source checkout; $S/neg/skill-manager-0.30.0/share/wta: no pyproject.toml. Run skill-manager from its launcher (it exports SKILL_MANAGER_INSTALL_DIR), or set SKILL_MANAGER_WTA to a wta executable.
+(exit 21)
+
+## 3. First wta call, cold uv cache, NO network, a Python >= 3.11 present: works offline
+$ UV_CACHE_DIR=$S/cache1 UV_OFFLINE=1 UV_PROJECT_ENVIRONMENT=$S/venv1 uv run --frozen --no-dev --project wta wta list --store $S/store0.git
+Using CPython 3.13.14
+Creating virtual environment at: venv1
+   Building wta @ file:///.../wta
+      Built wta @ file:///.../wta
+Installed 1 package in 3ms
+{"wta": 1, "verb": "list", "outcome": "ok", "exit_code": 0, "cases": [], "result": {"store": "$S/store0.git", "bare": true, "managed": false, "worktrees": [], "records": [], "namespaces": [], "stash_entries": 0, "cannot_say": []}}
+(exit 0)
+
+## 4. First wta call through the installed skill-manager, NO network, NO Python >= 3.11 findable
+$ env -i PATH=<tools>:/usr/bin:/bin HOME=$S/off/h SKILL_MANAGER_HOME=$S/off/h/sm UV_CACHE_DIR=$S/off/cache UV_PYTHON_INSTALL_DIR=$S/off/py UV_PYTHON_PREFERENCE=only-managed UV_OFFLINE=1 <prefix>/bin/skill-manager wta list --store <store>
+wta: uv project <prefix>/share/wta (venv $S/off/h/sm/cache/wta/0.30.0/venv)
+wta: could not run: wta printed nothing on stdout (exit 2) (uv project <prefix>/share/wta, exit 2) -- stderr: error: No interpreter found for Python >=3.11 in managed installations
+
+hint: A managed Python download is available for Python >=3.11, but uv is set to offline mode
+(exit 21)
+# Same with UV_PYTHON_DOWNLOADS=never instead of UV_OFFLINE: "... but Python downloads are set to 'never'" (uv exit 2).

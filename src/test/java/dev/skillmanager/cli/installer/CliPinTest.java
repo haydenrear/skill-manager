@@ -119,6 +119,45 @@ public final class CliPinTest {
             }
         });
 
+        suite.test("MRC-17: a deferred class does not let a moved pin be recorded over the old install", () -> {
+            // pr-485 #1. The deferral returned SKIPPED before the pin was
+            // compared, and a bulk pass records the row whenever installOne
+            // returns normally.
+            SkillStore store = newStore("pin-deferred-");
+            CliDependency pip61 = new CliDependency("cowsay", "pip:cowsay==6.1", null, null,
+                    "cowsay", true, Map.of());
+            CliDependency pip70 = new CliDependency("cowsay", "pip:cowsay==7.0", null, null,
+                    "cowsay", true, Map.of());
+            CliLock seeded = CliLock.load(store);
+            seeded.put(new CliLock.Entry("pip", "cowsay", "6.1", "pip:cowsay==6.1",
+                    null, List.of("unit-a"), "t", "cowsay", null, CliPin.of(pip61)));
+            seeded.save(store);
+            String before = System.getProperty(dev.skillmanager.policy.CacheGuard.DEFER_PROPERTY);
+            System.setProperty(dev.skillmanager.policy.CacheGuard.DEFER_PROPERTY, "uv-tools");
+            try {
+                assertEquals(InstallOutcome.SKIPPED,
+                        new InstallerRegistry().installOne(pip61, store, "unit-a"),
+                        "an unchanged pin in a deferred class is left alone, as before");
+                try {
+                    new InstallerRegistry().installOne(pip70, store, "unit-a");
+                    throw new AssertionError("a moved pin in a deferred class returned normally");
+                } catch (CliRefusedException refused) {
+                    assertEquals(CliRefusedException.Kind.PIN_MOVED_NOT_REINSTALLED, refused.kind(), "the kind");
+                    assertContains(refused.getMessage(), "pin moved", "says why");
+                    assertContains(refused.getMessage(), "deferred", "and that the class was deferred");
+                }
+                // The bulk path every sync takes: the refusal is not recorded.
+                InstallPlan plan = new InstallPlan();
+                plan.add(new PlanAction.RunCliInstall("unit-a", pip70));
+                CliInstallRecorder.runWithRefusals(plan, store);
+            } finally {
+                if (before == null) System.clearProperty(dev.skillmanager.policy.CacheGuard.DEFER_PROPERTY);
+                else System.setProperty(dev.skillmanager.policy.CacheGuard.DEFER_PROPERTY, before);
+            }
+            assertEquals("pip:cowsay==6.1", CliLock.load(store).get("pip", "cowsay").spec(),
+                    "the lock still names the install this home holds");
+        });
+
         suite.test("legacy row (no declared_pin): same spec+version keeps, a bump reinstalls", () -> {
             SkillStore store = newStore("pin-legacy-");
             try (Served served = new Served()) {

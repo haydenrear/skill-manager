@@ -1,0 +1,86 @@
+# Deferred findings of MRC-23 (#508): what the close-out, sweep and plugin-enablement fixes left open.
+version: 1
+epic: monorepo-cache
+ticket: MRC-23
+findings:
+  - id: MRC-23-DF-01
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      MAN2-4, the part not taken: `home close-out` now holds every tree of
+      skill-script, uv-tools and npm, and every entry point that runs out of
+      one, to the cache-apply proof. The `pm` and `tools` trees are not
+      checked: a hand edit there is still removed with the home.
+    reproduction: >
+      Edit a file under a worktree home's `pm/` or `tools/` (classes it holds
+      as its own, not as links), then `skill-manager home close-out --home
+      <wt>/.skill-manager --into <project>/.skill-manager`: exit 0.
+      `CacheReshaper.RECORDED_CLASSES` names the three classes the gate reads.
+    why_deferred: >
+      No install records what `pm/` or `tools/` held (`TreeRecord` is written
+      by the three backends only), so the only proof left is "the parent home
+      holds the same tree". That refuses every close-out of a worktree whose
+      project home has since upgraded its bundled uv or node, with no remedy
+      that keeps anything, and it reads hundreds of MiB per worktree on every
+      sweep. Recording the trees at their install (`PackageManagerRuntime`,
+      the skill-script writers of `tools/`) is a change to those writers, not
+      to the gate.
+  - id: MRC-23-DF-02
+    found_at: "2026-12-10"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      MAN2-18: `sync` now refuses (the SyncAgents step fails, naming the
+      variable) to project skills or write the MCP entry into a user-scope
+      agent directory from a non-root home. The removal side
+      (`UnlinkAgentUnit`, `UnlinkAgentMcpEntry`) is not guarded, and entries
+      an earlier `sync` already wrote there are not removed (as MRC-21-DF-03
+      for plugin enablements).
+    reproduction: >
+      `PluginEnablementsTest`, "MAN2-18: sync projects nothing and writes no
+      MCP entry at the user scope from a non-root home" pins the write side.
+      The removal side: `skill-manager remove <unit>` in the same environment
+      still unlinks `<user scope>/.claude/skills/<unit>` when it points into
+      this home.
+    why_deferred: >
+      An unlink removes only a link that points into this home's own store
+      (the projector's ownership check), so it cannot destroy another home's
+      projection; refusing it would leave a dangling link once the unit is
+      gone. Removing entries already written is the MRC-21-DF-03 question
+      (editing the operator's user scope from a non-root home) and stays
+      with it.
+  - id: MRC-23-DF-10
+    found_at: "2026-12-11"
+    severity: major
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Releasing a codex enablement whose prior was absent removes the whole
+      [plugins."<key>"] table (MarketplaceRegistrations.removeCodexDisabled
+      via cutTable), including any line the operator added to that table
+      after this home created it. Third review of PR #512 (attempt
+      nmrpvogw). Carried into the next fix ticket: remove only the
+      `enabled` key, and the table only when it is then empty.
+  - id: MRC-23-DF-11
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      An overrides record written before prior values were kept: on release,
+      an entry with no stored prior is left as `false` and drops out of the
+      record, so it is never released afterwards (an untracked `false`).
+      The README's "never deleted" claim holds but the entry is stranded.
+      Third review of PR #512.
+  - id: MRC-23-DF-12
+    found_at: "2026-12-11"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      Fs.newTempBeside can throw after creating the temp file (chmod
+      failure), before writeAtomically's cleanup is entered, leaving a
+      hidden .<name>.tmp-* file beside the target. Third review of PR #512.

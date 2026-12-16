@@ -1,0 +1,154 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/project/PluginEnablements.java:127 (reconcile, step 1 prune), reached from src/main/java/dev/skillmanager/effects/LiveInterpreter.java:1223 and src/main/java/dev/skillmanager/commands/HomeCommand.java:2650; the input set comes from PluginMarketplace.regenerate() (PluginMarketplace.java:186-195) over SkillStore.listInstalledUnits() (SkillStore.java:421-437)",
+      "finding": "`listed` is the set of installed plugin names the marketplace regenerated. listInstalledUnits() drops any plugin whose plugin.json fails to parse (it goes to `problems`, not `out`), so an installed plugin with a broken or transiently unreadable plugin.json is absent from `listed`. reconcile then treats it as 'no longer listed': it removes that plugin's enablement from this home's Claude settings and Codex config (MarketplaceRegistrations.remove), and calls pruneStale on the harness (`claude plugin uninstall` / `codex plugin remove`), which deletes the agent's install record and cache. The plugin is still in the store and still listed by nothing that was checked. The same happens to every identity enablement when a home has no installed plugins at all. A single parse error during `home sync` or `home refresh-plugins` therefore deletes the operator's enablements and harness installs for healthy plugins. Nothing checks `regenerated.problems()` before pruning, and the unit tests only cover plugins that are cleanly listed or cleanly absent."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/project/PluginEnablements.java:~165-229 (reconcile: claudeWanted/codexWanted, the setClaudeEnabled/setCodexEnabled loops, then `Overrides after = ...`); MarketplaceRegistrations.java:538-548 (setClaudeEnabled returns false when the value is already false) and setCodexEnabled",
+      "finding": "Ownership is recorded for entries this home did not write. If the operator already set `\"alpha@<root>\": false` (or `enabled = false`) in this checkout's config, setClaudeEnabled/setCodexEnabled return false (no change), but reconcile still adds the key to claudeWanted/codexWanted. The key is then written to .enablement-overrides.json as this home's disabling entry. When the plugin later leaves the home, the release loop calls removeClaudeDisabled/removeCodexDisabled, which deletes the operator's own false. The root's copy the operator turned off is then re-enabled in that checkout with no record that the operator asked for it."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/project/PluginEnablements.java reconcile, the `after.write(mp.root())` failure branch (~line 231-237); the entries were already written to the agent config before this point",
+      "finding": "Disabling entries are written to the agent config first and the record of them second. If the record write fails, the code only adds a note. The `false` entries then exist with no record, so no later reconcile releases them. When the plugin leaves the home, the checkout keeps `alpha@<root>: false` indefinitely, and it is listed as neither an override nor an enablement. The failure is silent apart from a note in the JSON or text output."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/project/MarketplaceRegistrations.java:902-911 (writeAtomically: Files.move(tmp, file, REPLACE_EXISTING, ATOMIC_MOVE)) as called by setClaudeEnabled (538-548) and writeJsonFile (804-810)",
+      "finding": "setClaudeEnabled and removeClaudeDisabled read the Claude settings file through a symlink (readJson follows links) and then replace it with a rename onto the path. The path is replaced; the link's target is not written. The sameFile(...) guard in reconcile only covers a link that resolves to the user-scope file. A project's `.claude/settings.json` that is a symlink to a shared file elsewhere (another home or the main checkout) is therefore silently turned into a regular file the first time reconcile runs, which breaks the shared link. setCodexEnabled, by contrast, refuses symlinks (NOFOLLOW_LINKS at MarketplaceRegistrations.java ~line 605). The two writers are inconsistent, and the Claude one has no test."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/project/PluginEnablements.java reconcile step 1: `d.pruneStale(plugin, identity);` inside the try, result discarded",
+      "finding": "HarnessPluginCli.Result from pruneStale is discarded. A non-zero exit from `codex plugin remove` or `claude plugin uninstall` produces no note. The enablement is removed regardless, so the harness install record and cache can survive while the code reports the plugin as pruned. The javadoc says a failure there is 'not a failed prune', but the operator gets no evidence that the harness copy is still there."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "No unit case covers the prune when a plugin unit is present but fails to parse, or when the home has zero installed plugins. Both reach reconcile with a `listed` set that omits real plugins, and the tests would not catch the data loss described above.",
+    "No unit case covers an operator-authored `false` entry in a checkout that this home later stops enabling. The release-after-record path is only tested with a `false` the test itself did not pre-set.",
+    "The sync path in LiveInterpreter.refreshHarnessPlugins (LiveInterpreter.java:1223) calls reconcile directly. The only tests exercise HomeCommand.RefreshPluginsCmd with an empty driver list, so the sync-side prune and release are not observed by any unit test.",
+    "Pruning and writing through a symlinked settings file, and the Codex pruneStale argv (`codex plugin remove <plugin>@<marketplace>`), are not tested. The RecordingDriver in PluginEnablementsTest stubs both out.",
+    "The claim that `home refresh-plugins --report` 'changes nothing' is not tested in code. The only evidence is a manual checksum comparison recorded in results/ (unit-suite.txt, readings.md), which is evidence, not a test.",
+    "session-hooks (test_graph/build.gradle.kts, sources/session-hooks/*) is EXCLUDED from every CI set and from every PR, so no automatic run observes it. Its pluginSource() reads `<repo>/.skill-manager/plugins/tla-spec-dev` from the checkout's project home, not from the head commit, so it cannot observe this diff's hooks at all. It is red by design, so a red result here says nothing about the Java change.",
+    "The post-change readings in results/epic-monorepo-cache/tickets/MRC-4 were produced by a hand-run script on a fixture left by the baseline run, not by a graph run on this tree. They describe a plugin branch (mrc-4-one-hook-per-session, PR 305) whose hook fixes are not in this diff; four of its nine plugin tests fail on the unmodified hooks. Nothing in this head makes the owning-home skt selection or the second-load silence true, so the claimed post-change metrics are not evidence for this head.",
+    "The Claude subdirectory case (project scope not inherited below the checkout root) is explicitly deferred (MRC-4-DF-01). The Codex hook-trust entries written by a non-root home into the operator's user config are also deferred (MRC-4-DF-02). Neither is reviewed as a finding here.",
+    "Whether Claude Code or Codex de-duplicates hooks of two enabled copies at runtime is not measured (MRC-4-DF-03), so the metric (a) target of 1 is a fixture-level proxy, not an observed count of hook firings."
+  ],
+  "base": "e138484183340ee75f75bc5e1dc111e9bc3026fc",
+  "head": "69a6e5fc7a2414d7eb6f460615f32f74a85a0e03",
+  "attempt": "attempt-5z8xtir7",
+  "executionId": "01a261f3-5f1d-7902-8740-d52164837134",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261f3-5f1d-7902-8740-d52164837134",
+    "outcome": "succeeded",
+    "durationMillis": 133553,
+    "tokens": 1156866,
+    "cost_usd": 0.30890280000000003
+  },
+  "rows": [
+    {
+      "id": "REVIEW-5z8xtir7-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/PluginEnablements.java:127 (reconcile, step 1 prune), reached from src/main/java/dev/skillmanager/effects/LiveInterpreter.java:1223 and src/main/java/dev/skillmanager/commands/HomeCommand.java:2650; the input set comes from PluginMarketplace.regenerate() (PluginMarketplace.java:186-195) over SkillStore.listInstalledUnits() (SkillStore.java:421-437)",
+      "observed": "`listed` is the set of installed plugin names the marketplace regenerated. listInstalledUnits() drops any plugin whose plugin.json fails to parse (it goes to `problems`, not `out`), so an installed plugin with a broken or transiently unreadable plugin.json is absent from `listed`. reconcile then treats it as 'no longer listed': it removes that plugin's enablement from this home's Claude settings and Codex config (MarketplaceRegistrations.remove), and calls pruneStale on the harness (`claude plugin uninstall` / `codex plugin remove`), which deletes the agent's install record and cache. The plugin is still in the store and still listed by nothing that was checked. The same happens to every identity enablement when a home has no installed plugins at all. A single parse error during `home sync` or `home refresh-plugins` therefore deletes the operator's enablements and harness installs for healthy plugins. Nothing checks `regenerated.problems()` before pruning, and the unit tests only cover plugins that are cleanly listed or cleanly absent."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/PluginEnablements.java:~165-229 (reconcile: claudeWanted/codexWanted, the setClaudeEnabled/setCodexEnabled loops, then `Overrides after = ...`); MarketplaceRegistrations.java:538-548 (setClaudeEnabled returns false when the value is already false) and setCodexEnabled",
+      "observed": "Ownership is recorded for entries this home did not write. If the operator already set `\"alpha@<root>\": false` (or `enabled = false`) in this checkout's config, setClaudeEnabled/setCodexEnabled return false (no change), but reconcile still adds the key to claudeWanted/codexWanted. The key is then written to .enablement-overrides.json as this home's disabling entry. When the plugin later leaves the home, the release loop calls removeClaudeDisabled/removeCodexDisabled, which deletes the operator's own false. The root's copy the operator turned off is then re-enabled in that checkout with no record that the operator asked for it."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/PluginEnablements.java reconcile, the `after.write(mp.root())` failure branch (~line 231-237); the entries were already written to the agent config before this point",
+      "observed": "Disabling entries are written to the agent config first and the record of them second. If the record write fails, the code only adds a note. The `false` entries then exist with no record, so no later reconcile releases them. When the plugin leaves the home, the checkout keeps `alpha@<root>: false` indefinitely, and it is listed as neither an override nor an enablement. The failure is silent apart from a note in the JSON or text output."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/MarketplaceRegistrations.java:902-911 (writeAtomically: Files.move(tmp, file, REPLACE_EXISTING, ATOMIC_MOVE)) as called by setClaudeEnabled (538-548) and writeJsonFile (804-810)",
+      "observed": "setClaudeEnabled and removeClaudeDisabled read the Claude settings file through a symlink (readJson follows links) and then replace it with a rename onto the path. The path is replaced; the link's target is not written. The sameFile(...) guard in reconcile only covers a link that resolves to the user-scope file. A project's `.claude/settings.json` that is a symlink to a shared file elsewhere (another home or the main checkout) is therefore silently turned into a regular file the first time reconcile runs, which breaks the shared link. setCodexEnabled, by contrast, refuses symlinks (NOFOLLOW_LINKS at MarketplaceRegistrations.java ~line 605). The two writers are inconsistent, and the Claude one has no test."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/PluginEnablements.java reconcile step 1: `d.pruneStale(plugin, identity);` inside the try, result discarded",
+      "observed": "HarnessPluginCli.Result from pruneStale is discarded. A non-zero exit from `codex plugin remove` or `claude plugin uninstall` produces no note. The enablement is removed regardless, so the harness install record and cache can survive while the code reports the plugin as pruned. The javadoc says a failure there is 'not a failed prune', but the operator gets no evidence that the harness copy is still there."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No unit case covers the prune when a plugin unit is present but fails to parse, or when the home has zero installed plugins. Both reach reconcile with a `listed` set that omits real plugins, and the tests would not catch the data loss described above.",
+      "observed": "No unit case covers the prune when a plugin unit is present but fails to parse, or when the home has zero installed plugins. Both reach reconcile with a `listed` set that omits real plugins, and the tests would not catch the data loss described above."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No unit case covers an operator-authored `false` entry in a checkout that this home later stops enabling. The release-after-record path is only tested with a `false` the test itself did not pre-set.",
+      "observed": "No unit case covers an operator-authored `false` entry in a checkout that this home later stops enabling. The release-after-record path is only tested with a `false` the test itself did not pre-set."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The sync path in LiveInterpreter.refreshHarnessPlugins (LiveInterpreter.java:1223) calls reconcile directly. The only tests exercise HomeCommand.RefreshPluginsCmd with an empty driver list, so the sync-side prune and release are not observed by any unit test.",
+      "observed": "The sync path in LiveInterpreter.refreshHarnessPlugins (LiveInterpreter.java:1223) calls reconcile directly. The only tests exercise HomeCommand.RefreshPluginsCmd with an empty driver list, so the sync-side prune and release are not observed by any unit test."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Pruning and writing through a symlinked settings file, and the Codex pruneStale argv (`codex plugin remove <plugin>@<marketplace>`), are not tested. The RecordingDriver in PluginEnablementsTest stubs both out.",
+      "observed": "Pruning and writing through a symlinked settings file, and the Codex pruneStale argv (`codex plugin remove <plugin>@<marketplace>`), are not tested. The RecordingDriver in PluginEnablementsTest stubs both out."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The claim that `home refresh-plugins --report` 'changes nothing' is not tested in code. The only evidence is a manual checksum comparison recorded in results/ (unit-suite.txt, readings.md), which is evidence, not a test.",
+      "observed": "The claim that `home refresh-plugins --report` 'changes nothing' is not tested in code. The only evidence is a manual checksum comparison recorded in results/ (unit-suite.txt, readings.md), which is evidence, not a test."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "session-hooks (test_graph/build.gradle.kts, sources/session-hooks/*) is EXCLUDED from every CI set and from every PR, so no automatic run observes it. Its pluginSource() reads `<repo>/.skill-manager/plugins/tla-spec-dev` from the checkout's project home, not from the head commit, so it cannot observe this diff's hooks at all. It is red by design, so a red result here says nothing about the Java change.",
+      "observed": "session-hooks (test_graph/build.gradle.kts, sources/session-hooks/*) is EXCLUDED from every CI set and from every PR, so no automatic run observes it. Its pluginSource() reads `<repo>/.skill-manager/plugins/tla-spec-dev` from the checkout's project home, not from the head commit, so it cannot observe this diff's hooks at all. It is red by design, so a red result here says nothing about the Java change."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The post-change readings in results/epic-monorepo-cache/tickets/MRC-4 were produced by a hand-run script on a fixture left by the baseline run, not by a graph run on this tree. They describe a plugin branch (mrc-4-one-hook-per-session, PR 305) whose hook fixes are not in this diff; four of its nine plugin tests fail on the unmodified hooks. Nothing in this head makes the owning-home skt selection or the second-load silence true, so the claimed post-change metrics are not evidence for this head.",
+      "observed": "The post-change readings in results/epic-monorepo-cache/tickets/MRC-4 were produced by a hand-run script on a fixture left by the baseline run, not by a graph run on this tree. They describe a plugin branch (mrc-4-one-hook-per-session, PR 305) whose hook fixes are not in this diff; four of its nine plugin tests fail on the unmodified hooks. Nothing in this head makes the owning-home skt selection or the second-load silence true, so the claimed post-change metrics are not evidence for this head."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The Claude subdirectory case (project scope not inherited below the checkout root) is explicitly deferred (MRC-4-DF-01). The Codex hook-trust entries written by a non-root home into the operator's user config are also deferred (MRC-4-DF-02). Neither is reviewed as a finding here.",
+      "observed": "The Claude subdirectory case (project scope not inherited below the checkout root) is explicitly deferred (MRC-4-DF-01). The Codex hook-trust entries written by a non-root home into the operator's user config are also deferred (MRC-4-DF-02). Neither is reviewed as a finding here."
+    },
+    {
+      "id": "REVIEW-5z8xtir7-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Whether Claude Code or Codex de-duplicates hooks of two enabled copies at runtime is not measured (MRC-4-DF-03), so the metric (a) target of 1 is a fixture-level proxy, not an observed count of hook firings.",
+      "observed": "Whether Claude Code or Codex de-duplicates hooks of two enabled copies at runtime is not measured (MRC-4-DF-03), so the metric (a) target of 1 is a fixture-level proxy, not an observed count of hook firings."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-5z8xtir7/.meta-harness/evidence/01a261f3-5f1d-7902-8740-d52164837134",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-5z8xtir7/review.json"
+}

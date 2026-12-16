@@ -48,6 +48,10 @@ model:
   decomposition: single_module_monolith
   module_files:
     - SkillManager.tla
+    # MRC-27 (#516) added WorktreeEngine.tla; retired by MRC-49 (#557) to
+    # specs/.history/worktree-engine/retired-by-MRC-49/ (its rows with it).
+    # Step 2e (#463): wta's announce-then-delete design (MRC-49, #557).
+    - AnnounceThenDelete.tla
 
 status:
   workflow: accepted
@@ -435,6 +439,66 @@ validation:
     - specs/.history/issue-91-force-scripts-cli-dep-cleanup/closed-snapshot/
     - specs/.history/gemini-target-parity/closed-snapshot/
     - specs/.history/project-and-child-home-workflow/closed-snapshot/
+
+# ---------------------------------------------------------------------------
+# Slice modules declared in this accepted directory, one row per .cfg, in the
+# vocabulary of ../desired_program_model/spec_manifest.yaml and
+# scripts/model_currency.py (pass | regression-fails:<Name> |
+# probe-N-violations). `bash run_tlc.sh <Module>` runs every row of a module
+# and judges it against its expectation.
+#
+# WorktreeEngine (MRC-27, #516) -- RETIRED by MRC-49 (#557): the engine it modelled
+# (custody, trash, journal, adopt) is deleted. Its module, configurations and
+# rows are in specs/.history/worktree-engine/retired-by-MRC-49/. History below:
+#
+# The worktree engine `wta`: one repo store, per-home ref namespaces,
+# worktrees (registered / moved / deleted / locked), reflogs, stashes,
+# install records and operator files; the operations add, remove, move,
+# prune, adopt, sync, publish, release, close-out. NoSilentLoss is the
+# property. Each _regression_<path> configuration flips one design switch
+# back to what shipped and reproduces one data-loss path (the six MAN3 paths,
+# results/epic-monorepo-cache/manual-acceptance-3/, then BranchScope and the
+# step-2 four below); _regression flips all eleven. Measurements:
+# results/epic-monorepo-cache/tickets/MRC-27/.
+# Model debt (step-1 review A2-A7; results/epic-monorepo-cache/review/step-1/
+# model-debt/) added: a branch outside the namespace and the seventh switch,
+# BranchScope (_regression_ownbranch, MRC-28's uninstall loss); no moved-vs-
+# gone oracle (WTA-WT-MISSING); a two-step release that can be interrupted
+# and is resumed (WTA-OP-INTERRUPTED, OperationsAreAtomic,
+# ResumeComesFirst); uncommitted edits (WTA-WORK-UNCOMMITTED); one
+# store-wide stash; _probe_twohome (remove and prune succeed); _budget4,
+# whose `slow:` key makes run_tlc.sh skip it unless RUN_TLC_SLOW=1.
+# Step-2 model debt (review E1-E4; results/epic-monorepo-cache/review/step-2/
+# model-debt/) added four switches, each with its _regression_<path>: LockScope
+# (release split into read and act, another run or a user step in between,
+# WTA-STORE-BUSY; _regression_lockafterread), PublishedBy (local refs/remotes
+# refs versus the remote; _regression_trackingref), CloseOutJudges (an
+# unregistered checkout in the home; _regression_unregistered), AdoptReplaces
+# (adopt of a clone over an existing registration; _regression_adoptreplace);
+# and _probe_debt, which reaches each new refusal.
+# ---------------------------------------------------------------------------
+slice_models:
+# AnnounceThenDelete (step 2e, #463; design results/epic-monorepo-cache/design/
+# announce-then-delete.md). wta judges no work: a destructive verb announces the
+# exact deletion set, the agent confirms with its digest, and wta deletes that
+# set or nothing. The invariants are the engine's mechanical guarantees G1-G4;
+# each _regression_<x> removes one mechanism and fails the guarantee it carries.
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete.cfg,                         expectation: pass}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_twostore.cfg,                expectation: "pass", slow: "two stores, 2 user steps; RUN_TLC_SLOW=1; NOT YET COMPLETED: no verdict after 25 min at 4 workers (2026-12-14), past 57M states at 3 user steps"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_baredyes.cfg,     expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_nocas.cfg,        expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_inuse.cfg,        expectation: "regression-fails:OtherHomesUntouched"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_addnolock.cfg,    expectation: "regression-fails:StoreDeletedOnlyEmpty"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_storeskipscas.cfg, expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_nestedsilent.cfg, expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_norewalk.cfg,     expectation: "regression-fails:DeletedWasAnnounced"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_regression_pathreuse.cfg,    expectation: "regression-fails:OtherHomesUntouched"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_keptforeign.cfg,       expectation: "probe-1-violations:ProbeNeverKeptForeign"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_storegone.cfg,         expectation: "probe-1-violations:ProbeNeverStoreGone"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_deletesnested.cfg,     expectation: "probe-1-violations:ProbeNeverDeletesNested"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_rewalkstops.cfg,       expectation: "probe-1-violations:ProbeNeverRewalkStops"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_keepstore.cfg,         expectation: "probe-1-violations:ProbeNeverKeepsStore"}
+  - {module: AnnounceThenDelete, cfg: AnnounceThenDelete_probe_reach.cfg,             expectation: "probe-5-violations:ProbeNeverPlanChanged"}
 
 notes:
   direction: >-

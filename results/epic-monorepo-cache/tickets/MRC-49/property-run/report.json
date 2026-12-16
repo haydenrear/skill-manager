@@ -1,0 +1,70 @@
+{
+  "examples": 800,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "examples_per_seed": 40,
+  "steps_per_example": 12,
+  "seconds": 411.7,
+  "violations": [],
+  "coverage": {
+    "G1": {
+      "G1.acts-ok": 743,
+      "G1.items-deleted-checked": 1931,
+      "G1.mechanism.branch-kept": 30,
+      "G1.mechanism.kept-moved": 24,
+      "G1.mechanism.plan-changed": 412,
+      "G1.mechanism.plan-required": 173,
+      "G1.threat.agent-between-announce-and-act": 268
+    },
+    "G2": {
+      "G2.mechanism.announced-kept-in-use": 6,
+      "G2.mechanism.kept-in-use-mid-act": 6,
+      "G2.threat.switch-onto-another-homes-branch": 151
+    },
+    "G3": {
+      "G3.mechanism.add-refused-store-busy": 10,
+      "G3.mechanism.store-deleted": 99,
+      "G3.mechanism.store-planned": 246,
+      "G3.threat.add-during-act": 38
+    },
+    "G4": {
+      "G4.mechanism.second-run-refused-store-busy": 175,
+      "G4.threat.second-run": 246
+    },
+    "G5": {
+      "G5.mechanism.finished-after-kill": 82,
+      "G5.threat.kill": 82
+    },
+    "G6": {
+      "G6.adds-ok": 154,
+      "G6.threat.create-race": 154
+    }
+  },
+  "other": {
+    "act-refused": 42,
+    "announced": 1351,
+    "threat.agent-between-act-steps": 581,
+    "threat.moved-worktree": 215
+  },
+  "shards": 4
+}

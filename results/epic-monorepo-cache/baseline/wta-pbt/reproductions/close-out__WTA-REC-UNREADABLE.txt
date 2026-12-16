@@ -1,0 +1,12 @@
+# close-out loses work as WTA-REC-UNREADABLE (MAN3-3)
+# seed 20; shrunk; topology private
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology private: homes root (root), p1 (private); focus p1
+truncate installed/hello-mono-repo.json to 40 bytes in home p1
+truncate installed/pbt-skill.json to 40 bytes in home p1
+truncate installed/pbt-skill.json to 40 bytes in home p1
+truncate installed/hello-mono-repo.json to 40 bytes in home p1
+truncate installed/hello-mono-repo.json to 40 bytes in home p1
+detach HEAD and commit detached-1 in homes/p1/.skill-manager/repos/hello-mono-repo [exit 0]
+PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST commit a691e791619f (gone) as WTA-REC-UNREADABLE = MAN3-3

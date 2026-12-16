@@ -1,0 +1,13 @@
+# The built CLI. `skt moon run cli:build` builds it; a second worktree of this
+# repository restores build/ from the runner's store instead.
+language: 'bash'
+
+tasks:
+  build:
+    command: 'sh build.sh'
+    inputs:
+      - 'hello_mono/**/*.py'
+      - 'pyproject.toml'
+      - 'build.sh'
+    outputs:
+      - 'build'

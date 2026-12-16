@@ -1,0 +1,71 @@
+# Deferred findings of MRC-16 (#493). Inline mode.
+version: 1
+epic: monorepo-cache
+ticket: MRC-16
+findings:
+  - id: DEF-MRC16-001
+    severity: medium
+    kind: environment
+    owner: epic agent
+    disposition: recorded
+    summary: The `onboard` graph is red on an upstream dependency release, not on anything in this repository.
+    detail: >
+      `onboard.completed` runs `skill-manager onboard`, which installs the real deploy-helm and tracing-observability
+      skills from their own repositories. deploy-helm's `computeq` install script builds a virtual environment and
+      then imports `tracing_skill_observability`, which does `from opentelemetry.sdk._logs import LoggerProvider,
+      LoggingHandler`. The environment resolved opentelemetry-sdk 1.46.1, which no longer exports `LoggingHandler`
+      there, so the script exits 1, `onboard` reports "cli: 16 installed, 1 failed" and exits 1. The same import
+      succeeds against opentelemetry-sdk 1.45.2. No file of this epic is on that path, and the graph is not one this
+      epic wrote or touched.
+    reproduction: >
+      `python3 test_graph/run-graphs.py --only onboard`; node log `onboard.completed.onboard.log` ends with the
+      ImportError. Final sweep 20261207-222123, run 20261207-222525.
+    action: >
+      In the tracing-observability skill's own repository, pin opentelemetry-sdk below 1.46 or move to the handler's
+      new location. Until then `onboard` stays red on every tree.
+  - id: DEF-MRC16-002
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: The mono-repo layer of the cache description is still not exercised by `agentic.cache.description.layers`.
+    detail: >
+      The node records `monorepo: exercised=false` with the reason "no command reads a mono-repo manifest until
+      MRC-10". MRC-10 is merged, and the node was not extended: its reading is "layers exercised 5, deciding 5", the
+      five being creation, home, project, unit and default, for the probe class skill-script. The mono-repo layer
+      deciding is observed elsewhere, for the runner store: `agentic.cache.mono.repo.build` and the mono-repo graph's
+      build nodes read `cache_decided_by=monorepo` from `repo show --json`. Exercising it in the layers node means
+      choosing how a mono-repo manifest's [cache] reaches a class of a probe home that holds no mono-repo, which is a
+      fixture design choice and not a first-run defect.
+    reproduction: results/epic-monorepo-cache/tickets/MRC-16/agentic-cache-reading.md, section "Cache description".
+    action: Decide whether clause (b) of GOAL-worktree-home-costs-less needs the sixth layer in that node, or whether the build nodes' reading is the evidence for it.
+  - id: DEF-MRC16-003
+    severity: low
+    kind: defect
+    owner: epic agent
+    disposition: recorded
+    summary: "`home repair` does not examine a mono-repo member's projection ledger for the orphaned-record finding."
+    detail: >
+      HomeRepair.orphanedProjectionRecords lists `installed/*.projections.json` only. A member's ledger is
+      `installed/<repo>/<unit>.projections.json`, so one that outlived its member is never reported as
+      ORPHANED_PROJECTION_RECORD. Found while fixing the same one-level assumption in `home clone`, `bindings list`
+      and the find-by-id of unbind, rebind and project remove (fixed here, through BindingStore.ledgerFiles). Not changed here: the finding's subject,
+      its unit lookup (`installed/<unit>.json`, the four unit directories) and its repair all assume an unqualified
+      name, and no graph or unit case was red on it.
+    reproduction: Read from the code (store/HomeRepair.java, orphanedProjectionRecords and unitStillHere).
+    action: Extend the orphan check to member ledgers with a unit case, resolving the member through MonoRepos.
+  - id: DEF-MRC16-004
+    severity: low
+    kind: environment
+    owner: epic agent
+    disposition: recorded
+    summary: Several graph nodes are sensitive to host load; this ticket's runs saw a one-minute load average of 10 to 43.
+    detail: >
+      Other sessions were working on the same host throughout. `onboarding.wt.contract.lines` went red in the final
+      sweep because `wt new` took more than 25 s and printed its documented slow-run notice on stderr; the node now
+      sets that one line aside (fixed here). Wall times in the agentic-cache reading move with the same load: the
+      first complete run (20261207-213909, load 36 to 43, the unit suite running beside it) created a full worktree
+      home in 39.1 s and 24.2 s; the recorded run (20261207-232700, load 11 to 13) in 18.3 s and 17.7 s. The
+      free-space deltas, read on a dedicated volume, agree between the two runs to within 100 KiB.
+    reproduction: Final sweep 20261207-222123, run 20261207-225906.
+    action: None for the graphs. Read wall times in the reading against `load_average_1m`.

@@ -88,10 +88,27 @@ public final class HomeCommand {
         boolean ownGateway;
 
         @Option(names = "--lazy-artifacts", arity = "1", paramLabel = "true|false",
-                description = "Whether the copy declares its artifacts and builds them on "
-                        + "demand. Default: true unless the destination IS the operator root "
-                        + "home. The decision is written into the copy's home.policy.toml.")
+                description = "Whether the copy declares its artifacts and defers building them "
+                        + "until `skill-manager build` is run (nothing builds when a tool is run). Default: true unless the destination IS the operator root "
+                        + "home. Written into the copy's home.policy.toml only when given: "
+                        + "there it is a statement in the home's own layer of the cache "
+                        + "description, and a default is not a statement.")
         Boolean lazyArtifacts;
+
+        @Option(names = "--cache-profile", paramLabel = "<name>",
+                description = "Cache profile for the new home: full (every class this home's "
+                        + "own; the default), cheap (every class that can be is a link to the "
+                        + "source home), or one a manifest defines. Recorded as the copy's "
+                        + "[cache.creation] layer, which outranks every other layer.")
+        String cacheProfile;
+
+        @Option(names = "--cache", paramLabel = "<class>=<mode>",
+                description = "One class's mode for the new home, over the profile. Repeatable. "
+                        + "Classes: skill-script, uv-tools, npm, tools, pm, units, repos. Modes: "
+                        + "private, shared, link (a symbolic link to the source home's tree, "
+                        + "never written through), lazy (left out until first use), none (left "
+                        + "out).")
+        List<String> cacheModes;
 
         @Option(names = "--portable",
                 description = "Leave behind the directories whose bytes belong to THIS "
@@ -103,10 +120,16 @@ public final class HomeCommand {
         @Override
         public Integer call() throws Exception {
             Path source = from != null ? from : SkillStore.defaultStore().root();
-            HomeCloner.Report report = HomeCloner.cloneHome(source, to, strict,
-                    lazyArtifacts != null ? lazyArtifacts
-                            : HomePolicy.lazyArtifactsDefault(new SkillStore(to)),
-                    portable);
+            dev.skillmanager.policy.CacheDescription creation;
+            try {
+                creation = creationChoice(new SkillStore(source), to, cacheProfile, cacheModes);
+            } catch (CacheChoiceRefused refused) {
+                Log.error("%s", refused.getMessage());
+                return refused.exitCode;
+            }
+            HomeCloner.Report report = HomeCloner.cloneHome(source, to,
+                    HomeCloner.Options.defaults().strict(strict).lazyArtifacts(lazyArtifacts)
+                            .portable(portable).creation(creation));
             // DEF-096. A clone copies what the source HOLDS; it cannot copy what
             // the source's manifest merely DECLARES. Measured on this
             // repository's own project home: skill-project.toml declares
@@ -171,6 +194,123 @@ public final class HomeCommand {
             if (!json) Log.detail("  descriptor:  %s", HomeDescriptor.file(cloned.root()));
             return 0;
         }
+    }
+
+    /** A {@code --cache-profile} / {@code --cache} value the clone will not record. */
+    static final class CacheChoiceRefused extends Exception {
+        final int exitCode;
+
+        CacheChoiceRefused(int exitCode, String message) {
+            super(message);
+            this.exitCode = exitCode;
+        }
+    }
+
+    /**
+     * The creation-time choice {@code home clone} records for a copy of
+     * {@code source} at {@code dest} (MRC-8, #471).
+     *
+     * <p>A built-in profile is recorded by name ({@code use = "cheap"}). A
+     * profile some layer defines is recorded as the class entries it holds,
+     * because {@code [cache.creation]} carries class = mode and {@code use}
+     * only and could not resolve the name later. {@code --cache} entries are
+     * recorded over either.
+     *
+     * <p>Refused where it is written, as {@code cache set} refuses: a name
+     * that is no class, mode or profile (exit 2); a mode the class cannot
+     * honour, or {@code link} for a copy made at the operator root, which has
+     * no parent (exit 1).
+     */
+    static dev.skillmanager.policy.CacheDescription creationChoice(
+            SkillStore source, Path dest, String profile, List<String> entries)
+            throws CacheChoiceRefused, java.io.IOException {
+        var CD = dev.skillmanager.policy.CacheDescription.EMPTY;
+        if ((profile == null || profile.isBlank()) && (entries == null || entries.isEmpty())) return CD;
+        boolean hasParent = !HomePolicy.isRootHome(new SkillStore(dest));
+        String use = null;
+        Map<dev.skillmanager.policy.CacheDescription.CacheClass,
+                dev.skillmanager.policy.CacheDescription.Mode> classes =
+                new java.util.EnumMap<>(dev.skillmanager.policy.CacheDescription.CacheClass.class);
+        if (profile != null && !profile.isBlank()) {
+            String name = profile.trim();
+            var builtin = dev.skillmanager.policy.CacheDescription.builtinProfile(name);
+            if (builtin != null) {
+                requireParentForLinks(name, builtin, hasParent, dest);
+                use = name;
+            } else {
+                var parentFile = dev.skillmanager.policy.CacheDescription.HomeFile.read(source);
+                var resolver = dev.skillmanager.policy.CacheResolver.forNewHome(source, dest, null,
+                        dev.skillmanager.policy.CacheDescription.inherited(
+                                parentFile.own(), parentFile.creation()));
+                var defined = resolver.profile(name);
+                if (defined == null) {
+                    throw new CacheChoiceRefused(2, "home clone: --cache-profile " + name
+                            + " names no profile; known: " + String.join(", ", resolver.profileNames()));
+                }
+                requireParentForLinks(name, defined, hasParent, dest);
+                classes.putAll(defined);
+            }
+        }
+        for (String entry : entries == null ? List.<String>of() : entries) {
+            int eq = entry.indexOf('=');
+            if (eq <= 0 || eq == entry.length() - 1) {
+                throw new CacheChoiceRefused(2, "home clone: --cache " + entry
+                        + " is not <class>=<mode>");
+            }
+            var cls = dev.skillmanager.policy.CacheDescription.CacheClass.parse(entry.substring(0, eq).trim());
+            var mode = dev.skillmanager.policy.CacheDescription.Mode.parse(entry.substring(eq + 1).trim());
+            if (cls == null) {
+                throw new CacheChoiceRefused(2, "home clone: --cache " + entry + " names no cache "
+                        + "class; expected one of "
+                        + dev.skillmanager.policy.CacheDescription.CacheClass.wireNames());
+            }
+            if (mode == null) {
+                throw new CacheChoiceRefused(2, "home clone: --cache " + entry + " names no cache "
+                        + "mode; expected one of "
+                        + dev.skillmanager.policy.CacheDescription.Mode.wireNames());
+            }
+            String whyNot = cls.whyNot(mode);
+            if (whyNot != null) {
+                throw new CacheChoiceRefused(1, "home clone: --cache " + entry + " is refused: " + whyNot);
+            }
+            if (mode == dev.skillmanager.policy.CacheDescription.Mode.LINK && !hasParent) {
+                throw new CacheChoiceRefused(1, "home clone: --cache " + entry + " is refused: "
+                        + dest + " is the operator root home, which has no parent home to link to");
+            }
+            classes.put(cls, mode);
+        }
+        return new dev.skillmanager.policy.CacheDescription(use, classes, Map.of(), List.of(),
+                "home clone");
+    }
+
+    /**
+     * Refuse a profile that makes a class a link when the copy has no parent
+     * home to link to.
+     *
+     * <p>MRC-17 (#496): {@code --cache-profile cheap} for a copy made at the
+     * operator root used to be recorded as {@code [cache.creation] use =
+     * "cheap"} although no link could be placed there, while {@code --cache
+     * <class>=link} and {@code cache profile cheap} refused the same thing.
+     * The profile is now refused too, once, naming the classes, before
+     * anything is copied.
+     */
+    private static void requireParentForLinks(
+            String profile,
+            Map<dev.skillmanager.policy.CacheDescription.CacheClass,
+                    dev.skillmanager.policy.CacheDescription.Mode> modes,
+            boolean hasParent, Path dest) throws CacheChoiceRefused {
+        if (hasParent) return;
+        List<String> links = new java.util.ArrayList<>();
+        for (var entry : modes.entrySet()) {
+            if (entry.getValue() == dev.skillmanager.policy.CacheDescription.Mode.LINK) {
+                links.add(entry.getKey().wire() + " = link");
+            }
+        }
+        if (links.isEmpty()) return;
+        throw new CacheChoiceRefused(1, "home clone: --cache-profile " + profile + " is refused: "
+                + String.join(", ", links) + ", and " + dest + " is the operator root home, "
+                + "which has no parent home to link to. Nothing was copied. Run the clone "
+                + "again with --cache-profile full, or without --cache-profile.");
     }
 
     /**
@@ -330,6 +470,17 @@ public final class HomeCommand {
                                 + "this home",
                         parentShims.size(), home);
                 sample(parentShims);
+            }
+            // MRC-8 (#471). Declared links, said with the verdict: the one case
+            // in which a path of this home names another, and why it is allowed.
+            List<String> declaredLinks = result.declaredLinks();
+            if (!declaredLinks.isEmpty()) {
+                Log.info("%d cache class tree(s) in %s are links to its parent home that its "
+                                + "cache description DECLARES — read through, never written "
+                                + "through (`skill-manager cache describe --home %s`); the parent "
+                                + "must outlive this home",
+                        declaredLinks.size(), home, home);
+                sample(declaredLinks);
             }
             // HIS-10. WHY those shims were sanctioned, printed with the verdict.
             //
@@ -551,6 +702,10 @@ public final class HomeCommand {
             // it that a reader who stops at the ✓ never sees.
             String except = parentShims.isEmpty() ? ""
                     : " except the " + parentShims.size() + " sanctioned parent-store shim(s) above";
+            if (!declaredLinks.isEmpty()) {
+                except += (except.isEmpty() ? " except" : " and") + " the " + declaredLinks.size()
+                        + " declared cache-class link(s) to its parent home above";
+            }
             if (against == null) {
                 // The verdict states its own scope. Without --against this run
                 // cannot say "no reference to the source survives", and saying
@@ -884,8 +1039,8 @@ public final class HomeCommand {
      */
     @Command(name = "describe",
             description = "Print the home.runtime.json interop descriptor for a home: the env to "
-                    + "export, the resolved CLI, the gateway, the installed-unit snapshot, and "
-                    + "the home policy.")
+                    + "export, the resolved CLI, the gateway, the installed-unit snapshot, the "
+                    + "home policy and the effective cache mode of each class.")
     public static final class DescribeCmd implements Callable<Integer> {
 
         @Option(names = "--home",
@@ -992,7 +1147,9 @@ public final class HomeCommand {
          * {@code home policy live} silently declare eagerness.
          */
         @Option(names = "--lazy-artifacts", arity = "1", paramLabel = "true|false",
-                description = "Declare whether this home builds its artifacts on demand. "
+                description = "Declare whether this home defers building its artifacts: a deferred "
+                        + "artifact stays unbuilt (its entry point names the command) until "
+                        + "`skill-manager build` is run for it. "
                         + "Default: true for a project or worktree home, false for the operator "
                         + "root. May be given with or without a policy word.")
         Boolean lazyArtifacts;
@@ -1445,10 +1602,33 @@ public final class HomeCommand {
                 Log.error("%s", frozen.getMessage());
                 return FrozenHomeException.EXIT_CODE;
             }
+            // MRC-12 (#475): a mono-repo is not reconciled by copy. Between
+            // homes its work is commits on the child's branch of one object
+            // store, so syncing a child home to its parent is a git merge of
+            // that branch into the nearest ancestor that holds a checkout.
+            // --unit names one unit and leaves every repository alone.
+            List<dev.skillmanager.store.MonoRepoCustody.RepoSync> repos =
+                    unit != null || report.destinationFrozen() ? List.of()
+                            : dev.skillmanager.store.MonoRepoCustody.syncToParent(source, dest, dryRun);
             if (json) {
-                System.out.println(syncJson(report));
+                String doc = syncJson(report);
+                System.out.println(doc.substring(0, doc.length() - 1) + ",\"repos\":"
+                        + reposJson(repos) + "}");
             } else {
                 renderSync(report);
+                for (dev.skillmanager.store.MonoRepoCustody.RepoSync repo : repos) {
+                    String status = repo.status().name().toLowerCase().replace('_', ' ');
+                    if (repo.unresolved()) {
+                        Log.warn("  %-18s %s — %s", status, repo.label(), repo.detail());
+                    } else {
+                        Log.info("  %-18s %s — %s", status, repo.label(), repo.detail());
+                    }
+                }
+            }
+            if (repos.stream().anyMatch(dev.skillmanager.store.MonoRepoCustody.RepoSync::unresolved)
+                    && !report.destinationFrozen() && report.recordFailures().isEmpty()
+                    && report.conflicted().isEmpty()) {
+                return 1;
             }
             // A dry run against a frozen destination is a report AND a refusal:
             // the whole plan is printed above, and the exit code is the one a
@@ -1548,8 +1728,11 @@ public final class HomeCommand {
             // it, which is exactly "what the caller must act on" — so it stays,
             // bounded rather than unbounded.
             Log.errorList("", lines);
-            Log.error("%d unit(s) in %s would be lost if it were removed now",
-                    verdict.blockers().size(), verdict.home());
+            // MRC-23 (#508): a cache tree is not a unit; the count says which is which.
+            int trees = verdict.trees().size();
+            Log.error("%d unit(s)%s in %s would be lost if it were removed now",
+                    verdict.blockerCount() - trees,
+                    trees == 0 ? "" : " and " + trees + " edited cache tree(s)", verdict.home());
             return verdict.exitCode();
         }
     }
@@ -1682,7 +1865,51 @@ public final class HomeCommand {
                 + ",\"exitCode\":" + verdict.exitCode()
                 + ",\"blockers\":" + blockers
                 + ",\"selfObtainable\":" + obtainable
+                + ",\"repos\":" + custodyJson(verdict.repos())
+                + ",\"trees\":" + verdict.trees().stream()
+                        .map(t -> "{\"class\":\"" + t.cls().wire()
+                                + "\",\"path\":\"" + esc(t.path())
+                                + "\",\"reason\":\"" + esc(t.reason())
+                                + "\",\"remedy\":\"" + esc(HomeCloseOut.treeRemedy(verdict.home(), t)) + "\"}")
+                        .collect(java.util.stream.Collectors.joining(",", "[", "]"))
                 + ",\"units\":" + unitsJson(verdict.units()) + "}";
+    }
+
+    /** MRC-12: each mono-repo checkout as one unit of custody. Additive to the verdict. */
+    private static String custodyJson(List<dev.skillmanager.store.MonoRepoCustody.Custody> repos) {
+        return repos.stream()
+                .map(r -> "{\"repo\":\"" + esc(r.repo())
+                        + "\",\"holding\":\"" + r.holding().wire()
+                        + "\",\"checkout\":" + quoted(r.checkout())
+                        + ",\"target\":" + quoted(r.target())
+                        + ",\"branch\":" + (r.branch() == null ? "null" : "\"" + esc(r.branch()) + "\"")
+                        + ",\"blocked\":" + r.blocked()
+                        + ",\"dirty\":" + strings(r.dirty())
+                        + ",\"ahead\":" + strings(r.ahead())
+                        + ",\"ignored\":" + strings(r.ignored())
+                        + ",\"stranded\":" + strings(r.stranded())
+                        + ",\"unreadable\":" + (r.unreadable() == null ? "null"
+                                : "\"" + esc(r.unreadable()) + "\"")
+                        + ",\"detail\":\"" + esc(r.detail())
+                        + "\",\"remedy\":" + (r.remedy() == null ? "null" : "\"" + esc(r.remedy()) + "\"")
+                        + "}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    private static String reposJson(List<dev.skillmanager.store.MonoRepoCustody.RepoSync> repos) {
+        return repos.stream()
+                .map(r -> "{\"repo\":\"" + esc(r.repo())
+                        + "\",\"status\":\"" + r.status().name().toLowerCase().replace('_', '-')
+                        + "\",\"from\":" + quoted(r.from())
+                        + ",\"target\":" + quoted(r.target())
+                        + ",\"branch\":" + (r.branch() == null ? "null" : "\"" + esc(r.branch()) + "\"")
+                        + ",\"commits\":" + strings(r.commits())
+                        + ",\"detail\":\"" + esc(r.detail()) + "\"}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    private static String quoted(Path p) {
+        return p == null ? "null" : "\"" + esc(p.toString()) + "\"";
     }
 
     /**
@@ -1946,6 +2173,18 @@ public final class HomeCommand {
             d.envContributions().forEach((k, v) -> Log.info("    %-18s %s", k, v));
         }
         Log.info("  units:       %d", d.units().size());
+        // MRC-5 (#468): the effective cache mode of each class and the layer
+        // that decided it. Human surface only, for the reason the javadoc above
+        // gives for the JSON; `cache describe --json` is the machine form.
+        try {
+            dev.skillmanager.policy.CacheResolver cache =
+                    dev.skillmanager.policy.CacheResolver.forHome(store);
+            Log.info("  cache:       (effective mode per class; `skill-manager cache describe` "
+                    + "for what each occupies)");
+            for (String line : CacheCommand.summaryLines(cache)) Log.info("    %s", line);
+        } catch (IOException unreadable) {
+            Log.info("  cache:       (unreadable: %s)", unreadable.getMessage());
+        }
         if (wrote) Log.ok("wrote %s", HomeDescriptor.file(store.root()));
     }
 
@@ -1983,6 +2222,39 @@ public final class HomeCommand {
                 + ",\"missing\":" + missing + "}";
     }
 
+    /** The top-level directories this clone left behind, for the report line. */
+    private static List<String> skippedBy(HomeCloner.Report report) {
+        java.util.TreeSet<String> skipped = new java.util.TreeSet<>(HomeCloner.TRANSIENT_DIRS);
+        if (report.classShapes().isEmpty()) skipped.addAll(HomeCloner.SKIPPED_DIRS);
+        for (HomeCloner.ClassShape shape : report.classShapes()) {
+            if (shape.shape() != dev.skillmanager.policy.CacheShape.CloneShape.LEFT_OUT) continue;
+            for (String path : shape.cls().paths()) {
+                int slash = path.indexOf('/');
+                skipped.add(slash < 0 ? path : path.substring(0, slash));
+            }
+        }
+        return List.copyOf(skipped);
+    }
+
+    /** {@code {"<class>":{"mode":…,"layer":…,"shape":…,"links":[…]}}} for {@code home clone --json}. */
+    private static String cacheShapeJson(HomeCloner.Report report) {
+        StringBuilder sb = new StringBuilder("{");
+        for (HomeCloner.ClassShape shape : report.classShapes()) {
+            if (sb.length() > 1) sb.append(',');
+            sb.append('"').append(shape.cls().wire()).append("\":{\"mode\":\"")
+                    .append(shape.mode().wire()).append("\",\"layer\":\"")
+                    .append(shape.layer().wire()).append("\",\"shape\":\"")
+                    .append(shape.shape().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'))
+                    .append("\",\"links\":[");
+            for (int i = 0; i < shape.links().size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append('"').append(esc(shape.links().get(i))).append('"');
+            }
+            sb.append("]}");
+        }
+        return sb.append('}').toString();
+    }
+
     private static void print(HomeCloner.Report report, boolean json,
                              dev.skillmanager.project.ProjectManifestRealization.Shortfall shortfall) {
         if (json) {
@@ -1992,7 +2264,7 @@ public final class HomeCommand {
                     "provisionedRewritten":%d,"leaks":%d,"contentReferences":%d,\
                     "danglingLinks":%d,"danglingReferences":%d,"droppedRegistrations":%d,\
                     "droppedBindings":%d,"droppedChildHomes":%d,"clean":%b,\
-                    "manifestShortfall":%s}"""
+                    "manifestShortfall":%s,"cache":%s}"""
                     .formatted(esc(report.source().toString()), esc(report.dest().toString()),
                             report.directories(), report.files(), report.symlinks(),
                             report.bytes(), report.linksRelativized(), report.stateReanchored(),
@@ -2002,7 +2274,7 @@ public final class HomeCommand {
                             report.droppedRegistrations().size(),
                             report.droppedBindings().size(),
                             report.droppedChildHomes().size(), report.clean(),
-                            manifestShortfallJson(shortfall)));
+                            manifestShortfallJson(shortfall), cacheShapeJson(report)));
             return;
         }
         // Both restated verbatim by the verdict line at the bottom of this
@@ -2020,7 +2292,30 @@ public final class HomeCommand {
         Log.detail("  destination: %s", report.dest());
         Log.info("  copied:      %d dirs, %d files, %d links (%d bytes; %s skipped)",
                 report.directories(), report.files(), report.symlinks(), report.bytes(),
-                String.join(", ", HomeCloner.SKIPPED_DIRS.stream().sorted().toList()));
+                String.join(", ", skippedBy(report)));
+        // MRC-8 (#471). Only when a class is something other than what a clone
+        // has always made of it; under profile full this prints nothing.
+        for (HomeCloner.ClassShape shape : report.classShapes()) {
+            boolean asAlways = shape.mode() == dev.skillmanager.policy.CacheDescription.Mode.PRIVATE
+                    && shape.note() == null;
+            if (asAlways) continue;
+            String did = switch (shape.shape()) {
+                // MAN-9: repos is never a symbolic link; a linked repository is a
+                // record that reads the source home's checkout, named in the note.
+                case LINKED -> shape.cls() == dev.skillmanager.policy.CacheDescription.CacheClass.REPOS
+                        ? "each mono-repo read from the source home's checkout; this home does "
+                                + "not write through it"
+                        : shape.links().isEmpty() ? "nothing to link"
+                        : "linked to the source home (" + String.join(", ", shape.links())
+                                + "); this home does not write through it";
+                case LEFT_OUT -> "left out";
+                case CARRIED -> "carried";
+                case PROVISIONED -> "one checkout per mono-repo";
+            };
+            Log.info("  cache:       %-12s %-7s (%s) — %s%s", shape.cls().wire(),
+                    shape.mode().wire(), shape.layer().wire(), did,
+                    shape.note() == null ? "" : "; " + shape.note());
+        }
         Log.info("  re-anchored: %d links relativized, %d records, %d provisioned files",
                 report.linksRelativized(), report.stateReanchored(), report.provisionedRewritten());
         // NAMED, not merely omitted. A transient file that silently fails to
@@ -2173,7 +2468,33 @@ public final class HomeCommand {
             // so the clause narrows to what it still covers: file CONTENT,
             // which is not rewritten, and links that resolve nowhere in
             // particular.
-            Log.ok("cloned home to %s — checked: nothing in it resolves back to %s; no LINK in "
+            // MRC-8 (#471): the same rule applied to declared links. A copy
+            // that links cache classes to its parent DOES resolve back to it,
+            // on purpose, and the sentence says how many and which.
+            List<String> linked = new java.util.ArrayList<>();
+            for (HomeCloner.ClassShape shape : report.classShapes()) linked.addAll(shape.links());
+            String linkClause = linked.isEmpty() ? ""
+                    : " EXCEPT the " + linked.size() + " cache class tree(s) its cache description "
+                            + "declares as links to that home (" + String.join(", ", linked)
+                            + "), which it reads through and never writes through";
+            // MRC-10 (#473): and to mono-repo checkouts. A git worktree and a
+            // linked checkout both reach the source home's clone, on purpose.
+            List<String> reaching = new java.util.ArrayList<>();
+            SkillStore made = new SkillStore(report.dest());
+            for (String repo : dev.skillmanager.store.MonoRepos.names(made)) {
+                var holds = dev.skillmanager.store.MonoRepos.holding(made, repo);
+                if (holds == dev.skillmanager.store.MonoRepos.Holding.WORKTREE
+                        || holds == dev.skillmanager.store.MonoRepos.Holding.LINK) {
+                    reaching.add(repo.replace("%", "%%") + " (" + holds.wire() + ")");
+                }
+            }
+            if (!reaching.isEmpty()) {
+                linkClause += (linkClause.isEmpty() ? " EXCEPT " : ", and EXCEPT ")
+                        + "the " + reaching.size() + " mono-repo checkout(s) it holds as a git worktree of, "
+                        + "or a link to, that home's clone (" + String.join(", ", reaching) + ")";
+            }
+            Log.ok("cloned home to %s — checked: nothing in it resolves back to %s" + linkClause
+                    + "; no " + (linked.isEmpty() ? "" : "other ") + "LINK in "
                     + "it reaches another Skill Manager home and no script under "
                     + String.join(" or ", HomeCloner.SHIM_DIR_NAMES) + " NAMES one; no record "
                     + "or link in it names "
@@ -2490,7 +2811,11 @@ public final class HomeCommand {
      */
     @Command(name = "refresh-plugins",
             description = "Regenerate this home's plugin marketplace and re-register its "
-                    + "plugins with the harness CLIs. No unit content is synced.")
+                    + "plugins with the harness CLIs. No unit content is synced. In a home "
+                    + "that is not the root home, an agent whose config directory "
+                    + "($CLAUDE_CONFIG_DIR, $CODEX_HOME) is the user-scope one is not "
+                    + "registered, and the command exits 1 naming the directory that is "
+                    + "this home's own.")
     public static final class RefreshPluginsCmd implements Callable<Integer> {
 
         @Option(names = "--home",
@@ -2500,14 +2825,91 @@ public final class HomeCommand {
         @Option(names = "--json", description = "Emit machine-readable JSON.")
         boolean json;
 
+        @Option(names = "--report",
+                description = "Read-only: list every plugin copy and hook registration an agent "
+                        + "session started in --dir would load, and every enablement that names a "
+                        + "plugin its marketplace does not list. Changes nothing.")
+        boolean report;
+
+        @Option(names = "--dir",
+                description = "With --report: the directory the session starts in. Defaults to "
+                        + "the current directory.")
+        Path dir;
+
+        @Option(names = "--claude-config-dir",
+                description = "With --report: Claude's user-scope config directory. Defaults to "
+                        + "$CLAUDE_CONFIG_DIR, then ~/.claude.")
+        Path claudeConfigDir;
+
+        @Option(names = "--codex-home",
+                description = "With --report: Codex's user-scope directory. Defaults to "
+                        + "$CODEX_HOME, then ~/.codex.")
+        Path codexHome;
+
         private final SkillStore injectedStore;
 
         public RefreshPluginsCmd() { this(null); }
 
         public RefreshPluginsCmd(SkillStore injectedStore) { this.injectedStore = injectedStore; }
 
+        /**
+         * MRC-4 (#467): what a session started in {@code --dir} would load. It
+         * names no home and needs none: the question is about a directory, and
+         * the answer is read from the agents' own config files.
+         */
+        private int report() {
+            Path userHome = dev.skillmanager.agent.AgentHomes.userHome();
+            Path claude = claudeConfigDir != null ? claudeConfigDir
+                    : dev.skillmanager.agent.AgentHomes.resolveOrDefault(
+                            dev.skillmanager.agent.AgentHomes.CLAUDE_CONFIG_DIR,
+                            userHome.resolve(dev.skillmanager.agent.AgentHomes.CLAUDE_DIR_NAME));
+            Path codex = codexHome != null ? codexHome
+                    : dev.skillmanager.agent.AgentHomes.resolveOrDefault(
+                            dev.skillmanager.agent.AgentHomes.CODEX_HOME, userHome.resolve(".codex"));
+            Path start = dir != null ? dir : Path.of("").toAbsolutePath();
+            var session = dev.skillmanager.project.PluginEnablements.session(start, userHome, claude, codex);
+            if (json) {
+                System.out.println(session.toJson());
+                return 0;
+            }
+            System.out.printf("session in %s%n", session.dir());
+            System.out.printf("  owning home: %s (tier: %s)%n",
+                    session.owningHome() == null ? "none" : session.owningHome(), session.tier());
+            System.out.printf("  user scope:  claude %s, codex %s%n", claude, codex);
+            System.out.println("plugin copies");
+            for (var c : session.copies()) {
+                System.out.printf("  %-6s %-9s %s  [%s scope]%s%n", c.agent(),
+                        c.inForce() ? "LOADED" : c.enabled() ? "STALE" : "disabled", c.id(), c.scope(),
+                        c.pluginRoot() == null ? "" : "  " + c.pluginRoot());
+            }
+            if (session.copies().isEmpty()) System.out.println("  (none)");
+            System.out.println("hook registrations");
+            for (var h : session.hooks()) {
+                System.out.printf("  %-6s %-12s %s  %s%n", h.agent(), h.event(), h.source(), h.command());
+            }
+            if (session.hooks().isEmpty()) System.out.println("  (none)");
+            System.out.println("stale enablements");
+            for (var st : session.staleEnablements()) {
+                System.out.printf("  %-6s %s — %s (%s)%n", st.agent(), st.key(), st.reason(), st.file());
+            }
+            for (var st : session.staleHookStates()) {
+                System.out.printf("  %-6s %s — %s (%s)%n", st.agent(), st.key(), st.reason(), st.file());
+            }
+            if (session.staleEnablements().isEmpty() && session.staleHookStates().isEmpty()) {
+                System.out.println("  (none)");
+            }
+            for (String agent : List.of("claude", "codex")) {
+                System.out.printf("%s: %d SessionStart and %d PostToolUse skt hook registration(s)%n",
+                        agent, session.sktHooks(agent, "SessionStart"), session.sktHooks(agent, "PostToolUse"));
+            }
+            for (String note : session.notes()) System.out.println("note: " + note);
+            for (String several : session.severalAtUserScope()) System.out.println("STALE: " + several);
+            return 0;
+        }
+
         @Override
         public Integer call() throws Exception {
+            if (report) return report();
             SkillStore store;
             try {
                 store = requireHome(injectedStore, home, false,
@@ -2534,7 +2936,16 @@ public final class HomeCommand {
             int registered = 0;
             int attempted = 0;
             List<String> notes = new ArrayList<>();
-            for (var driver : dev.skillmanager.project.HarnessPluginCli.defaultDrivers()) {
+            var drivers = dev.skillmanager.project.HarnessPluginCli.defaultDrivers();
+            // MRC-21 (#504), MAN-11: an agent whose config would be the operator's
+            // user scope while this is not the root home is not registered.
+            List<String> refused = new ArrayList<>();
+            for (var m : dev.skillmanager.project.PluginEnablements.misdirected(store)) {
+                refused.add(m.agent());
+                notes.add(m.message(store.root()));
+            }
+            for (var driver : drivers) {
+                if (refused.contains(driver.agentId())) continue;
                 if (!driver.available()) {
                     notes.add(driver.agentId() + ": CLI not on PATH (" + driver.installHint()
                             + ") — registration skipped, non-fatal");
@@ -2568,22 +2979,46 @@ public final class HomeCommand {
                     notes.add(driver.agentId() + ": " + ex.getMessage());
                 }
             }
+            // MRC-4 (#467, #460): after the registrations, so it judges the config
+            // the drivers just wrote. It needs no agent CLI.
+            var reconciled = dev.skillmanager.project.PluginEnablements.reconcile(store, plugins, drivers);
+            notes.addAll(reconciled.notes());
             if (json) {
                 System.out.println("""
-                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"notes":[%s]}"""
+                        {"marketplace":"%s","plugins":%d,"driversRegistered":%d,"driversAttempted":%d,"refused":[%s],"pruned":[%s],"disabled":[%s],"released":[%s],"failures":[%s],"notes":[%s]}"""
                         .formatted(esc(marketplaceName), plugins.size(), registered, attempted,
-                                notes.stream().map(n -> "\"" + esc(n) + "\"")
-                                        .collect(java.util.stream.Collectors.joining(","))));
+                                jsonStrings(refused),
+                                jsonStrings(reconciled.pruned()), jsonStrings(reconciled.disabled()),
+                                jsonStrings(reconciled.released()), jsonStrings(reconciled.failures()),
+                                jsonStrings(notes)));
             } else {
                 Log.ok("marketplace '%s' regenerated with %d plugin(s); %d/%d harness driver(s) registered",
                         marketplaceName, plugins.size(), registered, attempted);
+                for (String key : reconciled.pruned()) {
+                    Log.ok("pruned %s: %s no longer lists that plugin", key, marketplaceName);
+                }
+                for (String key : reconciled.disabled()) {
+                    Log.ok("disabled %s in this home's config: this home's own copy is the one in force here", key);
+                }
+                for (String key : reconciled.released()) {
+                    Log.ok("released %s: this home no longer enables that plugin", key);
+                }
                 for (String note : notes) Log.warn("%s", note);
+                for (String failure : reconciled.failures()) Log.error("%s", failure);
             }
             // Missing/failed harness CLIs are non-fatal by design (matching the
             // RefreshHarnessPlugins effect): the marketplace on disk is the
-            // durable outcome; registration is re-attemptable.
-            return 0;
+            // durable outcome; registration is re-attemptable. A refused agent
+            // is not: the command was asked to register and declined to. Nor is
+            // a reconciliation that left an entry and its record apart, or a
+            // harness copy it could not prune (MRC-23, #508).
+            return refused.isEmpty() && !reconciled.failed() ? 0 : 1;
         }
+    }
+
+    private static String jsonStrings(List<String> values) {
+        return values.stream().map(v -> "\"" + esc(v) + "\"")
+                .collect(java.util.stream.Collectors.joining(","));
     }
 
     private static String esc(String s) {

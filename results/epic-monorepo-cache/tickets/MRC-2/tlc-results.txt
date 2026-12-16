@@ -1,0 +1,40 @@
+# TLC over every configuration of the modules MRC-2 touched or added.
+# tla2tools from the worktree home; model dir specs/desired_program_model; metadir outside the worktree.
+# probe configurations ran with -continue; 'probes' lists the distinct invariants violated.
+# columns: cfg | exit | seconds | distinct states | 'No error' seen | violating states printed | first violation
+CliPinInternal.cfg | rc=0 | 2s | distinct=32 | noerror=1 | violations=0 | 
+CliPinInternal_probe_shared.cfg | rc=0 | 7s | distinct=3780 | noerror=1 | violations=2080 | Invariant ProbeSharedNeverHeldAStaleRequester is violated.
+    probes: ProbeSharedNeverHeldAStaleRequester ProbeSharedNeverHeldOnUnreadable ProbeSharedNeverJoined ProbeSharedNeverRefused 
+CliPinInternal_regression_presence.cfg | rc=12 | 2s | distinct=21 | noerror=0 | violations=1 | Invariant NoSilentlyKeptPin is violated.
+CliPinInternal_regression_sharedexitzero.cfg | rc=12 | 2s | distinct=247 | noerror=0 | violations=1 | Invariant ARefusalExitsNonZero is violated.
+CliPinInternal_regression_sharedfloor.cfg | rc=12 | 2s | distinct=231 | noerror=0 | violations=1 | Invariant AUnitThatDidNotMoveItsPinIsNeverRefused is violated.
+CliPinInternal_regression_sharedsinglepath.cfg | rc=12 | 3s | distinct=248 | noerror=0 | violations=1 | Invariant ABumpNeverStrandsALiveClaimant is violated.
+CliPinInternal_regression_sharedstalerequester.cfg | rc=12 | 2s | distinct=721 | noerror=0 | violations=1 | Invariant AStaleRequesterNeverBlocksABump is violated.
+CliPinInternal_regression_sharedunreadable.cfg | rc=12 | 2s | distinct=604 | noerror=0 | violations=1 | Invariant AnUnreadableManifestIsNotAStaleRequester is violated.
+CliPinInternal_regression_skiprecord.cfg | rc=12 | 2s | distinct=27 | noerror=0 | violations=1 | Invariant NoSilentlyKeptPin is violated.
+CliPinInternal_shared.cfg | rc=0 | 3s | distinct=3780 | noerror=1 | violations=0 | 
+GitHistoryInternal.cfg | rc=0 | 15s | distinct=115146 | noerror=1 | violations=0 | 
+GitHistoryInternal_finding_publishdryrun.cfg | rc=12 | 3s | distinct=21 | noerror=0 | violations=1 | Invariant ADryRunPromisesOnlyWhatAPublishWouldCommit is violated.
+GitHistoryInternal_finding_publishtrackedbytecode.cfg | rc=12 | 3s | distinct=22 | noerror=0 | violations=1 | Invariant APublishLeavesNoTrackedFileDiverged is violated.
+GitHistoryInternal_probe_publish.cfg | rc=0 | 3s | distinct=135 | noerror=1 | violations=20 | Invariant ProbePublishNeverRefusedFrozen is violated.
+    probes: ProbePublishNeverLeftBytecodeBehind ProbePublishNeverPublished ProbePublishNeverRefusedFrozen 
+GitHistoryInternal_probe_reach.cfg | rc=255 | 21s | distinct=26095 | noerror=0 | violations=10780 | Invariant ProbeNeverBlockedOnUnpublishedWork is violated.
+    probes: ProbeNeverBlockedOnUnpublishedWork ProbeNeverSyncedAtAll ProbeNeverTornDownWithSideWork ProbeRecordNeverLicenses 
+GitHistoryInternal_publish.cfg | rc=0 | 2s | distinct=135 | noerror=1 | violations=0 | 
+GitHistoryInternal_regression_allrefs.cfg | rc=12 | 3s | distinct=17 | noerror=0 | violations=1 | Invariant AnAncestorCopyWithNothingUnpublishedIsNeverBlocked is violated.
+GitHistoryInternal_regression_anysourceref.cfg | rc=12 | 3s | distinct=2257 | noerror=0 | violations=1 | Invariant ASyncNeverMovesTheDestinationBackwards is violated.
+GitHistoryInternal_regression_publishaddall.cfg | rc=12 | 3s | distinct=19 | noerror=0 | violations=1 | Invariant GeneratedBytecodeIsNeverPublished is violated.
+GitHistoryInternal_regression_recorddigest.cfg | rc=12 | 4s | distinct=87 | noerror=0 | violations=1 | Invariant AFetchAloneNeverHoldsACopyBack is violated.
+GitHistoryInternal_regression_recordrewind.cfg | rc=12 | 3s | distinct=5405 | noerror=0 | violations=1 | Invariant ASyncNeverMovesTheDestinationBackwards is violated.
+GitHistoryInternal_regression_syncremedy.cfg | rc=12 | 3s | distinct=94 | noerror=0 | violations=1 | Invariant NoRemedySyncsTowardANewerDestination is violated.
+CheapChecksInternal.cfg | rc=0 | 3s | distinct=1039 | noerror=1 | violations=0 | 
+CheapChecksInternal_probe_reach.cfg | rc=0 | 3s | distinct=1039 | noerror=1 | violations=57 | Invariant ProbeIdentitySparse is violated.
+    probes: ProbeExclusion ProbeIdentityFallback ProbeIdentitySparse ProbeIndex ProbePair ProbeScope ProbeScripts 
+CheapChecksInternal_regression_bytewalk.cfg | rc=12 | 3s | distinct=44 | noerror=0 | violations=1 | Invariant ACleanCheckoutIsIdentifiedWithoutReadingItsFiles is violated.
+CheapChecksInternal_regression_exclusionignored.cfg | rc=12 | 2s | distinct=65 | noerror=0 | violations=1 | Invariant AnExcludedPathIsAbsentAfterInstall is violated.
+CheapChecksInternal_regression_indexascopied.cfg | rc=12 | 3s | distinct=222 | noerror=0 | violations=1 | Invariant AClonedCheckoutIsNotRehashedByACheck is violated.
+CheapChecksInternal_regression_pairbytes.cfg | rc=12 | 2s | distinct=61 | noerror=0 | violations=1 | Invariant ACleanPairAtOneCommitIsDecidedWithoutReadingEitherTree is violated.
+CheapChecksInternal_regression_scriptbytes.cfg | rc=12 | 2s | distinct=228 | noerror=0 | violations=1 | Invariant CommittedUnchangedScriptsAreJudgedWithoutReadingThem is violated.
+CheapChecksInternal_regression_sparseneverclean.cfg | rc=12 | 2s | distinct=52 | noerror=0 | violations=1 | Invariant ACleanCheckoutIsIdentifiedWithoutReadingItsFiles is violated.
+CheapChecksInternal_regression_wholehomecli.cfg | rc=12 | 2s | distinct=90 | noerror=0 | violations=1 | Invariant ASyncOfOneUnitRunsNoOtherUnitsInstaller is violated.
+CheapChecksInternal_regression_wholehomeprojection.cfg | rc=12 | 2s | distinct=22 | noerror=0 | violations=1 | Invariant ASyncOfOneUnitReprojectsNoOtherPlugin is violated.

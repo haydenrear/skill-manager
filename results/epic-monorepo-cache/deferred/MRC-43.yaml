@@ -1,0 +1,36 @@
+findings:
+  - id: DEF-MRC43-001
+    severity: medium
+    kind: performance
+    disposition: recorded; mitigated in skt by the status budget
+    owner: epic agent (engine, wta/core -- MRC-42's conflict key)
+    summary: "`wta close-out --check --home <home>` takes 23-30 s on a home of 60 git units and 50,000 cache files, so a session-start `skt status` cannot both finish fast and judge the home's own checkouts."
+    detail: >
+      Measured on a scratch home built by results/epic-monorepo-cache/tickets/MRC-43/build_home.py (60 units, 30
+      project worktrees of which 10 detached with work, 50,000 files under cache/). `wta list --store` takes 0.5 s and
+      a close-out --check of one detached worktree 0.3-0.7 s; the home's close-out --check alone takes 23-30 s
+      (os.walk of every file plus per-checkout custody). Before MRC-43 skt status spent ~19.5 s and still lost that
+      answer to its 15 s per-call timeout. After MRC-43 status spends 8.0 s (the default budget), finds all ten
+      detached-with-work worktrees, and names the home's close-out as not answered within the budget. Making the
+      home's answer arrive inside a session-start budget needs an engine-side fast path (for example a close-out
+      --check mode limited to the risky-worktree cases, skipping operator-file custody), which is wta/src and not
+      this ticket's.
+    reproduction: >
+      python3 results/epic-monorepo-cache/tickets/MRC-43/build_home.py <scratch> 60 30 50000; PYTHONPATH=wta/src
+      time python3 -m wta close-out --check --home <scratch>/project/.skill-manager
+    action: Engine owner decides whether close-out --check grows a cheap risky-only mode for status. Outside this ticket's conflict keys.
+  - id: DEF-MRC43-002
+    severity: low
+    kind: goal-metric
+    disposition: recorded
+    owner: epic agent (catalog, wta/catalog/cases.yaml -- MRC-42's scope)
+    summary: "A RunWta that gets no engine outcome is now a named client case (SKM-WTA-TIMEOUT, -CRASHED, -NOT-JSON, -DISAGREES, -UNAVAILABLE, -UNKNOWN-CASE), not a catalog case."
+    detail: >
+      C6 asks for exit 21 with a named case. The catalog (wta/catalog/cases.yaml, generating WtaCase.java and
+      wta/src/wta/cases.py) is MRC-42's file in this wave, so MRC-43 named these in
+      src/main/java/dev/skillmanager/wta/WtaClientFailure.java instead (class error, exit 21, each with a remedy).
+      GOAL-errors-are-cataloged-effects metric (a) counts errors in migrated Java paths that are not catalog cases;
+      once MRC-34..37 migrate a path, these six will count unless the catalog gains matching entries (e.g. one
+      error-class case "the engine gave no answer" with the six as details).
+    reproduction: grep -n 'SKM-WTA-' src/main/java/dev/skillmanager/wta/WtaClientFailure.java
+    action: Plan owner decides whether to add catalog entries for client-side failures (and skt's 22) before MRC-40 measures metric (a).

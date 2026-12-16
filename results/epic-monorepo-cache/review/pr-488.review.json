@@ -1,0 +1,121 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/cli/installer/SharedNpmTree.java, build(): `SharedToolTree.pruneTo(staging, packageDir);`, combined with src/main/java/dev/skillmanager/cli/installer/SharedToolTree.java, pruneTo(): it deletes every sibling of each path element from `keep` up to `top`.",
+      "finding": "pruneTo keeps only the package directory `lib/node_modules/<pkg>`. It deletes every other entry of `lib/node_modules`, which is where a global npm install hoists the package's dependencies. The shared npm entry therefore holds the package without its dependencies. This contradicts the SharedNpmTree class javadoc and docs/shared-store.md, which say the entry includes the dependencies a global install nests under the package. The path is reachable for any `npm:` spec whose package has dependencies in shared mode. The builder home and every home that materializes the entry get a tree whose `require()` of a dependency fails. SharedNpmTree.verify reads only the package.json version, and the bin check only tests that the link is executable, so the install is recorded as INSTALLED (lock row, `bin/cli` link present) while the tool cannot run. The fixture (`mrc9-fixture-pkg`, `mrc9-fixture-other`) declares no dependencies, so no test reaches this."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/cli/installer/SkillScriptBackend.java, buildIntoStore(): `linkView(home.resolve(TOOLS_DIRNAME), tools, view);` and storeFingerprint(..., capturesTools) (the `outputs = cache,bin/cli,tools` field). Test: SharedUvNpmStoreTest, \"tools shared: what the script wrote under tools/...\" asserts `saw the home's own`.",
+      "finding": "When tools is shared, the script runs with the building home's existing tools/ linked into the staging view, so its output can depend on what that home holds. The entry key covers the script, unit, tool, platform and install fingerprint, not the tools it read. The entry is materialized into other homes as an output of the script, with no record that it was built against the first home's tools. The test codifies the dependence (the materialized `tools/mrc9-thing/saw` contains the first home's `tools/already/marker`). A second home with different tools receives an output built against the first home's tools, under a key that says it is the same build. The artifact DAG then names that entry as the input of the tree."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "No test or graph builds a shared npm package that has dependencies, so finding 1 is unobserved. The unit suite (SharedUvNpmStoreTest) and the agentic-cache reading use only dependency-free fixtures (semver, nanoid, cowsay, the mrc9 fixtures). The shared npm path is therefore asserted only for the no-dependency case.",
+    "The shared npm verification (SharedNpmTree.verify) reads package.json only and never runs the bin. Nothing in the tree observes whether a copied npm tool can start, so an unrunnable copy is reported as INSTALLED.",
+    "agentic-cache.shared.uv.npm and the changed agentic.cache.reading.recorded were compiled, not run, per results/.../MRC-9/README.md. The clause (a) claim that the second home takes both without an install is not observed by a passing graph on this head.",
+    "The live check (results/epic-monorepo-cache/tickets/MRC-9/live-check.txt) predates the merge of origin/epic/monorepo-cache into the branch; Fetcher, SkillStore and HomeCloner changed after it, and no run on the head confirms it.",
+    "The uv-tools key excludes the interpreter path. A materialized environment whose bin/python still resolves (the repair step leaves an intact link alone) keeps pointing at the building home's interpreter, which a second home may not have chosen. No test covers two homes that resolve different interpreters of the same version.",
+    "Transitive dependencies of uv tools are outside the key by design (docs/shared-store.md). No test checks that a second home's materialized environment is consistent with a private install when the first home resolved different dependency versions.",
+    "The lock-row and artifact-record claims (\"read as a private install's\") are tested only for the fixture packages, which have no dependencies, so they do not cover a package whose installed tree differs from the entry.",
+    "Failure-path cleanup for npm: linkBins can throw after creating some prefix/bin links, and those links are not in `placed`, so discard leaves them dangling. The private fallback is expected to overwrite them, but no test covers a partial linkBins failure followed by a private install.",
+    "Concurrent materialize of the same slot by two homes while one is in discard (removing placed trees) is not tested for the npm or uv paths; SharedStore's lock is assumed to cover it."
+  ],
+  "base": "fb3379e412a69ca765450aa130924b500ece555c",
+  "head": "42eca5a62497dceb98bc5c01dee2557a9f05ad0d",
+  "attempt": "attempt-xbkjpfvl",
+  "executionId": "01a2534b-7a7a-72a1-8fc9-829574729f0b",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a2534b-7a7a-72a1-8fc9-829574729f0b",
+    "outcome": "succeeded",
+    "durationMillis": 96388,
+    "tokens": 809897,
+    "cost_usd": 0.4463449500000001
+  },
+  "rows": [
+    {
+      "id": "REVIEW-xbkjpfvl-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/cli/installer/SharedNpmTree.java, build(): `SharedToolTree.pruneTo(staging, packageDir);`, combined with src/main/java/dev/skillmanager/cli/installer/SharedToolTree.java, pruneTo(): it deletes every sibling of each path element from `keep` up to `top`.",
+      "observed": "pruneTo keeps only the package directory `lib/node_modules/<pkg>`. It deletes every other entry of `lib/node_modules`, which is where a global npm install hoists the package's dependencies. The shared npm entry therefore holds the package without its dependencies. This contradicts the SharedNpmTree class javadoc and docs/shared-store.md, which say the entry includes the dependencies a global install nests under the package. The path is reachable for any `npm:` spec whose package has dependencies in shared mode. The builder home and every home that materializes the entry get a tree whose `require()` of a dependency fails. SharedNpmTree.verify reads only the package.json version, and the bin check only tests that the link is executable, so the install is recorded as INSTALLED (lock row, `bin/cli` link present) while the tool cannot run. The fixture (`mrc9-fixture-pkg`, `mrc9-fixture-other`) declares no dependencies, so no test reaches this."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/cli/installer/SkillScriptBackend.java, buildIntoStore(): `linkView(home.resolve(TOOLS_DIRNAME), tools, view);` and storeFingerprint(..., capturesTools) (the `outputs = cache,bin/cli,tools` field). Test: SharedUvNpmStoreTest, \"tools shared: what the script wrote under tools/...\" asserts `saw the home's own`.",
+      "observed": "When tools is shared, the script runs with the building home's existing tools/ linked into the staging view, so its output can depend on what that home holds. The entry key covers the script, unit, tool, platform and install fingerprint, not the tools it read. The entry is materialized into other homes as an output of the script, with no record that it was built against the first home's tools. The test codifies the dependence (the materialized `tools/mrc9-thing/saw` contains the first home's `tools/already/marker`). A second home with different tools receives an output built against the first home's tools, under a key that says it is the same build. The artifact DAG then names that entry as the input of the tree."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test or graph builds a shared npm package that has dependencies, so finding 1 is unobserved. The unit suite (SharedUvNpmStoreTest) and the agentic-cache reading use only dependency-free fixtures (semver, nanoid, cowsay, the mrc9 fixtures). The shared npm path is therefore asserted only for the no-dependency case.",
+      "observed": "No test or graph builds a shared npm package that has dependencies, so finding 1 is unobserved. The unit suite (SharedUvNpmStoreTest) and the agentic-cache reading use only dependency-free fixtures (semver, nanoid, cowsay, the mrc9 fixtures). The shared npm path is therefore asserted only for the no-dependency case."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The shared npm verification (SharedNpmTree.verify) reads package.json only and never runs the bin. Nothing in the tree observes whether a copied npm tool can start, so an unrunnable copy is reported as INSTALLED.",
+      "observed": "The shared npm verification (SharedNpmTree.verify) reads package.json only and never runs the bin. Nothing in the tree observes whether a copied npm tool can start, so an unrunnable copy is reported as INSTALLED."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "agentic-cache.shared.uv.npm and the changed agentic.cache.reading.recorded were compiled, not run, per results/.../MRC-9/README.md. The clause (a) claim that the second home takes both without an install is not observed by a passing graph on this head.",
+      "observed": "agentic-cache.shared.uv.npm and the changed agentic.cache.reading.recorded were compiled, not run, per results/.../MRC-9/README.md. The clause (a) claim that the second home takes both without an install is not observed by a passing graph on this head."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The live check (results/epic-monorepo-cache/tickets/MRC-9/live-check.txt) predates the merge of origin/epic/monorepo-cache into the branch; Fetcher, SkillStore and HomeCloner changed after it, and no run on the head confirms it.",
+      "observed": "The live check (results/epic-monorepo-cache/tickets/MRC-9/live-check.txt) predates the merge of origin/epic/monorepo-cache into the branch; Fetcher, SkillStore and HomeCloner changed after it, and no run on the head confirms it."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The uv-tools key excludes the interpreter path. A materialized environment whose bin/python still resolves (the repair step leaves an intact link alone) keeps pointing at the building home's interpreter, which a second home may not have chosen. No test covers two homes that resolve different interpreters of the same version.",
+      "observed": "The uv-tools key excludes the interpreter path. A materialized environment whose bin/python still resolves (the repair step leaves an intact link alone) keeps pointing at the building home's interpreter, which a second home may not have chosen. No test covers two homes that resolve different interpreters of the same version."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Transitive dependencies of uv tools are outside the key by design (docs/shared-store.md). No test checks that a second home's materialized environment is consistent with a private install when the first home resolved different dependency versions.",
+      "observed": "Transitive dependencies of uv tools are outside the key by design (docs/shared-store.md). No test checks that a second home's materialized environment is consistent with a private install when the first home resolved different dependency versions."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The lock-row and artifact-record claims (\"read as a private install's\") are tested only for the fixture packages, which have no dependencies, so they do not cover a package whose installed tree differs from the entry.",
+      "observed": "The lock-row and artifact-record claims (\"read as a private install's\") are tested only for the fixture packages, which have no dependencies, so they do not cover a package whose installed tree differs from the entry."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Failure-path cleanup for npm: linkBins can throw after creating some prefix/bin links, and those links are not in `placed`, so discard leaves them dangling. The private fallback is expected to overwrite them, but no test covers a partial linkBins failure followed by a private install.",
+      "observed": "Failure-path cleanup for npm: linkBins can throw after creating some prefix/bin links, and those links are not in `placed`, so discard leaves them dangling. The private fallback is expected to overwrite them, but no test covers a partial linkBins failure followed by a private install."
+    },
+    {
+      "id": "REVIEW-xbkjpfvl-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Concurrent materialize of the same slot by two homes while one is in discard (removing placed trees) is not tested for the npm or uv paths; SharedStore's lock is assumed to cover it.",
+      "observed": "Concurrent materialize of the same slot by two homes while one is in discard (removing placed trees) is not tested for the npm or uv paths; SharedStore's lock is assumed to cover it."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-xbkjpfvl/.meta-harness/evidence/01a2534b-7a7a-72a1-8fc9-829574729f0b",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-xbkjpfvl/review.json"
+}

@@ -1,0 +1,10 @@
+id         WTA-WT-LOCKED
+title      the worktree is locked
+class      refusal (exit 20)
+severity   data-loss
+invariant  NoSilentLoss
+trigger    `<store>/.git/worktrees/<name>/locked` exists (`git worktree lock`, often on removable media); `git worktree list --porcelain` shows `locked`.
+effect     Refuse to remove, move or prune it; the lock reason is printed. The engine never passes `--force --force`.
+remedy     Read the reason; if it no longer applies, `git -C <store> worktree unlock <path>`, then re-run.
+operations remove, move, prune, release, close-out
+catalog    docs/wta-cases.md in skill-manager (generated from wta/catalog/cases.yaml)

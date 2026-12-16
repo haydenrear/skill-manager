@@ -1,0 +1,53 @@
+findings:
+  - id: DEF-MRC1-001
+    severity: medium
+    kind: unmeasurable-clause
+    owner: MRC-15
+    disposition: recorded
+    summary: MC_program_promotion.cfg gives no verdict in 30 minutes, so clause (d) cannot read "every configuration as declared" for it.
+    detail: >
+      At the epic base TLC found 1,560,646 distinct states in 1800 s with the queue still growing and reported
+      neither a violation nor completion. The accepted manifest calls the config "promotion_only" and no recorded
+      run of it finishing exists. The desired manifest declares it `pass`; the harness reports a timeout as not as
+      declared. The reading for the desired model is in results/epic-monorepo-cache/tickets/MRC-1/README.md.
+    reproduction: python3 scripts/model_currency.py --only '^MC_program_promotion' --timeout 1800
+    action: >
+      The epic agent decides before MRC-15: bound the config (it already aliases ServerB, ToolB and SessionB) until
+      it terminates, or run it once with a long --timeout and record the wall time. Not weakened here: an
+      expectation that excuses a config from being run would be a hole in clause (d).
+  - id: DEF-MRC1-002
+    severity: low
+    kind: tooling
+    owner: epic agent
+    disposition: recorded
+    summary: run_tlc.sh takes exactly two arguments, so a probe config cannot be given -continue through it.
+    detail: >
+      Outside MRC-1's conflict keys. scripts/model_currency.py works around it by putting a `tlc2` wrapper that adds
+      -continue first on PATH for probe rows, which run_tlc.sh's own `command -v tlc2` then finds.
+    reproduction: bash specs/program_model/run_tlc.sh HomeVerdictsInternal.tla HomeVerdictsInternal_probe_reach.cfg -continue
+    action: Let run_tlc.sh pass arguments after the second through to TLC, then drop _continue_shim from the harness.
+  - id: DEF-MRC1-003
+    severity: low
+    kind: test-coverage
+    owner: epic agent
+    disposition: recorded
+    summary: specs/program_model/tests hardcode specs/program_model, so the desired model has no contract test until promotion.
+    detail: >
+      MRC-1 ran the suite against the desired model through a copy with ROOT and MODEL rewritten (11 passed). Nothing
+      asserts the six new help actions or CliHelpSnapshot.family_help; test_cli_help_program_model.py should gain
+      that assertion when the model is promoted.
+    reproduction: grep -n '^MODEL' specs/program_model/tests/*.py
+    action: At promotion, add the family_help assertion to specs/program_model/tests/test_cli_help_program_model.py.
+  - id: DEF-MRC1-004
+    severity: low
+    kind: stale-comment
+    owner: epic agent
+    disposition: recorded
+    summary: Slice modules still say SkillManager.tla is carried "byte-for-byte" and one names an action it does not define.
+    detail: >
+      ClaimantRefreshInternal.tla and HomeIntegrityInternal.tla open with "The accepted
+      whole-program model remains SkillManager.tla, byte-for-byte". HomeIntegrityInternal.tla's refinement record
+      names SkillManager.RecordHomeDrift, which SkillManager.tla does not define. Comments only; those modules are
+      outside MRC-1's conflict keys.
+    reproduction: grep -n 'byte-for-byte\|RecordHomeDrift' specs/desired_program_model/*.tla
+    action: Reword when one of those modules is next edited.

@@ -454,6 +454,24 @@ public final class ChildHomeMaterializer {
      */
     public UnitOutcome materializeUnit(String name, UnitKind kind, MaterializationMode mode)
             throws IOException {
+        // MRC-10 (and MRC-6's DEF-MRC6-002, for members): a mono-repo member
+        // is never copied, cloned or linked into a child home by itself. Its
+        // directory is a path inside its repository's ONE checkout, so the
+        // child gets the repository: a git worktree of the primary clone by
+        // default, which IS a checkout an agent can commit in. The requested
+        // unit mode does not apply; the `repos` cache class decides.
+        String repo = dev.skillmanager.store.UnitLocator.repoOf(name);
+        if (repo != null) {
+            boolean had = dev.skillmanager.store.MonoRepos.isInstalled(childStore, repo);
+            if (!had) {
+                dev.skillmanager.store.ProvisionHomeCheckout.provision(parentStore, childStore, repo, null);
+            }
+            Path at = childStore.unitDir(name, kind).toAbsolutePath().normalize();
+            return new UnitOutcome(name, kind, had ? Status.UNCHANGED : Status.MATERIALIZED, at,
+                    "member of mono-repo " + repo + ": "
+                            + dev.skillmanager.store.MonoRepos.holding(childStore, repo).wire()
+                            + " checkout of the repository, not a copy of the unit");
+        }
         Path source = parentStore.unitDir(name, kind).toAbsolutePath().normalize();
         if (!Files.isDirectory(source)) {
             throw new IOException("parent unit directory missing for " + kind
@@ -627,7 +645,11 @@ public final class ChildHomeMaterializer {
      */
     private static boolean checkoutIsModified(Path dest, MaterializationRecord record) {
         if (!GitOps.isAvailable() || !GitOps.isGitRepo(dest)) return true;
-        if (GitOps.hasWorktreeChanges(dest)) return true;
+        try {
+            if (GitOps.hasWorktreeChanges(dest)) return true;
+        } catch (GitOps.Unreadable unreadable) {
+            return true;  // MRC-22 review R1: the javadoc's rule, now kept
+        }
         return gitHistoryMovedOn(dest, record);
     }
 
@@ -977,6 +999,11 @@ public final class ChildHomeMaterializer {
     public static List<UnitRef> unitDirectories(SkillStore store) throws IOException {
         List<UnitRef> out = new ArrayList<>();
         for (UnitKind kind : UnitKind.values()) {
+            // A mono-repo's checkout (repos/<name>, MRC-10) is not a unit
+            // directory: nothing copies it between homes. A child home gets
+            // its checkout from ProvisionHomeCheckout, and what a home's
+            // checkout owes its parent (a merge, a push) is MRC-12's.
+            if (kind == UnitKind.REPO) continue;
             Path kindDir = unitRootOf(store, kind);
             // isDirectory() follows the link deliberately: a linked kind
             // directory still HAS units, and they have to be named before

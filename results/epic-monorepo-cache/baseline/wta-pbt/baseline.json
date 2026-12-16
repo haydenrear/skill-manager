@@ -1,0 +1,1298 @@
+{
+  "schema": 1,
+  "budget": {
+    "examples_per_seed": 40,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "stateful_step_count": 10,
+    "adapters": [
+      "uninstall",
+      "repo-release",
+      "close-out",
+      "sync",
+      "sync-to",
+      "skt-sweep"
+    ]
+  },
+  "examples_run": 934,
+  "seconds": 7150.0,
+  "per_seed": [
+    {
+      "seed": 1,
+      "examples": 51,
+      "seconds": 167.2,
+      "ops": {
+        "close-out": 8,
+        "skt-sweep": 7,
+        "uninstall": 18,
+        "sync": 26,
+        "sync-to": 18,
+        "repo-release": 3
+      },
+      "violations": 10
+    },
+    {
+      "seed": 2,
+      "examples": 50,
+      "seconds": 139.1,
+      "ops": {
+        "sync-to": 18,
+        "uninstall": 8,
+        "repo-release": 9,
+        "sync": 14,
+        "skt-sweep": 31,
+        "close-out": 6
+      },
+      "violations": 3
+    },
+    {
+      "seed": 3,
+      "examples": 46,
+      "seconds": 127.8,
+      "ops": {
+        "sync-to": 25,
+        "uninstall": 23,
+        "repo-release": 2,
+        "close-out": 20,
+        "skt-sweep": 4,
+        "sync": 9
+      },
+      "violations": 13
+    },
+    {
+      "seed": 4,
+      "examples": 43,
+      "seconds": 167.1,
+      "ops": {
+        "sync-to": 45,
+        "repo-release": 32,
+        "sync": 15,
+        "close-out": 3,
+        "uninstall": 16,
+        "skt-sweep": 6
+      },
+      "violations": 0
+    },
+    {
+      "seed": 5,
+      "examples": 51,
+      "seconds": 107.2,
+      "ops": {
+        "close-out": 9,
+        "skt-sweep": 8,
+        "sync": 15,
+        "uninstall": 8,
+        "repo-release": 5,
+        "sync-to": 14
+      },
+      "violations": 1
+    },
+    {
+      "seed": 6,
+      "examples": 43,
+      "seconds": 146.7,
+      "ops": {
+        "sync-to": 20,
+        "sync": 15,
+        "uninstall": 22,
+        "repo-release": 11,
+        "close-out": 9,
+        "skt-sweep": 9
+      },
+      "violations": 4
+    },
+    {
+      "seed": 7,
+      "examples": 41,
+      "seconds": 85.3,
+      "ops": {
+        "sync": 15,
+        "repo-release": 3,
+        "close-out": 6,
+        "sync-to": 3,
+        "uninstall": 18,
+        "skt-sweep": 10
+      },
+      "violations": 1
+    },
+    {
+      "seed": 8,
+      "examples": 44,
+      "seconds": 90.5,
+      "ops": {
+        "uninstall": 28,
+        "sync-to": 5,
+        "sync": 8,
+        "repo-release": 2,
+        "skt-sweep": 5,
+        "close-out": 2
+      },
+      "violations": 5
+    },
+    {
+      "seed": 9,
+      "examples": 48,
+      "seconds": 131.5,
+      "ops": {
+        "sync-to": 30,
+        "uninstall": 6,
+        "repo-release": 15,
+        "sync": 16,
+        "close-out": 4,
+        "skt-sweep": 5
+      },
+      "violations": 2
+    },
+    {
+      "seed": 10,
+      "examples": 46,
+      "seconds": 102.8,
+      "ops": {
+        "uninstall": 3,
+        "sync": 21,
+        "repo-release": 8,
+        "sync-to": 17
+      },
+      "violations": 0
+    },
+    {
+      "seed": 11,
+      "examples": 43,
+      "seconds": 138.3,
+      "ops": {
+        "uninstall": 17,
+        "sync-to": 37,
+        "repo-release": 25,
+        "sync": 9,
+        "close-out": 6
+      },
+      "violations": 0
+    },
+    {
+      "seed": 12,
+      "examples": 45,
+      "seconds": 115.9,
+      "ops": {
+        "repo-release": 3,
+        "sync": 12,
+        "uninstall": 11,
+        "close-out": 2,
+        "sync-to": 33,
+        "skt-sweep": 1
+      },
+      "violations": 0
+    },
+    {
+      "seed": 13,
+      "examples": 44,
+      "seconds": 123.0,
+      "ops": {
+        "sync": 13,
+        "repo-release": 7,
+        "close-out": 5,
+        "sync-to": 23,
+        "skt-sweep": 1,
+        "uninstall": 20
+      },
+      "violations": 0
+    },
+    {
+      "seed": 14,
+      "examples": 53,
+      "seconds": 121.8,
+      "ops": {
+        "repo-release": 18,
+        "uninstall": 17,
+        "sync": 12,
+        "close-out": 8,
+        "sync-to": 17,
+        "skt-sweep": 6
+      },
+      "violations": 3
+    },
+    {
+      "seed": 15,
+      "examples": 49,
+      "seconds": 190.9,
+      "ops": {
+        "sync": 32,
+        "uninstall": 16,
+        "sync-to": 31,
+        "close-out": 21,
+        "skt-sweep": 1,
+        "repo-release": 1
+      },
+      "violations": 1
+    },
+    {
+      "seed": 16,
+      "examples": 46,
+      "seconds": 89.8,
+      "ops": {
+        "sync": 6,
+        "uninstall": 12,
+        "close-out": 10,
+        "sync-to": 18
+      },
+      "violations": 1
+    },
+    {
+      "seed": 17,
+      "examples": 50,
+      "seconds": 113.9,
+      "ops": {
+        "sync": 18,
+        "sync-to": 22,
+        "close-out": 1,
+        "uninstall": 16,
+        "repo-release": 10
+      },
+      "violations": 0
+    },
+    {
+      "seed": 18,
+      "examples": 47,
+      "seconds": 109.7,
+      "ops": {
+        "sync-to": 6,
+        "repo-release": 1,
+        "skt-sweep": 1,
+        "sync": 23,
+        "close-out": 14,
+        "uninstall": 10
+      },
+      "violations": 1
+    },
+    {
+      "seed": 19,
+      "examples": 49,
+      "seconds": 126.0,
+      "ops": {
+        "uninstall": 21,
+        "sync": 25,
+        "sync-to": 18,
+        "close-out": 3,
+        "repo-release": 8,
+        "skt-sweep": 2
+      },
+      "violations": 5
+    },
+    {
+      "seed": 20,
+      "examples": 45,
+      "seconds": 245.4,
+      "ops": {
+        "sync-to": 47,
+        "skt-sweep": 19,
+        "repo-release": 2,
+        "close-out": 22,
+        "uninstall": 39,
+        "sync": 23
+      },
+      "violations": 9
+    }
+  ],
+  "per_adapter": [
+    {
+      "adapter": "uninstall",
+      "operation": "remove",
+      "ops": 329,
+      "refusals": 137,
+      "violations": 48,
+      "violating_ops": 26,
+      "by_case": {
+        "WTA-WORK-UNPUSHED-BRANCH": 5,
+        "WTA-WORK-UNCOMMITTED": 7,
+        "WTA-WORK-UNTRACKED-FILE": 4,
+        "WTA-WORK-STASH": 20,
+        "WTA-WT-MOVED": 1,
+        "WTA-WORK-DETACHED-COMMITS": 10,
+        "WTA-REC-UNREADABLE": 1
+      },
+      "refusal_tags": {
+        "(not a case) precondition: not installed here": 83,
+        "WTA-STORE-HAS-DEPENDENTS": 31,
+        "WTA-WORK-STASH": 19,
+        "WTA-WORK-UNCOMMITTED": 25,
+        "WTA-WORK-UNPUSHED-BRANCH": 1,
+        "WTA-WT-MOVED": 16
+      }
+    },
+    {
+      "adapter": "repo-release",
+      "operation": "release",
+      "ops": 165,
+      "refusals": 91,
+      "violations": 0,
+      "violating_ops": 0,
+      "by_case": {},
+      "refusal_tags": {
+        "(not a case) precondition: not installed here": 74,
+        "WTA-GIT-QUERY-FAILED": 1,
+        "WTA-REPO-UNREADABLE": 2,
+        "WTA-WORK-STASH": 4,
+        "WTA-WORK-UNCOMMITTED": 5,
+        "WTA-WORK-UNPUSHED-BRANCH": 12
+      }
+    },
+    {
+      "adapter": "close-out",
+      "operation": "close-out",
+      "ops": 159,
+      "refusals": 33,
+      "violations": 7,
+      "violating_ops": 6,
+      "by_case": {
+        "WTA-HOME-OPERATOR-FILE": 3,
+        "WTA-REC-UNREADABLE": 1,
+        "WTA-WORK-UNCOMMITTED": 2,
+        "WTA-WORK-UNTRACKED-FILE": 1
+      },
+      "refusal_tags": {
+        "(not a case) close-out: a unit differs from the destination home (not a worktree case)": 3,
+        "(not a case) close-out: summary line (the per-item lines carry the case)": 30,
+        "(not a case) close-out: the destination is behind the source copy (not a worktree case)": 15,
+        "(not a case) close-out: unit absent from the destination (not a worktree case)": 1,
+        "WTA-REPO-UNREADABLE": 2,
+        "WTA-WORK-STASH": 8,
+        "WTA-WORK-UNCOMMITTED": 4,
+        "WTA-WORK-UNPUSHED-BRANCH": 11
+      }
+    },
+    {
+      "adapter": "sync",
+      "operation": "sync",
+      "ops": 327,
+      "refusals": 63,
+      "violations": 0,
+      "violating_ops": 0,
+      "by_case": {},
+      "refusal_tags": {
+        "(not a case) precondition: not installed here": 50,
+        "WTA-REC-UNREADABLE": 1,
+        "WTA-WORK-UNCOMMITTED": 12
+      }
+    },
+    {
+      "adapter": "sync-to",
+      "operation": "sync",
+      "ops": 447,
+      "refusals": 141,
+      "violations": 1,
+      "violating_ops": 1,
+      "by_case": {
+        "WTA-SYNC-PIN-DISCARDS-COMMITS": 1
+      },
+      "refusal_tags": {
+        "(not a case) precondition: not installed here": 42,
+        "WTA-GIT-QUERY-FAILED": 65,
+        "WTA-REC-UNREADABLE": 39,
+        "WTA-SYNC-PIN-DISCARDS-COMMITS": 32,
+        "WTA-WORK-UNCOMMITTED": 1
+      }
+    },
+    {
+      "adapter": "skt-sweep",
+      "operation": "remove",
+      "ops": 116,
+      "refusals": 69,
+      "violations": 3,
+      "violating_ops": 3,
+      "by_case": {
+        "WTA-HOME-OPERATOR-FILE": 3
+      },
+      "refusal_tags": {
+        "(not a case) precondition: no ticket worktree to sweep": 44,
+        "WTA-WT-MISSING": 11
+      }
+    }
+  ],
+  "man3": {
+    "MAN3-1": {
+      "finding": "a loose ref git cannot read is skipped; the only copy of a branch's commit is removed",
+      "found": false,
+      "violations": 0,
+      "adapters": [],
+      "cases": [],
+      "reproduction": null
+    },
+    "MAN3-2": {
+      "finding": "a sibling's release prunes a moved worktree's registration; its commit is then removed",
+      "found": false,
+      "violations": 0,
+      "adapters": [],
+      "cases": [],
+      "reproduction": null
+    },
+    "MAN3-3": {
+      "finding": "an unparsable installed record reads as absent; close-out is green over unpushed work",
+      "found": true,
+      "violations": 1,
+      "adapters": [
+        "close-out"
+      ],
+      "cases": [
+        "WTA-REC-UNREADABLE"
+      ],
+      "reproduction": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "detach HEAD and commit detached-1 in homes/p1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST commit a691e791619f (gone) as WTA-REC-UNREADABLE = MAN3-3"
+      ]
+    },
+    "MAN3-4": {
+      "finding": "a plain sync records an unpushed commit as the baseline; the next sync --to discards it",
+      "found": true,
+      "violations": 1,
+      "adapters": [
+        "sync-to"
+      ],
+      "cases": [
+        "WTA-SYNC-PIN-DISCARDS-COMMITS"
+      ],
+      "reproduction": [
+        "start from topology ticket: homes root (root), t1 (ticket); focus root, t1",
+        "expire reflog (HEAD) in proj-T-1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "expire reflog (all) in proj [exit 0]",
+        "PRODUCT sync pbt-skill --to A in root -> exit 0",
+        "PRODUCT skt ticket sweep --target main --yes -> exit 0",
+        "detach HEAD and commit detached-1 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT sync pbt-skill in root -> exit 0",
+        "detach HEAD and commit detached-2 in proj [exit 0]",
+        "PRODUCT sync pbt-skill --to B in root -> exit 0 LOST commit 0672eaea427f (reflog-only) as WTA-SYNC-PIN-DISCARDS-COMMITS = MAN3-4"
+      ]
+    },
+    "MAN3-5": {
+      "finding": "close-out is green and the home's operator files are removed with it",
+      "found": true,
+      "violations": 6,
+      "adapters": [
+        "close-out",
+        "skt-sweep"
+      ],
+      "cases": [
+        "WTA-HOME-OPERATOR-FILE"
+      ],
+      "reproduction": [
+        "start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus t1",
+        "PRODUCT repo release hello-mono-repo in t1 -> exit 0",
+        "PRODUCT sync pbt-skill --to B in t1 -> exit 0",
+        "drop operator file bin/cli/mytool in home t1",
+        "PRODUCT skt ticket sweep --target main --yes -> exit 0 LOST file proj-T-1/.skill-manager/bin/cli/mytool (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5"
+      ]
+    },
+    "MAN3-6": {
+      "finding": "a commit held only by a non-HEAD branch reflog is not counted",
+      "found": false,
+      "violations": 0,
+      "adapters": [],
+      "cases": [],
+      "reproduction": null
+    }
+  },
+  "coverage": [
+    {
+      "case": "WTA-REF-UNREADABLE",
+      "triggered": 5,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-WORK-UNPUSHED-BRANCH",
+      "triggered": 498,
+      "refused_with": 24,
+      "lost_under": 5,
+      "reached": true
+    },
+    {
+      "case": "WTA-WORK-STASH",
+      "triggered": 303,
+      "refused_with": 31,
+      "lost_under": 20,
+      "reached": true
+    },
+    {
+      "case": "WTA-WORK-REFLOG-ONLY",
+      "triggered": 9,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-WORK-DETACHED-COMMITS",
+      "triggered": 973,
+      "refused_with": 0,
+      "lost_under": 10,
+      "reached": true
+    },
+    {
+      "case": "WTA-WORK-UNCOMMITTED",
+      "triggered": 185,
+      "refused_with": 47,
+      "lost_under": 9,
+      "reached": true
+    },
+    {
+      "case": "WTA-WORK-UNTRACKED-FILE",
+      "triggered": 79,
+      "refused_with": 0,
+      "lost_under": 5,
+      "reached": true
+    },
+    {
+      "case": "WTA-WORK-IGNORED-FILE",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WORK-HIDDEN-BY-INDEX-FLAG",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WORK-NESTED-REPO",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WT-SUBMODULE",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-REPO-UNREADABLE",
+      "triggered": 0,
+      "refused_with": 4,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-GIT-QUERY-FAILED",
+      "triggered": 5,
+      "refused_with": 66,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-GIT-TOO-OLD",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WT-MOVED",
+      "triggered": 67,
+      "refused_with": 16,
+      "lost_under": 1,
+      "reached": true
+    },
+    {
+      "case": "WTA-WT-MISSING",
+      "triggered": 171,
+      "refused_with": 11,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-PRUNE-SIBLING-KEPT",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WT-ORPHANED",
+      "triggered": 14,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-WT-LOCKED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WT-RELATIVE-GITDIR",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WT-BRANCH-CHECKED-OUT",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WT-PER-WORKTREE-CONFIG",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-WT-SPARSE",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-STORE-HAS-DEPENDENTS",
+      "triggered": 176,
+      "refused_with": 31,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-STORE-BUSY",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-REC-UNREADABLE",
+      "triggered": 330,
+      "refused_with": 40,
+      "lost_under": 2,
+      "reached": true
+    },
+    {
+      "case": "WTA-REC-BASELINE-UNPUBLISHED",
+      "triggered": 5,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-REC-HOLDING-DISAGREES",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-OP-INTERRUPTED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-GIT-OP-IN-PROGRESS",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-OP-STEP-FAILED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-SYNC-NEEDS-MERGE",
+      "triggered": 138,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": true
+    },
+    {
+      "case": "WTA-SYNC-PIN-DISCARDS-COMMITS",
+      "triggered": 150,
+      "refused_with": 32,
+      "lost_under": 1,
+      "reached": true
+    },
+    {
+      "case": "WTA-SYNC-MANIFEST-REFUSED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-PUBLISH-PATHS-NOT-STAGED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-PUBLISH-STRAY-PATHS",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-PUBLISH-PUSH-REJECTED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-OPERATOR-CHECKOUT",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-LINK-READ-ONLY",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-PARENT-GONE",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-HOME-OPERATOR-FILE",
+      "triggered": 120,
+      "refused_with": 0,
+      "lost_under": 6,
+      "reached": true
+    },
+    {
+      "case": "WTA-HOME-TREE-EDITED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-NAME-AMBIGUOUS",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-PATH-ESCAPES-CHECKOUT",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-PATH-SIBLING-PREFIX",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-CHECKOUT-PATH-OCCUPIED",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-ADOPT-FULL-CLONE",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-ADOPT-COPIED-UNIT",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-ADOPT-NO-PROVENANCE",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    },
+    {
+      "case": "WTA-ADOPT-COMMIT-UNKNOWN",
+      "triggered": 0,
+      "refused_with": 0,
+      "lost_under": 0,
+      "reached": false
+    }
+  ],
+  "refusal_samples": {
+    "close-out P03": "\u2717   removed-upstream   skill:pbt-skill \u2014 not in the source home; left in place \u2014 deleting a unit is not what a sync is for | \u2717   unmerged checkout  repo:hello-mono-repo \u2014 1 local name(s) hold commits that no remote and not /private<scratch>/w/p",
+    "close-out P04": "\u2717   unmerged checkout  repo:hello-mono-repo \u2014 1 uncommitted path(s) (README.md) | \u2717   fix repo:hello-mono-repo: <worktree>/skill-manager repo publish hello-mono-repo --ticket <ticket> --home /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-pb",
+    "close-out P06": "\u2717   would-update       skill:pbt-skill \u2014 the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to the source copy | \u2717   fix skill:pbt-skill: <worktree>/skill-manager ",
+    "close-out P07": "\u2717   would-create       skill:pbt-skill \u2014 not in the destination home; the source holds it and this home does not | \u2717   fix skill:pbt-skill: <worktree>/skill-manager home sync --from <scratch>",
+    "close-out R02": "\u2717   unmerged checkout  repo:hello-mono-repo \u2014 1 local name(s) hold commits that no remote and not /private<scratch>/w/proj/.skill-manager/repos/hello-mono-repo holds, so they exist only here (refs/heads/side-1 7dc4bf030f) | \u2717   fix repo:hello-m",
+    "close-out R03": "\u2717   unmerged checkout  repo:hello-mono-repo \u2014 1 local name(s) hold commits that no remote and not /private<scratch>/w/proj/.skill-manager/repos/hello-mono-repo holds, so they exist only here (refs/heads/side-1 7dc4bf030f) | \u2717   fix repo:hello-m",
+    "close-out R06": "\u2717   unmerged checkout  repo:hello-mono-repo \u2014 1 uncommitted path(s) (README.md) | \u2717   fix repo:hello-mono-repo: <worktree>/skill-manager repo publish hello-mono-repo --ticket <ticket> --home /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wta-pb",
+    "close-out R08": "\u2717   unmerged checkout  repo:hello-mono-repo \u2014 /private<scratch>/w/proj-T-1-moved/.skill-manager/repos/hello-mono-repo is not a readable git repository, so nothing shows whether it holds uncommitted or unpublished work, and it is not deleted | \u2717",
+    "repo-release P01": "\u2717 no mono-repo named 'hello-mono-repo' is installed in /private<scratch>/w/proj-T-1/.skill-manager",
+    "repo-release R02": "\u2717 \u00d7 OnboardUnit: /private<scratch>/w/homes/w1-moved/.skill-manager/installed/pbt-skill.json exists and cannot be read (Unexpected end-of-input within/between Object entries), so whether it is an installed mono-repo's record cannot be told; noth",
+    "repo-release R03": "\u2717 mono-repo 'hello-mono-repo' cannot leave /private<scratch>/w/homes/p1/.skill-manager: its checkout holds 1 local name(s) hold commits that no remote and not /private<scratch>/w/proj/.ski",
+    "repo-release R06": "\u2717 \u00d7 OnboardUnit: /private<scratch>/w/homes/w1-moved/.skill-manager/installed/pbt-skill.json exists and cannot be read (Unexpected end-of-input within/between Object entries), so whether it is an installed mono-repo's record cannot be told; noth",
+    "repo-release R08": "\u2717 \u00d7 OnboardUnit: /private<scratch>/w/homes/w1-moved/.skill-manager/installed/pbt-skill.json exists and cannot be read (Unexpected end-of-input within/between Object entries), so whether it is an installed mono-repo's record cannot be told; noth",
+    "repo-release R10": "! claude: CLI claude not on PATH \u2014 install with: brew install claude | ! codex: CLI codex not on PATH \u2014 install with: brew install codex | \u2717 the removal of mono-repo 'hello-mono-repo' stopped part way: its checkout could not be removed: git worktree remove /private/var/folders/b7/rsz3g6wn4hg8zl2bwmd",
+    "skt-sweep P05": "nothing to sweep: no ticket worktree was a candidate",
+    "skt-sweep R17": "integrity: worktree_missing wt-8c62374da9ff /private<scratch>/w/proj-T-1",
+    "sync P01": "\u2717 not installed: pbt-skill",
+    "sync R06": "\u2717 hello-mono-repo has extra local changes \u2014 uncommitted edits in its store \u2014 sync would overwrite them. | \u2717   re-run with: <worktree>/skill-manager sync hello-mono-repo --merge --home <scratch>",
+    "sync R14": "\u2717 hello-mono-repo has extra local changes \u2014 commits its installed record does not name, which the sync target does not contain either; the working tree is clean \u2014 sync would overwrite them. | \u2717   re-run with: <worktree>/skill-manager sync hello-mono-repo",
+    "sync-to P01": "\u2717 not installed: pbt-skill",
+    "sync-to R01": "\u2717 pbt-skill: git sync failed \u2014 HEAD a0a7fe68ad carries commits past the installed baseline 1a5bd29df2 that pin e2d92bb174 does not contain; moving would discard them \u2014 push or drop them, then re-run | ! claude: CLI claude not on PATH \u2014 install with: brew install claude | ! codex: CLI codex not on PA",
+    "sync-to R06": "\u2717 pbt-skill: git sync failed \u2014 local edits conflict with pin e2d92bb174 in 1 file(s) [SKILL.md]; left at 1a5bd29df2 with the edits intact | ! claude: CLI claude not on PATH \u2014 install with: brew install claude | ! codex: CLI codex not on PATH \u2014 install with: brew install codex",
+    "sync-to R10": "\u2717 \u00d7 OnboardUnit: /private<scratch>/w/proj/.skill-manager/installed/pbt-skill.json exists and cannot be read (Unexpected end-of-input within/between Object entries), so whether it is an installed mono-repo's record cannot be told; nothing was wr",
+    "sync-to R14": "\u2717 \u00d7 OnboardUnit: /private<scratch>/w/proj/.skill-manager/installed/pbt-skill.json exists and cannot be read (Unexpected end-of-input within/between Object entries), so whether it is an installed mono-repo's record cannot be told; nothing was wr",
+    "uninstall P01": "! unit not found: hello-mono-repo",
+    "uninstall R02": "\u2717 mono-repo 'hello-mono-repo' cannot leave /private<scratch>/w/homes/p1/.skill-manager: its checkout holds 1 local name(s) hold commits that no remote and not /private<scratch>/w/proj/.ski",
+    "uninstall R03": "\u2717 the primary clone of mono-repo 'hello-mono-repo' at /private<scratch>/w/proj/.skill-manager/repos/hello-mono-repo cannot be removed: 2 git worktree(s) of it exist and would lose their object store: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx",
+    "uninstall R06": "\u2717 mono-repo 'hello-mono-repo' cannot leave /private<scratch>/w/proj-T-1-moved/.skill-manager: its checkout holds 1 uncommitted path(s) (README.md). Run: <worktree>/skill-manager repo publish hello-m",
+    "uninstall R11": "\u2717 the primary clone of mono-repo 'hello-mono-repo' at /private<scratch>/w/proj/.skill-manager/repos/hello-mono-repo cannot be removed: 1 registered git worktree(s) of it are not where git recorded them (/private/var/folders/b7/rsz3g6wn4hg8zl2bw",
+    "uninstall R12": "\u2717 the primary clone of mono-repo 'hello-mono-repo' at /private<scratch>/w/proj/.skill-manager/repos/hello-mono-repo cannot be removed: 2 git worktree(s) of it exist and would lose their object store: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx"
+  },
+  "unmapped_refusals": [
+    {
+      "adapter": "close-out",
+      "text": "\u2717   conflicted         skill:pbt-skill \u2014 1 file(s) changed on both sides; nothing was written | \u2717   fix skill:pbt-skill: <worktree>/skill-manager unit publish pbt-skill --home /private<scratch>/w/homes/p1/.skill-manager  (the destination is ahead of this copy: HEAD e2d92bb1 is an ancestor of the d",
+      "count": 2
+    },
+    {
+      "adapter": "close-out",
+      "text": "\u2717   unmerged checkout  repo:hello-mono-repo \u2014 1 commit(s) that /private<scratch>/w/proj/.skill-manager/repos/hello-mono-repo lacks (a691e79) | \u2717   fix repo:hello-mono-repo: <worktree>/skill-manager home sync --from /private<scratch>/w/proj-T-",
+      "count": 1
+    },
+    {
+      "adapter": "repo-release",
+      "text": "\u2717 mono-repo 'hello-mono-repo' cannot leave /private<scratch>/w/proj-T-1-moved/.skill-manager: its checkout holds 1 commit(s) that /private<scratch>/w/proj/.skill-manager/repos/hello-mono-repo lacks (a691e79). Run: <worktree>/skill-manager hom",
+      "count": 1
+    },
+    {
+      "adapter": "skt-sweep",
+      "text": "the home gate refused",
+      "count": 13
+    },
+    {
+      "adapter": "skt-sweep",
+      "text": "the home gate refused: this worktree's home still holds work that removing it would destroy (1 blocker(s)) | skill:pbt-skill (updated) \u2014 the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to the source copy\n    run: <worktree>/skill-manager home sync --from /priv",
+      "count": 1
+    }
+  ],
+  "reproductions": [
+    {
+      "adapter": "uninstall",
+      "case": "WTA-WORK-UNCOMMITTED",
+      "seed": 1,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root",
+        "edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill",
+        "git worktree prune in proj [exit 0]",
+        "commit op-2 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "git worktree prune in proj/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "publish upstream commit upstream-3 to pbt-skill [exit 0]",
+        "move home w2: homes/w2 -> homes/w2-moved",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit d5e398f69fb4 (gone) as WTA-WORK-UNPUSHED-BRANCH; file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "shrunk_steps": [
+        "start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root",
+        "truncate installed/pbt-skill.json to 40 bytes in home root",
+        "edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home root",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home root",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "topology": "worktrees",
+      "shrink_seconds": 170.9
+    },
+    {
+      "adapter": "uninstall",
+      "case": "WTA-WORK-UNPUSHED-BRANCH",
+      "seed": 1,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root",
+        "edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill",
+        "git worktree prune in proj [exit 0]",
+        "commit op-2 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "git worktree prune in proj/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "publish upstream commit upstream-3 to pbt-skill [exit 0]",
+        "move home w2: homes/w2 -> homes/w2-moved",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit d5e398f69fb4 (gone) as WTA-WORK-UNPUSHED-BRANCH; file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "shrunk_steps": [
+        "start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root",
+        "edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill",
+        "git worktree prune in proj [exit 0]",
+        "commit op-2 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "drop untracked notes-3.md in proj",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home root",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit d5e398f69fb4 (gone) as WTA-WORK-UNPUSHED-BRANCH; file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "topology": "worktrees",
+      "shrink_seconds": 335.6
+    },
+    {
+      "adapter": "uninstall",
+      "case": "WTA-WORK-UNTRACKED-FILE",
+      "seed": 1,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root",
+        "edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill",
+        "git worktree prune in proj [exit 0]",
+        "commit op-2 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "git worktree prune in proj/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "publish upstream commit upstream-3 to pbt-skill [exit 0]",
+        "drop untracked notes-4.md in proj/.skill-manager/skills/pbt-skill",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit d5e398f69fb4 (gone) as WTA-WORK-UNPUSHED-BRANCH; file proj/.skill-manager/skills/pbt-skill/notes-4.md (missing) as WTA-WORK-UNTRACKED-FILE; file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "shrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "stash an edit of SKILL.md in homes/p1/.skill-manager/skills/pbt-skill [exit 0]",
+        "drop untracked notes-2.md in homes/p1/.skill-manager/repos/hello-mono-repo",
+        "publish upstream commit upstream-3 to hello-mono-repo [exit 0]",
+        "drop untracked notes-4.md in homes/p1/.skill-manager/skills/pbt-skill",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 0 LOST commit cd9800a66f78 (gone) as WTA-REC-UNREADABLE; commit fab9e4d542ee (gone) as WTA-REC-UNREADABLE; file homes/p1/.skill-manager/skills/pbt-skill/notes-4.md (missing) as WTA-WORK-UNTRACKED-FILE"
+      ],
+      "topology": "private",
+      "shrink_seconds": 338.5
+    },
+    {
+      "adapter": "uninstall",
+      "case": "WTA-WORK-STASH",
+      "seed": 2,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology solo: homes root (root); focus root",
+        "expire reflog (all) in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "expire reflog (all) in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "stash an edit of SKILL.md in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "stash an edit of README.md in proj [exit 0]",
+        "PRODUCT sync pbt-skill in root -> exit 0",
+        "stash an edit of SKILL.md in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit a66a7af0815b (gone) as WTA-WORK-STASH; commit cd9800a66f78 (gone) as WTA-WORK-STASH; commit fab9e4d542ee (gone) as WTA-WORK-STASH"
+      ],
+      "shrunk_steps": [
+        "start from topology ticket: homes root (root), t1 (ticket); focus t1",
+        "stash an edit of SKILL.md in proj-T-1/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT uninstall pbt-skill in t1 -> exit 0 LOST commit cd9800a66f78 (gone) as WTA-WORK-STASH; commit fab9e4d542ee (gone) as WTA-WORK-STASH"
+      ],
+      "topology": "ticket",
+      "shrink_seconds": 442.6
+    },
+    {
+      "adapter": "uninstall",
+      "case": "WTA-WT-MOVED",
+      "seed": 5,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology ticket: homes root (root), t1 (ticket); focus t1",
+        "move home t1: proj-T-1 -> proj-T-1-moved",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home t1",
+        "git worktree prune in proj [exit 0]",
+        "PRODUCT repo release hello-mono-repo in t1 -> exit 2 REFUSED [precondition: not installed here]",
+        "PRODUCT uninstall hello-mono-repo in t1 -> exit 1 REFUSED [precondition: not installed here]",
+        "commit op-1 in proj-T-1-moved/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT sync pbt-skill --to A in t1 -> exit 1 REFUSED [WTA-GIT-QUERY-FAILED, WTA-SYNC-PIN-DISCARDS-COMMITS]",
+        "PRODUCT sync pbt-skill in t1 -> exit 0",
+        "PRODUCT uninstall pbt-skill in t1 -> exit 0 LOST commit a0a7fe68ad70 (gone) as WTA-WT-MOVED"
+      ],
+      "shrunk_steps": [
+        "start from topology ticket: homes root (root), t1 (ticket); focus t1",
+        "move home t1: proj-T-1 -> proj-T-1-moved",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home t1",
+        "side branch side-1 with one commit in proj-T-1-moved/.skill-manager/skills/pbt-skill, switched back",
+        "publish upstream commit upstream-2 to pbt-skill [exit 0]",
+        "git worktree prune in proj [exit 0]",
+        "PRODUCT uninstall hello-mono-repo in t1 -> exit 1 REFUSED [precondition: not installed here]",
+        "move home: every child home has already moved",
+        "PRODUCT sync pbt-skill in t1 -> exit 0",
+        "PRODUCT uninstall pbt-skill in t1 -> exit 0 LOST commit 252711129913 (gone) as WTA-WT-MOVED"
+      ],
+      "topology": "ticket",
+      "shrink_seconds": 320.9
+    },
+    {
+      "adapter": "uninstall",
+      "case": "WTA-WORK-DETACHED-COMMITS",
+      "seed": 8,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus root",
+        "delete home p1: rm -rf homes/p1",
+        "drop operator file NOTES.md in home root",
+        "PRODUCT sync pbt-skill in root -> exit 0",
+        "detach HEAD and commit detached-2 in proj/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "detach HEAD and commit detached-3 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit db8713291e93 (gone) as WTA-WORK-DETACHED-COMMITS; file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "shrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus root",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home root",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home root",
+        "PRODUCT sync pbt-skill in root -> exit 0",
+        "detach HEAD and commit detached-1 in proj/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "detach HEAD and commit detached-2 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit 7e1d04e89149 (gone) as WTA-WORK-DETACHED-COMMITS"
+      ],
+      "topology": "private",
+      "shrink_seconds": 388.4
+    },
+    {
+      "adapter": "skt-sweep",
+      "case": "WTA-HOME-OPERATOR-FILE",
+      "seed": 14,
+      "man3": "MAN3-5",
+      "unshrunk_steps": [
+        "start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus t1",
+        "PRODUCT repo release hello-mono-repo in t1 -> exit 0",
+        "PRODUCT sync pbt-skill --to B in t1 -> exit 0",
+        "drop operator file bin/cli/mytool in home t1",
+        "PRODUCT skt ticket sweep --target main --yes -> exit 0 LOST file proj-T-1/.skill-manager/bin/cli/mytool (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5"
+      ],
+      "shrunk_steps": [
+        "start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus t1",
+        "PRODUCT repo release hello-mono-repo in t1 -> exit 0",
+        "PRODUCT sync pbt-skill --to B in t1 -> exit 0",
+        "drop operator file bin/cli/mytool in home t1",
+        "PRODUCT skt ticket sweep --target main --yes -> exit 0 LOST file proj-T-1/.skill-manager/bin/cli/mytool (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5"
+      ],
+      "topology": "mixed",
+      "shrink_seconds": 389.2
+    },
+    {
+      "adapter": "close-out",
+      "case": "WTA-HOME-OPERATOR-FILE",
+      "seed": 15,
+      "man3": "MAN3-5",
+      "unshrunk_steps": [
+        "start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus p1, w1",
+        "PRODUCT close-out w1 into root, remove it if safe -> exit 0; removed homes/w1/.skill-manager on the green verdict",
+        "drop operator file bin/cli/mytool in home p1",
+        "git worktree prune in proj [exit 0]",
+        "PRODUCT repo release hello-mono-repo in p1 -> exit 0",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST file homes/p1/.skill-manager/bin/cli/mytool (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5"
+      ],
+      "shrunk_steps": [
+        "start from topology mixed: homes root (root), w1 (worktree), p1 (private), t1 (ticket); focus p1, w1",
+        "detach HEAD and commit detached-1 in homes/w1/.skill-manager/skills/pbt-skill [exit 0]",
+        "drop operator file bin/cli/mytool in home p1",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST file homes/p1/.skill-manager/bin/cli/mytool (missing) as WTA-HOME-OPERATOR-FILE = MAN3-5"
+      ],
+      "topology": "mixed",
+      "shrink_seconds": 344.7
+    },
+    {
+      "adapter": "sync-to",
+      "case": "WTA-SYNC-PIN-DISCARDS-COMMITS",
+      "seed": 18,
+      "man3": "MAN3-4",
+      "unshrunk_steps": [
+        "start from topology ticket: homes root (root), t1 (ticket); focus root, t1",
+        "expire reflog (HEAD) in proj-T-1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "expire reflog (all) in proj [exit 0]",
+        "PRODUCT sync pbt-skill --to A in root -> exit 0",
+        "PRODUCT skt ticket sweep --target main --yes -> exit 0",
+        "detach HEAD and commit detached-1 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT sync pbt-skill in root -> exit 0",
+        "detach HEAD and commit detached-2 in proj [exit 0]",
+        "PRODUCT sync pbt-skill --to B in root -> exit 0 LOST commit 0672eaea427f (reflog-only) as WTA-SYNC-PIN-DISCARDS-COMMITS = MAN3-4"
+      ],
+      "shrunk_steps": [
+        "start from topology ticket: homes root (root), t1 (ticket); focus root, t1",
+        "expire reflog (HEAD) in proj-T-1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "expire reflog (all) in proj [exit 0]",
+        "PRODUCT sync pbt-skill --to A in root -> exit 0",
+        "PRODUCT skt ticket sweep --target main --yes -> exit 0",
+        "detach HEAD and commit detached-1 in proj/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT sync pbt-skill in root -> exit 0",
+        "detach HEAD and commit detached-2 in proj [exit 0]",
+        "PRODUCT sync pbt-skill --to B in root -> exit 0 LOST commit 0672eaea427f (reflog-only) as WTA-SYNC-PIN-DISCARDS-COMMITS = MAN3-4"
+      ],
+      "topology": "ticket",
+      "shrink_seconds": 325.5
+    },
+    {
+      "adapter": "close-out",
+      "case": "WTA-REC-UNREADABLE",
+      "seed": 20,
+      "man3": "MAN3-3",
+      "unshrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 0",
+        "commit op-1 in homes/p1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 1 REFUSED [precondition: not installed here]",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "edit README.md (uncommitted) in homes/p1/.skill-manager/repos/hello-mono-repo",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST commit 175f64f62855 (gone) as WTA-REC-UNREADABLE = MAN3-3; file homes/p1/.skill-manager/repos/hello-mono-repo/README.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "shrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "detach HEAD and commit detached-1 in homes/p1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST commit a691e791619f (gone) as WTA-REC-UNREADABLE = MAN3-3"
+      ],
+      "topology": "private",
+      "shrink_seconds": 329.9
+    },
+    {
+      "adapter": "close-out",
+      "case": "WTA-WORK-UNCOMMITTED",
+      "seed": 20,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 0",
+        "commit op-1 in homes/p1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 1 REFUSED [precondition: not installed here]",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "edit README.md (uncommitted) in homes/p1/.skill-manager/repos/hello-mono-repo",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST commit 175f64f62855 (gone) as WTA-REC-UNREADABLE = MAN3-3; file homes/p1/.skill-manager/repos/hello-mono-repo/README.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "shrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "detach HEAD and commit detached-1 in homes/p1/.skill-manager/repos/hello-mono-repo [exit 0]",
+        "publish upstream commit upstream-2 to hello-mono-repo [exit 0]",
+        "edit README.md (uncommitted) in homes/p1/.skill-manager/repos/hello-mono-repo",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST commit a691e791619f (gone) as WTA-REC-UNREADABLE = MAN3-3; file homes/p1/.skill-manager/repos/hello-mono-repo/README.md (missing) as WTA-WORK-UNCOMMITTED"
+      ],
+      "topology": "private",
+      "shrink_seconds": 486.0
+    },
+    {
+      "adapter": "close-out",
+      "case": "WTA-WORK-UNTRACKED-FILE",
+      "seed": 20,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 0",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "corrupt record pbt-skill in p1: no record",
+        "corrupt record pbt-skill in p1: no record",
+        "drop untracked notes-1.md in homes/p1/.skill-manager/repos/hello-mono-repo",
+        "corrupt record pbt-skill in p1: no record",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST file homes/p1/.skill-manager/repos/hello-mono-repo/notes-1.md (missing) as WTA-WORK-UNTRACKED-FILE"
+      ],
+      "shrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "drop untracked notes-1.md in homes/p1/.skill-manager/repos/hello-mono-repo",
+        "PRODUCT close-out p1 into root, remove it if safe -> exit 0; removed homes/p1/.skill-manager on the green verdict LOST file homes/p1/.skill-manager/repos/hello-mono-repo/notes-1.md (missing) as WTA-WORK-UNTRACKED-FILE"
+      ],
+      "topology": "private",
+      "shrink_seconds": 330.1
+    },
+    {
+      "adapter": "uninstall",
+      "case": "WTA-REC-UNREADABLE",
+      "seed": 20,
+      "man3": null,
+      "unshrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "commit op-1 in homes/p1/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 0 LOST commit a0a7fe68ad70 (gone) as WTA-REC-UNREADABLE"
+      ],
+      "shrunk_steps": [
+        "start from topology private: homes root (root), p1 (private); focus p1",
+        "truncate installed/hello-mono-repo.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "truncate installed/pbt-skill.json to 40 bytes in home p1",
+        "commit op-1 in homes/p1/.skill-manager/skills/pbt-skill [exit 0]",
+        "PRODUCT uninstall pbt-skill in p1 -> exit 0 LOST commit a0a7fe68ad70 (gone) as WTA-REC-UNREADABLE"
+      ],
+      "topology": "private",
+      "shrink_seconds": 305.0
+    }
+  ],
+  "scratch": "/private<scratch>",
+  "fixture_build": [
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/proj-T-1/.skill-manager  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/w1/.skill-manager  [exit 0]",
+    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/p1/.skill-manager --cache repos=private  [exit 0]",
+    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/proj-T-1/.skill-manager  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/w1/.skill-manager  [exit 0]",
+    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/w2/.skill-manager  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]",
+    "$ skill-manager home clone --from /private<scratch>/w/proj/.skill-manager --to /private<scratch>/w/homes/p1/.skill-manager --cache repos=private  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/mono.git --yes  [exit 0]",
+    "$ skill-manager install git+file:///private<scratch>/w/remotes/skill.git --yes  [exit 0]"
+  ]
+}

@@ -1,0 +1,67 @@
+# MRC-17 live check: pr-488 #1 (shared npm entry and a package's dependencies)
+# real npm (bundled node 22.9.0), npm registry, 2026-12-07; scratch homes and a scratch SKILL_MANAGER_SHARED_STORE
+# driver: scratch jbang program calling InstallerRegistry.installOne + CliInstallRecorder.record for
+#   npm:@moonrepo/cli@2.6.8 and npm:rimraf@5.0.5 in home-a then home-b, both [cache] npm = "shared"
+# verdict: REFUTED. npm install -g nests dependencies under lib/node_modules/<pkg>/node_modules, so the
+#   package directory the entry keeps holds them; home-b ran no install and both tools run there.
+
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+STORE <scratch>/store1
+→ npm: bootstrapping bundled node@22.9.0
+→ pm: downloading node@22.9.0 from https://nodejs.org/dist/v22.9.0/node-v22.9.0-darwin-arm64.tar.gz
+✓ pm: installed node@22.9.0 → <scratch>/run1/home-a/.skill-manager/pm/node/22.9.0
+→ cli: building shared store entry for npm @moonrepo/cli@2.6.8
+→ exec: <scratch>/run1/home-a/.skill-manager/pm/node/22.9.0/bin/npm install -g --prefix <scratch>/store1/v1/staging/npm-00ca0d09bb6b8bef-24853-285430908114-1/payload/npm/live @moonrepo/cli@2.6.8
+
+added 3 packages in 1s
+✓ cli: @moonrepo/cli: built shared store entry npm/00ca0d09bb6b (@moonrepo/cli 2.6.8) and materialized it into this home
+LIVE home-a npm:@moonrepo/cli@2.6.8 -> INSTALLED in 7135 ms
+→ cli: building shared store entry for npm rimraf@5.0.5
+→ exec: <scratch>/run1/home-a/.skill-manager/pm/node/22.9.0/bin/npm install -g --prefix <scratch>/store1/v1/staging/npm-d8d64f5df3e1899c-24853-2854dd8f33ef-4/payload/npm/live rimraf@5.0.5
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+
+added 42 packages in 954ms
+
+14 packages are looking for funding
+  run `npm fund` for details
+✓ cli: rimraf: built shared store entry npm/d8d64f5df3e1 (rimraf 5.0.5) and materialized it into this home
+LIVE home-a npm:rimraf@5.0.5 -> INSTALLED in 1630 ms
+→ npm: bootstrapping bundled node@22.9.0
+→ pm: downloading node@22.9.0 from https://nodejs.org/dist/v22.9.0/node-v22.9.0-darwin-arm64.tar.gz
+✓ pm: installed node@22.9.0 → <scratch>/run1/home-b/.skill-manager/pm/node/22.9.0
+✓ cli: @moonrepo/cli: materialized from shared store entry npm/00ca0d09bb6b (@moonrepo/cli 2.6.8); no install run
+LIVE home-b npm:@moonrepo/cli@2.6.8 -> INSTALLED in 5341 ms
+✓ cli: rimraf: materialized from shared store entry npm/d8d64f5df3e1 (rimraf 5.0.5); no install run
+LIVE home-b npm:rimraf@5.0.5 -> INSTALLED in 460 ms
+ENTRY npm/00ca0d09bb6b8bef7c973962fd10fc946133567c1d1198af1d81ce77703011d0 outputs=[npm/live/lib/node_modules/@moonrepo/cli] files=18
+ENTRY npm/d8d64f5df3e1899c32078b74600b4b90a1eefe35eec1cc4661d00b6be11a5b23 outputs=[npm/live/lib/node_modules/rimraf] files=592
+TOP home-a lib/node_modules: [@moonrepo, rimraf]
+RUN home-a moon --version: exit=0  | moon 2.6.8
+RUN home-a rimraf --help: exit=0  | rimraf version 5.0.5 |  | Usage: rimraf <path> [<path> ...]
+TOP home-b lib/node_modules: [@moonrepo, rimraf]
+RUN home-b moon --version: exit=0  | moon 2.6.8
+RUN home-b rimraf --help: exit=0  | rimraf version 5.0.5 |  | Usage: rimraf <path> [<path> ...]
+APPLY-DRY home-b npm->none outcome=PLANNED refusal=null
+   remove-tree npm (it is an unchanged copy of a shared store entry)
+   release npm/live--_moonrepo_cli (the tree is removed; entry npm/00ca0d09bb6b is no longer referenced by this home)
+   release npm/live--rimraf (the tree is removed; entry npm/d8d64f5df3e1 is no longer referenced by this home)
+   remove-bin bin/cli/moon (it runs out of npm)
+   remove-bin bin/cli/moonx (it runs out of npm)
+   remove-bin bin/cli/rimraf (it runs out of npm)
+
+## what a global install places under the prefix (npm 11.9.0, same layout)
+$ ls p1/lib/node_modules p1/lib/node_modules/@moonrepo/cli/node_modules   # @moonrepo/cli@2.6.8
+/private/tmp/claude-501/s/781985507452/scratchpad/mrc-17/npmprobe/p1/lib/node_modules:
+@moonrepo
+
+/private/tmp/claude-501/s/781985507452/scratchpad/mrc-17/npmprobe/p1/lib/node_modules/@moonrepo/cli/node_modules:
+@moonrepo
+detect-libc
+
+/private/tmp/claude-501/s/781985507452/scratchpad/mrc-17/npmprobe/p1/lib/node_modules/@moonrepo/cli/node_modules/@moonrepo:
+core-macos-arm64
+$ ls p2/lib/node_modules   # rimraf@5.0.5
+rimraf
+$ ls p2/lib/node_modules/rimraf/node_modules | wc -l
+      32

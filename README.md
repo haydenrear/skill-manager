@@ -133,6 +133,7 @@ coordinate:
 | Form | Resolves to |
 | --- | --- |
 | `github:user/repo` | git source (kind detected at clone time) |
+| `github:user/repo#main:skills/hello`, `git+https://host/x.git#:plugins/p` | a unit in a subdirectory of a git repository: `#[ref]:<path>`, git's own `<rev>:<path>`. Recorded as git-tracked with its repository and path, so it syncs and publishes |
 | `git+https://…`, `….git`, `git@host:…`, `ssh://…` | git URL (kind detected at clone time) |
 | `file:./path`, `./path`, `/abs/path` | local source (kind detected at parse time) |
 

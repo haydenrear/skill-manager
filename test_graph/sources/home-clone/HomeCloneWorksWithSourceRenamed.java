@@ -93,7 +93,11 @@ public class HomeCloneWorksWithSourceRenamed {
                 // node green, because no command in the set printed it. That is
                 // the exact surface the reproduced defect on #20 lived on, so it
                 // has to be read explicitly.
-                String bid = HomeCloneSupport.jsonString(bindingsOut, "id");
+                // The binding read back is UNIT_A's, picked by unit and not by
+                // position: the listing is in ledger path order, and which unit's
+                // ledger comes first is not this node's claim (MRC-16, #493 — it
+                // took the first row, which held UNIT_A only by directory order).
+                String bid = bindingIdOf(bindingsOut, HomeCloneSupport.UNIT_A);
                 projections = bid.isBlank()
                         ? null
                         : HomeCloneSupport.sm(ctx, "binding-show-renamed", cloneStoreRaw,
@@ -169,5 +173,15 @@ public class HomeCloneWorksWithSourceRenamed {
                     .assertion("the_source_home_is_still_byte_identical_after_the_round_trip",
                             sourceHomeIsStillByteIdentical);
         });
+    }
+
+    /** The id of the first binding in a {@code bindings list --json} document whose id names {@code unit}. */
+    private static String bindingIdOf(String listing, String unit) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"id\"\\s*:\\s*\"([^\"]*)\"").matcher(listing);
+        while (m.find()) {
+            if (m.group(1).endsWith(":" + unit)) return m.group(1);
+        }
+        return "";
     }
 }

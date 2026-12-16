@@ -163,6 +163,26 @@ public final class LazyArtifactHomeTest {
             }
         });
 
+        // MRC-21 (#504), MAN-1.
+        suite.test("MAN-1: a wrapper that names its tree relative to the home is made cold by a clone too", () -> {
+            SkillStore source = ArtifactBuildTest.relativeWrapper(ArtifactsFixture.seed());
+            SkillStore clone = cloneOf(source);
+            Path shim = clone.cliBinDir().resolve("alpha-script");
+            assertFalse(Files.exists(clone.root().resolve("cache/skill-script-alpha-alpha-script")),
+                    "precondition: the clone left the tree out");
+            assertTrue(ColdArtifactShim.isCold(shim),
+                    "the entry point is a cold shim, not the wrapper carried verbatim: " + Files.readString(shim));
+            Ran ran = run(shim, Map.of());
+            assertEquals(ColdArtifactShim.EXIT_CODE, ran.rc(), "running it exits 86: " + ran.out());
+            assertContains(ran.out(), "skill-manager build", "and says how to build it");
+            assertContains(ran.out(), "cache/skill-script-alpha-alpha-script", "naming the tree it runs out of");
+            assertFalse(Files.readString(shim).contains(clone.root().toString()),
+                    "with no absolute path written into it");
+            assertTrue(ColdArtifactShim.isCold(source.cliBinDir().resolve("alpha-script")) == false
+                            && Files.readString(source.cliBinDir().resolve("alpha-script")).contains("rel=\"cache/"),
+                    "the source home's wrapper is untouched");
+        });
+
         suite.test("the dangling-symlink shape gets the same treatment", () -> {
             SkillStore source = ArtifactsFixture.seed();
             // bin/cli/dangler -> ../../cache/uv-tools/alpha/bin/dangler, which

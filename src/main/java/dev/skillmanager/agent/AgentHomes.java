@@ -160,10 +160,55 @@ public final class AgentHomes {
     public static Path resolve(String key) {
         Path override = OVERRIDES.get().get(key);
         if (override == UNSET) return null;
-        if (override != null) return override;
+        if (override != null) return guarded(key, override);
+        Path baseline = BASELINE.get().get(key);
+        if (baseline != null) return guarded(key, baseline);
         String env = System.getenv(key);
-        if (env != null && !env.isBlank()) return Path.of(env);
+        if (env != null && !env.isBlank()) return guarded(key, Path.of(env));
         return null;
+    }
+
+    /**
+     * What a test runner puts BELOW the overrides and above the environment:
+     * the scratch {@code HOME} each test case starts with (MRC-25). Kept apart
+     * from the overrides so a test that calls {@link #clearOverrides()} falls
+     * back to its scratch home, not to the operator's. Never set in production.
+     */
+    private static final ThreadLocal<Map<String, Path>> BASELINE =
+            ThreadLocal.withInitial(HashMap::new);
+
+    /** Install (or, with null, clear) the test baseline for {@code key}. See {@link #BASELINE}. */
+    public static void setBaseline(String key, Path value) {
+        if (value == null) BASELINE.get().remove(key);
+        else BASELINE.get().put(key, value);
+    }
+
+    /** The test baseline for {@code key}, or null. */
+    public static Path baseline(String key) {
+        return BASELINE.get().get(key);
+    }
+
+    /** The keys whose values are home roots: {@link RealHomeGuard} judges them in a test run. */
+    private static final java.util.Set<String> HOME_KEYS = java.util.Set.of(
+            HOME, SKILL_MANAGER_HOME, CLAUDE_HOME, CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_HOME);
+
+    private static Path guarded(String key, Path value) {
+        return HOME_KEYS.contains(key) ? RealHomeGuard.check(value, "$" + key) : value;
+    }
+
+    /**
+     * The operator's literal home, {@code user.home}, for the callers that must
+     * not follow {@code $HOME} (the operator-root marketplace identity, the
+     * shared store's default location). A test's {@link #HOME} override wins;
+     * production never sets one (the {@code --home} binding carries no
+     * {@code HOME}), so for the CLI this is exactly {@code user.home}.
+     * Judged by {@link RealHomeGuard} in a test run.
+     */
+    public static Path operatorHome() {
+        Path override = OVERRIDES.get().get(HOME);
+        if (override == null) override = BASELINE.get().get(HOME);
+        if (override != null && override != UNSET) return RealHomeGuard.check(override, "operator home");
+        return RealHomeGuard.check(Path.of(System.getProperty("user.home")), "operator home (user.home)");
     }
 
     /**
@@ -231,11 +276,16 @@ public final class AgentHomes {
      * the same "a launch env is the complete statement of what the child gets"
      * rule the rest of that path follows.
      *
-     * <p>This is the only {@code user.home} read in the package, on purpose.
+     * <p>This is the only {@code user.home} read in the package that follows
+     * {@code $HOME}; {@link #operatorHome()} is the one that does not.
      */
     private static Path userHome(java.util.function.Function<String, Path> lookup) {
         Path fromEnv = lookup.apply(HOME);
-        return fromEnv != null ? fromEnv : Path.of(System.getProperty("user.home"));
+        // A test case's scratch HOME (BASELINE) stands in for the passwd home
+        // a launch env without HOME falls back to; production never sets it.
+        if (fromEnv == null) fromEnv = BASELINE.get().get(HOME);
+        return RealHomeGuard.check(fromEnv != null ? fromEnv : Path.of(System.getProperty("user.home")),
+                "the user home");
     }
 
     /**

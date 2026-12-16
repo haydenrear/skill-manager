@@ -1,0 +1,131 @@
+== skill-manager test graphs ==
+registered in test_graph/build.gradle.kts: 32
+
+RUN by this command (29):
+  smoke
+  onboard
+  source-tracking
+  git-latest-source-tracking
+  plugin-smoke
+  harness-smoke
+  doc-smoke
+  project-manifest
+  project-resolve
+  project-smoke
+  spec-conformance
+  project-child-home
+  home-clone
+  home-tripwire
+  checkout-home
+  home-sync
+  ticket-lifecycle
+  project-env
+  project-libs
+  project-profiles
+  artifact-dag
+  onboarding
+  home-integrity
+  home-verdicts
+  sync-settles
+  cli-pin
+  honest-pins
+  agentic-cache
+  mono-repo
+
+OPT-IN, not run here (3) — 'did not run' is not 'is not run here':
+  hyper-experiments
+      skill-manager#143 — reaches github, npm and the live RunPod API; none of the three answer a question about skill-manager. Already opt-in at the build level (HYPER_EXPERIMENTS=1 / HYPER_LOCAL_DIR), so it is not in validationRunAll either. Run it deliberately, not on a push.
+      opt in: HYPER_EXPERIMENTS=1 ./gradlew hyper-experiments
+  cheap-checks
+      skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin/time -l` and a checkout project home (<repo>/.skill-manager), and every CI job runs on ubuntu-latest without one. Run it on a developer machine: `python3 test_graph/run-graphs.py --only cheap-checks`.
+      opt in: python3 <worktree>/.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/run.py cheap-checks
+  session-hooks
+      skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it runs the tla-spec-dev plugin's real hook scripts and skt source from the checkout project home (<repo>/.skill-manager), which no CI runner has, and it is red by design until the plugin's hook change and MRC-4 are both in that home. Run it on a developer machine: `python3 test_graph/run-graphs.py --only session-hooks`.
+      opt in: python3 <worktree>/.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/run.py session-hooks
+
+DEAD (0):
+  (none — every registered graph either runs here or is opt-in above)
+
+== running 1 graph(s) ==
+sweep 20261207-233912: agentic-cache (continuing past red graphs)
+notice: legacy Test Graph provider symlinks remain supported; migrate when ready with:
+  <worktree>/.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/migrate-bindings.py --test-graph-root <worktree>/test_graph
+  Migration is explicit: it adds a portable provider manifest, untracks only the three generated links, and leaves copied SDK paths alone.
+Picked up JAVA_TOOL_OPTIONS: -Djava.net.preferIPv6Addresses=true
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :build-logic:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :build-logic:compileKotlin
+w: file://<worktree>/.skill-manager/plugins/tla-spec-dev/skills/test-graph/project_sdk_sources/build-logic/src/main/kotlin/com/hayden/testgraphsdk/NodeDescribeLoader.kt:59:30 Parameter 'file' is never used
+
+> Task :build-logic:compileJava NO-SOURCE
+> Task :build-logic:pluginDescriptors
+> Task :build-logic:processResources
+> Task :build-logic:classes
+> Task :build-logic:jar
+
+> Task :agentic-cache
+[toolchain] jbang=0.137.0 (path: /opt/homebrew/bin/jbang)
+[toolchain] uv=0.13.7 (path: /opt/homebrew/bin/uv)
+testGraph 'agentic-cache' run=20261207-233943 steps=15 fullPlanSteps=15 traceId=8bec7e0175e92a5ea3f88d10eba8948e
+  plan[1/15] env.prepared  [fixture, jbang]  sources/common/EnvPrepared.java
+  plan[2/15] agentic.cache.instrument.checked  [evidence, jbang]  sources/agentic-cache/AgenticCacheInstrumentChecked.java
+  plan[3/15] agentic.cache.fixture.built  [fixture, jbang]  sources/agentic-cache/AgenticCacheFixtureBuilt.java
+  plan[4/15] agentic.cache.worktree.a.created  [action, jbang]  sources/agentic-cache/AgenticCacheWorktreeACreated.java
+  plan[5/15] agentic.cache.worktree.a.built  [action, jbang]  sources/agentic-cache/AgenticCacheWorktreeABuilt.java
+  plan[6/15] agentic.cache.worktree.b.created  [action, jbang]  sources/agentic-cache/AgenticCacheWorktreeBCreated.java
+  plan[7/15] agentic.cache.worktree.b.built  [action, jbang]  sources/agentic-cache/AgenticCacheWorktreeBBuilt.java
+  plan[8/15] agentic.cache.description.layers  [assertion, jbang]  sources/agentic-cache/AgenticCacheDescriptionLayers.java
+  plan[9/15] agentic.cache.shared.store  [assertion, jbang]  sources/agentic-cache/AgenticCacheSharedStore.java
+  plan[10/15] agentic.cache.shared.uv.npm  [assertion, jbang]  sources/agentic-cache/AgenticCacheSharedUvNpm.java
+  plan[11/15] agentic.cache.clone.profile  [assertion, jbang]  sources/agentic-cache/AgenticCacheCloneProfile.java
+  plan[12/15] agentic.cache.mono.repo.build  [assertion, jbang]  sources/agentic-cache/AgenticCacheMonoRepoBuild.java
+  plan[13/15] agentic.cache.apply.report  [assertion, jbang]  sources/agentic-cache/AgenticCacheApplyReport.java
+  plan[14/15] agentic.cache.reading.recorded  [report, jbang]  sources/agentic-cache/AgenticCacheReadingRecorded.java
+  plan[15/15] agentic.cache.torn.down  [evidence, jbang]  sources/agentic-cache/AgenticCacheTornDown.java
+  [1/15] env.prepared (jbang)
+  [2/15] agentic.cache.instrument.checked (jbang)
+  [3/15] agentic.cache.fixture.built (jbang)
+  [4/15] agentic.cache.worktree.a.created (jbang)
+  [5/15] agentic.cache.worktree.a.built (jbang)
+  [6/15] agentic.cache.worktree.b.created (jbang)
+  [7/15] agentic.cache.worktree.b.built (jbang)
+  [8/15] agentic.cache.description.layers (jbang)
+  [9/15] agentic.cache.shared.store (jbang)
+  [10/15] agentic.cache.shared.uv.npm (jbang)
+  [11/15] agentic.cache.clone.profile (jbang)
+  [12/15] agentic.cache.mono.repo.build (jbang)
+  [13/15] agentic.cache.apply.report (jbang)
+  [14/15] agentic.cache.reading.recorded (jbang)
+  [15/15] agentic.cache.torn.down (jbang)
+wrote <worktree>/test_graph/build/validation-reports/20261207-233943/summary.json + <worktree>/test_graph/build/validation-reports/20261207-233943/report.md
+testGraph 'agentic-cache' done. traceId=8bec7e0175e92a5ea3f88d10eba8948e reports: <worktree>/test_graph/build/validation-reports/20261207-233943
+
+[Incubating] Problems report is available at: file://<worktree>/test_graph/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 6m 7s
+5 actionable tasks: 5 executed
+
+== test graph sweep 20261207-233912 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=1  graphs_executed=1  graphs_passed=1  graphs_failed=0  graphs_errored=0  graphs_not_run=0
+  PASSED   agentic-cache  347.4s  build/validation-reports/20261207-233943
+sweep record: <worktree>/test_graph/build/validation-sweeps/20261207-233912/sweep.json
+<worktree>/test_graph/build/validation-sweeps/20261207-233912/outcome.json
+
+== verdicts (from this invocation's sweep ledger, not from exit codes) ==
+  ledger: <worktree>/test_graph/build/validation-sweeps/20261207-233912/sweep.json
+  selected=1 executed=1 passed=1 failed=0 not_run=0
+  PASSED    agentic-cache                347.393s 
+  NOT RUN   hyper-experiments            opt-in: skill-manager#143 — reaches github, npm and the live RunPod API; none of the thr
+  NOT RUN   cheap-checks                 opt-in: skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin
+  NOT RUN   session-hooks                opt-in: skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it 
+
+This command always exits 0. A red or undecided graph is a report, not a refusal.

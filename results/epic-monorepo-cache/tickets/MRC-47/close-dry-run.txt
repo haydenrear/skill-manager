@@ -1,0 +1,8 @@
+error: close refused — `home close-out` exited 1: this worktree holds work that removing it would destroy.
+fix:   /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/.skill-manager/bin/cli/skill-manager home sync --from /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47/.skill-manager --to /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+log:   /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/wt-djfZSn.log
+--- gate log:
+  updated        plugin:tla-spec-dev - the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to the source copy
+  BLOCKED  plugin:tla-spec-dev (updated)
+refusing to remove /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-47
+  `home close-out` exited 1: this worktree holds work that removing it would destroy.

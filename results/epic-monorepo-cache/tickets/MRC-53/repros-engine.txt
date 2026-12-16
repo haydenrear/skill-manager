@@ -1,0 +1,129 @@
+E1 exit 0
+E1 control exit 0
+E2 exit 0
+E2 control exit 0
+E3 exit 0
+E3 control exit 0
+E4 exit 0
+E4 control exit 0
+E5 exit 0
+E5 control exit 0
+===== R2F-E1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('refused', ['WTA-USAGE-INVALID'], None)
+ok
+===== R2F-E1 CONTROL=1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+control: no act
+ok
+===== R2F-E2
+rebase-merge: <scratch>/r53/w-f2/stores/s.git/worktrees/repo1/rebase-merge; head-name: refs/heads/home/A/side
+('refused', ['WTA-REF-UNREADABLE'])
+ok
+===== R2F-E2 CONTROL=1
+rebase-merge: <scratch>/r53/w-f2/stores/s.git/worktrees/repo1/rebase-merge; head-name: refs/heads/home/A/side
+('announced', [])
+  branch     refs/heads/home/A/main at f1eed3f428cb816c780708f7cf222cfc452d745e  [<scratch>/r53/w-f2/stores/s.git]
+  kept       refs/heads/home/A/side: in use by <scratch>/r53/w-f2/homes/B/repo
+('ok', ['refs/heads/home/A/main'])
+ok
+===== R2F-E3
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('refused', ['WTA-USAGE-INVALID'])
+ok
+===== R2F-E3 CONTROL=1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('refused', ['WTA-USAGE-INVALID'])
+ok
+===== R2F-E4
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('refused', [('WTA-USAGE-INVALID', 'argument --plan: expected one argument')])
+after the act: B's worktree is at: <scratch>/r53/w-f4/homes/A/sub/B/repo
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('re-run:', 'refused')
+ok
+===== R2F-E4 CONTROL=1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('refused', [('WTA-USAGE-INVALID', 'argument --plan: expected one argument')])
+after the act: B's worktree is at: <scratch>/r53/w-f4/homes/A/sub/B/repo
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('re-run:', 'refused')
+ok
+===== R2F-E5
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('refused', ['WTA-USAGE-INVALID'])
+ok
+===== R2F-E5 CONTROL=1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+('refused', ['WTA-USAGE-INVALID'])
+ok

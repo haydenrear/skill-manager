@@ -1,0 +1,187 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/store/MonoRepoCustody.java: primaryRemovalRefusal (`if (!GitOps.isGitRepo(checkout)) return Optional.empty();`), inspect (`if (!holds.hasCheckout() || checkout == null || !GitOps.isGitRepo(checkout))` returns an unblocked Custody), and release (`case CLONE, PRIMARY -> Fs.deleteRecursive(own)`)",
+      "finding": "A primary or private clone that is not a readable git repository (missing or damaged .git, or a plain directory left under repos/) passes every custody check and is deleted with Fs.deleteRecursive. The path is reachable: MonoRepoRemover.remove \u2192 MonoRepoCustody.releaseRefusal (returns empty for a non-git checkout) \u2192 release \u2192 deleteRecursive, with no proof that nothing in the directory is unpublished. Tree deletion without proof, which is the data-loss case the review asks about. Fix: refuse to delete any checkout that is not a verified repository."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/source/GitOps.java: changedPaths (`git status --porcelain=v1 -z --untracked-files=all`, no --ignored) and worktreeRemove; used by MonoRepoCustody.inspect/release and by MonoRepoCustody.release's `worktreeRemove(primary, own, true)` retry",
+      "finding": "Custody counts only tracked edits and untracked files as work. Gitignored files that are authored (a local .env, a per-machine config, or a hand-written file a .gitignore excludes) are not reported. `git worktree remove` without --force does not refuse over ignored files, and the retry with --force deletes them. The PRIMARY and CLONE cases delete the directory outright, so ignored files are destroyed too. close-out and repo release report the checkout as safe. Only bytecode is treated as generated content (GeneratedContent), so this is wider than the design's stated rule."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/effects/MonoRepoRemover.java: remove(), the per-member `for (Map.Entry<InstalledUnit, Boolean> entry ...)` loop (catch logs a warning and continues), then `MonoRepoCustody.release(store, repo)`; same pattern in src/main/java/dev/skillmanager/effects/MonoRepoSync.java: reconcile(), `for (String leaving : plan.removed())` catch, then MonoRepos.restateFromCheckout",
+      "finding": "A member whose unprojection program fails is logged and skipped, and the repository's records are then dropped anyway. Its units.lock row is only removed by the same failed program's UpdateUnitsLock, so the lock can keep a row for a unit that no record describes. Separately, release() can throw after members were already unprojected and their lock rows removed (git worktree remove failure). remove() then returns FAILED_EXIT_CODE with the repository still installed, its members unprojected, and its lock rows gone. Neither path restores the prior state or records the partial result, so units.lock and installed/ disagree."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/store/MonoRepoCustody.java: syncOne(), the `if (GitOps.currentBranch(target) == null && targetHolds != Holding.PRIMARY)` guard and the merge that follows; reached from HomeCommand home sync and syncToParent",
+      "finding": "The merge target may be a PROJECT checkout, which is the developer's own working tree. The code only refuses dirty targets, and moves a target on a named branch straight onto a merge. SyncCommand's whole-home sync deliberately does not move a PROJECT checkout (DEF-MRC12-003 rationale: bare sync would move the branch the developer is on), so `home sync --to <project>` is inconsistent with that guard. Nothing in the docs names this case."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/store/ProvisionHomeCheckout.java: provision(), `case LINK ->` (around line 219-223), which restates records and returns without writing any record in the primary's home; read by MonoRepoCustody.descendants / primaryRemovalRefusal",
+      "finding": "A home that links a mono-repo leaves no record in the primary's home or in ChildHomeRegistry. MonoRepoCustody.primaryRemovalRefusal finds linking homes only by walking ChildHomeRegistry downward. So `home clone --cache repos=link`, or any linking provision outside the registry, lets `repo release`/`uninstall` remove the primary clone under a home whose checkout then vanishes. This is DEF-MRC12-002, and the path is reachable from the code in the tree. The author recorded it as deferred. It is an in-tree data-loss path, not a gap that needs another caller."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/commands/SyncCommand.java: resolveTargets, the whole-home loop `if (holding == PROJECT) { ... MonoRepos.restateFromCheckout(store, repo) ... continue; }`",
+      "finding": "For a PROJECT-held repository, the record restate runs while targets are being resolved, outside the sync program and its Executor. Nothing is rolled back if the sync later fails. Changed or added members get no installer or projection run, because the repository never becomes a Target.Git and expandTargets never sees a reconcile for it. The restate is also invisible to the sync receipts and the --json report."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/project/MonoRepoPublisher.java: publish(), the sequence `GitOps.commitPaths` \u2192 `MonoRepos.restateFromCheckout(target, repo)` \u2192 `GitOps.push` (PUSH_REJECTED returns with the commit kept)",
+      "finding": "The commit is made and every member record is restated to name it before the push is attempted. A rejected push returns PUSH_REJECTED, but the local commit stays on the home branch and all member records name a commit that was never published. Later close-out then has to infer that the commit is unpublished. The publish is not undone on push failure, and the result does not say the records now name an unpushed commit."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/effects/MonoRepoSync.java: run(), the record rollback after a manifest refusal (`ctx.writeSource(src)` after the failed reconcile)",
+      "finding": "When the manifest at the new commit cannot be read and the checkout cannot be put back (undone=false), the repository record is rewritten to the old commit while the checkout stays at the new commit. The comment says this is intended, but it leaves the repository's record untrue against its checkout until the next sync. Nothing reconciles it, and `repo show` will report the checkout at a commit its record does not name."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "No test exercises the failure after members have been unprojected: a units.lock write or git worktree remove failing inside MonoRepoRemover.remove or MonoRepoSync.reconcile. The state left behind is the finding above, so no suite observes it.",
+    "No test covers gitignored authored content in a worktree or primary clone. Removal and close-out are only tested with generated bytecode.",
+    "No test covers a home sync whose target is a PROJECT checkout, or the whole-home sync over a PROJECT-held repository.",
+    "MonoRepoCloseOutCustody.java deletes outside-every-root.txt before the close-out check, so the graph never observes the uncommitted-edit block. Only the unit test (dirty() in MonoRepoSyncPublishTest) covers it.",
+    "The graph nodes (MonoRepoPublishOneCommit, MonoRepoSyncRestatesMembers, MonoRepoCloseOutCustody) only exercise the worktree holding. The primary, private clone, link and project holdings are covered only by unit tests, and the primary-removal refusal with linking homes is not covered by either.",
+    "MonoRepoDerivedData.afterCheckoutMove and afterRemoval are empty, so no test can observe that restate or forget calls them. That is correct today, but it means DerivedDataIsNeverStale has no evidence yet.",
+    "I did not trace whether RemoveUseCase.buildMemberLeaveProgram omits CLI shim, MCP registration and artifact-ledger cleanup that the ordinary uninstall path performs (UninstallCliIfOrphan, ArtifactPrune). Only the member-leave program's own effects were read, so this is a coverage question rather than a confirmed defect.",
+    "ArtifactBackfill's change to gitRoot for members is not covered by a test that checks the member's artifact verdict against the repository commit (DEF-MRC10-003 is claimed fixed).",
+    "The Java suite was not executed here. Findings come from reading the diff and the tree at head; the reviewer did not run RunTests or the graphs, and the results/ evidence was excluded as instructed."
+  ],
+  "base": "5fcc7f6d853893945e8830f767f7b6926736795d",
+  "head": "48aea2a6b02e1b787b0782881a253a7a9c716432",
+  "attempt": "attempt-be7kuo4r",
+  "executionId": "01a2534e-1b7d-7960-835a-e02a48a60f09",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a2534e-1b7d-7960-835a-e02a48a60f09",
+    "outcome": "succeeded",
+    "durationMillis": 102961,
+    "tokens": 2258674,
+    "cost_usd": 0.7902972500000001
+  },
+  "rows": [
+    {
+      "id": "REVIEW-be7kuo4r-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/MonoRepoCustody.java: primaryRemovalRefusal (`if (!GitOps.isGitRepo(checkout)) return Optional.empty();`), inspect (`if (!holds.hasCheckout() || checkout == null || !GitOps.isGitRepo(checkout))` returns an unblocked Custody), and release (`case CLONE, PRIMARY -> Fs.deleteRecursive(own)`)",
+      "observed": "A primary or private clone that is not a readable git repository (missing or damaged .git, or a plain directory left under repos/) passes every custody check and is deleted with Fs.deleteRecursive. The path is reachable: MonoRepoRemover.remove \u2192 MonoRepoCustody.releaseRefusal (returns empty for a non-git checkout) \u2192 release \u2192 deleteRecursive, with no proof that nothing in the directory is unpublished. Tree deletion without proof, which is the data-loss case the review asks about. Fix: refuse to delete any checkout that is not a verified repository."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/source/GitOps.java: changedPaths (`git status --porcelain=v1 -z --untracked-files=all`, no --ignored) and worktreeRemove; used by MonoRepoCustody.inspect/release and by MonoRepoCustody.release's `worktreeRemove(primary, own, true)` retry",
+      "observed": "Custody counts only tracked edits and untracked files as work. Gitignored files that are authored (a local .env, a per-machine config, or a hand-written file a .gitignore excludes) are not reported. `git worktree remove` without --force does not refuse over ignored files, and the retry with --force deletes them. The PRIMARY and CLONE cases delete the directory outright, so ignored files are destroyed too. close-out and repo release report the checkout as safe. Only bytecode is treated as generated content (GeneratedContent), so this is wider than the design's stated rule."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/effects/MonoRepoRemover.java: remove(), the per-member `for (Map.Entry<InstalledUnit, Boolean> entry ...)` loop (catch logs a warning and continues), then `MonoRepoCustody.release(store, repo)`; same pattern in src/main/java/dev/skillmanager/effects/MonoRepoSync.java: reconcile(), `for (String leaving : plan.removed())` catch, then MonoRepos.restateFromCheckout",
+      "observed": "A member whose unprojection program fails is logged and skipped, and the repository's records are then dropped anyway. Its units.lock row is only removed by the same failed program's UpdateUnitsLock, so the lock can keep a row for a unit that no record describes. Separately, release() can throw after members were already unprojected and their lock rows removed (git worktree remove failure). remove() then returns FAILED_EXIT_CODE with the repository still installed, its members unprojected, and its lock rows gone. Neither path restores the prior state or records the partial result, so units.lock and installed/ disagree."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/MonoRepoCustody.java: syncOne(), the `if (GitOps.currentBranch(target) == null && targetHolds != Holding.PRIMARY)` guard and the merge that follows; reached from HomeCommand home sync and syncToParent",
+      "observed": "The merge target may be a PROJECT checkout, which is the developer's own working tree. The code only refuses dirty targets, and moves a target on a named branch straight onto a merge. SyncCommand's whole-home sync deliberately does not move a PROJECT checkout (DEF-MRC12-003 rationale: bare sync would move the branch the developer is on), so `home sync --to <project>` is inconsistent with that guard. Nothing in the docs names this case."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/ProvisionHomeCheckout.java: provision(), `case LINK ->` (around line 219-223), which restates records and returns without writing any record in the primary's home; read by MonoRepoCustody.descendants / primaryRemovalRefusal",
+      "observed": "A home that links a mono-repo leaves no record in the primary's home or in ChildHomeRegistry. MonoRepoCustody.primaryRemovalRefusal finds linking homes only by walking ChildHomeRegistry downward. So `home clone --cache repos=link`, or any linking provision outside the registry, lets `repo release`/`uninstall` remove the primary clone under a home whose checkout then vanishes. This is DEF-MRC12-002, and the path is reachable from the code in the tree. The author recorded it as deferred. It is an in-tree data-loss path, not a gap that needs another caller."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-6",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/commands/SyncCommand.java: resolveTargets, the whole-home loop `if (holding == PROJECT) { ... MonoRepos.restateFromCheckout(store, repo) ... continue; }`",
+      "observed": "For a PROJECT-held repository, the record restate runs while targets are being resolved, outside the sync program and its Executor. Nothing is rolled back if the sync later fails. Changed or added members get no installer or projection run, because the repository never becomes a Target.Git and expandTargets never sees a reconcile for it. The restate is also invisible to the sync receipts and the --json report."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-7",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/MonoRepoPublisher.java: publish(), the sequence `GitOps.commitPaths` \u2192 `MonoRepos.restateFromCheckout(target, repo)` \u2192 `GitOps.push` (PUSH_REJECTED returns with the commit kept)",
+      "observed": "The commit is made and every member record is restated to name it before the push is attempted. A rejected push returns PUSH_REJECTED, but the local commit stays on the home branch and all member records name a commit that was never published. Later close-out then has to infer that the commit is unpublished. The publish is not undone on push failure, and the result does not say the records now name an unpushed commit."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-8",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/effects/MonoRepoSync.java: run(), the record rollback after a manifest refusal (`ctx.writeSource(src)` after the failed reconcile)",
+      "observed": "When the manifest at the new commit cannot be read and the checkout cannot be put back (undone=false), the repository record is rewritten to the old commit while the checkout stays at the new commit. The comment says this is intended, but it leaves the repository's record untrue against its checkout until the next sync. Nothing reconciles it, and `repo show` will report the checkout at a commit its record does not name."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test exercises the failure after members have been unprojected: a units.lock write or git worktree remove failing inside MonoRepoRemover.remove or MonoRepoSync.reconcile. The state left behind is the finding above, so no suite observes it.",
+      "observed": "No test exercises the failure after members have been unprojected: a units.lock write or git worktree remove failing inside MonoRepoRemover.remove or MonoRepoSync.reconcile. The state left behind is the finding above, so no suite observes it."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers gitignored authored content in a worktree or primary clone. Removal and close-out are only tested with generated bytecode.",
+      "observed": "No test covers gitignored authored content in a worktree or primary clone. Removal and close-out are only tested with generated bytecode."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers a home sync whose target is a PROJECT checkout, or the whole-home sync over a PROJECT-held repository.",
+      "observed": "No test covers a home sync whose target is a PROJECT checkout, or the whole-home sync over a PROJECT-held repository."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "MonoRepoCloseOutCustody.java deletes outside-every-root.txt before the close-out check, so the graph never observes the uncommitted-edit block. Only the unit test (dirty() in MonoRepoSyncPublishTest) covers it.",
+      "observed": "MonoRepoCloseOutCustody.java deletes outside-every-root.txt before the close-out check, so the graph never observes the uncommitted-edit block. Only the unit test (dirty() in MonoRepoSyncPublishTest) covers it."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The graph nodes (MonoRepoPublishOneCommit, MonoRepoSyncRestatesMembers, MonoRepoCloseOutCustody) only exercise the worktree holding. The primary, private clone, link and project holdings are covered only by unit tests, and the primary-removal refusal with linking homes is not covered by either.",
+      "observed": "The graph nodes (MonoRepoPublishOneCommit, MonoRepoSyncRestatesMembers, MonoRepoCloseOutCustody) only exercise the worktree holding. The primary, private clone, link and project holdings are covered only by unit tests, and the primary-removal refusal with linking homes is not covered by either."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "MonoRepoDerivedData.afterCheckoutMove and afterRemoval are empty, so no test can observe that restate or forget calls them. That is correct today, but it means DerivedDataIsNeverStale has no evidence yet.",
+      "observed": "MonoRepoDerivedData.afterCheckoutMove and afterRemoval are empty, so no test can observe that restate or forget calls them. That is correct today, but it means DerivedDataIsNeverStale has no evidence yet."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "I did not trace whether RemoveUseCase.buildMemberLeaveProgram omits CLI shim, MCP registration and artifact-ledger cleanup that the ordinary uninstall path performs (UninstallCliIfOrphan, ArtifactPrune). Only the member-leave program's own effects were read, so this is a coverage question rather than a confirmed defect.",
+      "observed": "I did not trace whether RemoveUseCase.buildMemberLeaveProgram omits CLI shim, MCP registration and artifact-ledger cleanup that the ordinary uninstall path performs (UninstallCliIfOrphan, ArtifactPrune). Only the member-leave program's own effects were read, so this is a coverage question rather than a confirmed defect."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "ArtifactBackfill's change to gitRoot for members is not covered by a test that checks the member's artifact verdict against the repository commit (DEF-MRC10-003 is claimed fixed).",
+      "observed": "ArtifactBackfill's change to gitRoot for members is not covered by a test that checks the member's artifact verdict against the repository commit (DEF-MRC10-003 is claimed fixed)."
+    },
+    {
+      "id": "REVIEW-be7kuo4r-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The Java suite was not executed here. Findings come from reading the diff and the tree at head; the reviewer did not run RunTests or the graphs, and the results/ evidence was excluded as instructed.",
+      "observed": "The Java suite was not executed here. Findings come from reading the diff and the tree at head; the reviewer did not run RunTests or the graphs, and the results/ evidence was excluded as instructed."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-be7kuo4r/.meta-harness/evidence/01a2534e-1b7d-7960-835a-e02a48a60f09",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-be7kuo4r/review.json"
+}

@@ -1,0 +1,10 @@
+# Gates re-run after merging origin/epic/monorepo-cache at 46ff0cd1 (MRC-42 #545, MRC-43 #544) -> 56fa394d
+uv run --project wta python wta/tools/gen_catalog.py --check   -> exit 0: "gen_catalog: 55 cases; 3 generated files current"
+uv run --project wta pytest wta/tests -q                       -> exit 0: 122 passed, 15 skipped
+jbang RunTests.java                                            -> exit 0: ALL PASSED, 2193 [PASS] (the one [FAIL] line is RealHomeGuardTest/inner, the expected inner fail)
+bash .github/scripts/release-tarball-smoke.sh (macOS)          -> PASS, 10 checks (smoke-local-macos.log)
+  new check: "share/wta is the checkout's engine (src/, pyproject.toml, uv.lock identical)" --
+  diff -r wta/src vs <prefix>/share/wta/src, cmp pyproject.toml/uv.lock. The merged tree's
+  wta/src/wta/cases.py carries WT_UNACCOUNTED ('WTA-WT-UNACCOUNTED', MRC-42) and ops.py the
+  lock-before-read change; the bundled copy is byte-identical, so it ships MRC-42's engine.
+1

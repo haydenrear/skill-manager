@@ -48,6 +48,15 @@ public final class CliMetadata {
             command("build"),
             command("bindings list"),
             command("bindings show"),
+            command("cache"),
+            command("cache describe"),
+            command("cache set"),
+            command("cache profile"),
+            command("cache apply"),
+            command("cache report"),
+            command("cache store"),
+            command("cache store list"),
+            command("cache store prune"),
             command("cli"),
             command("cli list"),
             command("cli show"),
@@ -109,6 +118,14 @@ public final class CliMetadata {
             command("publish"),
             command("rebind"),
             command("remove", "rm"),
+            command("repo"),
+            command("repo derive"),
+            command("repo env"),
+            command("repo list"),
+            command("repo provision"),
+            command("repo publish"),
+            command("repo release"),
+            command("repo show"),
             command("sandbox"),
             command("sandbox status"),
             command("show"),
@@ -118,7 +135,10 @@ public final class CliMetadata {
             command("unit"),
             command("unit publish"),
             command("unit validate"),
-            command("upgrade")
+            command("upgrade"),
+            // MRC-44 (#542): hidden diagnostic; runs the bundled wta through WtaClient
+            // so the release smoke can prove an install finds $SKILL_MANAGER_INSTALL_DIR/wta.
+            command("wta")
     );
 
     /**

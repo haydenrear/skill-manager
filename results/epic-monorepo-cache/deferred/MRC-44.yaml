@@ -1,0 +1,22 @@
+findings:
+  - id: DEF-MRC44-001
+    severity: low
+    kind: documentation
+    owner: epic agent (CLAUDE.md)
+    disposition: recorded
+    summary: CLAUDE.md "What CI runs" names unit-tests and the gateway pytest job as running on both events; it does not name the new release-tarball-smoke job (nor wta-tests, DEF-MRC41-004).
+    detail: CLAUDE.md is outside this ticket's conflict keys (release/wta, ci/release-smoke).
+    reproduction: grep -n "run on both events" CLAUDE.md
+    action: Add "release-tarball-smoke (builds the release tarball with stage-release-tarball.sh, installs it into a scratch prefix and runs the bundled wta)" to that sentence.
+  - id: DEF-MRC44-002
+    severity: low
+    kind: documentation
+    owner: epic agent (infra/homebrew-skill-manager/Formula/skill-manager.rb and the live tap)
+    disposition: recorded
+    summary: The brew formula's caveats describe only the gateway's first-run venv; they do not say that the first wta call needs a Python >= 3.11 (or the network, for uv to download one) and builds a venv under the home's cache/wta/<version>/venv.
+    detail: >
+      `libexec.install Dir["*"]` already installs share/wta, so no formula change is needed for wta to be found.
+      The formula file is outside this ticket's implementation scope, and the live formula is in the tap repository,
+      rewritten by bump-homebrew-tap. The behaviour is documented in wta/README.md "Shipped with skill-manager".
+    reproduction: grep -n -A8 "def caveats" infra/homebrew-skill-manager/Formula/skill-manager.rb
+    action: Optionally add one caveat line pointing at the wta first-run behaviour.

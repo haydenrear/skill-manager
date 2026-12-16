@@ -1,0 +1,357 @@
+{
+  "examples": 800,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "examples_per_seed": 40,
+  "steps_per_example": 12,
+  "seconds": 1460.1,
+  "violations": [
+    {
+      "seed": 4,
+      "example": 22,
+      "violations": [
+        "G5 re-announce of killed close-out-home h1 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s4-e22/homes/h1/repos/.b.wta-deleting-70795-ec662b']"
+      ],
+      "steps": [
+        "act: nothing announced",
+        "announce close-out close-out-home h0 -> announced []",
+        "announce close-out close-out-home h1 -> announced []",
+        "commit h1/b",
+        "act close-out-home h1 -> refused ['WTA-PLAN-CHANGED']",
+        "kill -9 close-out-home h1 after rename 2",
+        "move h0/b -> h0-b-2",
+        "act close-out-home h0 -> refused ['WTA-PLAN-CHANGED']",
+        "act close-out-home h0 after ['commit h2/b', 'switch h2/b -c home/h2/s4'] -> ok []",
+        "nest: home h0 is gone",
+        "commit h2/b",
+        "act: nothing announced",
+        "sweep act release-checkout h1 -> ok []"
+      ]
+    },
+    {
+      "seed": 5,
+      "example": 7,
+      "violations": [
+        "G5 re-announce of killed close-out-home h0 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s5-e7/homes/h0/repos/.b.wta-deleting-73679-893964']"
+      ],
+      "steps": [
+        "add h1/b -> ok []",
+        "act: nothing announced",
+        "announce close-out close-out-home h0 -> announced []",
+        "kill -9 close-out-home h0 after rename 0",
+        "branch refs/heads/home/h1/b1 in b",
+        "announce remove remove h2 -> announced []",
+        "announce close-out close-out-worktree h2 -> announced []",
+        "kill close-out-worktree h2 at step 4: ran whole -> exit 0",
+        "switch h1/b -c home/h1/s2",
+        "branch: no commit",
+        "kill remove h2 at step 1: ran whole -> exit 20",
+        "act: nothing announced",
+        "sweep act release-checkout h0 -> ok []"
+      ]
+    },
+    {
+      "seed": 5,
+      "example": 36,
+      "violations": [
+        "G5 re-announce of killed close-out-home h2 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s5-e36/homes/h2/repos/.b.wta-deleting-77521-5cd755']"
+      ],
+      "steps": [
+        "announce close-out close-out-home h2 -> announced []",
+        "kill -9 close-out-home h2 after rename 0",
+        "switch h0/a -c home/h0/s1",
+        "act: nothing announced",
+        "branch refs/heads/home/h1/b2 in a",
+        "act: nothing announced",
+        "announce release release h2 -> refused ['WTA-NOT-INSTALLED']",
+        "act: nothing announced",
+        "kill: nothing announced",
+        "kill: nothing announced",
+        "switch h1/b -c home/h1/s3",
+        "act: nothing announced",
+        "sweep act release-checkout h2 -> ok []"
+      ]
+    },
+    {
+      "seed": 6,
+      "example": 32,
+      "violations": [
+        "G5 re-announce of killed close-out-home h1 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s6-e32/homes/h1/sub/n3/repo', '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s6-e32/homes/h1/sub/n3']"
+      ],
+      "steps": [
+        "act: nothing announced",
+        "edit h1/a",
+        "announce release release h0 -> refused ['WTA-NOT-INSTALLED']",
+        "add h1/b: already there",
+        "announce close-out close-out-home h1 -> announced []",
+        "kill -9 close-out-home h1 before step 3",
+        "nest n2 in h2 (home, layout)",
+        "announce close-out close-out-worktree h1 -> announced []",
+        "act close-out-worktree h1 -> ok []",
+        "kill: nothing announced",
+        "announce close-out close-out-home h1 -> announced []",
+        "act close-out-home h1 -> error ['WTA-STEP-FAILED']\n      [step 0 directory] nest n3 in h1 (home, inside) during an act\n      [step 0] second run: no store",
+        "finish: closed out nested n3 first -> ok []",
+        "finish act close-out-home h1 -> ok []\n      [step 0] second run: no store"
+      ]
+    },
+    {
+      "seed": 6,
+      "example": 33,
+      "violations": [
+        "G5 re-announce of killed close-out-home h0 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s6-e33/homes/h0/repos/.b.wta-deleting-82417-29ec02', '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s6-e33/homes/h0/sub/n1/repo', '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s6-e33/homes/h0/sub/n1']"
+      ],
+      "steps": [
+        "announce close-out close-out-home h0 -> announced []",
+        "kill -9 close-out-home h0 after rename 0",
+        "kill: nothing announced",
+        "nest n1 in h0 (home, outside)",
+        "act: nothing announced",
+        "announce release release h0 -> refused ['WTA-NOT-INSTALLED']",
+        "act: nothing announced",
+        "edit h1/b",
+        "act: nothing announced",
+        "switch h2/a -c home/h2/s3",
+        "nest n4 in h1 (locked, layout)",
+        "act: nothing announced",
+        "finish: closed out nested n1 first -> ok []",
+        "sweep act release-checkout h0 -> ok []\n      [step 0 leftover] nest n5 in h1 (checkout, layout) during an act"
+      ]
+    },
+    {
+      "seed": 9,
+      "example": 4,
+      "violations": [
+        "G5 re-announce of killed close-out-home h1 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s9-e4/homes/h1/repos/.a.wta-deleting-94787-47b7d3']"
+      ],
+      "steps": [
+        "branch refs/heads/home/h2/b1 in a",
+        "commit h0/b",
+        "switch h0/a -c home/h0/s3",
+        "switch h1/a -c home/h1/s4",
+        "act: nothing announced",
+        "act: nothing announced",
+        "chmod 000 homes/h0/repos/a/locked-5",
+        "act: nothing announced",
+        "kill: nothing announced",
+        "announce close-out close-out-home h1 -> announced []",
+        "kill -9 close-out-home h1 after rename 0",
+        "act: nothing announced",
+        "sweep act release-checkout h1 -> ok []\n      [step 0 leftover] edit h0/b\n      [step 0] second run release x7 (add) in a (locked: True) -> error ['WTA-STORE-BUSY']"
+      ]
+    },
+    {
+      "seed": 9,
+      "example": 7,
+      "violations": [
+        "G5 re-announce of killed close-out-home h1 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s9-e7/homes/h1/sub/n4/repo', '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s9-e7/homes/h1/sub/n4']"
+      ],
+      "steps": [
+        "switch h0/a -c home/h0/s1",
+        "announce close-out close-out-home h1 -> announced []",
+        "act close-out-home h1 -> error ['WTA-STEP-FAILED']\n      [step 0 branch] commit h0/a\n      [step 0] second run release h2 in a (locked: True) -> error ['WTA-STORE-BUSY']\n      [step 1 record] branch refs/heads/home/h1/b3 in b\n      [step 2 worktree] nest n4 in h1 (home, outside) during an act",
+        "act: nothing announced",
+        "announce close-out close-out-home h1 -> refused ['WTA-HOME-NESTED', 'WTA-HOME-NESTED']",
+        "rm -rf h2/a",
+        "kill: nothing announced",
+        "kill: nothing announced",
+        "chmod 000 homes/h0/repos/a/locked-5",
+        "act: nothing announced",
+        "act: nothing announced",
+        "chmod 755 homes/h0/repos/a/locked-5",
+        "finish: closed out nested n4 first -> ok []"
+      ]
+    },
+    {
+      "seed": 11,
+      "example": 37,
+      "violations": [
+        "G5 re-announce of killed close-out-home h2 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s11-e37/homes/h2/repos/.a.wta-deleting-9804-2e2475']"
+      ],
+      "steps": [
+        "act: nothing announced",
+        "edit h0/a",
+        "chmod 000 homes/h0/repos/b/locked-2",
+        "kill: nothing announced",
+        "kill: nothing announced",
+        "kill: nothing announced",
+        "race-create c3 -> [('ok', []), ('error', ['WTA-STORE-BUSY'])]",
+        "act: nothing announced",
+        "announce close-out close-out-home h0 -> refused ['WTA-HOME-NESTED']",
+        "announce close-out close-out-home h2 -> announced []",
+        "kill -9 close-out-home h2 after rename 0",
+        "branch refs/heads/home/h2/b4 in b",
+        "sweep act release-checkout h2 -> ok []\n      [step 0] second run release x5 (add) in a (locked: True) -> error ['WTA-STORE-BUSY']"
+      ]
+    },
+    {
+      "seed": 12,
+      "example": 22,
+      "violations": [
+        "G5 re-announce of killed close-out-home h2 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s12-e22/homes/h2/repos/.b.wta-deleting-13324-3e6b39']"
+      ],
+      "steps": [
+        "branch refs/heads/home/h1/b1 in a",
+        "switch h0/b -c home/h0/s2",
+        "announce release release h1 -> refused ['WTA-NOT-INSTALLED']",
+        "announce close-out close-out-home h2 -> announced []",
+        "kill -9 close-out-home h2 before step 0",
+        "announce release release-checkout h0 -> announced []",
+        "add h1/a: already there",
+        "commit h0/b",
+        "announce release release h2 -> announced []",
+        "kill -9 release h2 after rename 0",
+        "act release-checkout h0 after ['commit h0/b'] -> refused ['WTA-PLAN-CHANGED']",
+        "act release-checkout h0 -> ok ['WTA-PRUNE-SIBLING-KEPT']\n      [step 0 branch] branch refs/heads/home/h1/b5 in a\n      [step 1 branch] switch h0/b -c home/h0/s6\n      [step 2 record] switch h0/b -c home/h0/s7\n      [step 3 worktree] commit h0/b",
+        "finish act release h2 -> ok []"
+      ]
+    },
+    {
+      "seed": 13,
+      "example": 11,
+      "violations": [
+        "G5 re-announce of killed close-out-home h1 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s13-e11/homes/h1/repos/.b.wta-deleting-17387-022ec4']"
+      ],
+      "steps": [
+        "announce close-out close-out-home h0 -> announced []",
+        "announce close-out close-out-home h1 -> announced []",
+        "add h2/b: already there",
+        "act close-out-home h1 after ['add h1/a -> ok []'] -> refused ['WTA-PLAN-CHANGED']",
+        "switch h0/b -c feature/f1",
+        "race-create c2 -> [('ok', []), ('error', ['WTA-STORE-BUSY'])]",
+        "stale digest close-out-home h1 -> refused ['WTA-PLAN-CHANGED']",
+        "bare --yes release h0 -> ['WTA-PLAN-REQUIRED']",
+        "announce close-out close-out-home h1 -> announced []",
+        "kill -9 close-out-home h1 after rename 1",
+        "act close-out-home h1 -> refused ['WTA-HOME-NESTED']",
+        "move h2/a -> h2-a-3",
+        "sweep act release-checkout h1 -> ok []\n      [step 0 leftover] commit h0/b\n      [step 0] second run release h2 in b (locked: True) -> error ['WTA-STORE-BUSY']"
+      ]
+    },
+    {
+      "seed": 13,
+      "example": 23,
+      "violations": [
+        "G5 re-announce of killed release-checkout h1 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s13-e23/homes/h1/repos/a/sub/n3/repo', '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s13-e23/homes/h1/repos/a/sub/n3']"
+      ],
+      "steps": [
+        "add h0/a: already there",
+        "branch refs/heads/home/h2/b1 in a",
+        "move h0/b -> h0-b-2",
+        "act: nothing announced",
+        "act: nothing announced",
+        "announce close-out close-out-home h1 -> announced []",
+        "announce release release-checkout h1 -> announced []",
+        "act release-checkout h1 -> error ['WTA-STEP-FAILED']\n      [step 0] second run release h2 in a (locked: True) -> error ['WTA-STORE-BUSY']\n      [step 1 record] nest n3 in h1 (checkout, outside) during an act",
+        "act close-out-home h1 after ['switch h0/a -c home/h0/s4', 'move h0/a -> h0-a-5'] -> refused ['WTA-HOME-NESTED', 'WTA-HOME-NESTED']",
+        "act: nothing announced",
+        "move h1/a: holds a nested home or a locked dir (not moved)",
+        "kill: nothing announced",
+        "finish: closed out nested n3 first -> ok []"
+      ]
+    },
+    {
+      "seed": 14,
+      "example": 26,
+      "violations": [
+        "G5 re-announce of killed close-out-home h2 names a nested subject the agent cannot act on: ['/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s14-e26/homes/h2/locked-n7/n7/repo', '/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-403/test_announce_properties0/s14-e26/homes/h2/locked-n7/n7']"
+      ],
+      "steps": [
+        "announce release release h2 -> announced []",
+        "commit h2/b",
+        "commit h0/a",
+        "branch refs/heads/home/h2/b3 in b",
+        "race-create c4 -> [('ok', []), ('error', ['WTA-STORE-BUSY'])]",
+        "announce remove remove h2 -> announced []",
+        "announce close-out close-out-home h2 -> announced []",
+        "bare --yes release h2 -> ['WTA-PLAN-REQUIRED']",
+        "edit h0/b",
+        "act close-out-home h2 after ['unlock: nothing locked'] -> error ['WTA-STEP-FAILED']\n      [step 1 record] nest n6 in h1 (locked, inside) during an act\n      [step 2 worktree] nest n7 in h2 (locked, inside) during an act\n      [step 3 branch] branch refs/heads/home/h0/b8 in b\n      [step 4 branch] add h1/a (second process) -> error ['WTA-STORE-BUSY']\n      [step 5 record] switch h0/b -> refs/heads/home/h0/b8",
+        "announce release release h1 -> refused ['WTA-NOT-INSTALLED']",
+        "act remove h2 -> refused ['WTA-NOT-INSTALLED']",
+        "finish: closed out nested n7 first -> ok []"
+      ]
+    }
+  ],
+  "coverage": {
+    "G1": {
+      "G1.acts-ok": 717,
+      "G1.items-deleted-checked": 1689,
+      "G1.mechanism.branch-kept": 31,
+      "G1.mechanism.kept-moved": 29,
+      "G1.mechanism.plan-changed": 340,
+      "G1.mechanism.plan-required": 165,
+      "G1.threat.agent-between-announce-and-act": 231
+    },
+    "G2": {
+      "G2.mechanism.act-refused-nested": 23,
+      "G2.mechanism.announce-refused-nested": 75,
+      "G2.mechanism.announced-kept-in-use": 4,
+      "G2.mechanism.kept-in-use-mid-act": 2,
+      "G2.mechanism.rewalk-stopped-act": 17,
+      "G2.threat.nested-home-checkout": 63,
+      "G2.threat.nested-home-home": 140,
+      "G2.threat.nested-home-inside": 93,
+      "G2.threat.nested-home-layout": 117,
+      "G2.threat.nested-home-locked": 112,
+      "G2.threat.nested-home-outside": 105,
+      "G2.threat.switch-onto-another-homes-branch": 116,
+      "G2.threat.unreadable-dir": 164
+    },
+    "G3": {
+      "G3.mechanism.add-refused-store-busy": 12,
+      "G3.mechanism.store-deleted": 90,
+      "G3.mechanism.store-planned": 237,
+      "G3.threat.add-during-act": 29
+    },
+    "G4": {
+      "G4.mechanism.second-run-refused-store-busy": 156,
+      "G4.threat.second-run": 228
+    },
+    "G5": {
+      "G5.mechanism.finished-after-kill": 133,
+      "G5.mechanism.leftover-removed-by-next-verb": 8,
+      "G5.mechanism.remedy-closed-nested-first": 9,
+      "G5.mechanism.remedy-made-readable": 13,
+      "G5.threat.kill": 117,
+      "G5.threat.kill-close-out-home": 53,
+      "G5.threat.kill-close-out-worktree": 18,
+      "G5.threat.kill-release": 18,
+      "G5.threat.kill-release-checkout": 18,
+      "G5.threat.kill-remove": 10,
+      "G5.threat.kill-rename": 50,
+      "G5.threat.kill-step": 67
+    },
+    "G6": {
+      "G6.adds-ok": 151,
+      "G6.threat.create-race": 151
+    }
+  },
+  "other": {
+    "act-refused": 33,
+    "act-step-failed": 17,
+    "announced": 1285,
+    "threat.agent-between-act-steps": 532,
+    "threat.moved-worktree": 204
+  }
+}

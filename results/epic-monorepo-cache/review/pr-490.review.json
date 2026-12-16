@@ -1,0 +1,176 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/repo/BuildRunner.java, setMode() called from provision(); src/main/java/dev/skillmanager/commands/RepoCommand.java, ProvisionCmd --cache handling",
+      "finding": "`repo provision <name> --cache link` writes `link` into the home's own layer with no check that the home has a parent. setMode() writes the entry unconditionally. The cache resolver then falls through (CacheResolverTest: \"link does not reach a home with no parent: the next layer is asked\"), so the effective mode is shared. The command still prints `stated moon-store = link` in its actions, and the provision output reports the effective mode. CacheCommand already refuses this case (CacheCommandTest: \"set refuses link in a home with no parent\"), so the two entry points disagree. Path: root home (no parent) -> `repo provision acme --cache link`."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/repo/BuildRunner.java, fixWorkspace() and ensureSetting()",
+      "finding": "fixWorkspace() writes the file with Files.writeString before it re-reads and checks the result. If the check fails, the method throws, but the edited file is already on disk. ensureSetting() also inserts children at a hard-coded two-space indent (\"  \" + key) rather than the indent of the existing siblings. A workspace.yml that uses four-space or other indentation can therefore be left with invalid YAML, and the error message tells the user to edit it by hand. Path: `repo provision --fix` on such a checkout."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/repo/BuildRunner.java, view(): `CliLock.load(store).get(\"npm\", RepoBuild.MOON_PACKAGE)`; CliClaimants.java hunk and ArtifactFreshness.java hunk (`BuildRunner.declared(store)`)",
+      "finding": "The cli-lock has one row per backend and tool, npm/@moonrepo/cli, but every mono-repo has its own npm prefix (npm/<repo>) and its own [build] pin. With two mono-repos in one home that pin different moon versions, the second provision overwrites the single row's version and requested_by. The first repo's view then reports `pin moved`. CliClaimants keys claims by backend:tool, so the two pins become one shared-CLI claimant set and sync reports a conflict (\"A declares \u2026 but B declares \u2026\") for a runner that is never installed into bin/cli. No test covers two mono-repos (MonoRepoBuildTest uses one repo, \"acme\")."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/commands/BuildCommand.java, lines 265-284 (executor run, then `for (ArtifactBuild.Step step : runnerSteps) runTarget(...)`)",
+      "finding": "Runner steps run after the Executor's result is recorded and after its rollback log line, with no check of whether the program succeeded or was rolled back. A `skill-manager build` whose CLI rebuild program failed and was compensated still runs every requested moon target. The rollback message reads as if nothing further happened. Path: `build repo-build-target:acme/cli:build --all`-style invocations that include a failing CLI step in the same plan."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/repo/BuildRunner.java, place() and merge()",
+      "finding": "place() moves the checkout's blobs/ and manifests/ into the user store, then calls Fs.deleteRecursive(at). merge() skips any entry whose destination already exists and does not compare bytes. So an entry that exists in both places is deleted from the checkout after only a name check. This relies on the store being content-addressed by moon's own hash. The code does not verify that assumption, and no test covers a collision where the two copies differ."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/artifacts/ArtifactBackfill.java, repoBuildTargets(); src/main/java/dev/skillmanager/repo/BuildRunner.java, targets()",
+      "finding": "Every call that builds the artifact list, including `artifacts list`, `artifacts stale` and freshness reads, and every `repo show` / `repo env` (both READ in CommandHomeAccess), runs `moon query tasks` in each provisioned mono-repo checkout. Each call can wait up to 120 s. The read commands therefore start a subprocess in the user's checkout, and nothing checks whether moon writes into .moon/cache on that path. The read-only probes in LazyHomeScaffoldTest only cover a mono-repo name that does not exist."
+    },
+    {
+      "location": "test_graph/sources/mono-repo/MonoRepoBuildSupport.java (whyUnreachable, skipped); MonoRepoBuildProvisioned.java, MonoRepoBuildSecondHomeHit.java; test_graph/sources/agentic-cache/AgenticCacheMonoRepoBuild.java",
+      "finding": "A provisioning failure whose output contains any of about 17 network-style strings (for example \"etimedout\", \"getaddrinfo\", \"e429\") returns NodeResult.pass with skipped=true. Every downstream mono.repo.build.* node then passes as skipped. The mono-repo graph is in the run set, so a sweep with the registry unreachable, or with a local DNS or proxy fault, can report every build node PASSED while none of their assertions was evaluated. run-graphs counts these as passed."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "No graph was executed. The changelog says the five mono.repo.build.* nodes and agentic.cache.mono.repo.build compile but were never run, so no graph result observes the new behaviour.",
+    "MonoRepoBuildTest uses a fake moon script. Its store layout (manifests/<h2>/<rest>), state files (states/<project>/<task>/lastRun.json) and runReport.json shape are the assumptions the fake encodes, so the unit suite checks only that skill-manager agrees with the fake. Only the by-hand acceptance run used real moon 2.6.8, and its output is not an automated check.",
+    "BuildCommand.runTarget (exit mapping, hit detection from the run report, --force, and the gate skip when only runner steps are present) has no test. The unit case \"build on a target artifact delegates\" stops at the plan and never executes the step.",
+    "Freshness of a target when the runner's state is absent and the run log is the only source (link mode) is covered only through the fake runner's log writes. The fallback that takes exit_code from the whole run line when the target row has none is not tested.",
+    "Whether a worktree under `shared` or `link` writes into the primary checkout's .moon/cache through moon's shared-worktree cache is not measured. The docs say `link` writes nothing to the store, but moon's per-checkout state in the primary may still be written by a worktree run. Not checked by any test or graph.",
+    "Concurrent runs writing one user store from two checkouts were not measured (DEF-MRC13-003 says so). No test serialises them.",
+    "Behaviour when two mono-repos pin the same runner version, and when one is removed, is not tested. Whether the npm prefix and the cli-lock row are cleaned up on repo removal is not checked.",
+    "The unit suite run and the pytest run are recorded as results files; I did not re-run them. The review relies on the test names and on reading the code.",
+    "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided, so nothing under them was reviewed."
+  ],
+  "base": "c731534cfb01e5888c8463aeb3d3b78bd7dd4875",
+  "head": "46be64789e8ffe5b35d2a987429bb1cd85fc4705",
+  "attempt": "attempt-hkhc5v67",
+  "executionId": "01a2534f-b920-77c0-8d3b-5504ff7289f7",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a2534f-b920-77c0-8d3b-5504ff7289f7",
+    "outcome": "succeeded",
+    "durationMillis": 97933,
+    "tokens": 615393,
+    "cost_usd": 0.49052045
+  },
+  "rows": [
+    {
+      "id": "REVIEW-hkhc5v67-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/repo/BuildRunner.java, setMode() called from provision(); src/main/java/dev/skillmanager/commands/RepoCommand.java, ProvisionCmd --cache handling",
+      "observed": "`repo provision <name> --cache link` writes `link` into the home's own layer with no check that the home has a parent. setMode() writes the entry unconditionally. The cache resolver then falls through (CacheResolverTest: \"link does not reach a home with no parent: the next layer is asked\"), so the effective mode is shared. The command still prints `stated moon-store = link` in its actions, and the provision output reports the effective mode. CacheCommand already refuses this case (CacheCommandTest: \"set refuses link in a home with no parent\"), so the two entry points disagree. Path: root home (no parent) -> `repo provision acme --cache link`."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/repo/BuildRunner.java, fixWorkspace() and ensureSetting()",
+      "observed": "fixWorkspace() writes the file with Files.writeString before it re-reads and checks the result. If the check fails, the method throws, but the edited file is already on disk. ensureSetting() also inserts children at a hard-coded two-space indent (\"  \" + key) rather than the indent of the existing siblings. A workspace.yml that uses four-space or other indentation can therefore be left with invalid YAML, and the error message tells the user to edit it by hand. Path: `repo provision --fix` on such a checkout."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/repo/BuildRunner.java, view(): `CliLock.load(store).get(\"npm\", RepoBuild.MOON_PACKAGE)`; CliClaimants.java hunk and ArtifactFreshness.java hunk (`BuildRunner.declared(store)`)",
+      "observed": "The cli-lock has one row per backend and tool, npm/@moonrepo/cli, but every mono-repo has its own npm prefix (npm/<repo>) and its own [build] pin. With two mono-repos in one home that pin different moon versions, the second provision overwrites the single row's version and requested_by. The first repo's view then reports `pin moved`. CliClaimants keys claims by backend:tool, so the two pins become one shared-CLI claimant set and sync reports a conflict (\"A declares \u2026 but B declares \u2026\") for a runner that is never installed into bin/cli. No test covers two mono-repos (MonoRepoBuildTest uses one repo, \"acme\")."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/commands/BuildCommand.java, lines 265-284 (executor run, then `for (ArtifactBuild.Step step : runnerSteps) runTarget(...)`)",
+      "observed": "Runner steps run after the Executor's result is recorded and after its rollback log line, with no check of whether the program succeeded or was rolled back. A `skill-manager build` whose CLI rebuild program failed and was compensated still runs every requested moon target. The rollback message reads as if nothing further happened. Path: `build repo-build-target:acme/cli:build --all`-style invocations that include a failing CLI step in the same plan."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/repo/BuildRunner.java, place() and merge()",
+      "observed": "place() moves the checkout's blobs/ and manifests/ into the user store, then calls Fs.deleteRecursive(at). merge() skips any entry whose destination already exists and does not compare bytes. So an entry that exists in both places is deleted from the checkout after only a name check. This relies on the store being content-addressed by moon's own hash. The code does not verify that assumption, and no test covers a collision where the two copies differ."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-6",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/artifacts/ArtifactBackfill.java, repoBuildTargets(); src/main/java/dev/skillmanager/repo/BuildRunner.java, targets()",
+      "observed": "Every call that builds the artifact list, including `artifacts list`, `artifacts stale` and freshness reads, and every `repo show` / `repo env` (both READ in CommandHomeAccess), runs `moon query tasks` in each provisioned mono-repo checkout. Each call can wait up to 120 s. The read commands therefore start a subprocess in the user's checkout, and nothing checks whether moon writes into .moon/cache on that path. The read-only probes in LazyHomeScaffoldTest only cover a mono-repo name that does not exist."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-7",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/mono-repo/MonoRepoBuildSupport.java (whyUnreachable, skipped); MonoRepoBuildProvisioned.java, MonoRepoBuildSecondHomeHit.java; test_graph/sources/agentic-cache/AgenticCacheMonoRepoBuild.java",
+      "observed": "A provisioning failure whose output contains any of about 17 network-style strings (for example \"etimedout\", \"getaddrinfo\", \"e429\") returns NodeResult.pass with skipped=true. Every downstream mono.repo.build.* node then passes as skipped. The mono-repo graph is in the run set, so a sweep with the registry unreachable, or with a local DNS or proxy fault, can report every build node PASSED while none of their assertions was evaluated. run-graphs counts these as passed."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No graph was executed. The changelog says the five mono.repo.build.* nodes and agentic.cache.mono.repo.build compile but were never run, so no graph result observes the new behaviour.",
+      "observed": "No graph was executed. The changelog says the five mono.repo.build.* nodes and agentic.cache.mono.repo.build compile but were never run, so no graph result observes the new behaviour."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "MonoRepoBuildTest uses a fake moon script. Its store layout (manifests/<h2>/<rest>), state files (states/<project>/<task>/lastRun.json) and runReport.json shape are the assumptions the fake encodes, so the unit suite checks only that skill-manager agrees with the fake. Only the by-hand acceptance run used real moon 2.6.8, and its output is not an automated check.",
+      "observed": "MonoRepoBuildTest uses a fake moon script. Its store layout (manifests/<h2>/<rest>), state files (states/<project>/<task>/lastRun.json) and runReport.json shape are the assumptions the fake encodes, so the unit suite checks only that skill-manager agrees with the fake. Only the by-hand acceptance run used real moon 2.6.8, and its output is not an automated check."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "BuildCommand.runTarget (exit mapping, hit detection from the run report, --force, and the gate skip when only runner steps are present) has no test. The unit case \"build on a target artifact delegates\" stops at the plan and never executes the step.",
+      "observed": "BuildCommand.runTarget (exit mapping, hit detection from the run report, --force, and the gate skip when only runner steps are present) has no test. The unit case \"build on a target artifact delegates\" stops at the plan and never executes the step."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Freshness of a target when the runner's state is absent and the run log is the only source (link mode) is covered only through the fake runner's log writes. The fallback that takes exit_code from the whole run line when the target row has none is not tested.",
+      "observed": "Freshness of a target when the runner's state is absent and the run log is the only source (link mode) is covered only through the fake runner's log writes. The fallback that takes exit_code from the whole run line when the target row has none is not tested."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Whether a worktree under `shared` or `link` writes into the primary checkout's .moon/cache through moon's shared-worktree cache is not measured. The docs say `link` writes nothing to the store, but moon's per-checkout state in the primary may still be written by a worktree run. Not checked by any test or graph.",
+      "observed": "Whether a worktree under `shared` or `link` writes into the primary checkout's .moon/cache through moon's shared-worktree cache is not measured. The docs say `link` writes nothing to the store, but moon's per-checkout state in the primary may still be written by a worktree run. Not checked by any test or graph."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Concurrent runs writing one user store from two checkouts were not measured (DEF-MRC13-003 says so). No test serialises them.",
+      "observed": "Concurrent runs writing one user store from two checkouts were not measured (DEF-MRC13-003 says so). No test serialises them."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Behaviour when two mono-repos pin the same runner version, and when one is removed, is not tested. Whether the npm prefix and the cli-lock row are cleaned up on repo removal is not checked.",
+      "observed": "Behaviour when two mono-repos pin the same runner version, and when one is removed, is not tested. Whether the npm prefix and the cli-lock row are cleaned up on repo removal is not checked."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The unit suite run and the pytest run are recorded as results files; I did not re-run them. The review relies on the test names and on reading the code.",
+      "observed": "The unit suite run and the pytest run are recorded as results files; I did not re-run them. The review relies on the test names and on reading the code."
+    },
+    {
+      "id": "REVIEW-hkhc5v67-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided, so nothing under them was reviewed.",
+      "observed": "Eight tracked symlinks under specs/evals/harness/.evalhome were not provided, so nothing under them was reviewed."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-hkhc5v67/.meta-harness/evidence/01a2534f-b920-77c0-8d3b-5504ff7289f7",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-hkhc5v67/review.json"
+}

@@ -1,0 +1,100 @@
+# MRC-27 (#516): WorktreeEngine TLC results, measured 2026-12-11 at base 99d03634
+# in /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-27.
+# TLC2 2.19 (rev 5a47802), one worker (run_tlc.sh's default), macOS aarch64.
+# Full TLC output for each configuration is in tlc/<cfg>.out, except the
+# probe's 4 MB -continue output, summarised in tlc/WorktreeEngine_probe_reach.summary.txt.
+
+command: bash specs/program_model/run_tlc.sh WorktreeEngine
+command_with_logs: RUN_TLC_LOG_DIR=$PWD/results/epic-monorepo-cache/tickets/MRC-27/tlc bash specs/program_model/run_tlc.sh WorktreeEngine
+exit_code: 0
+wall_clock_seconds: 197
+configurations_run: 9
+configurations_as_declared: 9
+cross_check:
+  command: python3 scripts/model_currency.py --only '^WorktreeEngine'
+  result: "TLC ran 9: as declared 9; observed pass 1, violation 8, error 0, timeout 0"
+
+engine:
+  cfg: WorktreeEngine.cfg
+  expectation: pass
+  result: "No error has been found"
+  bound: "Homes = {h1, h2} (SYMMETRY), MaxCommit = 5 (3 fresh), Files = {f1}, UserBudget = 3; engine steps unbounded; no CONSTRAINT"
+  invariants: [TypeOK, NoSilentLoss, EveryRefusalNamesACase, TheBaselineIsPublished]
+  states_generated: 4658529
+  distinct_states: 535780
+  depth: 22
+  seconds: 184
+  note: "Without SYMMETRY and with 4 workers: 9,310,709 generated, 1,070,886 distinct, 127 s."
+
+probe:
+  cfg: WorktreeEngine_probe_reach.cfg
+  expectation: "probe-8-violations:ProbeTheStoreIsNeverRemoved"
+  violated: [ProbeNeverRefusesCorrupt, ProbeNeverRefusesFile, ProbeNeverRefusesMoved,
+             ProbeNeverRefusesReflogOnly, ProbeNeverRefusesSyncAhead, ProbeNeverRefusesUnique,
+             ProbeNeverRefusesUnreadable, ProbeTheStoreIsNeverRemoved]
+  distinct_states: 2354
+  seconds: 2
+
+# Each shipped-design configuration, its shortest counterexample (TLC BFS), and
+# the MAN3 data-loss path it reproduces
+# (results/epic-monorepo-cache/manual-acceptance-3/README.md). Commit 3 is the
+# first fresh, unpublished commit; f1 an operator file.
+regressions:
+  - cfg: WorktreeEngine_regression_skipref.cfg
+    switch: RefRead = SKIP
+    man3: MAN3-1
+    trace: [Init, "WtaAdd(h)", "UserCommit(h) -> main = 3", "UserExpireReflogs(h)", "UserCorruptRef(h, main)", "WtaRelease(h) ok"]
+    lost: {commits: [3], files: []}
+    reading: "for-each-ref skips the unreadable ref, the check sees only published work, release drops the namespace and commit 3 with it"
+    distinct_states: 6337
+  - cfg: WorktreeEngine_regression_siblingprune.cfg
+    switch: PruneGuard = BLIND
+    man3: MAN3-2
+    trace: [Init, "WtaAdd(h)", "UserCommitDetached(h) -> HEAD = 3", "WtaMove(h)", "WtaPrune ok"]
+    lost: {commits: [3], files: []}
+    reading: "prune drops the moved worktree's registration, the only thing naming its detached HEAD commit"
+    sibling_variant: >-
+      With WtaPrune removed from Next (scratch copy), the shortest trace is
+      WtaAdd(h1), WtaAdd(h2), UserCommitDetached(h2), WtaMove(h2), WtaRemove(h1) ok
+      losing commit 3: the sibling's remove runs the same prune
+      (GitOps.worktreeRemove). Output: siblingprune_without_WtaPrune.out.
+    distinct_states: 993
+  - cfg: WorktreeEngine_regression_absentrecord.cfg
+    switch: RecordRead = ABSENT
+    man3: MAN3-3
+    trace: [Init, "WtaAdd(h1)", "WtaAdd(h2)", "UserCommit(h1) -> main = 3", "UserCorruptRecord(h1)", "WtaRelease(h2) ok, store removed"]
+    lost: {commits: [3], files: []}
+    reading: "h1's corrupt record reads as 'not installed', so h2's release takes itself for the last user and removes the store"
+    note: "Files = {} in this cfg; with an operator file TLC first finds close-out of h1 deleting it under the same switch"
+    distinct_states: 2410
+  - cfg: WorktreeEngine_regression_headbaseline.cfg
+    switch: SyncBaseline = HEAD
+    man3: MAN3-4
+    trace: [Init, "WtaAdd(h)", "UserCommit(h) -> main = 3", "WtaSyncPlain(h) ok, baseline := 3", "WtaSyncPin(h) ok, main := 1"]
+    lost: {commits: [3], files: []}
+    reading: "commit 3 is left in reflogs only (named -> reflog-only)"
+    distinct_states: 714
+  - cfg: WorktreeEngine_regression_unitsscope.cfg
+    switch: CloseOutScope = UNITS
+    man3: MAN3-5
+    trace: [Init, "UserDropFile(h, f1, home)", "WtaCloseOut(h) ok"]
+    lost: {commits: [], files: [f1]}
+    distinct_states: 26
+  - cfg: WorktreeEngine_regression_headreflog.cfg
+    switch: ReflogScope = HEAD
+    man3: MAN3-6
+    trace: [Init, "WtaAdd(h)", "UserCommitSide(h) -> side = 3", "UserResetSide(h) -> side = 2", "WtaRelease(h) ok, store removed"]
+    lost: {commits: [3], files: []}
+    distinct_states: 1092
+  - cfg: WorktreeEngine_regression.cfg
+    switch: all six as shipped
+    man3: "MAN3-5 (shortest of the six)"
+    trace: [Init, "UserDropFile(h, f1, home)", "WtaCloseOut(h) ok"]
+    lost: {commits: [], files: [f1]}
+    distinct_states: 26
+
+goal:
+  goal: GOAL-no-silent-loss
+  expected_effect: "design-level proof: regression config violates, engine config passes"
+  local_signal: specs/program_model/run_tlc.sh WorktreeEngine
+  observed: "engine passes (535,780 distinct states); each of the six MAN3 data-loss paths is a NoSilentLoss counterexample under its shipped switch; 6 of 6 reproduced, 0 of 6 in the engine within the bound"

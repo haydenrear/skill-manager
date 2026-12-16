@@ -1,0 +1,10 @@
+# uninstall loses work as WTA-REC-UNREADABLE
+# seed 20; shrunk; topology private
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology private: homes root (root), p1 (private); focus p1
+truncate installed/hello-mono-repo.json to 40 bytes in home p1
+truncate installed/pbt-skill.json to 40 bytes in home p1
+truncate installed/pbt-skill.json to 40 bytes in home p1
+commit op-1 in homes/p1/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT uninstall pbt-skill in p1 -> exit 0 LOST commit a0a7fe68ad70 (gone) as WTA-REC-UNREADABLE

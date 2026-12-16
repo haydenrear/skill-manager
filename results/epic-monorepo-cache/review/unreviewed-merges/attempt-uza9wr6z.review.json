@@ -1,0 +1,110 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "specs/desired_program_model/spec_manifest.yaml (model.module_files, catalog_model, slice_models, source_surfaces.specification); specs/desired_program_model/CacheInternal.tla and CacheInternal*.cfg (11 files: CacheInternal.cfg, _chain, _full, _layers, _regression_ignorehomelayer, _regression_inplacestore, _regression_prunereferenced, _regression_undeclaredshare, _regression_writethroughlink, _regression_writethroughlink_reach). Also results/epic-monorepo-cache/tickets/MRC-1/after-reading.json (modules_on_disk: 13) and specs/desired_program_model/README.md ('13 of 13', '118 of 118').",
+      "finding": "At head the desired model directory holds 14 .tla modules and 132+ .cfg files, but the manifest declares 13 modules and 118 configurations. CacheInternal.tla and its 11 CacheInternal*.cfg files appear in neither model.module_files nor any catalog_model/slice_models row, and CacheInternal is absent from source_surfaces.specification. The manifest header states it 'declares EVERY module and EVERY configuration in this directory', and the README and MRC-1 reading state '13 of 13' and '118 of 118'. Those statements are untrue at head. scripts/model_currency.py clause (a) (undeclared modules) and clause (d) (undeclared configurations) would count these files against the target, so the recorded clause results no longer describe the tree. The CacheInternal slice also has no verified configurations under the epic's own harness. Whether these files arrived after the MRC-1 measurement or were present at base, the record does not match head."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "The diff touches none of the ticket areas named in the review focus: cache description, shared store, clone cache profiles, cache apply/report, mono-repo install/sync/publish, moon runner, derived data, session hooks, test graph nodes, or CI. Nothing in the diff can be checked for lost data, unproven tree deletion, writes through links, lock rows, stranded commits, or graph-node assertions. The CacheInternal slice exists in the tree but has no manifest row and no harness coverage, so it is unverified.",
+    "MC.cfg (the only desired-model configuration with a recorded verdict) reaches 1 distinct state under CliDisclosureSpec. It does not exercise CoreNext, so the InstallUnit/SyncUnit guard changes that now test source_resolvable_units, and the new ExposeUnitSource action, are not observed by any passing configuration. Their only TLC coverage is MC_program_promotion.cfg, which has no verdict within 1500 s at head.",
+    "The six new Render*CommandHelp actions in SkillManager.tla have guards that only check membership in project_model.cli_command_catalog and cli_command_help_topics. Init seeds both from the same constant, and no action rewrites them, so these guards hold in every reachable state and the actions cannot be disabled. The model does not observe whether help renders.",
+    "CliHelpAdapter.run (specs/desired_program_model/production_adapters.py:289-291) returns {'output': case.output, 'after': case.after}, which echoes the case's own expected values. case_adapters.toml maps all six new Render*CommandHelp labels to this adapter. No runner in the tree invokes it, so the echo cannot be checked here, but if a runner calls run(), the six help cases pass regardless of rendered output.",
+    "CliHelpAdapter.validate checks the new family labels only by regex over the picocli @Command source text (load_cli_help_source, production_adapters.py ~lines 240-256), not by rendering --help. No test in specs/ calls validate with these labels. specs/program_model/tests still target the accepted model, and the MRC-1 evidence ran them only from a rewritten scratch copy.",
+    "scripts/model_currency.py has no unit tests in the tree. Its judge(), the picocli parser (_balanced, picocli_commands, _resolve with its unique-suffix fallback), clause_b's regex, and the tla_variables regex are unexercised. A silent mis-resolution in _resolve would change clause (c) without any failure.",
+    "External_regression_rewritecontent_reportonly.cfg is named as a regression but declared 'pass'. That makes it a guard, which is consistent with the README, but nothing checks that its invariant set still reads the defect it is named for.",
+    "_continue_shim in model_currency.py prepends a tlc2 wrapper to PATH that execs the resolved tlc2 with -continue. If the resolved tlc2 is itself a wrapper that invokes tlc2 by name, it re-enters the shim. The installed tlc2 was not inspected, so this is not verified.",
+    "Run status for the desired model at head is not recorded here: the TLC verdicts, the tests run, and check_yaml were not re-run in this review. Results/ files were excluded from scope per the review focus."
+  ],
+  "base": "4863d86001d0640163c2e52ca80b86134e27fc60",
+  "head": "493bb0771779f7ba38ad5b611b8abcfa70f86d4d",
+  "attempt": "attempt-uza9wr6z",
+  "executionId": "01a261f1-e243-7821-89b0-529e4f3839b8",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261f1-e243-7821-89b0-529e4f3839b8",
+    "outcome": "succeeded",
+    "durationMillis": 92886,
+    "tokens": 995498,
+    "cost_usd": 0.30999060000000006
+  },
+  "rows": [
+    {
+      "id": "REVIEW-uza9wr6z-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/desired_program_model/spec_manifest.yaml (model.module_files, catalog_model, slice_models, source_surfaces.specification); specs/desired_program_model/CacheInternal.tla and CacheInternal*.cfg (11 files: CacheInternal.cfg, _chain, _full, _layers, _regression_ignorehomelayer, _regression_inplacestore, _regression_prunereferenced, _regression_undeclaredshare, _regression_writethroughlink, _regression_writethroughlink_reach). Also results/epic-monorepo-cache/tickets/MRC-1/after-reading.json (modules_on_disk: 13) and specs/desired_program_model/README.md ('13 of 13', '118 of 118').",
+      "observed": "At head the desired model directory holds 14 .tla modules and 132+ .cfg files, but the manifest declares 13 modules and 118 configurations. CacheInternal.tla and its 11 CacheInternal*.cfg files appear in neither model.module_files nor any catalog_model/slice_models row, and CacheInternal is absent from source_surfaces.specification. The manifest header states it 'declares EVERY module and EVERY configuration in this directory', and the README and MRC-1 reading state '13 of 13' and '118 of 118'. Those statements are untrue at head. scripts/model_currency.py clause (a) (undeclared modules) and clause (d) (undeclared configurations) would count these files against the target, so the recorded clause results no longer describe the tree. The CacheInternal slice also has no verified configurations under the epic's own harness. Whether these files arrived after the MRC-1 measurement or were present at base, the record does not match head."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The diff touches none of the ticket areas named in the review focus: cache description, shared store, clone cache profiles, cache apply/report, mono-repo install/sync/publish, moon runner, derived data, session hooks, test graph nodes, or CI. Nothing in the diff can be checked for lost data, unproven tree deletion, writes through links, lock rows, stranded commits, or graph-node assertions. The CacheInternal slice exists in the tree but has no manifest row and no harness coverage, so it is unverified.",
+      "observed": "The diff touches none of the ticket areas named in the review focus: cache description, shared store, clone cache profiles, cache apply/report, mono-repo install/sync/publish, moon runner, derived data, session hooks, test graph nodes, or CI. Nothing in the diff can be checked for lost data, unproven tree deletion, writes through links, lock rows, stranded commits, or graph-node assertions. The CacheInternal slice exists in the tree but has no manifest row and no harness coverage, so it is unverified."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "MC.cfg (the only desired-model configuration with a recorded verdict) reaches 1 distinct state under CliDisclosureSpec. It does not exercise CoreNext, so the InstallUnit/SyncUnit guard changes that now test source_resolvable_units, and the new ExposeUnitSource action, are not observed by any passing configuration. Their only TLC coverage is MC_program_promotion.cfg, which has no verdict within 1500 s at head.",
+      "observed": "MC.cfg (the only desired-model configuration with a recorded verdict) reaches 1 distinct state under CliDisclosureSpec. It does not exercise CoreNext, so the InstallUnit/SyncUnit guard changes that now test source_resolvable_units, and the new ExposeUnitSource action, are not observed by any passing configuration. Their only TLC coverage is MC_program_promotion.cfg, which has no verdict within 1500 s at head."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The six new Render*CommandHelp actions in SkillManager.tla have guards that only check membership in project_model.cli_command_catalog and cli_command_help_topics. Init seeds both from the same constant, and no action rewrites them, so these guards hold in every reachable state and the actions cannot be disabled. The model does not observe whether help renders.",
+      "observed": "The six new Render*CommandHelp actions in SkillManager.tla have guards that only check membership in project_model.cli_command_catalog and cli_command_help_topics. Init seeds both from the same constant, and no action rewrites them, so these guards hold in every reachable state and the actions cannot be disabled. The model does not observe whether help renders."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "CliHelpAdapter.run (specs/desired_program_model/production_adapters.py:289-291) returns {'output': case.output, 'after': case.after}, which echoes the case's own expected values. case_adapters.toml maps all six new Render*CommandHelp labels to this adapter. No runner in the tree invokes it, so the echo cannot be checked here, but if a runner calls run(), the six help cases pass regardless of rendered output.",
+      "observed": "CliHelpAdapter.run (specs/desired_program_model/production_adapters.py:289-291) returns {'output': case.output, 'after': case.after}, which echoes the case's own expected values. case_adapters.toml maps all six new Render*CommandHelp labels to this adapter. No runner in the tree invokes it, so the echo cannot be checked here, but if a runner calls run(), the six help cases pass regardless of rendered output."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "CliHelpAdapter.validate checks the new family labels only by regex over the picocli @Command source text (load_cli_help_source, production_adapters.py ~lines 240-256), not by rendering --help. No test in specs/ calls validate with these labels. specs/program_model/tests still target the accepted model, and the MRC-1 evidence ran them only from a rewritten scratch copy.",
+      "observed": "CliHelpAdapter.validate checks the new family labels only by regex over the picocli @Command source text (load_cli_help_source, production_adapters.py ~lines 240-256), not by rendering --help. No test in specs/ calls validate with these labels. specs/program_model/tests still target the accepted model, and the MRC-1 evidence ran them only from a rewritten scratch copy."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "scripts/model_currency.py has no unit tests in the tree. Its judge(), the picocli parser (_balanced, picocli_commands, _resolve with its unique-suffix fallback), clause_b's regex, and the tla_variables regex are unexercised. A silent mis-resolution in _resolve would change clause (c) without any failure.",
+      "observed": "scripts/model_currency.py has no unit tests in the tree. Its judge(), the picocli parser (_balanced, picocli_commands, _resolve with its unique-suffix fallback), clause_b's regex, and the tla_variables regex are unexercised. A silent mis-resolution in _resolve would change clause (c) without any failure."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "External_regression_rewritecontent_reportonly.cfg is named as a regression but declared 'pass'. That makes it a guard, which is consistent with the README, but nothing checks that its invariant set still reads the defect it is named for.",
+      "observed": "External_regression_rewritecontent_reportonly.cfg is named as a regression but declared 'pass'. That makes it a guard, which is consistent with the README, but nothing checks that its invariant set still reads the defect it is named for."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "_continue_shim in model_currency.py prepends a tlc2 wrapper to PATH that execs the resolved tlc2 with -continue. If the resolved tlc2 is itself a wrapper that invokes tlc2 by name, it re-enters the shim. The installed tlc2 was not inspected, so this is not verified.",
+      "observed": "_continue_shim in model_currency.py prepends a tlc2 wrapper to PATH that execs the resolved tlc2 with -continue. If the resolved tlc2 is itself a wrapper that invokes tlc2 by name, it re-enters the shim. The installed tlc2 was not inspected, so this is not verified."
+    },
+    {
+      "id": "REVIEW-uza9wr6z-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Run status for the desired model at head is not recorded here: the TLC verdicts, the tests run, and check_yaml were not re-run in this review. Results/ files were excluded from scope per the review focus.",
+      "observed": "Run status for the desired model at head is not recorded here: the TLC verdicts, the tests run, and check_yaml were not re-run in this review. Results/ files were excluded from scope per the review focus."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-uza9wr6z/.meta-harness/evidence/01a261f1-e243-7821-89b0-529e4f3839b8",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-uza9wr6z/review.json"
+}

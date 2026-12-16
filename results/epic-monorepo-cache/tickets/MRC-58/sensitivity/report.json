@@ -1,0 +1,167 @@
+{
+  "examples": 40,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "examples_per_seed": 8,
+  "steps_per_example": 12,
+  "seconds": 99.8,
+  "violations": [
+    {
+      "seed": 1,
+      "example": 5,
+      "violations": [
+        "G1 deleted untracked-dir work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s1-e5/homes/h2/repos/b/notes/n5.md [close-out-worktree h2]"
+      ],
+      "steps": [
+        "act: nothing announced",
+        "move h0/b -> h0-b-1",
+        "chmod 000 homes/h0/locked-2",
+        "kill: nothing announced",
+        "stale digest release h0 -> refused ['WTA-PLAN-CHANGED']",
+        "announce release release-checkout h2 -> announced ['WTA-PRUNE-SIBLING-KEPT']",
+        "announce close-out close-out-worktree h2 -> announced []",
+        "late untracked-dir in homes/h2/repos/b",
+        "precious nested-clone p7 in h1/a",
+        "act close-out-worktree h2 -> ok []\n      [step 0] second run release h0 in b (locked: True) -> error ['WTA-STORE-BUSY']",
+        "act release-checkout h2 -> refused ['WTA-NOT-INSTALLED']",
+        "add h2/b -> ok []"
+      ]
+    },
+    {
+      "seed": 1,
+      "example": 6,
+      "violations": [
+        "G1 deleted new-top-level-file work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s1-e6/homes/h0/repos/b/edit-4.txt [remove h0]"
+      ],
+      "steps": [
+        "move h1/a -> h1-a-1",
+        "act: nothing announced",
+        "kill: nothing announced",
+        "switch h0/b -c home/h0/s2",
+        "act: nothing announced",
+        "act: nothing announced",
+        "act: nothing announced",
+        "announce remove remove h0 -> announced []",
+        "edit h0/b",
+        "act remove h0 -> ok []",
+        "switch: no worktree",
+        "act: nothing announced"
+      ]
+    },
+    {
+      "seed": 3,
+      "example": 3,
+      "violations": [
+        "G1 deleted reedit work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s3-e3/homes/h0/repos/b/README.md [release-checkout h0]"
+      ],
+      "steps": [
+        "announce release release h2 -> refused ['WTA-NOT-INSTALLED']",
+        "act: nothing announced",
+        "act: nothing announced",
+        "act: nothing announced",
+        "kill: nothing announced",
+        "stale digest remove h0 -> refused ['WTA-PLAN-CHANGED']",
+        "announce release release-checkout h0 -> announced []",
+        "stale digest release h2 -> refused ['WTA-PLAN-CHANGED']",
+        "act release-checkout h0 after ['late reedit in homes/h0/repos/b'] -> ok []\n      [step 0] second run release x5 (add) in b (locked: True) -> error ['WTA-STORE-BUSY']",
+        "announce release release h0 -> refused ['WTA-NOT-INSTALLED']",
+        "kill: nothing announced",
+        "kill: nothing announced"
+      ]
+    },
+    {
+      "seed": 5,
+      "example": 4,
+      "violations": [
+        "G1 deleted new-top-level-file work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s5-e4/homes/h2/repos/b/edit-7.txt [remove h2]"
+      ],
+      "steps": [
+        "act: nothing announced",
+        "announce remove remove h2 -> announced []",
+        "act remove h2 -> ok []\n      [step 1 worktree] add h2/b (second process) -> ok []",
+        "announce close-out close-out-home h1 -> announced []",
+        "announce remove remove h2 -> announced []",
+        "branch refs/heads/home/h2/b4 in a",
+        "announce close-out close-out-home h1 -> announced []",
+        "act close-out-home h1 -> ok []",
+        "race-create c6 -> [('error', ['WTA-STORE-BUSY']), ('ok', [])]",
+        "act remove h2 -> ok []\n      [step 1 worktree] edit h2/b",
+        "switch h0/b -> refs/heads/home/h2/main",
+        "nest n9 in h0 (home, layout)"
+      ]
+    }
+  ],
+  "coverage": {
+    "G1": {
+      "G1.acts-ok": 27,
+      "G1.items-deleted-checked": 60,
+      "G1.mechanism.announce-refused-unreadable": 1,
+      "G1.mechanism.branch-kept": 0,
+      "G1.mechanism.late-work-deleted-as-announced": 4,
+      "G1.mechanism.listed-inside-home": 4,
+      "G1.mechanism.listed-inside-repository": 1,
+      "G1.mechanism.nested-deleted-as-named-item-layout": 1,
+      "G1.mechanism.only-here-listed-inside": 0,
+      "G1.mechanism.only-here-listed-store": 0,
+      "G1.mechanism.only-here-listed-target": 0,
+      "G1.mechanism.only-here-named-nested-clone": 1,
+      "G1.mechanism.plan-changed": 21,
+      "G1.mechanism.plan-required": 10,
+      "G1.not-covered.ignored-deleted-unannounced": 1,
+      "G1.threat.agent-between-announce-and-act": 13,
+      "G1.threat.case-only-spelling": 2,
+      "G1.threat.late-ignored-not-reported": 6,
+      "G1.threat.late-new-top-level-file": 10,
+      "G1.threat.late-reedit": 7,
+      "G1.threat.late-untracked-dir": 7,
+      "G1.threat.only-here-local-branch": 3,
+      "G1.threat.only-here-nested-clone": 4,
+      "G1.threat.only-here-stash": 4,
+      "G1.threat.only-here-submodule": 2,
+      "G1.threat.only-here-wtref": 2
+    },
+    "G2": {
+      "G2.mechanism.announced-kept-in-use": 0,
+      "G2.threat.nested-home-home": 8,
+      "G2.threat.nested-home-layout": 5,
+      "G2.threat.nested-home-locked": 3,
+      "G2.threat.nested-home-markerless": 3,
+      "G2.threat.nested-home-moved-reused": 4,
+      "G2.threat.nested-home-outside": 5,
+      "G2.threat.nested-home-own-home": 3,
+      "G2.threat.nested-home-store-only": 1,
+      "G2.threat.switch-onto-another-homes-branch": 1,
+      "G2.threat.unreadable-dir": 6
+    },
+    "G3": {
+      "G3.mechanism.store-deleted": 5,
+      "G3.mechanism.store-planned": 12,
+      "G3.threat.add-during-act": 1
+    },
+    "G4": {
+      "G4.mechanism.second-run-refused-store-busy": 7,
+      "G4.threat.second-run": 8
+    },
+    "G5": {
+      "G5.mechanism.finished-after-kill": 1,
+      "G5.threat.kill": 1,
+      "G5.threat.kill-close-out-home": 1,
+      "G5.threat.kill-rename": 1
+    },
+    "G6": {
+      "G6.adds-ok": 7,
+      "G6.threat.create-race": 7
+    }
+  },
+  "other": {
+    "act-refused": 1,
+    "announced": 54,
+    "threat.agent-between-act-steps": 7,
+    "threat.moved-worktree": 8
+  }
+}

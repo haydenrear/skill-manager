@@ -1,0 +1,311 @@
+# Manual acceptance -- epic monorepo-cache (#463), machine-readable findings.
+#
+# Schema: git-epic-workflow references/finalize.md section 2c and spec-double-2
+# references/bug_attribution.md (CATCH rows, channel operator-doing-the-work, BLIND for the
+# green that could not see the defect, pin_note where nothing pins it).
+# The prose reading, the pass list and the not-exercised list are in README.md beside this file.
+# Paths: `<scratch>` is the tester's scratch root, `~` the operator's home.
+# No product code, test, graph or spec was changed by this pass. Nothing here is fixed.
+
+meta:
+  epic: monorepo-cache
+  epic_issue: 463
+  tested_commit: "7d8a01dc"
+  tested_commit_note: "the epic tip when the pass began; c0511cb7 (attribution record) and 0a3c878f (#503, MRC-20 evals) landed during the pass and were not exercised"
+  plugin_commit: "d84992f8"
+  plugin_branch: "epic/monorepo-cache (tla-spec-dev)"
+  written: "2026-12-08"
+  tester: "Claude Fable 5.2 (agent), driving the raw build as an operator and as an agent"
+  channel: operator-doing-the-work
+  counts:
+    data_loss: 1
+    wrong_record: 2
+    refuses_valid_use: 4
+    confusing: 5
+    doc: 2
+    total: 14
+
+findings:
+  - id: "MAN-1"
+    title: "a cloned home keeps a skill-script tool's wrapper while leaving its tree out, and nothing rebuilds it"
+    scenario: 1
+    also_seen_in: [2]
+    severity: "refuses valid use"
+    kind: product
+    effect: faithful
+    area: "home clone / build, skill-script class (private and shared modes, the default `skt ticket new` home)"
+    reproduction:
+      - "skill-manager install file:<scratch>/fx/manual-tools --yes   (skill-script mt-script, pip:cowsay==6.0, npm:semver@7.6.3)"
+      - "skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/wt-def/.skill-manager"
+      - "<scratch>/wt-def/.skill-manager/bin/cli/mt-script"
+      - "skill-manager build --yes ; skill-manager build cli-shim:skill-script/mt-script --yes ; skill-manager home verify"
+    expected: "docs/cache-description.md: a tree that is not in the home is built on demand; cowsay and semver in the same home are cold shims that say how to build them"
+    actual: "mt-script fails with 'No such file or directory' on cache/skill-script-manual-tools-mt-script/venv/bin/mt-script. `build` does not rebuild it, the targeted build answers 'already current -- pass --force', `home verify` passes. Only `--force` repairs it. With skill-script=shared the store entry is never consulted for it."
+    cause: "HomeCloner.coldReason cold-shims an entry point only when it holds an absolute path into the home; a wrapper that reaches its tree by a relative path (the form the repository's own skill-script fixture generates) is carried verbatim"
+    introduced_by: "pre-epic"
+    introduced_evidence: "ColdArtifactShim/HomeCloner.coldReason arrive in 5662d49b (2026-08-16); the epic made the left-out tree the documented default (MRC-8) and wrote the 'built on demand' sentence (MRC-11, CacheCommand.java)"
+    surfaced_by: "MRC-8, MRC-11"
+    missed_by: "agentic-cache graph (AgenticCacheCloneProfile, AgenticCacheSharedStore): they assert the tree's shape and the store entry, and run the tool only after an explicit build of a fixture whose on_path never resolves; no node execs a skill-script entry point in a fresh clone"
+    blind: "home verify green; build exit 0 'already current'"
+    pin_note: "no pin; a node that execs every bin/cli entry of a fresh default clone and accepts only success or a cold-shim message would pin it"
+
+  - id: "MAN-2"
+    title: "cache apply deletes or overwrites a hand-edited bin/cli entry point without proof and without keeping it aside"
+    scenario: 1
+    severity: "data loss"
+    severity_note: "low: one generated file, but the operator's edit is gone with no record"
+    kind: product
+    effect: faithful
+    area: "cache apply, skill-script class to none or lazy"
+    reproduction:
+      - "append a line to <scratch>/c-private/.skill-manager/bin/cli/mt-script"
+      - "skill-manager cache set skill-script none ; skill-manager cache apply       (file deleted)"
+      - "skill-manager cache set skill-script lazy ; skill-manager cache apply       (file replaced by a cold shim)"
+    expected: "docs/cache-description.md proof-before-delete: a tree is deleted only when its record proves nothing in it is the operator's; docs/shared-store.md: a changed file is kept aside as .kept-*"
+    actual: "the tree itself is protected (an added or edited file in the tree refuses the apply, as documented), but the entry point in bin/cli is outside the tree record and is removed or overwritten silently"
+    introduced_by: "MRC-11"
+    introduced_evidence: "git log -S on CacheReshaper.java: the reshape plan and its bin step arrive with 'MRC-11: cache apply and cache report'; MRC-17 tier 1 extended proof to trees and checkouts only"
+    missed_by: "AgenticCacheApplyReport: its proof assertions edit files inside the tree, never the entry point"
+    blind: "cache apply exit 0, '[applied]'"
+    pin_note: "no pin"
+
+  - id: "MAN-3"
+    title: "in a child home holding mono-repo worktrees, the cache description says repos private while the holding is shared"
+    scenario: 3
+    severity: "wrong record"
+    kind: product
+    effect: faithful
+    area: "cache describe / cache report / cache/applied-shape.json / skt status, repos class"
+    reproduction:
+      - "skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/wt-def/.skill-manager"
+      - "skill-manager cache describe ; skill-manager cache report ; skill-manager repo show hello-mono-repo ; skt status"
+    expected: "plugin skills/mono-repo/SKILL.md tells the agent to read `cache describe` for how this home holds repos; one answer"
+    actual: "cache describe, cache report and applied-shape.json say `repos private` (monorepo layer present:false) and skt prints 'cache applied private (every class)'; `repo show` and skt's mono-repos line say the same home holds the repository as a worktree, repos=shared"
+    introduced_by: "MRC-10"
+    introduced_evidence: "git log -S 'one checkout per mono-repo' HomeCommand.java -> 892f8540 (MRC-10): the clone decides the holding per repository and does not write the class it applied; the description itself is MRC-5"
+    missed_by: "MonoRepoWorktreeHome and AgenticCacheDescriptionLayers each read one of the two surfaces; none compares them in one home"
+    blind: "both commands exit 0"
+    pin_note: "no pin"
+
+  - id: "MAN-4"
+    title: "case-1 project resolve records the mono-repo but does not project its member; the member appears only after a later sync"
+    scenario: 4
+    severity: "wrong record"
+    kind: product
+    effect: faithful
+    area: "project resolve, a project that is itself a mono-repo"
+    reproduction:
+      - "git clone <scratch>/remotes/case1.git <scratch>/mono-proj2 ; add skill-project.toml with a [project] table"
+      - "skill-manager project resolve --project-dir <scratch>/mono-proj2 --skip-gateway"
+      - "skill-manager list ; ls <scratch>/mono-proj2/.claude/skills"
+      - "skill-manager sync"
+    expected: "docs/mono-repo.md: resolving the project loads its members from the project tree"
+    actual: "after resolve the member is listed with 0 bindings and no .claude/skills/hello-mono-skill exists; the first `sync` links it, printing 'no skill-manager projection ... run sync' in the same run that creates it. Reproduced twice, the second time in a clean project."
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'recorded with no copy' ProjectMonoRepos.java -> 9f8a4ad6 (MRC-12); the case-1 clone path is MRC-10"
+    missed_by: "MonoRepoProjectIsTheRepo asserts member_loaded_from_the_project_tree from the installed record and `repo show`, not from the agent directory"
+    blind: "project resolve exit 0; the graph node green"
+    pin_note: "no pin"
+
+  - id: "MAN-5"
+    title: "the remedy printed for a link-held mono-repo does not work"
+    scenario: 3
+    severity: "refuses valid use"
+    kind: product
+    effect: faithful
+    area: "repos class, link holding to own checkout"
+    reproduction:
+      - "skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/c-link/.skill-manager --cache-profile cheap"
+      - "skt moon run hello-mono-repo cli:build      (refused, with the remedy below)"
+      - "skill-manager cache set repos shared --home <scratch>/c-link/.skill-manager ; skill-manager cache apply ; skill-manager sync hello-mono-repo"
+    expected: "the refusal's own sentence: 'To give this home its own checkout: skill-manager cache set repos shared --home ...'"
+    actual: "after the set, `cache apply` reports repos skipped and 'this home already matches its description'; `sync` still holds a link. Only `repo release hello-mono-repo` followed by `install` gives the home a checkout, and no document says so."
+    introduced_by: "MRC-10"
+    introduced_evidence: "git blame MonoRepos.java:508 -> 892f8540 (MRC-10); cache apply's skip of repos is MRC-11"
+    missed_by: "MonoRepoBuildLinkReadOnly asserts the refusal and its exit code, not that the remedy it prints changes the holding"
+    blind: "cache apply exit 0"
+    pin_note: "no pin"
+
+  - id: "MAN-6"
+    title: "home clone to a directory whose name extends the source home's name fails verification"
+    scenario: 6
+    severity: "refuses valid use"
+    kind: product
+    effect: faithful
+    area: "home clone verification of mono-repo derived data"
+    reproduction:
+      - "skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/u/.skill-manager-x --cache-profile cheap   (exit 1)"
+      - "skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/u/.skill-manager-y                        (exit 1, default profile)"
+      - "control: skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/bk/.skill-manager --cache-profile cheap   (exit 0)"
+    expected: "a clone to any fresh directory passes its own verification"
+    actual: "'clone verification FAILED ... derived data of mono-repo hello-mono-repo names the home this copy was made from outside that home's clone of the repository: <scratch>/u/.skill-manager-x'. The path it names is the copy itself: the source root is matched as a string prefix with no path boundary. The copy is left in place and listed in the primary's linkers."
+    introduced_by: "MRC-17"
+    introduced_evidence: "git log -S \"outside that home's clone\" HomeCloner.java -> afbf379f (MRC-17: clone, repair and installer review findings)"
+    missed_by: "home-clone and mono-repo graphs clone into sibling directories with unrelated names (per-run temp dirs); HomeCloner unit tests likewise"
+    blind: "none: it fails loudly, but blames the derived data and prescribes `repo derive`, which does not help"
+    pin_note: "no pin; a unit test cloning <home> to <home>-x would pin it"
+
+  - id: "MAN-7"
+    title: "skt moon and skt build refuse without a home CLI pin, and the fix they print names an option that does not exist"
+    scenario: 3
+    severity: "refuses valid use"
+    kind: product
+    repo: tla-spec-dev
+    effect: faithful
+    area: "skt (plugin), the door to the pinned build runner"
+    reproduction:
+      - "in a home made by `home clone` with skill-manager on PATH: skt moon run hello-mono-repo cli:build"
+      - "run the command the refusal prints: skill-manager home shims --root <home>"
+    expected: "plugin skills/mono-repo/SKILL.md and the example README: `skt moon` runs the pinned runner"
+    actual: "skt refuses because the home has no bin/cli/skill-manager pin; the printed fix fails with an unknown option (the option is --home). The hello-mono-repo README flow never mentions the pin."
+    introduced_by: "pre-epic"
+    introduced_evidence: "plugin git log -S 'home shims --root' -> 38ab8cb4 (2026-08-30, HBR-3); MRC-13 (8c05ffe0) built skt moon on that resolver, which made the stale text the first thing a mono-repo user reads"
+    surfaced_by: "MRC-13"
+    missed_by: "MonoRepoBuild* nodes run skt in homes whose pin the fixture writes; skills/skt/tests/test_relay.py asserts the stale text verbatim"
+    blind: "skt unit tests green on the wrong string"
+    pin_note: "pinned wrongly: test_relay.py holds '--root'"
+
+  - id: "MAN-8"
+    title: "after the parent home moves, the first cache apply in a link child fails on uv-tools and npm; the second succeeds"
+    scenario: 6
+    severity: "confusing"
+    kind: product
+    effect: faithful
+    area: "cache apply, class order"
+    reproduction:
+      - "clone a built home with --cache-profile cheap, then rename the parent's directory"
+      - "skill-manager cache describe      (correct: 'parent home: none; link cannot be honoured here')"
+      - "skill-manager cache apply         (exit 1)"
+      - "skill-manager cache apply         (exit 0) ; third run: 'already matches'"
+    expected: "cache apply --dry-run plans every class and the apply carries the plan out"
+    actual: "uv-tools and npm are reshaped before pm; their provisioning needs the bundled uv and node and is refused because pm is still a link. The message's remedy is 'cache set pm private, then cache apply', which is what the operator just ran. pm is applied last; rerunning converges and the tools run."
+    introduced_by: "MRC-11"
+    introduced_evidence: "git blame CacheReshaper.java:326 (iteration in CacheClass declaration order) -> ceb8921a (MRC-11); the refusal text is MRC-8 (PackageManagerRuntime)"
+    missed_by: "AgenticCacheApplyReport changes one class per apply; no node applies link->private for pm together with a class that needs pm"
+    blind: "the dry run is green and plans the order that fails"
+    pin_note: "no pin"
+
+  - id: "MAN-9"
+    title: "home clone's per-class summary contradicts itself for repos"
+    scenario: 3
+    severity: "confusing"
+    kind: product
+    effect: faithful
+    area: "home clone output"
+    reproduction:
+      - "skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/wt-def/.skill-manager"
+      - "skill-manager home clone --from <scratch>/u/.skill-manager --to <scratch>/c-link/.skill-manager --cache-profile cheap"
+    expected: "one statement per class"
+    actual: "default: 'repos private (default) ... hello-mono-repo: worktree (shared)'. cheap: 'repos link (creation) -- nothing to link; the parent home holds no repos, so there is nothing to link | hello-mono-repo: link (link)'. Source strings also print '[cache.creation] [cache.creation]' twice."
+    introduced_by: "MRC-10"
+    introduced_evidence: "'nothing to link' is MRC-8 (HomeCommand.java); the per-repository suffix appended to it is 892f8540 (MRC-10)"
+    missed_by: "graphs assert on --json and on the filesystem, not on the summary lines"
+    blind: "exit 0"
+    pin_note: "no pin"
+
+  - id: "MAN-10"
+    title: "case-1 repo publish lists thousands of home files as changed paths outside the members, burying the real stray"
+    scenario: 4
+    severity: "confusing"
+    kind: product
+    effect: faithful
+    area: "repo publish in a project that is the mono-repo"
+    reproduction:
+      - "in <scratch>/mono-proj: edit a member, add one stray file outside every member"
+      - "skill-manager repo publish case1-mono --dry-run --no-pr"
+    expected: "docs/mono-repo.md: publish names the changed paths outside the built source so the operator can decide"
+    actual: "4403 paths are listed, nearly all under .skill-manager/ and .claude/ of the project home itself; the one stray file is among them. With --no-pr the dry run still ends 'then open a pull request'. The commit lands on the checked-out `main` of the user's project."
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'NOT in it' and 'then open a pull request' MonoRepoPublisher.java -> 9f8a4ad6 (MRC-12)"
+    missed_by: "MonoRepoPublishOneCommit publishes from a home-held checkout (case 2), where the home is not inside the repository"
+    blind: "exit 0, one commit"
+    pin_note: "no pin"
+
+  - id: "MAN-11"
+    title: "refresh-plugins run with user-scope agent variables exported enables every home's plugin copy at user scope, and nothing prunes or flags them"
+    scenario: 5
+    severity: "confusing"
+    kind: product
+    effect: faithful
+    area: "home refresh-plugins, plugin enablement scope"
+    reproduction:
+      - "export CLAUDE_CONFIG_DIR=<scratch>/v/.claude CODEX_HOME=<scratch>/v/.codex"
+      - "skill-manager home refresh-plugins   in the root, project and worktree homes in turn"
+      - "skill-manager home refresh-plugins --report --dir <scratch>/v"
+    expected: "docs (MRC-4): exactly one SessionStart registration per session; the report names a stale enablement"
+    actual: "the user-scope settings end with three enabled copies and three marketplaces; the warning printed says only that no disabling entry was written; a later root refresh neither removes nor reports them and the report prints three SessionStart lines with no count or 'stale' line. With per-home agent directories (the documented default) every root shows exactly one registration."
+    introduced_by: "MRC-4"
+    introduced_evidence: "git log -S 'no disabling entry' PluginEnablements.java -> MRC-4"
+    missed_by: "session-hooks graph (NoStaleEnablement, SessionLoadsHooksOnce) gives each home its own agent directories; an agent launched from an operator shell inherits CLAUDE_CONFIG_DIR, which is the case it does not build"
+    blind: "refresh-plugins exit 0"
+    pin_note: "no pin"
+
+  - id: "MAN-12"
+    title: "an install killed mid-way leaves the unit recorded, half provisioned and unprojected; rerunning install refuses"
+    scenario: 6
+    severity: "confusing"
+    kind: product
+    effect: faithful
+    area: "install, interrupted between CLI dependencies"
+    reproduction:
+      - "skill-manager install file:<scratch>/fx/kill-unit --yes   and kill the process group while npm runs"
+      - "skill-manager install file:<scratch>/fx/kill-unit --yes   (exit 4)"
+      - "skill-manager sync kill-unit                              (exit 0, recovers)"
+    expected: "rerunning the interrupted command completes it, as rerunning `cache apply` does"
+    actual: "the unit is listed with 0 bindings, one of two tools present, cache/stage-* left behind. Rerun: three reconcile warnings say 'run: skill-manager sync', then 'already installed ... remove it first'. `sync kill-unit` completes it; the stage directory is never removed."
+    introduced_by: "pre-epic"
+    introduced_evidence: "Resolver.java stage- directory and the already-installed halt date from fbac388b (2026-04-22); the epic did not change them. By contrast `cache apply` killed mid-way (MRC-11 journal) recovers on rerun."
+    missed_by: "no graph interrupts an install"
+    blind: "none"
+    pin_note: "no pin"
+
+  - id: "MAN-13"
+    title: "docs say a project that is a mono-repo declares nothing, but project resolve requires skill-project.toml"
+    scenario: 4
+    also_seen_in: [7]
+    severity: "doc"
+    kind: doc
+    effect: faithful
+    area: "docs/mono-repo.md line 352"
+    reproduction:
+      - "git clone <scratch>/remotes/case1.git <scratch>/mono-proj ; skill-manager project resolve --project-dir <scratch>/mono-proj"
+    expected: "docs/mono-repo.md: 'A project that is a mono-repo declares nothing.'"
+    actual: "resolve refuses until the project has a skill-project.toml holding a [project] table; examples/hello-mono-repo carries none"
+    introduced_by: "MRC-12"
+    introduced_evidence: "git log -S 'declares nothing' docs/mono-repo.md -> 9f8a4ad6 (MRC-12)"
+    missed_by: "MonoRepoProjectIsTheRepo writes the file in its setup"
+    blind: "the graph node green"
+    pin_note: "no pin"
+
+  - id: "MAN-14"
+    title: "docs and skt help say the full profile builds everything in the new home; it builds nothing"
+    scenario: 2
+    also_seen_in: [7]
+    severity: "doc"
+    kind: doc
+    repo: tla-spec-dev
+    effect: faithful
+    area: "plugin skills/mono-repo/SKILL.md line 178; skt ticket new --help"
+    reproduction:
+      - "skt ticket new T-1 --path <scratch>/tproj-T-1      (default profile)"
+      - "ls <scratch>/tproj-T-1/.skill-manager/venvs ; <scratch>/tproj-T-1/.skill-manager/bin/cli/cowsay"
+    expected: "'`full` (the default) builds everything in the new home' / 'every class built in this home (the default)'"
+    actual: "the new home holds cold shims and no trees (and the broken wrapper of MAN-1); `skt status` prints 'cache applied private (every class)' with no hint that nothing is built. Timings at load 21-25: full 140 s wall / 45 s user, cheap 92 s wall / 44 s user."
+    introduced_by: "MRC-14"
+    introduced_evidence: "skills/mono-repo/SKILL.md added by c39e9530 (MRC-14); the skt help line is 1368cbd7 (MRC-8)"
+    missed_by: "no layer reads prose against behaviour; the plugin's evals had not been run on this branch"
+    blind: "n/a"
+    pin_note: "no pin"
+
+observations:
+  - "`list` misaligns columns for qualified names (hello-mono-repo/hello-mono-skill)."
+  - "`repo show` cites '[cache] repos' as the source when the manifest declares no such key."
+  - "'cli: ruff [pip] installed' is printed when the system provides ruff and nothing was installed."
+  - "`cli-shim:tar/rg` is reported stale though rg runs, and `build` exits 1 on it (pre-epic, ARTI-06)."
+  - "every `sync <repo>` re-registers an unrelated MCP server with the gateway."
+  - "`repo release --all` prints a spurious reconcile warning per member."
+  - "skt status says 'this home was cloned from it' for a home made by `project resolve`."
+  - "install logs are written under the system temp directory, not the home."
+  - "a shared uv-tools tool whose manifest on_path is wrong is reported as 'the copy does not provide httpie in bin/cli'; it names the package, not the on_path that failed, falls back to a private install and leaves the store entry unreferenced. With a correct on_path the same entry materializes."
+  - "SKILL_MANAGER_GATEWAY_URL pointing at a free port starts a gateway there and creates virtual-mcp-gateway/.venv inside the install directory (the epic worktree)."
+  - "`skt ticket new` fails when SKILL_MANAGER_CONFINE_ROOT is exported in the calling shell."

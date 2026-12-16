@@ -1,0 +1,3 @@
+# local signal: uv run --project skills/skt pytest skills/skt/tests -q -k 'closeout or wta'
+..................................                                       [100%]
+322 passed, 672 deselected in 173.06s (0:02:53)

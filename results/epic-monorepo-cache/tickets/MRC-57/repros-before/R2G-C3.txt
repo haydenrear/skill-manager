@@ -1,0 +1,3 @@
+plan under a pty: exit 124
+Username for 'http://127.0.0.1:63533'
+BUG: skt ticket closeout plan waited on git's terminal credential prompt until killed

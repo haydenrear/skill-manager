@@ -1,0 +1,94 @@
+# Deferred findings of MRC-7 (#470). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-7
+findings:
+  - id: MRC-7-DF-01
+    found_at: "2026-12-07"
+    severity: major
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The desired model's command catalog does not hold the three command paths
+      this ticket adds, so GOAL-model-is-current clause (c) reads 1 of 29
+      families (3 of 86 command paths) on the desired model, where it read 0
+      before, and `model_currency.py --check` exits 1.
+    reproduction: >
+      `python3 scripts/model_currency.py --counts --model-dir
+      specs/desired_program_model --check` prints `(c) command families with no
+      catalog entry: 1 of 29 (3 of 86 command paths)` and `cache: cache store,
+      cache store list, cache store prune`. Output:
+      `results/epic-monorepo-cache/tickets/MRC-7/model-currency-counts.txt`.
+    why_deferred: >
+      The fix is three strings in `CliSubcommands` in
+      `specs/desired_program_model/SkillManager.tla` (the line that holds
+      `"cache describe", "cache set", "cache profile"`), plus `cache store` if
+      the group is cataloged apart. The assignment says this ticket does not
+      edit the model; the epic agent owns it. Origin: this ticket's CLI
+      surface. Channel: the model-currency signal. Effect: the guard goal reads
+      1 until the catalog is updated. Cost: validation repair, one line.
+  - id: MRC-7-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-9 / MRC-11
+    summary: >
+      A skill-script that writes outside `cache/` and `bin/cli` of the home it
+      is given cannot be shared whole. The store entry holds what the script
+      left under those two directories of the staging home and nothing else.
+    reproduction: >
+      An install script that writes `$SKILL_MANAGER_HOME/venvs/x`, or a file
+      under `$HOME`, and also writes its declared binary into `bin/cli`: in
+      mode shared the first home's build succeeds, the entry's `outputs` omit
+      the extra path, and a second home that materializes the entry does not
+      have it. `SkillScriptBackend.buildIntoStore` refuses only when the
+      declared binary is missing from staging `bin/cli`.
+    why_deferred: >
+      Capturing every directory a script may write means diffing the whole
+      staging view, which is a decision about what a class owns
+      (`venvs/`, `npm/`, `tools/` are MRC-9's classes). Documented in
+      `docs/shared-store.md` ("A script that writes elsewhere"); such a unit
+      stays private through its unit layer. Origin: script freedom. Channel:
+      code reading, no red. Effect: an incomplete tree in the second home.
+      Cost: product repair.
+  - id: MRC-7-DF-03
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The skill-script install fingerprint (`skill-script-v1`) covers the
+      `skill-scripts/` tree, the script path and its args, not the rest of the
+      unit. Keyed by it alone, as the plan words it, the store would hand one
+      home a tree built from another home's different unit sources.
+    reproduction: >
+      Two homes hold unit `u` with the same `skill-scripts/` and different
+      `src/`; the script runs `pip install "$SKILL_DIR"`. Both record the same
+      `install_fingerprint` in `cli-lock.toml`.
+      `SkillScriptSharedStoreTest` "shared: a home whose unit bytes differ
+      outside skill-scripts builds its own entry" pins what this ticket does
+      about it.
+    why_deferred: >
+      This ticket keys the entry by the install fingerprint AND the unit name,
+      tool, platform and every file of the unit root, which differs from the
+      model's "keyed by install fingerprint". Whether the install fingerprint
+      itself should cover the unit is a private-mode freshness question
+      (`artifacts stale` has the same blind spot today) outside this slice.
+      Origin: pre-existing fingerprint scope. Channel: design review. Effect:
+      none after this ticket's key; a stale-not-reported case in private mode
+      remains. Cost: product repair.
+  - id: MRC-7-DF-04
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: resolved
+    owner: MRC-8
+    summary: >
+      The shared-store graph node removed `lazy_artifacts` from each clone by
+      hand because of MRC-5-DF-01. MRC-8 (#471) merged ahead of this ticket and
+      the cloner no longer writes the key, so the rewrite was deleted in the
+      merge: the node sets `skill-script = "shared"` at the project layer only.
+    reproduction: >
+      MRC-5-DF-01, before MRC-8.
+    why_deferred: >
+      Not deferred any more. Kept as a record that the first commit of this
+      branch carried the workaround.

@@ -1,0 +1,12 @@
+# Workflows. A workflow is a moon task by convention: it lives in this project,
+# is run as `skt moon run workflows:<name>`, and is listed with the other
+# targets by `skill-manager repo show hello-mono-repo`.
+language: 'bash'
+
+tasks:
+  smoke:
+    command: 'sh smoke.sh'
+    deps:
+      - 'cli:build'
+    inputs:
+      - 'smoke.sh'

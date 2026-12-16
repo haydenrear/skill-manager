@@ -1,0 +1,11 @@
+# Summary of WorktreeEngine_probe_twohome.out (4278106 bytes, not committed)
+Running breadth-first search Model-Checking with fp 50 and seed 2949663571969537402 with 1 worker on 10 cores with 16384MB heap and 64MB offheap memory [pid: 41291] (Mac OS X 27.2.1 aarch64, Oracle Corporation 21 x86_64, MSBDiskFPSet, DiskStateQueue).
+36031 states generated, 4771 distinct states found, 0 states left on queue.
+Finished in 03s at (2026-12-12 15:06:45)
+## violations per invariant (TLC names the first invariant a state violates)
+  56 Invariant ProbePruneNeverSucceeds is violated
+ 520 Invariant ProbeRemoveNeverSucceeds is violated
+## shortest-found trace per invariant (actions)
+
+ProbeRemoveNeverSucceeds: Initial WtaAdd WtaRemove
+ProbePruneNeverSucceeds: Initial WtaAdd WtaMove WtaPrune

@@ -73,7 +73,12 @@ public final class UnitsLockReader {
         String origin = nullableString(t, "origin");
         String ref = nullableString(t, "ref");
         String resolvedSha = nullableString(t, "resolved_sha");
-        return new LockedUnit(name, kind, version, installSource, origin, ref, resolvedSha);
+        // Absent from every row written before MRC-6, and from every row of a
+        // unit that is its repository's root.
+        String repository = nullableString(t, "repository");
+        String subpath = nullableString(t, "subpath");
+        return new LockedUnit(name, kind, version, installSource, origin, ref, resolvedSha,
+                repository, subpath);
     }
 
     private static UnitKind parseKind(String kindStr, String name, Path path) throws IOException {

@@ -1,0 +1,165 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/policy/CacheReshaper.java:823-866 (Planner.proveRemovable), used by toLink and toAbsent",
+      "finding": "The proof before delete does not refuse when the parent home's tree differs. A difference is appended to `why` (lines 835-836), but for backend classes the code falls through to the lock check and returns `proved` when `ClassTools.whyNotReproducible` passes (lines 856-866). That check compares only the install-input fingerprint with the lock row, not the tree's contents. So a skill-script, uv-tools or npm tree that the parent holds in a different form, and that has a matching lock row, is removed by `cache apply` to link, none or lazy. The documented rule ('removed only when the parent holds the same tree, or the lock reproduces it') is not what the code enforces. Path: a home with `skill-script = \"link\"` whose `cache/skill-script-<unit>-<tool>` differs from the parent's copy, reached through toLink's REMOVE_TREE step."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/cli/installer/ClassTools.java:196-200 (unattributed, SKILL_SCRIPT case) and whyNotReproducible",
+      "finding": "For skill-script, `unattributed` only checks whether the tree's own path is claimed by a lock row (`if (!claimed.contains(rel)) out.add(rel)`). Files a user added inside a claimed tree are never reported. Together with the fingerprint-only `whyNotReproducible`, a hand-written file such as `cache/skill-script-<unit>-<tool>/notes.txt` in a home with an unchanged install script is treated as reproducible. Then it is deleted with no refusal by `none`, `lazy` or `link`. The 'nothing in the tree is unaccounted for' condition in the docs is therefore not checked. The existing refusal test only passes because its fixture also edits install.sh, which changes the fingerprint."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/policy/CacheReshaper.java, Planner.toShared (PUBLISH branch) and ClassTools.shareKey (SKILL_SCRIPT case)",
+      "finding": "When no store entry exists, PUBLISH copies the home's whole tree into the shared store (`copyInto`) under a key derived only from the install fingerprint. shareKey checks the fingerprint, not the contents. A tree that holds local-only files, or that differs from what the script would build, is therefore published under the key for today's inputs. Every other home whose inputs hash to that key then materializes the modified tree with no install run. Path: cache apply --class skill-script (or uv-tools/npm) in a home with extra files in its tree and no existing entry for its key."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/policy/CacheReshaper.java, Planner.toShared, the 'already a copy of a store entry' check",
+      "finding": "The check matches the home's slot by name only (`slot.slot().equals(tool.slot())`) and then skips the tool when any output is real, without comparing the slot's store key with the key computed now. A tree materialized from an older entry (different fingerprint) is never refreshed, and the planner emits no step for it. `inSync` then reports the class as in sync for applied mode shared, so `cache describe` and `cache report` show the stale copy as correct. The skill-script artifact stays stale and cache apply does not fix it."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/policy/CacheReshaper.java, Planner-run path: `txn.commit()` after the try/catch in run(), and the record write in applyLocked",
+      "finding": "`txn.commit()` runs outside the try block, so it is not covered by the rollback. If committing fails (for example, deleting an aside tree is denied), the exception escapes run(). applyLocked then reports the class FAILED and does not write the shape record. The tree is in its new shape while the record still names the old mode, and the failure report says 'put back as it was', which is not what happened. The journal may also be left with committed=false while the new tree exists, so the next apply's recovery rolls the new shape back."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/cli/CommandHomeAccess.java:231 (m.put(\"cache apply\", READ))",
+      "finding": "`cache apply` writes to the home (it renames, deletes, publishes, provisions, and writes the journal and shape record), but it is classified READ_ONLY. In HomeScaffold, READ_ONLY is defined as 'creates nothing', and SkillStore.init() becomes a no-op under it. Writes that go through createDirectories (for example CacheShapeRecord.write and the journal) therefore run without the layout guard that the command classification is meant to provide. The comment on the line gives only the scaffold reason, and the classification does not match the command's writes."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "No test exercises a parent-differs skill-script tree whose lock fingerprint still matches; the 'link refused' test edits install.sh as well, so it does not cover the fall-through in proveRemovable.",
+    "No test puts extra files inside a claimed skill-script tree and then asks for none, lazy or link. The unattributed check is not tested at file granularity.",
+    "No test publishes a tree containing local-only files into a new store entry and checks what a second home then materializes.",
+    "No test makes commit() fail (for example a denied delete of an aside) and checks the outcome, the record, and the on-disk state together.",
+    "No test covers a stale materialized copy whose store key differs from the key now computed for the tool.",
+    "The COPY_FROM_PARENT re-anchoring rewrites only text files up to 8 MiB. Binaries and larger files in a copied pm/ tree keep the parent's absolute paths, and no test checks for leftovers beyond the text case.",
+    "The new graph node agentic.cache.apply.report was compiled but not run (the review's own evidence says so). It asserts only skill-script and does not check uv-tools or npm. Its pass/fail conditions have not been seen to pass.",
+    "The product launcher (the installed CLI, not jbang) does not get `--enable-native-access`; only RunTests.java and SkillManager.java were changed. DiskProbe falls back on a bind failure, but whether the restricted-method warning reaches stderr on every `cache report` run is unverified.",
+    "I did not run the unit suite or the graph. The findings come from reading the head tree and the diff, and the CacheApplyReportTest result in the included evidence was not checked against these paths."
+  ],
+  "base": "d9a09210563364f5972e25e64a55799ea868978d",
+  "head": "28c32371b43661da774e7696412a763c9b2d44e3",
+  "attempt": "attempt-lrn0efki",
+  "executionId": "01a25351-47f2-7d90-8418-631cfb4f8575",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a25351-47f2-7d90-8418-631cfb4f8575",
+    "outcome": "succeeded",
+    "durationMillis": 89148,
+    "tokens": 1285161,
+    "cost_usd": 0.5414356
+  },
+  "rows": [
+    {
+      "id": "REVIEW-lrn0efki-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/policy/CacheReshaper.java:823-866 (Planner.proveRemovable), used by toLink and toAbsent",
+      "observed": "The proof before delete does not refuse when the parent home's tree differs. A difference is appended to `why` (lines 835-836), but for backend classes the code falls through to the lock check and returns `proved` when `ClassTools.whyNotReproducible` passes (lines 856-866). That check compares only the install-input fingerprint with the lock row, not the tree's contents. So a skill-script, uv-tools or npm tree that the parent holds in a different form, and that has a matching lock row, is removed by `cache apply` to link, none or lazy. The documented rule ('removed only when the parent holds the same tree, or the lock reproduces it') is not what the code enforces. Path: a home with `skill-script = \"link\"` whose `cache/skill-script-<unit>-<tool>` differs from the parent's copy, reached through toLink's REMOVE_TREE step."
+    },
+    {
+      "id": "REVIEW-lrn0efki-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/cli/installer/ClassTools.java:196-200 (unattributed, SKILL_SCRIPT case) and whyNotReproducible",
+      "observed": "For skill-script, `unattributed` only checks whether the tree's own path is claimed by a lock row (`if (!claimed.contains(rel)) out.add(rel)`). Files a user added inside a claimed tree are never reported. Together with the fingerprint-only `whyNotReproducible`, a hand-written file such as `cache/skill-script-<unit>-<tool>/notes.txt` in a home with an unchanged install script is treated as reproducible. Then it is deleted with no refusal by `none`, `lazy` or `link`. The 'nothing in the tree is unaccounted for' condition in the docs is therefore not checked. The existing refusal test only passes because its fixture also edits install.sh, which changes the fingerprint."
+    },
+    {
+      "id": "REVIEW-lrn0efki-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/policy/CacheReshaper.java, Planner.toShared (PUBLISH branch) and ClassTools.shareKey (SKILL_SCRIPT case)",
+      "observed": "When no store entry exists, PUBLISH copies the home's whole tree into the shared store (`copyInto`) under a key derived only from the install fingerprint. shareKey checks the fingerprint, not the contents. A tree that holds local-only files, or that differs from what the script would build, is therefore published under the key for today's inputs. Every other home whose inputs hash to that key then materializes the modified tree with no install run. Path: cache apply --class skill-script (or uv-tools/npm) in a home with extra files in its tree and no existing entry for its key."
+    },
+    {
+      "id": "REVIEW-lrn0efki-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/policy/CacheReshaper.java, Planner.toShared, the 'already a copy of a store entry' check",
+      "observed": "The check matches the home's slot by name only (`slot.slot().equals(tool.slot())`) and then skips the tool when any output is real, without comparing the slot's store key with the key computed now. A tree materialized from an older entry (different fingerprint) is never refreshed, and the planner emits no step for it. `inSync` then reports the class as in sync for applied mode shared, so `cache describe` and `cache report` show the stale copy as correct. The skill-script artifact stays stale and cache apply does not fix it."
+    },
+    {
+      "id": "REVIEW-lrn0efki-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/policy/CacheReshaper.java, Planner-run path: `txn.commit()` after the try/catch in run(), and the record write in applyLocked",
+      "observed": "`txn.commit()` runs outside the try block, so it is not covered by the rollback. If committing fails (for example, deleting an aside tree is denied), the exception escapes run(). applyLocked then reports the class FAILED and does not write the shape record. The tree is in its new shape while the record still names the old mode, and the failure report says 'put back as it was', which is not what happened. The journal may also be left with committed=false while the new tree exists, so the next apply's recovery rolls the new shape back."
+    },
+    {
+      "id": "REVIEW-lrn0efki-6",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/cli/CommandHomeAccess.java:231 (m.put(\"cache apply\", READ))",
+      "observed": "`cache apply` writes to the home (it renames, deletes, publishes, provisions, and writes the journal and shape record), but it is classified READ_ONLY. In HomeScaffold, READ_ONLY is defined as 'creates nothing', and SkillStore.init() becomes a no-op under it. Writes that go through createDirectories (for example CacheShapeRecord.write and the journal) therefore run without the layout guard that the command classification is meant to provide. The comment on the line gives only the scaffold reason, and the classification does not match the command's writes."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test exercises a parent-differs skill-script tree whose lock fingerprint still matches; the 'link refused' test edits install.sh as well, so it does not cover the fall-through in proveRemovable.",
+      "observed": "No test exercises a parent-differs skill-script tree whose lock fingerprint still matches; the 'link refused' test edits install.sh as well, so it does not cover the fall-through in proveRemovable."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test puts extra files inside a claimed skill-script tree and then asks for none, lazy or link. The unattributed check is not tested at file granularity.",
+      "observed": "No test puts extra files inside a claimed skill-script tree and then asks for none, lazy or link. The unattributed check is not tested at file granularity."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test publishes a tree containing local-only files into a new store entry and checks what a second home then materializes.",
+      "observed": "No test publishes a tree containing local-only files into a new store entry and checks what a second home then materializes."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test makes commit() fail (for example a denied delete of an aside) and checks the outcome, the record, and the on-disk state together.",
+      "observed": "No test makes commit() fail (for example a denied delete of an aside) and checks the outcome, the record, and the on-disk state together."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers a stale materialized copy whose store key differs from the key now computed for the tool.",
+      "observed": "No test covers a stale materialized copy whose store key differs from the key now computed for the tool."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The COPY_FROM_PARENT re-anchoring rewrites only text files up to 8 MiB. Binaries and larger files in a copied pm/ tree keep the parent's absolute paths, and no test checks for leftovers beyond the text case.",
+      "observed": "The COPY_FROM_PARENT re-anchoring rewrites only text files up to 8 MiB. Binaries and larger files in a copied pm/ tree keep the parent's absolute paths, and no test checks for leftovers beyond the text case."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The new graph node agentic.cache.apply.report was compiled but not run (the review's own evidence says so). It asserts only skill-script and does not check uv-tools or npm. Its pass/fail conditions have not been seen to pass.",
+      "observed": "The new graph node agentic.cache.apply.report was compiled but not run (the review's own evidence says so). It asserts only skill-script and does not check uv-tools or npm. Its pass/fail conditions have not been seen to pass."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The product launcher (the installed CLI, not jbang) does not get `--enable-native-access`; only RunTests.java and SkillManager.java were changed. DiskProbe falls back on a bind failure, but whether the restricted-method warning reaches stderr on every `cache report` run is unverified.",
+      "observed": "The product launcher (the installed CLI, not jbang) does not get `--enable-native-access`; only RunTests.java and SkillManager.java were changed. DiskProbe falls back on a bind failure, but whether the restricted-method warning reaches stderr on every `cache report` run is unverified."
+    },
+    {
+      "id": "REVIEW-lrn0efki-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "I did not run the unit suite or the graph. The findings come from reading the head tree and the diff, and the CacheApplyReportTest result in the included evidence was not checked against these paths.",
+      "observed": "I did not run the unit suite or the graph. The findings come from reading the head tree and the diff, and the CacheApplyReportTest result in the included evidence was not checked against these paths."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-lrn0efki/.meta-harness/evidence/01a25351-47f2-7d90-8418-631cfb4f8575",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-lrn0efki/review.json"
+}

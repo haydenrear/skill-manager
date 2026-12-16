@@ -1,0 +1,6 @@
+worktrees  2 at risk (wta) — explain any with: skt wta explain <case>
+  WTA-WT-LOCKED <tmp>/wts/locked — locked: on usb
+    remedy: Read the reason; if it no longer applies, `git -C <tmp>/project/.git worktree unlock <tmp>/wts/locked`, then re-run.
+  WTA-WT-MOVED <tmp>/wts/moved — found at <tmp>/wts/moved-here
+    remedy: From the worktree's new location run `git -C <tmp>/wts/moved-here worktree repair` (or `git -C <tmp>/project/.git worktree repair <tmp>/wts/moved-here`), then re-run.
+plugins    none

@@ -104,6 +104,16 @@ CORE: list[str] = [
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
+# mono-repo (MRC-10, #473) is NOT IN CORE and not in EXCLUDED: it is in `full`
+# and in the local run set. It needs nothing a runner lacks (local bare git
+# repositories, scratch homes, no docker, no network). It is out of CORE
+# because its author wrote it and did not run it (the monorepo-cache epic runs
+# only touched graphs per ticket, and MRC-10's validation was the unit suite).
+# TO PROMOTE IT: after its first green reading on the epic tip, add
+# "mono-repo" to CORE with a node count.
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
 # sync-settles is NOT IN CORE either, and for a DIFFERENT reason than
 # artifact-dag's. It is green.
 #
@@ -147,7 +157,21 @@ EXCLUDED: dict[str, str] = {
         "and every CI job runs on ubuntu-latest without one. Run it on a "
         "developer machine: `python3 test_graph/run-graphs.py --only cheap-checks`."
     ),
+    "session-hooks": (
+        "skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic "
+        "#463): it runs the tla-spec-dev plugin's real hook scripts and skt "
+        "source from the checkout project home (<repo>/.skill-manager), which no "
+        "CI runner has, and it is red by design until the plugin's hook change "
+        "and MRC-4 are both in that home. Run it on a developer machine: "
+        "`python3 test_graph/run-graphs.py --only session-hooks`."
+    ),
 }
+
+# session-hooks is EXCLUDED for the cheap-checks reason and the honest-pins one
+# together: it reads the plugin from the checkout project home (LOCAL-ONLY), and
+# it is the monorepo-cache epic's baseline harness, asserting the target, so its
+# first reading is red (results/epic-monorepo-cache/baseline/). MRC-15 (#478)
+# decides the goal from it; whether it then leaves EXCLUDED is that ticket's.
 
 # cheap-checks is EXCLUDED because it is LOCAL-ONLY (owner decision on
 # DEF-CC6-003, CC-8 #453), not because it is red: CC-6 (#443) read it green on

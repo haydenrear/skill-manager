@@ -1,0 +1,5 @@
+# DEF-MRC54-001: the DEF-MRC52-002 repro, P pointed at the MRC-57 plugin checkout
+## before (HEAD's script)
+exit=1
+## after (exit 0 appended)
+exit=0

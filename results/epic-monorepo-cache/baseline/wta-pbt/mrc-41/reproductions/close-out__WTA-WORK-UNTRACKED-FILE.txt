@@ -1,0 +1,9 @@
+# close-out loses work as WTA-WORK-UNTRACKED-FILE
+# seed 17; shrunk; topology worktrees
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus w1, w2
+truncate installed/hello-mono-repo.json to 40 bytes in home w2
+stash an edit of README.md in homes/w1/.skill-manager/repos/hello-mono-repo [exit 0]
+drop untracked notes-2.md in homes/w2/.skill-manager/repos/hello-mono-repo
+PRODUCT close-out w2 into root, remove it if safe -> exit 0; removed homes/w2/.skill-manager on the green verdict LOST file homes/w2/.skill-manager/repos/hello-mono-repo/notes-2.md (missing) as WTA-WORK-UNTRACKED-FILE

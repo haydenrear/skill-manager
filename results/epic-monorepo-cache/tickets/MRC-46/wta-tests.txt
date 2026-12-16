@@ -1,0 +1,5 @@
+........................................................................ [ 83%]
+............................                                             [100%]
+156 passed, 16 skipped in 176.82s (0:02:56)
+gen_catalog: 58 cases, 6 client cases; 3 generated files current
+exit-done

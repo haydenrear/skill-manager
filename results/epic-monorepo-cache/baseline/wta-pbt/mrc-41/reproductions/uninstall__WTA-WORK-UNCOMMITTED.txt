@@ -1,0 +1,8 @@
+# uninstall loses work as WTA-WORK-UNCOMMITTED
+# seed 19; shrunk; topology worktrees
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus root, w1
+PRODUCT uninstall hello-mono-repo in w1 -> exit 0
+edit SKILL.md (uncommitted) in proj/.skill-manager/skills/pbt-skill
+PRODUCT uninstall pbt-skill in root -> exit 0 LOST file proj/.skill-manager/skills/pbt-skill/SKILL.md (missing) as WTA-WORK-UNCOMMITTED

@@ -1,0 +1,19 @@
+=== R2C-C7-old
+RESULT outcome=ok ok=true exit=0
+ELAPSED 25.2s
+BUG: run() with a 3 s timeout took 25s
+exit=
+=== R2C-C2-java-old
+{"wta":1,"verb":"close-out","outcome":"ok","exit_code":0} -> RESULT outcome=ok ok=true exit=0 verb=close-out cases=[] unknown=0
+{"wta":1,"verb":"close-out","outcome":"ok","exit_code":0,"cases":[],"result":[1,2]} -> RESULT outcome=ok ok=true exit=0 verb=close-out cases=[] unknown=0
+{"wta":1,"verb":"manifest","outcome":"ok","exit_code":0,"cases":[]} -> RESULT outcome=ok ok=true exit=0 verb=manifest cases=[] unknown=0
+exit=
+=== R2C-C7
+FAILURE SKM-WTA-TIMEOUT : wta close-out --check exited 0 but a process it started still held its output at the deadline of PT3S (SKILL_MANAGER_WTA=<scratch>/repros/run/R2C-C7/bin/holder)
+ELAPSED 3.1s
+exit=
+=== R2C-C2-java
+{"wta":1,"verb":"close-out","outcome":"ok","exit_code":0} -> FAILURE SKM-WTA-DISAGREES exit=21 : wta document has no cases list
+{"wta":1,"verb":"close-out","outcome":"ok","exit_code":0,"cases":[],"result":[1,2]} -> FAILURE SKM-WTA-DISAGREES exit=21 : wta document's result is not an object: [1,2]
+{"wta":1,"verb":"manifest","outcome":"ok","exit_code":0,"cases":[]} -> FAILURE SKM-WTA-DISAGREES exit=21 : wta document's result is missing
+exit=

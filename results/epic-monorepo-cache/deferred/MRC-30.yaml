@@ -1,0 +1,39 @@
+# Deferred findings filed by MRC-30 (#519). Append-only; the epic owner edits `disposition`.
+# Duplicate search done first: results/epic-monorepo-cache/deferred/ for "harness.py",
+# "today's commands" and "home/<" -- no earlier record.
+
+findings:
+  - id: DEF-MRC30-001
+    found_by: MRC-30 running the property harness over the engine adapters
+    found_at_commit: 60f483bb
+    severity: low
+    kind: instrument
+    maps_to: "wta/tests/properties/harness.py (MRC-41's harness key) -- recorded, not fixed"
+    summary: >
+      harness.render_markdown titles every report "wta property baseline: today's commands
+      (MRC-28)" and says "all six adapters", whatever adapters it ran. The engine's report
+      (results/epic-monorepo-cache/tickets/MRC-30/wta-pbt/README.md) carries that title.
+    reproduction: >
+      WTA_PBT=engine uv run --project wta pytest wta/tests/properties/test_engine_properties.py -q -s;
+      head -1 results/epic-monorepo-cache/tickets/MRC-30/wta-pbt/README.md
+    action: take the title and the adapter count from the adapters passed in. Owner MRC-41.
+    disposition: recorded
+
+  - id: DEF-MRC30-002
+    found_by: MRC-30 writing the engine adapter
+    found_at_commit: 60f483bb
+    severity: medium
+    kind: instrument
+    maps_to: "wta/tests/properties/world.py (harness) -- recorded, not fixed"
+    summary: >
+      The world's operator actions act only on checkouts skill-manager made (repos/<mono>,
+      skills/<skill>, the project, the ticket worktree). A checkout `wta add` makes, on
+      refs/heads/home/<home-id>/main, is never committed in, stashed in, detached or
+      corrupted by generation, so the engine's own namespace branches are exercised by
+      wta/tests/test_engine.py only, not by the property search. Every world checkout the
+      engine judges is a detached worktree or a private clone made by today's code.
+    action: >
+      let World.checkouts() include <home>/wta/* checkouts (or give the world a topology
+      built with wta add), so the namespace paths are reached by generation. Owner: the
+      harness (MRC-41), before MRC-40 reads the goal.
+    disposition: recorded

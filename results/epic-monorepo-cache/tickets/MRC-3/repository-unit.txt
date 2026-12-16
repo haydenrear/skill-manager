@@ -1,0 +1,4 @@
+command: JAVA_TOOL_OPTIONS="-Djava.net.preferIPv6Addresses=true" jbang RunTests.java
+commit:  f93faac3e3d6eeee3b161c600483352659d774bb (no file under src/ differs from epic tip 9fdbec97)
+date:    2026-12-07
+result:  ALL PASSED, exit 0; 1734 [PASS] lines, 0 [FAIL] lines; 4 m 27 s wall

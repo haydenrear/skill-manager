@@ -1,0 +1,11 @@
+Tasks: 1 completed (1 cached)
+ Time: 28ms ❯❯❯❯ to the moon
+
+real=4 out=hello-mono lib 
+['run', '~:build'] False [{'target': 'cli:build', 'hash': '24cd6de47e9840e7a42d47987da3c3dc412fbbd49250f88f2a243de9e06738cf', 'hash_origin': 'runner', 'cache': 'hit', 'status': 'cached', 'exit_code': None, 'duration_ms': 27}]
+error: <S>/project-a is not inside the checkout of a mono-repo installed in <S>/project-a/.skill-manager (installed: hello-mono-repo; name one: repo env <name>)
+fix:   cd into the mono-repo's checkout, or name it: skt moon --repo <name> ...   (skill-manager repo list shows what is installed)
+outside exit=2
+Tasks: 2 completed (1 cached)
+ Time: 49ms
+

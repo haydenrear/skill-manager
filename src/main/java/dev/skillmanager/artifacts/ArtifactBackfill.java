@@ -28,6 +28,7 @@ import dev.skillmanager.project.MarketplaceInputs;
 import dev.skillmanager.source.GitOps;
 import dev.skillmanager.source.InstalledUnit;
 import dev.skillmanager.source.UnitStore;
+import dev.skillmanager.store.SharedStore;
 import dev.skillmanager.store.HomeCloner;
 import dev.skillmanager.store.HomeDigest;
 import dev.skillmanager.store.SkillStore;
@@ -103,7 +104,85 @@ public final class ArtifactBackfill {
         add(byId, mcpRegistrations());
         add(byId, docImports());
         add(byId, unitDigests());
+        add(byId, repoBuildTargets());
         return List.copyOf(byId.values());
+    }
+
+    /**
+     * MRC-13 (#476): one artifact per target a mono-repo's build runner
+     * exposes ({@code EachTargetIsOneArtifactOfThePinnedRunner}).
+     *
+     * <p>The list is the runner's ({@code moon query tasks}); a mono-repo
+     * whose runner is not provisioned in this home has no target artifacts,
+     * and neither has a home that only links its parent's checkout.
+     *
+     * <p>What is recorded about a target is what the RUNNER last said: its
+     * input hash, exit code and whether that run was a cache hit. Nothing
+     * here hashes an input. The declared outputs are facts, not
+     * {@link Artifact#outputs()}: an output that is not on disk is restored
+     * by the runner from its store on the next run, so its absence is not by
+     * itself a verdict.
+     */
+    private List<Artifact> repoBuildTargets() {
+        List<Artifact> out = new ArrayList<>();
+        for (String repo : dev.skillmanager.store.MonoRepos.names(store)) {
+            dev.skillmanager.repo.BuildRunner.View view;
+            List<dev.skillmanager.repo.BuildRunner.Target> targets;
+            try {
+                view = dev.skillmanager.repo.BuildRunner.view(store, repo).orElse(null);
+                if (view == null || !view.provisioned()
+                        || view.holding() == dev.skillmanager.store.MonoRepos.Holding.LINK) continue;
+                // MRC-17 (#496): the kept list. Every `artifacts list` used to
+                // start the runner here and wait on it.
+                dev.skillmanager.repo.BuildRunner.TargetList listed =
+                        dev.skillmanager.repo.BuildRunner.targetList(store, view);
+                if (!listed.known()) throw new IOException(listed.problem());
+                targets = listed.targets();
+            } catch (IOException | RuntimeException unreadable) {
+                Log.warn("artifacts: could not read the build targets of mono-repo %s: %s",
+                        repo, unreadable.getMessage());
+                continue;
+            }
+            for (dev.skillmanager.repo.BuildRunner.Target target : targets) {
+                var last = dev.skillmanager.repo.BuildRunner.lastRun(view, target).orElse(null);
+                int present = 0;
+                for (String file : target.outputFiles()) {
+                    if (Files.exists(view.checkout().resolve(file))) present++;
+                }
+                String outputsPresent = target.outputFiles().isEmpty() ? "undeclared"
+                        : present == target.outputFiles().size() ? "all"
+                        : present == 0 ? "none" : "some";
+                out.add(new Artifact(
+                        ArtifactIds.repoBuildTarget(repo, target.target()),
+                        ArtifactKind.REPO_BUILD_TARGET,
+                        repo,
+                        List.of(ArtifactIds.storeInput(root.relativize(dev.skillmanager.repo.BuildRunner
+                                .prefix(store, repo).toAbsolutePath().normalize()).toString())),
+                        List.of(),
+                        "installed/" + repo + ".json",
+                        Artifact.facts("repo", repo, "target", target.target(),
+                                "runner", view.build().runner(),
+                                "runner_version", view.build().version(),
+                                "command", target.command(),
+                                "outputs", String.join(" ", target.outputFiles()),
+                                "freshness", dev.skillmanager.repo.BuildRunner.FRESHNESS,
+                                "last_run_hash", last == null ? null : last.hash(),
+                                "last_run_exit", last == null || last.exitCode() == null
+                                        ? null : String.valueOf(last.exitCode()),
+                                "last_run_at", last == null ? null : last.at(),
+                                "last_run_cache", last == null ? null : last.cache(),
+                                "last_run_source", last == null ? null : last.source()),
+                        Artifact.facts("checkout", view.checkout().toString(),
+                                "cache_mode", view.mode().wire(),
+                                "outputs_present", outputsPresent,
+                                "store_holds_last_run", last == null ? null
+                                        : String.valueOf(last.storeHolds())),
+                        // Never AGREES: skill-manager compares nothing of its own.
+                        Artifact.Agreement.UNVERIFIABLE,
+                        Artifact.Origin.HOME));
+            }
+        }
+        return out;
     }
 
     /**
@@ -164,8 +243,11 @@ public final class ArtifactBackfill {
             Artifact.Agreement agreement;
             if (recordedHash == null || recordedHash.isBlank()) {
                 agreement = Artifact.Agreement.UNRECORDED;
-            } else if (GitOps.isGitRepo(dir)) {
-                actualHash = GitOps.headHash(dir);
+            } else if (GitOps.isGitRepo(gitRoot(name, unit))) {
+                // MRC-12 (DEF-MRC10-003): a member's record carries its
+                // REPOSITORY's commit, so it is compared in the checkout the
+                // member lives inside and not in the member's own directory.
+                actualHash = GitOps.headHash(gitRoot(name, unit));
                 agreement = actualHash == null ? Artifact.Agreement.UNVERIFIABLE
                         : (actualHash.equals(recordedHash) ? Artifact.Agreement.AGREES
                                                            : Artifact.Agreement.DISAGREES);
@@ -248,6 +330,7 @@ public final class ArtifactBackfill {
             String onPath = producer.dep().onPath();
             if (onPath != null && !onPath.isBlank()) declaredOnPath.put(key, onPath);
         });
+        Map<String, SharedStore.HomeSlot> materialized = materializedOutputs();
         List<Artifact> out = new ArrayList<>();
         for (CliLock.Entry entry : lock.all()) {
             List<String> inputs = new ArrayList<>();
@@ -271,6 +354,13 @@ public final class ArtifactBackfill {
             boolean nameIsTheArtifact =
                     "tar".equals(entry.backend()) || "skill-script".equals(entry.backend());
             if (binary == null && nameIsTheArtifact) binary = entry.tool();
+            // MRC-7: a shim this home took from the shared store was derived
+            // from that entry, so the entry is one of its inputs.
+            // MRC-9: a uv or npm entry holds the tree and not the link, which
+            // each home makes; such a shim is named by the tree it leads into.
+            SharedStore.HomeSlot fromStore = binary == null ? null
+                    : materializedBehind(materialized, store.cliBinDir().resolve(binary));
+            if (fromStore != null) inputs.add(storeEntryInput(fromStore));
 
             List<Artifact.Output> outputs;
             List<String> observed = List.of();
@@ -294,7 +384,7 @@ public final class ArtifactBackfill {
                     // linked, so bin/cli/<binary> is not this artifact's output
                     // and its absence is not a fact about this home. No output
                     // is expected; the row (its source) is the whole artifact.
-                    out.add(cliShimArtifact(entry, inputs, List.of(),
+                    out.add(cliShimArtifact(entry, fromStore, inputs, List.of(),
                             Artifact.facts("provided_by", system.toString(),
                                     "provided_basis", entry.providedBySystem()
                                             ? "cli-lock.toml records provided = \"system\""
@@ -313,9 +403,48 @@ public final class ArtifactBackfill {
                 observed = referencedTreePaths(shim);
             }
 
-            out.add(cliShimArtifact(entry, inputs, outputs, actual, observed));
+            out.add(cliShimArtifact(entry, fromStore, inputs, outputs, actual, observed));
         }
         return out;
+    }
+
+    /**
+     * Home-relative output path to the shared store materialization that put
+     * it there (MRC-7), read from the home's own record. Empty in a home that
+     * took nothing from the store, which is every home in mode private.
+     */
+    private Map<String, SharedStore.HomeSlot> materializedOutputs() {
+        Map<String, SharedStore.HomeSlot> out = new LinkedHashMap<>();
+        for (SharedStore.HomeSlot slot : SharedStore.materialized(root)) {
+            for (String output : slot.outputs()) out.put(output, slot);
+        }
+        return out;
+    }
+
+    /**
+     * The materialization {@code shim} came from: the one that placed the shim
+     * itself, or, for a link, the one that placed the tree the link ends in.
+     */
+    private SharedStore.HomeSlot materializedBehind(Map<String, SharedStore.HomeSlot> materialized,
+                                                    Path shim) {
+        if (materialized.isEmpty()) return null;
+        String own = ArtifactIds.homeRelative(root, shim);
+        if (own != null && materialized.containsKey(own)) return materialized.get(own);
+        if (!Files.isSymbolicLink(shim)) return null;
+        String ends;
+        try {
+            ends = root.toRealPath().relativize(shim.toRealPath()).toString().replace('\\', '/');
+        } catch (IOException | IllegalArgumentException dangling) {
+            return null;
+        }
+        for (Map.Entry<String, SharedStore.HomeSlot> placed : materialized.entrySet()) {
+            if (ends.startsWith(placed.getKey() + "/")) return placed.getValue();
+        }
+        return null;
+    }
+
+    private static String storeEntryInput(SharedStore.HomeSlot slot) {
+        return ArtifactIds.sharedStoreInput(slot.key().cacheClass(), slot.key().fingerprint());
     }
 
     /**
@@ -359,7 +488,8 @@ public final class ArtifactBackfill {
      * its unit with nothing in the home able to name it.
      */
     /** One cli-lock row as a {@link ArtifactKind#CLI_SHIM} artifact. */
-    private static Artifact cliShimArtifact(CliLock.Entry entry, List<String> inputs,
+    private static Artifact cliShimArtifact(CliLock.Entry entry, SharedStore.HomeSlot fromStore,
+                                            List<String> inputs,
                                             List<Artifact.Output> outputs,
                                             Map<String, String> actual,
                                             List<String> observed) {
@@ -383,7 +513,12 @@ public final class ArtifactBackfill {
                         entry.fingerprint() == null ? null : entry.fingerprint().basis(),
                         "install_fingerprint_gap",
                         entry.fingerprint() == null ? null : entry.fingerprint().gap(),
-                        "install_git_inputs", entry.gitInputs()),
+                        "install_git_inputs", entry.gitInputs(),
+                        // Null in a home that built the tree itself, and
+                        // Artifact.facts drops a null value.
+                        "store_entry", fromStore == null ? null : fromStore.key().toString(),
+                        "store_entry_install_fingerprint", fromStore == null ? null
+                                : fromStore.facts().get("install_fingerprint")),
                 actual,
                 // The fingerprint is over the artifact's declared INPUTS,
                 // so re-deriving it is the backend's job and not a read
@@ -506,6 +641,7 @@ public final class ArtifactBackfill {
         }
 
         Map<String, Artifact> producerByTree = producersOf(treePaths, shims);
+        Map<String, SharedStore.HomeSlot> materialized = materializedOutputs();
         for (String treePath : treePaths) {
             Artifact shim = producerByTree.get(treePath);
             int slash = treePath.indexOf('/');
@@ -536,6 +672,22 @@ public final class ArtifactBackfill {
                 agreement = toolchain.agreement();
             } else {
                 agreement = Artifact.Agreement.UNRECORDED;
+            }
+            // MRC-7: the tree is a copy of a shared store entry, by the home's
+            // own record of what it materialized at this path. Not by the shim
+            // that runs out of it: the record names the tree directly.
+            SharedStore.HomeSlot fromStore = materialized.get(treePath);
+            if (fromStore != null) inputs.add(storeEntryInput(fromStore));
+            // MRC-9: an npm entry is one package inside the tree (npm/<unit>
+            // holds every package the unit declares), so the tree names each
+            // entry materialized beneath it.
+            if (fromStore == null) {
+                for (Map.Entry<String, SharedStore.HomeSlot> under : materialized.entrySet()) {
+                    String input = storeEntryInput(under.getValue());
+                    if (under.getKey().startsWith(treePath + "/") && !inputs.contains(input)) {
+                        inputs.add(input);
+                    }
+                }
             }
             out.add(new Artifact(id, ArtifactKind.PROVISIONED_TREE, owner, inputs,
                     List.of(Artifact.Output.inHome(treePath, presenceOf(directories.get(treePath)))),
@@ -1420,6 +1572,12 @@ public final class ArtifactBackfill {
     }
 
     /** Where {@code unit}'s bytes live in this home, or its skill path by default. */
+    /** Where git answers for {@code unit}: its directory, or the checkout it lives inside. */
+    private Path gitRoot(String name, InstalledUnit unit) {
+        return dev.skillmanager.source.UnitRepo.gitRoot(store, name,
+                unit.unitKind() == null ? UnitKind.SKILL : unit.unitKind());
+    }
+
     private String unitStorePath(String unit) {
         for (UnitKind kind : UnitKind.values()) {
             Path candidate = store.unitDir(unit, kind);

@@ -1,0 +1,143 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "test_graph/sources/agentic-cache/AgenticCacheSupport.java, createWorktree(): steps list, \"exec-print-env\" step (`exec --home ... --no-reconcile --ack-drift --print-env`)",
+      "finding": "The launch probe passes `--ack-drift`, so `exec` acknowledges drift that the create step just recorded. `the_launch_environment_resolved` (exit 0) can therefore pass on a worktree home that a normal launch would refuse (the CLAUDE.md-documented \"launch will refuse\" state). The create node reports the launch path as proven when it was only exercised with the refusal switched off. Path: any run where `home clone` yields a drifted home; the assertion stays green."
+    },
+    {
+      "location": "test_graph/sources/agentic-cache/AgenticCacheSupport.java, releaseRoot(): the `requested == null` / `owned` checks",
+      "finding": "Whether to delete is decided by whether AGENTIC_CACHE_VOLUME is set, not by `instrument.volume.kind`. If the variable names a plain directory (the planted-red case recorded in planted-non-volume-red.txt), describeVolume reports `shared` and the instrument fails, but AgenticCacheTornDown still deletes `<that dir>/sm-testgraph-*` because the ownership test is only name prefix plus parent equality. The deletion is limited to the run's own root, so the damage is contained, but the proof of ownership is weaker than the javadoc claims (\"provably this run's root\") and the teardown acts on a volume the reading just called non-dedicated."
+    },
+    {
+      "location": "test_graph/sources/agentic-cache/AgenticCacheInstrumentChecked.java, controls.put(\"jdk_copy_shares_blocks\", ...) with `jdkCopySharesBlocksHere = !direct.target(2).nothingShared()`",
+      "finding": "The field is named for a JDK copy, but target(2) is the `attributedCopy` (reflink) control. Every committed reading.json therefore records `instrument.controls.jdk_copy_shares_blocks` under a name that describes a different operation. The field is not asserted, so nothing fails, but the record is untrue for its label and a later ticket reading it would be misled about what was measured."
+    },
+    {
+      "location": "test_graph/sources/agentic-cache/AgenticCacheFixtureBuilt.java, the `gatewayDown` ProcessRecord (`.metric(\"gatewayDownExit\", ...)`); AgenticCacheTornDown.java, `.metric(\"gatewayDownExit\", ...)`",
+      "finding": "The exit code of `gateway down` is recorded as a metric and never asserted, and `.process(gatewayDown)` is the only other use. If the stop fails, the leaked gateway from DEF-MRC3-002 is not reported by either node, and the graph stays green. The deferred record says this teardown fixes the leak; the graph cannot observe whether it did."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "census() in AgenticCacheSupport.java (around lines 577-579) counts a top-level entry only if it is a non-symlink directory or regular file. A symlink at the top of a home is in neither branch, so it is missing from every class and from the `total`, and the javadoc claim that the classes sum to the home is false for such a home. I did not verify whether `home clone`, `sync` or `refresh-plugins` create top-level symlinks in a home; if they do, the census under-reports.",
+    "Worktree homes a and b are never sent `gateway down`. Only the project store is stopped in FixtureBuilt and TornDown. Whether the worktree create steps (`exec --print-env`, `home refresh-plugins`) start a gateway that outlives the run was not checked; the graph would not notice if they do.",
+    "buildWorktree checks `every_declared_artifact_is_on_disk_after_the_build`, but `builtBefore` is already true after create. The build node therefore passes whether or not `build --all` did any work. Its only real checks are the exit code and the post-build file test, so a build that silently skipped work is green. The baseline's observation that build is a no-op at this base is consistent with this, so the graph cannot tell a no-op from a working build.",
+    "The uv-tool artifact check in everyDeclaredArtifactIsBuilt tests only that `venvs/cowsay` and `bin/cli/cowsay` exist, and the npm check only that `npm/ac-npm-cli` exists. A partially written tree passes. The skill-script checks do test the 32 MiB payload size.",
+    "On a shared volume (the CI case, and the `shared-volume` reading) every free-space assertion is read against a host that moves by up to 10 MiB per window. No node asserts a bound on that noise, so a shared-volume run can be green while its deltas are meaningless. The reading records this, but the graph's pass does not depend on it. This is by design for a recorder, but it means the CI `touched` run proves only that the commands ran.",
+    "reading.json's `worktrees.b.build.census.classes.*.shared_with_sibling_bytes` is the only sibling attribution and is listed in STABLE_FIELDS. The sibling reference is `wt-a`'s store, which the build of `wt-a` does not modify, so a shared-store regression (MRC-7) would show only as a number, not as an assertion. Expected for this ticket, but no node asserts it.",
+    "readFragment reads `<reportDir>/agentic-cache/fragments/*.json` and whyNotMeasurable checks only that the instrument fragment exists. On a resumed run under the same run id, fragments from an earlier attempt are read as current with no staleness check. I did not trace the SDK's resume behaviour to confirm this path can occur.",
+    "I did not verify the CI wiring: whether `select-graph-set.py` and the `full` scope pick up `agentic-cache` in `build.gradle.kts`, and whether the Linux runner's `classprobe.py` / extentprobe path works (`_mountinfo`, `device_scope_hazard`). The docs say CI measures `shared`, but no test on Linux was run.",
+    "The DEF-MRC3-002 leak fix and the run-graphs.py classification were checked only by reading the diff. The run-graphs.py hunk changes comments only, so no classification change was verified by a run."
+  ],
+  "base": "0ffbd7b9018ddc6d01b70f5c7b33fee72fd3e7e8",
+  "head": "e138484183340ee75f75bc5e1dc111e9bc3026fc",
+  "attempt": "attempt-ev_gbka_",
+  "executionId": "01a261f5-74c3-74f1-aa34-46bacf71f018",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261f5-74c3-74f1-aa34-46bacf71f018",
+    "outcome": "succeeded",
+    "durationMillis": 63718,
+    "tokens": 360563,
+    "cost_usd": 0.2799102
+  },
+  "rows": [
+    {
+      "id": "REVIEW-ev_gbka_-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/agentic-cache/AgenticCacheSupport.java, createWorktree(): steps list, \"exec-print-env\" step (`exec --home ... --no-reconcile --ack-drift --print-env`)",
+      "observed": "The launch probe passes `--ack-drift`, so `exec` acknowledges drift that the create step just recorded. `the_launch_environment_resolved` (exit 0) can therefore pass on a worktree home that a normal launch would refuse (the CLAUDE.md-documented \"launch will refuse\" state). The create node reports the launch path as proven when it was only exercised with the refusal switched off. Path: any run where `home clone` yields a drifted home; the assertion stays green."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/agentic-cache/AgenticCacheSupport.java, releaseRoot(): the `requested == null` / `owned` checks",
+      "observed": "Whether to delete is decided by whether AGENTIC_CACHE_VOLUME is set, not by `instrument.volume.kind`. If the variable names a plain directory (the planted-red case recorded in planted-non-volume-red.txt), describeVolume reports `shared` and the instrument fails, but AgenticCacheTornDown still deletes `<that dir>/sm-testgraph-*` because the ownership test is only name prefix plus parent equality. The deletion is limited to the run's own root, so the damage is contained, but the proof of ownership is weaker than the javadoc claims (\"provably this run's root\") and the teardown acts on a volume the reading just called non-dedicated."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/agentic-cache/AgenticCacheInstrumentChecked.java, controls.put(\"jdk_copy_shares_blocks\", ...) with `jdkCopySharesBlocksHere = !direct.target(2).nothingShared()`",
+      "observed": "The field is named for a JDK copy, but target(2) is the `attributedCopy` (reflink) control. Every committed reading.json therefore records `instrument.controls.jdk_copy_shares_blocks` under a name that describes a different operation. The field is not asserted, so nothing fails, but the record is untrue for its label and a later ticket reading it would be misled about what was measured."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "test_graph/sources/agentic-cache/AgenticCacheFixtureBuilt.java, the `gatewayDown` ProcessRecord (`.metric(\"gatewayDownExit\", ...)`); AgenticCacheTornDown.java, `.metric(\"gatewayDownExit\", ...)`",
+      "observed": "The exit code of `gateway down` is recorded as a metric and never asserted, and `.process(gatewayDown)` is the only other use. If the stop fails, the leaked gateway from DEF-MRC3-002 is not reported by either node, and the graph stays green. The deferred record says this teardown fixes the leak; the graph cannot observe whether it did."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "census() in AgenticCacheSupport.java (around lines 577-579) counts a top-level entry only if it is a non-symlink directory or regular file. A symlink at the top of a home is in neither branch, so it is missing from every class and from the `total`, and the javadoc claim that the classes sum to the home is false for such a home. I did not verify whether `home clone`, `sync` or `refresh-plugins` create top-level symlinks in a home; if they do, the census under-reports.",
+      "observed": "census() in AgenticCacheSupport.java (around lines 577-579) counts a top-level entry only if it is a non-symlink directory or regular file. A symlink at the top of a home is in neither branch, so it is missing from every class and from the `total`, and the javadoc claim that the classes sum to the home is false for such a home. I did not verify whether `home clone`, `sync` or `refresh-plugins` create top-level symlinks in a home; if they do, the census under-reports."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Worktree homes a and b are never sent `gateway down`. Only the project store is stopped in FixtureBuilt and TornDown. Whether the worktree create steps (`exec --print-env`, `home refresh-plugins`) start a gateway that outlives the run was not checked; the graph would not notice if they do.",
+      "observed": "Worktree homes a and b are never sent `gateway down`. Only the project store is stopped in FixtureBuilt and TornDown. Whether the worktree create steps (`exec --print-env`, `home refresh-plugins`) start a gateway that outlives the run was not checked; the graph would not notice if they do."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "buildWorktree checks `every_declared_artifact_is_on_disk_after_the_build`, but `builtBefore` is already true after create. The build node therefore passes whether or not `build --all` did any work. Its only real checks are the exit code and the post-build file test, so a build that silently skipped work is green. The baseline's observation that build is a no-op at this base is consistent with this, so the graph cannot tell a no-op from a working build.",
+      "observed": "buildWorktree checks `every_declared_artifact_is_on_disk_after_the_build`, but `builtBefore` is already true after create. The build node therefore passes whether or not `build --all` did any work. Its only real checks are the exit code and the post-build file test, so a build that silently skipped work is green. The baseline's observation that build is a no-op at this base is consistent with this, so the graph cannot tell a no-op from a working build."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The uv-tool artifact check in everyDeclaredArtifactIsBuilt tests only that `venvs/cowsay` and `bin/cli/cowsay` exist, and the npm check only that `npm/ac-npm-cli` exists. A partially written tree passes. The skill-script checks do test the 32 MiB payload size.",
+      "observed": "The uv-tool artifact check in everyDeclaredArtifactIsBuilt tests only that `venvs/cowsay` and `bin/cli/cowsay` exist, and the npm check only that `npm/ac-npm-cli` exists. A partially written tree passes. The skill-script checks do test the 32 MiB payload size."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "On a shared volume (the CI case, and the `shared-volume` reading) every free-space assertion is read against a host that moves by up to 10 MiB per window. No node asserts a bound on that noise, so a shared-volume run can be green while its deltas are meaningless. The reading records this, but the graph's pass does not depend on it. This is by design for a recorder, but it means the CI `touched` run proves only that the commands ran.",
+      "observed": "On a shared volume (the CI case, and the `shared-volume` reading) every free-space assertion is read against a host that moves by up to 10 MiB per window. No node asserts a bound on that noise, so a shared-volume run can be green while its deltas are meaningless. The reading records this, but the graph's pass does not depend on it. This is by design for a recorder, but it means the CI `touched` run proves only that the commands ran."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "reading.json's `worktrees.b.build.census.classes.*.shared_with_sibling_bytes` is the only sibling attribution and is listed in STABLE_FIELDS. The sibling reference is `wt-a`'s store, which the build of `wt-a` does not modify, so a shared-store regression (MRC-7) would show only as a number, not as an assertion. Expected for this ticket, but no node asserts it.",
+      "observed": "reading.json's `worktrees.b.build.census.classes.*.shared_with_sibling_bytes` is the only sibling attribution and is listed in STABLE_FIELDS. The sibling reference is `wt-a`'s store, which the build of `wt-a` does not modify, so a shared-store regression (MRC-7) would show only as a number, not as an assertion. Expected for this ticket, but no node asserts it."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "readFragment reads `<reportDir>/agentic-cache/fragments/*.json` and whyNotMeasurable checks only that the instrument fragment exists. On a resumed run under the same run id, fragments from an earlier attempt are read as current with no staleness check. I did not trace the SDK's resume behaviour to confirm this path can occur.",
+      "observed": "readFragment reads `<reportDir>/agentic-cache/fragments/*.json` and whyNotMeasurable checks only that the instrument fragment exists. On a resumed run under the same run id, fragments from an earlier attempt are read as current with no staleness check. I did not trace the SDK's resume behaviour to confirm this path can occur."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "I did not verify the CI wiring: whether `select-graph-set.py` and the `full` scope pick up `agentic-cache` in `build.gradle.kts`, and whether the Linux runner's `classprobe.py` / extentprobe path works (`_mountinfo`, `device_scope_hazard`). The docs say CI measures `shared`, but no test on Linux was run.",
+      "observed": "I did not verify the CI wiring: whether `select-graph-set.py` and the `full` scope pick up `agentic-cache` in `build.gradle.kts`, and whether the Linux runner's `classprobe.py` / extentprobe path works (`_mountinfo`, `device_scope_hazard`). The docs say CI measures `shared`, but no test on Linux was run."
+    },
+    {
+      "id": "REVIEW-ev_gbka_-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The DEF-MRC3-002 leak fix and the run-graphs.py classification were checked only by reading the diff. The run-graphs.py hunk changes comments only, so no classification change was verified by a run.",
+      "observed": "The DEF-MRC3-002 leak fix and the run-graphs.py classification were checked only by reading the diff. The run-graphs.py hunk changes comments only, so no classification change was verified by a run."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-ev_gbka_/.meta-harness/evidence/01a261f5-74c3-74f1-aa34-46bacf71f018",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-ev_gbka_/review.json"
+}

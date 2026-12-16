@@ -1,0 +1,165 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/store/HomeCloner.java:732 (with src/main/java/dev/skillmanager/policy/HomePolicy.java:253 writeLazyArtifacts)",
+      "finding": "`HomeCloner.build` writes `lazy_artifacts` into every clone unconditionally. That key is the home's own layer for skill-script, uv-tools, npm, tools and pm (CacheResolver.statement HOME case). In a cloned home, `[cache]` entries in skill-project.toml or a unit's skill-manager.toml for those five classes are therefore never the most specific layer. Reachable path: `skill-manager home clone --from <home> --to <dir>/.skill-manager`, then set `[cache] skill-script = \"shared\"` in `<dir>/skill-project.toml`, then `skill-manager cache describe --home <dir>/.skill-manager`. The row reports `lazy` at layer `home`. The author recorded this as MRC-5-DF-01 in results/ and left it unfixed at head, so the shipped `cache describe` and `artifacts show` report a wrong deciding layer for cloned homes."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/commands/ArtifactsCommand.java, cacheModes() (catch of IOException around CacheResolver.forHome)",
+      "finding": "When `CacheResolver.forHome` throws because home.policy.toml cannot be read or its `[cache]` table is refused, `cacheModes` returns an empty list. The text path then prints `cache:` followed by `(no output under a cache class)`, which is untrue for an artifact that does have cache-class outputs. The JSON path emits `cache: []` with the same false meaning. Reachable with `skill-manager artifacts show <id>` on a home whose home.policy.toml has, for example, `[cache] units = \"link\"`. The error is hidden rather than reported."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/commands/CacheCommand.java SetCmd.call() and ProfileCmd.call(); CommandHomeAccess.java cache rows READ",
+      "finding": "`cache set` and `cache profile` write home.policy.toml without the frozen-policy check that the other writing verbs apply (UpgradeCommand, SyncCommand, BuildCommand, ExecCommand and HomeCommand all consult the frozen state). Reachable: `skill-manager cache set npm none --home <frozen home>` rewrites the file and succeeds, although the frozen contract (HomePolicyTest: \"frozen home refuses ... and writes nothing\") covers writes in general. Whether a description change should be refused on a frozen home is a design call, but no test or code path makes it an explicit choice."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/policy/HomePolicy.java writeFile() via HomeFile.write -> writeTables",
+      "finding": "home.policy.toml is now rewritten with `Files.writeString` (not the atomic write used for units.lock.toml). It now also carries the user's `[cache]` and `[cache.creation]` tables, which `tablesOf` copies verbatim. A crash or ENOSPC during `cache set` or `cache profile` can truncate the file and drop the policy line and every cache table, and nothing in the diff records or recovers that loss. Before this diff the file held only policy and lazy_artifacts."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/policy/CacheResolver.java statement(HOME) and resolve()",
+      "finding": "Within the home layer, a `[cache]` profile selection (`use = \"cheap\"`, which is refused only by the `cache profile` command, not when hand-written) that selects LINK for a class in a parentless home returns a statement that is not honourable. The loop then moves to the next layer and skips `lazy_artifacts`, which is part of the same home layer. The documented rule (\"a [cache] entry for the class in the same file wins over it\") and rule 2 (\"the layer is skipped for that class\") do not settle whether lazy should then decide. The code gives project, then default, so `lazy_artifacts = true` is silently ignored for those classes."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/model/... CacheCommand/CacheDescription parseDir (path check: `Path.of(path).normalize().startsWith(\"..\")`)",
+      "finding": "A `[[cache.dir]]` with `path = \".\"` normalizes to the empty path and passes the containment check. It declares the whole manifest directory as cache. `cache describe` then lists that root with `occupies`, and `dirs()` resolves the entry to the project or home root. Nothing acts on it yet, but the description reports a tree that is not a cache directory. The check should refuse `.` and the empty path."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "test_graph node agentic.cache.description.layers (AgenticCacheDescriptionLayers.java) was compiled with `jbang build` only and never executed, per the ticket README. agentic.cache.reading.recorded now depends on it, so the graph reading is unverified. The unit suite is the only evidence that clause (b) holds.",
+    "The node depends on ArtifactDagSupport.java (another graph's sources) and on com.hayden.testgraphsdk JsonMapper, which were not inspected here. A compile or cross-graph source failure is possible and unobserved.",
+    "Clause (b) is asserted for six layers but the monorepo layer is never exercised, so `layers_deciding` counts only five. The reading reports this honestly, but no test pins CacheResolver's monorepo precedence through the CLI.",
+    "The probe node moves only skill-script through the layers. The per-class cascade for uv-tools, npm, tools, pm, units and repos is covered only by CacheResolverTest, not by a process-level run against the real CLI.",
+    "CacheCommandTest's 'set writes the home's own layer and moves nothing else' checks only npm. No test covers a symlinked cache class (npm as a link), where `set` or `profile` might be expected to touch the target.",
+    "No test covers `artifacts show` or `cache describe` on a home whose home.policy.toml is unreadable, nor a frozen home under `cache set`/`cache profile`.",
+    "CacheResolverTest 'the operator root has no parent and no project layer' reads AgentHomes.userHome() and asserts HomePolicy.isRootHome on it. It depends on the machine's user home and is not isolated like the other fixtures.",
+    "The mono-repo layer, the creation-time writer (MRC-8 `home clone --cache-profile`) and the apply/report verbs are out of scope here by design. Their absence means the description is not yet acted on, so no finding about data loss from acting on it is possible on this tree.",
+    "Tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. Whether any of them is a home.policy.toml or a cache class path was not checked."
+  ],
+  "base": "eee310692cd15388e7984cdb5aa7113ebf321ae6",
+  "head": "fe24956273d5716b3862ac8599d25e7837e5c6e5",
+  "attempt": "attempt-n6dy4qq5",
+  "executionId": "01a261f8-6f5b-7143-839d-99cafd13fb2b",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261f8-6f5b-7143-839d-99cafd13fb2b",
+    "outcome": "succeeded",
+    "durationMillis": 103600,
+    "tokens": 783745,
+    "cost_usd": 0.43421445
+  },
+  "rows": [
+    {
+      "id": "REVIEW-n6dy4qq5-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/store/HomeCloner.java:732 (with src/main/java/dev/skillmanager/policy/HomePolicy.java:253 writeLazyArtifacts)",
+      "observed": "`HomeCloner.build` writes `lazy_artifacts` into every clone unconditionally. That key is the home's own layer for skill-script, uv-tools, npm, tools and pm (CacheResolver.statement HOME case). In a cloned home, `[cache]` entries in skill-project.toml or a unit's skill-manager.toml for those five classes are therefore never the most specific layer. Reachable path: `skill-manager home clone --from <home> --to <dir>/.skill-manager`, then set `[cache] skill-script = \"shared\"` in `<dir>/skill-project.toml`, then `skill-manager cache describe --home <dir>/.skill-manager`. The row reports `lazy` at layer `home`. The author recorded this as MRC-5-DF-01 in results/ and left it unfixed at head, so the shipped `cache describe` and `artifacts show` report a wrong deciding layer for cloned homes."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/commands/ArtifactsCommand.java, cacheModes() (catch of IOException around CacheResolver.forHome)",
+      "observed": "When `CacheResolver.forHome` throws because home.policy.toml cannot be read or its `[cache]` table is refused, `cacheModes` returns an empty list. The text path then prints `cache:` followed by `(no output under a cache class)`, which is untrue for an artifact that does have cache-class outputs. The JSON path emits `cache: []` with the same false meaning. Reachable with `skill-manager artifacts show <id>` on a home whose home.policy.toml has, for example, `[cache] units = \"link\"`. The error is hidden rather than reported."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/commands/CacheCommand.java SetCmd.call() and ProfileCmd.call(); CommandHomeAccess.java cache rows READ",
+      "observed": "`cache set` and `cache profile` write home.policy.toml without the frozen-policy check that the other writing verbs apply (UpgradeCommand, SyncCommand, BuildCommand, ExecCommand and HomeCommand all consult the frozen state). Reachable: `skill-manager cache set npm none --home <frozen home>` rewrites the file and succeeds, although the frozen contract (HomePolicyTest: \"frozen home refuses ... and writes nothing\") covers writes in general. Whether a description change should be refused on a frozen home is a design call, but no test or code path makes it an explicit choice."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/policy/HomePolicy.java writeFile() via HomeFile.write -> writeTables",
+      "observed": "home.policy.toml is now rewritten with `Files.writeString` (not the atomic write used for units.lock.toml). It now also carries the user's `[cache]` and `[cache.creation]` tables, which `tablesOf` copies verbatim. A crash or ENOSPC during `cache set` or `cache profile` can truncate the file and drop the policy line and every cache table, and nothing in the diff records or recovers that loss. Before this diff the file held only policy and lazy_artifacts."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/policy/CacheResolver.java statement(HOME) and resolve()",
+      "observed": "Within the home layer, a `[cache]` profile selection (`use = \"cheap\"`, which is refused only by the `cache profile` command, not when hand-written) that selects LINK for a class in a parentless home returns a statement that is not honourable. The loop then moves to the next layer and skips `lazy_artifacts`, which is part of the same home layer. The documented rule (\"a [cache] entry for the class in the same file wins over it\") and rule 2 (\"the layer is skipped for that class\") do not settle whether lazy should then decide. The code gives project, then default, so `lazy_artifacts = true` is silently ignored for those classes."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-6",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/model/... CacheCommand/CacheDescription parseDir (path check: `Path.of(path).normalize().startsWith(\"..\")`)",
+      "observed": "A `[[cache.dir]]` with `path = \".\"` normalizes to the empty path and passes the containment check. It declares the whole manifest directory as cache. `cache describe` then lists that root with `occupies`, and `dirs()` resolves the entry to the project or home root. Nothing acts on it yet, but the description reports a tree that is not a cache directory. The check should refuse `.` and the empty path."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "test_graph node agentic.cache.description.layers (AgenticCacheDescriptionLayers.java) was compiled with `jbang build` only and never executed, per the ticket README. agentic.cache.reading.recorded now depends on it, so the graph reading is unverified. The unit suite is the only evidence that clause (b) holds.",
+      "observed": "test_graph node agentic.cache.description.layers (AgenticCacheDescriptionLayers.java) was compiled with `jbang build` only and never executed, per the ticket README. agentic.cache.reading.recorded now depends on it, so the graph reading is unverified. The unit suite is the only evidence that clause (b) holds."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The node depends on ArtifactDagSupport.java (another graph's sources) and on com.hayden.testgraphsdk JsonMapper, which were not inspected here. A compile or cross-graph source failure is possible and unobserved.",
+      "observed": "The node depends on ArtifactDagSupport.java (another graph's sources) and on com.hayden.testgraphsdk JsonMapper, which were not inspected here. A compile or cross-graph source failure is possible and unobserved."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Clause (b) is asserted for six layers but the monorepo layer is never exercised, so `layers_deciding` counts only five. The reading reports this honestly, but no test pins CacheResolver's monorepo precedence through the CLI.",
+      "observed": "Clause (b) is asserted for six layers but the monorepo layer is never exercised, so `layers_deciding` counts only five. The reading reports this honestly, but no test pins CacheResolver's monorepo precedence through the CLI."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The probe node moves only skill-script through the layers. The per-class cascade for uv-tools, npm, tools, pm, units and repos is covered only by CacheResolverTest, not by a process-level run against the real CLI.",
+      "observed": "The probe node moves only skill-script through the layers. The per-class cascade for uv-tools, npm, tools, pm, units and repos is covered only by CacheResolverTest, not by a process-level run against the real CLI."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "CacheCommandTest's 'set writes the home's own layer and moves nothing else' checks only npm. No test covers a symlinked cache class (npm as a link), where `set` or `profile` might be expected to touch the target.",
+      "observed": "CacheCommandTest's 'set writes the home's own layer and moves nothing else' checks only npm. No test covers a symlinked cache class (npm as a link), where `set` or `profile` might be expected to touch the target."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers `artifacts show` or `cache describe` on a home whose home.policy.toml is unreadable, nor a frozen home under `cache set`/`cache profile`.",
+      "observed": "No test covers `artifacts show` or `cache describe` on a home whose home.policy.toml is unreadable, nor a frozen home under `cache set`/`cache profile`."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "CacheResolverTest 'the operator root has no parent and no project layer' reads AgentHomes.userHome() and asserts HomePolicy.isRootHome on it. It depends on the machine's user home and is not isolated like the other fixtures.",
+      "observed": "CacheResolverTest 'the operator root has no parent and no project layer' reads AgentHomes.userHome() and asserts HomePolicy.isRootHome on it. It depends on the machine's user home and is not isolated like the other fixtures."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The mono-repo layer, the creation-time writer (MRC-8 `home clone --cache-profile`) and the apply/report verbs are out of scope here by design. Their absence means the description is not yet acted on, so no finding about data loss from acting on it is possible on this tree.",
+      "observed": "The mono-repo layer, the creation-time writer (MRC-8 `home clone --cache-profile`) and the apply/report verbs are out of scope here by design. Their absence means the description is not yet acted on, so no finding about data loss from acting on it is possible on this tree."
+    },
+    {
+      "id": "REVIEW-n6dy4qq5-G9",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. Whether any of them is a home.policy.toml or a cache class path was not checked.",
+      "observed": "Tracked symlinks under specs/evals/harness/.evalhome were not provided to the reviewer. Whether any of them is a home.policy.toml or a cache class path was not checked."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-n6dy4qq5/.meta-harness/evidence/01a261f8-6f5b-7143-839d-99cafd13fb2b",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-n6dy4qq5/review.json"
+}

@@ -107,28 +107,46 @@ public final class UnitCommand {
             UnitPublisher.Result result = new UnitPublisher(store, opener).publish(name,
                     new UnitPublisher.Options(ticket, message, base, remote, direct, dryRun,
                             childHome));
-            if (json) {
-                System.out.println("""
-                        {"unit":"%s","kind":"%s","repo":"%s","branch":"%s","base":"%s",\
-                        "remote":"%s","commit":"%s","status":"%s","pullRequest":"%s"}"""
-                        .formatted(esc(result.unitName()), result.unitKind().name().toLowerCase(),
-                                esc(String.valueOf(result.repo())), esc(result.branch()),
-                                esc(result.baseBranch()), esc(result.remote()),
-                                esc(result.commit() == null ? "" : result.commit()),
-                                result.status().name().toLowerCase(),
-                                esc(result.pullRequestUrl() == null ? "" : result.pullRequestUrl())));
-                return result.ok() ? 0 : 1;
+            return report(result, json);
+        }
+    }
+
+    /**
+     * Print a publish result, as {@code unit publish} and {@code repo publish}
+     * both do. {@code paths} is the one commit's paths for a mono-repo
+     * (MRC-12) and empty for a unit that is its own repository.
+     */
+    static int report(UnitPublisher.Result result, boolean json) {
+        if (json) {
+            StringBuilder paths = new StringBuilder("[");
+            for (int i = 0; i < result.paths().size(); i++) {
+                if (i > 0) paths.append(',');
+                paths.append('"').append(esc(result.paths().get(i))).append('"');
             }
-            if (result.ok()) {
-                Log.ok("%s: %s", result.unitName(), result.detail());
-            } else {
-                Log.error("%s: %s", result.unitName(), result.detail());
-            }
-            Log.info("  repo:   %s", result.repo());
-            Log.info("  branch: %s → %s/%s", result.branch(), result.remote(), result.baseBranch());
-            if (result.pullRequestUrl() != null) Log.info("  pr:     %s", result.pullRequestUrl());
+            paths.append(']');
+            System.out.println("""
+                    {"unit":"%s","kind":"%s","repo":"%s","branch":"%s","base":"%s",\
+                    "remote":"%s","commit":"%s","status":"%s","pullRequest":"%s",\
+                    "detail":"%s","paths":%s}"""
+                    .formatted(esc(result.unitName()), result.unitKind().name().toLowerCase(),
+                            esc(String.valueOf(result.repo())), esc(result.branch()),
+                            esc(result.baseBranch()), esc(result.remote()),
+                            esc(result.commit() == null ? "" : result.commit()),
+                            result.status().name().toLowerCase(),
+                            esc(result.pullRequestUrl() == null ? "" : result.pullRequestUrl()),
+                            esc(result.detail() == null ? "" : result.detail()), paths));
             return result.ok() ? 0 : 1;
         }
+        if (result.ok()) {
+            Log.ok("%s: %s", result.unitName(), result.detail());
+        } else {
+            Log.error("%s: %s", result.unitName(), result.detail());
+        }
+        Log.info("  repo:   %s", result.repo());
+        Log.info("  branch: %s → %s/%s", result.branch(), result.remote(), result.baseBranch());
+        for (String path : result.paths()) Log.info("  path:   %s", path);
+        if (result.pullRequestUrl() != null) Log.info("  pr:     %s", result.pullRequestUrl());
+        return result.ok() ? 0 : 1;
     }
 
     /**

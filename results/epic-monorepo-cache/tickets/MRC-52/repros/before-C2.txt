@@ -1,0 +1,14 @@
+wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
+  (nothing: the set is empty)
+WARNING: This will permanently delete everything listed below.
+To delete exactly this set, run:
+  skt wta close-out --home /x --yes --plan abc123
+skt exit 0
+wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
+  (nothing: the set is empty)
+WARNING: This will permanently delete everything listed below.
+To delete exactly this set, run:
+  skill-manager wta close-out --home /x --yes --plan abc123
+EXIT=0 outcome=announced
+BUG: skt hid a deletion item, exit 0
+BUG: java hid a deletion item, exit 0

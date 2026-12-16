@@ -90,6 +90,16 @@ public final class SyncGitPin {
         // upstream's to give back. A HEAD past the baseline is authored work;
         // it moves only when the pin already contains it (a fast-forward).
         String baseline = src != null ? src.gitHash() : null;
+        // MRC-25 (MRC-22-DF-05): no recorded baseline is not "no authored
+        // commits" -- it is not knowing. Only a fast-forward (the pin already
+        // contains HEAD) is safe then.
+        if ((baseline == null || baseline.isBlank()) && !GitOps.isAncestor(storeDir, head, sha)) {
+            return refuse(e, name, "the record holds no baseline commit for HEAD " + shortSha(head)
+                    + ", so whether it carries authored commits cannot be told, and pin " + shortSha(sha)
+                    + " does not contain it; moving could discard them. If HEAD holds commits of "
+                    + "yours, push or drop them first; then `skill-manager sync " + name + "` without a pin "
+                    + "records a baseline, and this pinned sync can run again");
+        }
         boolean authoredCommits = baseline != null && !baseline.equals(head);
         if (authoredCommits && !GitOps.isAncestor(storeDir, head, sha)) {
             return refuse(e, name, "HEAD " + shortSha(head) + " carries commits past the installed baseline "
@@ -159,8 +169,16 @@ public final class SyncGitPin {
                 && java.util.Objects.equals(ref, src.gitRef());
         if (same && !moved) return null;
         try {
+            // A mono-repo's record (MRC-12) keeps where its checkout is and
+            // when it was installed: the first says which directory is the
+            // checkout, the second which of several same-named units holds a
+            // flat name. Its members are restated by the caller in this step.
+            boolean repo = src.unitKind() == dev.skillmanager.model.UnitKind.REPO;
             InstalledUnit next = new InstalledUnit(src.name(), src.version(), src.kind(), src.installSource(),
-                    origin, sha, ref, UnitStore.nowIso(), src.errors(), src.unitKind());
+                    origin, sha, ref, repo ? src.installedAt() : UnitStore.nowIso(), src.errors(),
+                    src.unitKind(),
+                    repo || src.subpath() != null ? dev.skillmanager.source.UnitRepo.identity(origin) : null,
+                    src.subpath(), src.checkout());
             ctx.writeSource(RecordVersionRefresh.orSame(ctx.store(), next));
         } catch (IOException | RuntimeException ex) {
             return (moved ? "moved to pin " + shortSha(sha) + " but " : "at pin " + shortSha(sha) + " but ")
@@ -186,7 +204,9 @@ public final class SyncGitPin {
         List<String> off = new java.util.ArrayList<>();
         InstalledUnit rec = new UnitStore(store).read(name).orElse(null);
         dev.skillmanager.model.UnitKind kind = rec != null ? rec.unitKind() : dev.skillmanager.model.UnitKind.SKILL;
-        String head = GitOps.headHash(store.unitDir(name, kind));
+        // The unit's repository: its own directory, or the checkout of a
+        // unit installed from a repository subdirectory (MRC-6).
+        String head = GitOps.headHash(dev.skillmanager.source.UnitRepo.gitRoot(store, name, kind));
         if (head == null) {
             off.add("no HEAD");
             return off;
@@ -200,6 +220,22 @@ public final class SyncGitPin {
         try {
             var lock = dev.skillmanager.lock.UnitsLockReader.read(
                     dev.skillmanager.lock.UnitsLockReader.defaultPath(store));
+            if (kind == dev.skillmanager.model.UnitKind.REPO) {
+                // MRC-12: a mono-repo pins as a whole. It has no lock row of
+                // its own; the promise is that every MEMBER's record and row
+                // name the checkout's commit, none apart from it.
+                for (InstalledUnit member : dev.skillmanager.store.MonoRepos.memberRecords(store, name)) {
+                    if (!head.equals(member.gitHash())) {
+                        off.add("member record " + member.name() + " names " + shortSha(member.gitHash()));
+                    }
+                    var row = lock.units().stream().filter(u -> u.name().equals(member.name()))
+                            .findFirst().orElse(null);
+                    if (row != null && !head.equals(row.resolvedSha())) {
+                        off.add("units.lock names " + shortSha(row.resolvedSha()) + " for " + member.name());
+                    }
+                }
+                return off;
+            }
             var row = lock.units().stream().filter(u -> u.name().equals(name)).findFirst().orElse(null);
             if (row == null || !head.equals(row.resolvedSha())) {
                 off.add("units.lock names " + (row == null ? "<no row>" : shortSha(row.resolvedSha())));

@@ -285,7 +285,7 @@ public final class UnitEdgeGraph {
         String url = ref.gitUrl();
         if (url != null) {
             try {
-                Optional<String> byOrigin = units.findInstalledNameByOrigin(url);
+                Optional<String> byOrigin = units.findInstalledNameByOrigin(url, ref.gitSubpath());
                 if (byOrigin.isPresent()) return byOrigin.get();
             } catch (IOException ignored) {
                 // fall through to unresolved

@@ -1,0 +1,8 @@
+# uninstall loses work as WTA-WORK-DETACHED-COMMITS
+# seed 3; shrunk; topology solo
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology solo: homes root (root); focus root
+detach HEAD and commit detached-1 in proj/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT sync pbt-skill in root -> exit 0
+PRODUCT uninstall pbt-skill in root -> exit 0 LOST commit 5ce0951de6e6 (gone) as WTA-WORK-DETACHED-COMMITS

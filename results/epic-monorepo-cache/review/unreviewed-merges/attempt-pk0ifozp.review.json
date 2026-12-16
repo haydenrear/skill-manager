@@ -1,0 +1,90 @@
+{
+  "status": "incomplete",
+  "findings": [],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "Scope: the diff adds no production code. Every change is under specs/desired_program_model/ (TLA+ modules and .cfg files) or results/. The ticket's runtime claims (GitOps.refreshIndex, GeneratedContent.EXCLUDE_PATHSPECS, CliClaimants.prune, SparseInstall, HomeCloner.refreshCopiedIndexes, GitOps.cleanCommit) are existing code that the models reference through @port annotations. Nothing in this diff changes them, so this review cannot find a defect the diff introduced in those paths.",
+    "Model-to-code correspondence is asserted, not checked. The @command/@port annotations in CliPinInternal.tla (SharedSpec), GitHistoryInternal.tla (PublishSpec) and CheapChecksInternal.tla name production paths, but no graph, unit test or CI job compares the model's guards to the Java guards. Example: the model's Seen(u,o) and Pruned(u) are per-unit declarations, while CliClaimants.installedPinsByKey keys by backend:tool and uses putIfAbsent. I traced that mapping by reading and did not find a mismatch, but it is not mechanically verified.",
+    "Model checking is not wired to any automatic gate. CLAUDE.md states that CI runs graphs only, and select-graph-set.py selects no graph for a change that touches only specs/. The TLC runs in results/epic-monorepo-cache/tickets/MRC-2/tlc-results.txt were recorded by hand. Nothing re-runs them on a PR, so the 'MUST FAIL' regression configurations could drift without any signal.",
+    "Probe exit codes are inconsistent and cannot serve as the gate. In tlc-results.txt, the probe runs CheapChecksInternal_probe_reach (rc=0, 57 violations) and GitHistoryInternal_probe_publish (rc=0, 20 violations) exit 0 while reporting violations. GitHistoryInternal_probe_reach exits 255 (DEF-MRC2-001). A probe that 'MUST be violated' can therefore only be judged by parsing output lines, which the manifest does not yet say. The DEF-MRC2-001 finding is recorded, not fixed.",
+    "Regression configurations are only as strong as the constant flip. Each regression .cfg flips one constant and expects one named invariant to fail, and tlc-results.txt shows that happening. That shows the invariant is reachable under the flip. It does not show the flipped constant corresponds to the real pre-fix code, because the pre-fix behaviour is described only in comments. For example, CheapChecksInternal_regression_sparseneverclean.cfg describes #445 as merged, and I could not verify that history from this tree.",
+    "The 'Rows now anchored' table in MRC-2/attribution-anchors.md (results evidence, which the review focus excludes) claims that the R5 refusal exit code is anchored only in part. The model's RefusalExit covers only the shared-pin refusal, not InstallCliDep's refused flag. This matches the model text, so it is a coverage gap, not a defect.",
+    "Coverage gap for the cheap-checks anchors: the model covers CC-7's index refresh (CloneRefreshesGitIndex), but the tree contains GitOpsIndexRefreshTest. I did not read it, so I cannot say whether it exercises the 'git directory outside the checkout' refusal branch that the model's AnIndexTheCloneCouldNotRefreshIsLeftAndNamed invariant depends on.",
+    "Symlinked paths were not provided (specs/evals/harness/.evalhome/*). None of them is part of the model or code reviewed here, so this does not affect the conclusions, but it is stated for completeness."
+  ],
+  "base": "493bb0771779f7ba38ad5b611b8abcfa70f86d4d",
+  "head": "1bc8862bd1d9e7d6422c37ff90bd40c9ff0a757d",
+  "attempt": "attempt-pk0ifozp",
+  "executionId": "01a261f0-9ed1-7ca0-adc6-95fc1bc27173",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261f0-9ed1-7ca0-adc6-95fc1bc27173",
+    "outcome": "succeeded",
+    "durationMillis": 79094,
+    "tokens": 400407,
+    "cost_usd": 0.05252353
+  },
+  "rows": [
+    {
+      "id": "REVIEW-pk0ifozp-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Scope: the diff adds no production code. Every change is under specs/desired_program_model/ (TLA+ modules and .cfg files) or results/. The ticket's runtime claims (GitOps.refreshIndex, GeneratedContent.EXCLUDE_PATHSPECS, CliClaimants.prune, SparseInstall, HomeCloner.refreshCopiedIndexes, GitOps.cleanCommit) are existing code that the models reference through @port annotations. Nothing in this diff changes them, so this review cannot find a defect the diff introduced in those paths.",
+      "observed": "Scope: the diff adds no production code. Every change is under specs/desired_program_model/ (TLA+ modules and .cfg files) or results/. The ticket's runtime claims (GitOps.refreshIndex, GeneratedContent.EXCLUDE_PATHSPECS, CliClaimants.prune, SparseInstall, HomeCloner.refreshCopiedIndexes, GitOps.cleanCommit) are existing code that the models reference through @port annotations. Nothing in this diff changes them, so this review cannot find a defect the diff introduced in those paths."
+    },
+    {
+      "id": "REVIEW-pk0ifozp-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Model-to-code correspondence is asserted, not checked. The @command/@port annotations in CliPinInternal.tla (SharedSpec), GitHistoryInternal.tla (PublishSpec) and CheapChecksInternal.tla name production paths, but no graph, unit test or CI job compares the model's guards to the Java guards. Example: the model's Seen(u,o) and Pruned(u) are per-unit declarations, while CliClaimants.installedPinsByKey keys by backend:tool and uses putIfAbsent. I traced that mapping by reading and did not find a mismatch, but it is not mechanically verified.",
+      "observed": "Model-to-code correspondence is asserted, not checked. The @command/@port annotations in CliPinInternal.tla (SharedSpec), GitHistoryInternal.tla (PublishSpec) and CheapChecksInternal.tla name production paths, but no graph, unit test or CI job compares the model's guards to the Java guards. Example: the model's Seen(u,o) and Pruned(u) are per-unit declarations, while CliClaimants.installedPinsByKey keys by backend:tool and uses putIfAbsent. I traced that mapping by reading and did not find a mismatch, but it is not mechanically verified."
+    },
+    {
+      "id": "REVIEW-pk0ifozp-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Model checking is not wired to any automatic gate. CLAUDE.md states that CI runs graphs only, and select-graph-set.py selects no graph for a change that touches only specs/. The TLC runs in results/epic-monorepo-cache/tickets/MRC-2/tlc-results.txt were recorded by hand. Nothing re-runs them on a PR, so the 'MUST FAIL' regression configurations could drift without any signal.",
+      "observed": "Model checking is not wired to any automatic gate. CLAUDE.md states that CI runs graphs only, and select-graph-set.py selects no graph for a change that touches only specs/. The TLC runs in results/epic-monorepo-cache/tickets/MRC-2/tlc-results.txt were recorded by hand. Nothing re-runs them on a PR, so the 'MUST FAIL' regression configurations could drift without any signal."
+    },
+    {
+      "id": "REVIEW-pk0ifozp-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Probe exit codes are inconsistent and cannot serve as the gate. In tlc-results.txt, the probe runs CheapChecksInternal_probe_reach (rc=0, 57 violations) and GitHistoryInternal_probe_publish (rc=0, 20 violations) exit 0 while reporting violations. GitHistoryInternal_probe_reach exits 255 (DEF-MRC2-001). A probe that 'MUST be violated' can therefore only be judged by parsing output lines, which the manifest does not yet say. The DEF-MRC2-001 finding is recorded, not fixed.",
+      "observed": "Probe exit codes are inconsistent and cannot serve as the gate. In tlc-results.txt, the probe runs CheapChecksInternal_probe_reach (rc=0, 57 violations) and GitHistoryInternal_probe_publish (rc=0, 20 violations) exit 0 while reporting violations. GitHistoryInternal_probe_reach exits 255 (DEF-MRC2-001). A probe that 'MUST be violated' can therefore only be judged by parsing output lines, which the manifest does not yet say. The DEF-MRC2-001 finding is recorded, not fixed."
+    },
+    {
+      "id": "REVIEW-pk0ifozp-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Regression configurations are only as strong as the constant flip. Each regression .cfg flips one constant and expects one named invariant to fail, and tlc-results.txt shows that happening. That shows the invariant is reachable under the flip. It does not show the flipped constant corresponds to the real pre-fix code, because the pre-fix behaviour is described only in comments. For example, CheapChecksInternal_regression_sparseneverclean.cfg describes #445 as merged, and I could not verify that history from this tree.",
+      "observed": "Regression configurations are only as strong as the constant flip. Each regression .cfg flips one constant and expects one named invariant to fail, and tlc-results.txt shows that happening. That shows the invariant is reachable under the flip. It does not show the flipped constant corresponds to the real pre-fix code, because the pre-fix behaviour is described only in comments. For example, CheapChecksInternal_regression_sparseneverclean.cfg describes #445 as merged, and I could not verify that history from this tree."
+    },
+    {
+      "id": "REVIEW-pk0ifozp-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The 'Rows now anchored' table in MRC-2/attribution-anchors.md (results evidence, which the review focus excludes) claims that the R5 refusal exit code is anchored only in part. The model's RefusalExit covers only the shared-pin refusal, not InstallCliDep's refused flag. This matches the model text, so it is a coverage gap, not a defect.",
+      "observed": "The 'Rows now anchored' table in MRC-2/attribution-anchors.md (results evidence, which the review focus excludes) claims that the R5 refusal exit code is anchored only in part. The model's RefusalExit covers only the shared-pin refusal, not InstallCliDep's refused flag. This matches the model text, so it is a coverage gap, not a defect."
+    },
+    {
+      "id": "REVIEW-pk0ifozp-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Coverage gap for the cheap-checks anchors: the model covers CC-7's index refresh (CloneRefreshesGitIndex), but the tree contains GitOpsIndexRefreshTest. I did not read it, so I cannot say whether it exercises the 'git directory outside the checkout' refusal branch that the model's AnIndexTheCloneCouldNotRefreshIsLeftAndNamed invariant depends on.",
+      "observed": "Coverage gap for the cheap-checks anchors: the model covers CC-7's index refresh (CloneRefreshesGitIndex), but the tree contains GitOpsIndexRefreshTest. I did not read it, so I cannot say whether it exercises the 'git directory outside the checkout' refusal branch that the model's AnIndexTheCloneCouldNotRefreshIsLeftAndNamed invariant depends on."
+    },
+    {
+      "id": "REVIEW-pk0ifozp-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Symlinked paths were not provided (specs/evals/harness/.evalhome/*). None of them is part of the model or code reviewed here, so this does not affect the conclusions, but it is stated for completeness.",
+      "observed": "Symlinked paths were not provided (specs/evals/harness/.evalhome/*). None of them is part of the model or code reviewed here, so this does not affect the conclusions, but it is stated for completeness."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-pk0ifozp/.meta-harness/evidence/01a261f0-9ed1-7ca0-adc6-95fc1bc27173",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-pk0ifozp/review.json"
+}

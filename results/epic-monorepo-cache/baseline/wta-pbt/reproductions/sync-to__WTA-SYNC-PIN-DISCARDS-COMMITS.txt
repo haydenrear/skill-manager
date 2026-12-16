@@ -1,0 +1,13 @@
+# sync-to loses work as WTA-SYNC-PIN-DISCARDS-COMMITS (MAN3-4)
+# seed 18; shrunk; topology ticket
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology ticket: homes root (root), t1 (ticket); focus root, t1
+expire reflog (HEAD) in proj-T-1/.skill-manager/repos/hello-mono-repo [exit 0]
+expire reflog (all) in proj [exit 0]
+PRODUCT sync pbt-skill --to A in root -> exit 0
+PRODUCT skt ticket sweep --target main --yes -> exit 0
+detach HEAD and commit detached-1 in proj/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT sync pbt-skill in root -> exit 0
+detach HEAD and commit detached-2 in proj [exit 0]
+PRODUCT sync pbt-skill --to B in root -> exit 0 LOST commit 0672eaea427f (reflog-only) as WTA-SYNC-PIN-DISCARDS-COMMITS = MAN3-4

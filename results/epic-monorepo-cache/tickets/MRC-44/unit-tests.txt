@@ -1,0 +1,3 @@
+jbang RunTests.java (macOS, after the CommandHomeAccess row): 2180 [PASS], ALL PASSED, exit 0
+(the one [FAIL] line is RealHomeGuardTest/inner, labelled "this inner FAIL is the expected result")
+First run, before the row: FAILURES: 1 -- CommandHomeAccessTest "every command path is classified: unclassified commands [wta]"; fixed by classifying wta WRITES_HOME.

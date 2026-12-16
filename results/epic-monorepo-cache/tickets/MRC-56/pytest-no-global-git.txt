@@ -1,0 +1,4 @@
+# GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 uv run --project wta pytest wta/tests -q (after the case-probe fix)
+........................................................................ [ 74%]
+..................................................                       [100%]
+185 passed, 9 skipped in 181.12s (0:03:01)

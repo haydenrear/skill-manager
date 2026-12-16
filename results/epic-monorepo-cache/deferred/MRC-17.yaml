@@ -1,0 +1,135 @@
+# Deferred findings of MRC-17 (#496): review findings not fixed in this ticket, and what its fixes left open.
+version: 1
+epic: monorepo-cache
+ticket: MRC-17
+findings:
+  - id: DEF-MRC17-001
+    review: results/epic-monorepo-cache/review/pr-488.review.json
+    index: 2
+    severity: medium
+    kind: design-decision
+    owner: epic agent
+    disposition: deferred
+    summary: "A shared skill-script build reads the building home's other trees, and the entry's key does not cover what it read."
+    detail: >
+      SkillScriptBackend.buildIntoStore calls linkView(home, staging, view), which links every other top-level
+      entry of the building home into the build's view (pm/, venvs/, npm/, skills/, and tools/ as a whole when
+      tools is not shared). A build can therefore read the home's state, and the materialized entry carries what
+      it read under a key that names none of it. Behaviour was left unchanged.
+    reproduction: >
+      SharedUvNpmStoreTest, "tools shared: what the script wrote under tools/ is in its entry and reaches the
+      second home": the first home has tools/already/marker, and the tree materialized in the second home holds
+      the first home's marker.
+    action: >
+      Choose one: (a) add a digest of the tools/ entries linked into the view to the key; (b) give a shared
+      build an empty tools/; (c) record built_against facts on the entry and flag a mismatch at materialize;
+      (d) have the unit declare what its script reads and key on that.
+  - id: DEF-MRC17-002
+    review: results/epic-monorepo-cache/review/pr-489.review.json
+    index: 4
+    severity: medium
+    kind: design-decision
+    owner: epic agent
+    disposition: deferred
+    summary: "`home sync --to <project>` merges into the developer's own PROJECT checkout while whole-home sync does not move one."
+    detail: >
+      Today's behaviour is pinned, not changed: a dirty project tree is refused, a clean one is merged onto the
+      developer's branch. That is the designed route for a ticket worktree's commits into the project checkout,
+      so refusing a clean target would break it. Whether more should be required is a design decision.
+    reproduction: >
+      MonoRepoSyncPublishTest, "MRC-17 pin: home sync into a PROJECT checkout refuses a dirty tree and merges
+      onto the developer's branch when it is clean".
+  - id: DEF-MRC17-003
+    review: results/epic-monorepo-cache/review/pr-489.review.json
+    index: 6
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: deferred
+    summary: "A PROJECT-held repository is restated while sync resolves its targets, outside the program."
+    detail: >
+      Moving the restate inside the sync program needs a new target kind, receipts and JSON output. No test was
+      written.
+    reproduction: >
+      In a home that holds a mono-repo as PROJECT, run a whole-home sync that later fails: the member records
+      are already restated and no receipt or --json row mentions it.
+  - id: DEF-MRC17-004
+    review: results/epic-monorepo-cache/review/pr-487.review.json
+    index: 3
+    severity: low
+    kind: residue
+    owner: epic agent
+    disposition: deferred
+    summary: "A mono-repo install kept after a refused CLI dependency or a markdown-import violation is not listed by `repo show`."
+    detail: >
+      The rolled-back case is fixed (nothing is left). The kept case prints that the repository is installed,
+      the exit code and the sync command, as a single-unit install does, but nothing writes a marker, so
+      repo show lists no problem afterwards. A marker needs a new error kind or on-disk record.
+    reproduction: >
+      Install a mono-repo whose member's CLI dependency is refused: exit 1, the units are installed, and
+      repo show lists no problem.
+  - id: DEF-MRC17-005
+    review: results/epic-monorepo-cache/review/pr-489.review.json
+    index: 3
+    severity: low
+    kind: residue
+    owner: epic agent
+    disposition: recorded
+    summary: "A projection file whose delete fails is still reported as removed."
+    detail: >
+      The removal and sync now stop when a member still has a binding or a lock row after its leave program.
+      UnmaterializeProjection reports OK when a file delete fails, so a projection file left on disk is not
+      detected by that check.
+  - id: DEF-MRC17-006
+    review: results/epic-monorepo-cache/review/pr-489.review.json
+    index: 5
+    severity: low
+    kind: residue
+    owner: epic agent
+    disposition: recorded
+    summary: "A home that links to a parent's git worktree is not noted as a linker."
+    detail: >
+      The linker note is written inside the clone's .git directory. Where .git is a file (a linked worktree)
+      no note is written, and worktree removal had no linker check before either.
+  - id: DEF-MRC17-007
+    review: results/epic-monorepo-cache/review/pr-490.review.json
+    index: 6
+    severity: low
+    kind: residue
+    owner: epic agent
+    disposition: recorded
+    summary: "A hanging runner costs every read the 10 s timeout again; there is no negative cache."
+    detail: >
+      The target list is cached on success only. While `moon query tasks` hangs, each repo show, repo env or
+      artifacts read waits up to 10 s and each read walks the checkout to hash the runner's config files.
+  - id: DEF-MRC17-008
+    review: results/epic-monorepo-cache/review/pr-490.review.json
+    index: 4
+    severity: low
+    kind: coverage
+    owner: epic agent
+    disposition: recorded
+    summary: "The no-runner-step-after-a-failed-program test drives the two new methods, not a whole `skill-manager build`."
+  - id: DEF-MRC17-009
+    review: results/epic-monorepo-cache/review/pr-492.review.json
+    index: 1
+    severity: low
+    kind: residue
+    owner: epic agent
+    disposition: recorded
+    summary: "An extra field naming a path under the parent's clone of the same repository still passes `home verify`."
+    detail: >
+      The excuse is by value (a mention of <parent>/repos/<repo> or under it), not a two-field allow-list: a
+      literal list turns healthy homes red, because build.cache.store and a link holding's checkout paths are
+      there too.
+  - id: DEF-MRC17-010
+    review: results/epic-monorepo-cache/review/pr-486.review.json
+    index: 5
+    severity: low
+    kind: residue
+    owner: epic agent
+    disposition: recorded
+    summary: "A skill-script still writes into the authored unit, and nothing detects or records it."
+    detail: >
+      The key now ignores *.egg-info, .eggs, *.pyc and *.pyo, so it no longer moves on every run. Units that
+      already contain those rebuild once under a new key and the old entry becomes prunable.

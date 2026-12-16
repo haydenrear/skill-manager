@@ -1,0 +1,98 @@
+# Deferred findings of MRC-49 (#554): wta announces what it deletes.
+version: 1
+epic: monorepo-cache
+ticket: MRC-49
+findings:
+  - id: DEF-MRC49-001
+    found_at: "2026-12-14"
+    severity: major
+    disposition: deferred
+    owner: epic agent (specs/program_model/AnnounceThenDelete.tla)
+    summary: >
+      The model cannot see a G1 violation that goes through the store step. `Step(h, i)` with
+      `i.k = "st"` sets every tip of the store to 0 but adds only the store item to `delLog`.
+      A branch whose own step kept it (it moved after announce: `kept-moved`), or a branch
+      created in the store after announce, is deleted with the store and never logged, so
+      `DeletedWasAnnounced` holds while an unannounced tip is destroyed.
+    reproduction: >
+      specs/program_model/AnnounceThenDelete.tla lines 155-161: the `st` arm assigns
+      `tip' = [b \in Branches |-> IF b[2] = i.s THEN 0 ELSE tip[b]]` and
+      `delLog' = delLog \cup {<<h, i>>}`. Trace: h announces release of its last store with
+      branch b at sha 1; another writer moves b to sha 2; the `br` step keeps b (BranchCAS);
+      the `st` step runs (the guard at line 137 only needs no non-st item left in run[h]) and
+      zeroes b at sha 2. No invariant fails.
+    why_deferred: >
+      The ticket may not edit specs/. The engine closes it anyway: the store step re-reads the
+      store under the lock and refuses (keeps the store, WTA-BRANCH-KEPT) unless its refs are
+      exactly the announced ones (`plan._store_changed`); test_guarantees.py
+      `test_guarantee_g1_a_branch_that_moves_between_steps_is_kept[store-planned]` drives it. The
+      model fix: log every non-zero tip the `st` arm zeroes as `<<h, Item("br", ..., tip[b])>>`
+      (or guard the arm with "every branch of s is 0 or announced at its tip"), then add a
+      `_regression_storeskipscas` config that drops the guard and must fail.
+
+  - id: DEF-MRC49-002
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: decided
+    owner: epic agent (design announce-then-delete.md §2.4)
+    summary: >
+      Design §2.4 retires WTA-OP-STEP-FAILED with the journal, but an act can still fail at a
+      step (a directory that will not rename, git refusing a worktree remove). Two live cases
+      were added instead of reusing retired ones: WTA-STEP-FAILED (error, exit 21: names the
+      step; re-announcing shows what remains, G5) and WTA-BRANCH-KEPT (warning: a branch the
+      act left because it moved or another worktree took it, G1/G2). Both are seeded by
+      `design:announce-then-delete`.
+    reproduction: >
+      wta/catalog/cases.yaml (the two entries before the client section); docs/wta-cases.md.
+    why_deferred: >
+      A design deviation for the epic agent to accept or rename, not open work. The design
+      text should name the two cases.
+
+  - id: DEF-MRC49-003
+    found_at: "2026-12-14"
+    severity: major
+    disposition: deferred
+    owner: MRC-50
+    summary: >
+      Both clients reject the new outcome. Java `WtaClient` and skt's document check accept
+      only ok/refused/error, so an `announced` document is SKM-WTA-DISAGREES. skt status runs
+      `close-out --check --offline --fast`, whose flags no longer exist (WTA-USAGE-INVALID);
+      `close-out --check` is now the announce phase. No Java or skt code was changed here, as
+      the ticket requires.
+    reproduction: >
+      `wta close-out --home H --check` -> {"outcome": "announced", "exit_code": 0, ...};
+      `wta close-out --home H --check --offline` -> WTA-USAGE-INVALID (test_engine.py
+      `test_usage_errors_are_a_case`). jbang RunTests.java stays green because no Java test
+      runs a destructive verb through the real engine.
+    why_deferred: >
+      Client changes are MRC-50's scope (the plan's next ticket).
+
+  - id: DEF-MRC49-004
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: deferred
+    owner: epic agent (specs/)
+    summary: >
+      specs/program_model/README.md:116 and spec_manifest.yaml:55 say WorktreeEngine stays
+      until MRC-49 removes the code it models (custody, trash, journal, adopt) and then
+      retires. That code is gone; the module and its manifest entry are still live.
+    reproduction: >
+      `git grep -n WorktreeEngine -- specs` on this branch.
+    why_deferred: >
+      The ticket may not edit specs/.
+
+  - id: DEF-MRC49-005
+    found_at: "2026-12-14"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The MRC-28 "today" property baseline (wta/tests/properties/machine.py, oracle.py,
+      judge.py) still judges skill-manager's current commands with the custody oracle and the
+      retired WTA-WORK-* vocabulary. It no longer drives wta (its engine adapter and trash
+      restore check were removed here), but its oracle and refusal table name retired cases.
+    reproduction: >
+      `grep -n "WTA-WORK-" wta/tests/properties/*.py`.
+    why_deferred: >
+      It measures the pre-migration commands MRC-50+ replace; rewriting it before they land
+      would measure nothing. Retire it with the last command that uses custody.

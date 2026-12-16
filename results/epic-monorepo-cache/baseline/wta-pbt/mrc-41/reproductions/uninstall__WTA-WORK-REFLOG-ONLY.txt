@@ -1,0 +1,8 @@
+# uninstall loses work as WTA-WORK-REFLOG-ONLY
+# seed 10; shrunk; topology worktrees
+# Replay: WTA_PBT=baseline WTA_PBT_SEEDS=<seed> ... (see README.md); each line is one rule.
+
+start from topology worktrees: homes root (root), w1 (worktree), w2 (worktree); focus w1, w2
+side branch side-1 with one commit in homes/w2/.skill-manager/skills/pbt-skill, switched back
+reset side-1 to its parent in homes/w2/.skill-manager/skills/pbt-skill [exit 0]
+PRODUCT uninstall pbt-skill in w2 -> exit 0 LOST commit 252711129913 (gone) as WTA-WORK-REFLOG-ONLY

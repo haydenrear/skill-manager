@@ -134,6 +134,11 @@ public final class ProjectDependencyResolver {
         SkillProjectRegistration registration = new SkillProjectRegistry(store).register(project);
         SkillProjectLockStore lockStore = new SkillProjectLockStore(store);
         SkillProjectLock previousLock = lockStore.read(project.registryName()).orElse(null);
+        // MRC-12 (#475, DEF-MRC10-002): a project's mono-repos come first,
+        // so a unit section that names one of their members finds it there.
+        // The project's own checkout is recorded when it IS a mono-repo, and
+        // each declared `repos` entry is installed or put on its revision.
+        ProjectMonoRepos.resolve(store, gateway, project, opts.reconcilePins());
         InstalledProjectUnits installed = installMissing(project, opts);
         if (opts.reconcilePins()) reconcilePins(installed.pins());
         List<SkillProjectLock.ResolvedUnit> resolvedUnits =
@@ -256,7 +261,9 @@ public final class ProjectDependencyResolver {
             if (!store.containsUnit(p.unitName())) continue;
             UnitKind kind = records.read(p.unitName())
                     .map(dev.skillmanager.source.InstalledUnit::unitKind).orElse(UnitKind.SKILL);
-            Path dir = store.unitDir(p.unitName(), kind);
+            // The unit's repository, which is not its directory for a unit
+            // installed from a repository subdirectory (MRC-6).
+            Path dir = dev.skillmanager.source.UnitRepo.gitRoot(store, p.unitName(), kind);
             String head = dev.skillmanager.source.GitOps.isGitRepo(dir)
                     ? dev.skillmanager.source.GitOps.headHash(dir) : null;
             if (head != null && head.startsWith(p.revision().toLowerCase())) continue;
@@ -618,7 +625,7 @@ public final class ProjectDependencyResolver {
                             bindingId, source,
                             layout.claudeHome().resolve("plugins").resolve(unit.name()),
                             ProjectionKind.SYMLINK, null));
-            case DOC, HARNESS -> List.of();
+            case DOC, HARNESS, REPO -> List.of();
         };
     }
 
@@ -918,7 +925,7 @@ public final class ProjectDependencyResolver {
         Coord c = ref.reference().coord();
         if (c instanceof Coord.SubElement s) c = s.unitCoord();
         if (!(c instanceof Coord.DirectGit g)) return Optional.empty();
-        return new UnitStore(store).findInstalledNameByOrigin(g.url());
+        return new UnitStore(store).findInstalledNameByOrigin(g.url(), g.subpath());
     }
 
     /**
@@ -943,7 +950,7 @@ public final class ProjectDependencyResolver {
         Coord c = ref.coord();
         if (c instanceof Coord.SubElement s) c = s.unitCoord();
         if (!(c instanceof Coord.DirectGit g)) return Optional.empty();
-        return new UnitStore(lookupStore).findInstalledNameByOrigin(g.url());
+        return new UnitStore(lookupStore).findInstalledNameByOrigin(g.url(), g.subpath());
     }
 
     private String discoverTopLevelName(SkillProject.ProjectUnitRef ref, Path baseRoot) throws IOException {
@@ -985,7 +992,7 @@ public final class ProjectDependencyResolver {
             }
             case Coord.Kinded k -> new InstallSource(k.name(), firstNonBlank(revision, k.version()));
             case Coord.Bare b -> new InstallSource(b.name(), firstNonBlank(revision, b.version()));
-            case Coord.DirectGit g -> new InstallSource("git+" + g.url(), firstNonBlank(revision, g.ref()));
+            case Coord.DirectGit g -> new InstallSource(g.source(), firstNonBlank(revision, g.ref()));
             case Coord.SubElement ignored -> throw new IllegalStateException("handled above");
         };
     }

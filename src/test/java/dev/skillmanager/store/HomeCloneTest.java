@@ -68,6 +68,85 @@ public final class HomeCloneTest {
                     "so is the child-home record naming somewhere else");
         });
 
+        suite.test("a mono-repo member's ledger is re-anchored like any other", () -> {
+            // MRC-16 (#493). A member's ledger sits one level down, at
+            // installed/<repo>/<unit>.projections.json (MRC-10). The clone
+            // re-anchored only the top level, so the member's row kept naming
+            // the SOURCE home's agent directory and the clone's own
+            // verification refused the copy it had just made.
+            Home src = Home.conventional("src-");
+            Home dst = Home.destination("dst-");
+            SkillStore source = new SkillStore(src.store);
+            Files.createDirectories(src.store.resolve("repos/mono/skills/member"));
+            Path ownClaudeSkills = src.root.resolve(".claude/skills");
+            new BindingStore(source).write(new ProjectionLedger("mono/member", List.of(
+                    new Binding("m1", "mono/member", UnitKind.SKILL, null, ownClaudeSkills,
+                            ConflictPolicy.ERROR, "2026-01-01T00:00:00Z",
+                            BindingSource.DEFAULT_AGENT,
+                            List.of(new Projection("m1",
+                                    src.store.resolve("repos/mono/skills/member"),
+                                    ownClaudeSkills.resolve("member"),
+                                    ProjectionKind.SYMLINK, null))))));
+            assertTrue(Files.isRegularFile(
+                            src.store.resolve("installed/mono/member.projections.json")),
+                    "fixture precondition: the member ledger is one level down");
+            assertEquals(List.of("b1", "b2", "m1"),
+                    new BindingStore(source).listAll().stream().map(Binding::bindingId)
+                            .sorted().toList(),
+                    "and a walk of the ledgers sees it");
+            assertEquals("mono/member",
+                    new BindingStore(source).findById("m1").orElseThrow().unitName(),
+                    "by id too");
+
+            HomeCloner.Report report = HomeCloner.cloneHome(src.store, dst.store);
+
+            assertTrue(report.clean(), "clone clean: " + report.leaks());
+            List<Binding> member = new BindingStore(new SkillStore(dst.store))
+                    .read("mono/member").bindings();
+            assertEquals(1, member.size(), "the member's row survives: " + member);
+            assertEquals(dst.root.resolve(".claude/skills"), member.get(0).targetRoot(),
+                    "its target follows the copy");
+            assertEquals(dst.root.resolve(".claude/skills/member"),
+                    member.get(0).projections().get(0).destPath(),
+                    "and so does the projection it would undo");
+            assertEquals(dst.store.resolve("repos/mono/skills/member"),
+                    member.get(0).projections().get(0).sourcePath(),
+                    "and the store side");
+        });
+
+        // pr-494 #3.
+        suite.test("MRC-17: a ledger directory that cannot be listed is named, never skipped in silence", () -> {
+            Home src = Home.conventional("src-");
+            Home dst = Home.destination("dst-");
+            Path installed = Files.createDirectories(dst.store.resolve("installed"));
+            Files.writeString(installed.resolve("top.projections.json"), "{}\n");
+            Path member = Files.createDirectories(installed.resolve("mono"));
+            Files.writeString(member.resolve("member.projections.json"), "{}\n");
+            java.util.Set<java.nio.file.attribute.PosixFilePermission> before =
+                    Files.getPosixFilePermissions(member);
+            Files.setPosixFilePermissions(member, java.util.Set.of());
+            try {
+                java.util.Map<Path, String> unlistable = new java.util.LinkedHashMap<>();
+                List<Path> listed = BindingStore.ledgerFiles(installed, unlistable);
+                assertEquals(List.of(installed.resolve("top.projections.json")), listed,
+                        "what could be listed is still listed");
+                assertEquals(java.util.Set.of(member), unlistable.keySet(),
+                        "and the directory that could not be is named, with the reason: " + unlistable);
+
+                // The clone's re-anchor pass does not carry on with a partial list.
+                try {
+                    HomeCloner.reanchorLedgers(src.store, dst.store, new java.util.ArrayList<>());
+                    throw new AssertionError("expected the re-anchor pass to refuse a partial list");
+                } catch (java.io.IOException refused) {
+                    assertContains(refused.getMessage(), "could not list " + member, "names the directory");
+                    assertContains(refused.getMessage(), "was not changed", "says the source is untouched");
+                    assertContains(refused.getMessage(), "home clone", "and the command to run again");
+                }
+            } finally {
+                Files.setPosixFilePermissions(member, before);
+            }
+        });
+
         suite.test("a legacy home full of absolute paths clones into a clean copy", () -> {
             // The owner's home predates the encoding; if the clone cannot
             // migrate it, the feature is useless on the only home that matters.
@@ -233,7 +312,11 @@ public final class HomeCloneTest {
 
             HomeCloner.cloneHome(source, dest);
 
-            assertFalse(Files.exists(dest.resolve("cache")), "cache skipped");
+            // MRC-11: the copy's cache/ holds its own shape record and nothing of the source's.
+            try (var entries = Files.list(dest.resolve("cache"))) {
+                assertEquals(List.of("applied-shape.json"),
+                        entries.map(p -> p.getFileName().toString()).toList(), "cache skipped");
+            }
             assertTrue(Files.exists(dest.resolve("skills/alpha")), "skills copied");
         });
 

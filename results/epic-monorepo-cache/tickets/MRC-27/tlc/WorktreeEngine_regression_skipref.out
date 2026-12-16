@@ -1,0 +1,252 @@
+Picked up JAVA_TOOL_OPTIONS:  -Djava.io.tmpdir=/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T//run-tlc-work.8bJHMX
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 42 and seed 5589401076791017155 with 1 worker on 10 cores with 16384MB heap and 64MB offheap memory [pid: 64883] (Mac OS X 27.2.1 aarch64, Oracle Corporation 21 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/run-tlc-work.8bJHMX/WorktreeEngine.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/run-tlc-work.8bJHMX/Naturals.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/run-tlc-work.8bJHMX/FiniteSets.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/run-tlc-work.8bJHMX/TLC.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/run-tlc-work.8bJHMX/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WorktreeEngine
+Starting... (2026-12-11 19:53:05)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-11 19:53:05.
+Error: Invariant NoSilentLoss is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ store = TRUE
+/\ parent = <<0, 1, 0, 0, 0>>
+/\ last = [outcome |-> "init", case |-> "", lost |-> [commits |-> {}, files |-> {}]]
+/\ next = 3
+/\ remote = {2}
+/\ hs = ( h1 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] @@
+  h2 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] )
+/\ budget = 3
+
+State 2: <WtaAdd line 271, col 3 to line 280, col 24 of module WorktreeEngine>
+/\ store = TRUE
+/\ parent = <<0, 1, 0, 0, 0>>
+/\ last = [outcome |-> "ok", case |-> "", lost |-> [commits |-> {}, files |-> {}]]
+/\ next = 3
+/\ remote = {2}
+/\ hs = ( h1 :>
+      [ live |-> TRUE,
+        rec |-> "ok",
+        base |-> 2,
+        wt |-> "here",
+        reg |-> TRUE,
+        locked |-> FALSE,
+        ref |-> [main |-> 2, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] @@
+  h2 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] )
+/\ budget = 3
+
+State 3: <UserCommit line 400, col 3 to line 407, col 32 of module WorktreeEngine>
+/\ store = TRUE
+/\ parent = <<0, 1, 2, 0, 0>>
+/\ last = [outcome |-> "user", case |-> "", lost |-> [commits |-> {}, files |-> {}]]
+/\ next = 4
+/\ remote = {2}
+/\ hs = ( h1 :>
+      [ live |-> TRUE,
+        rec |-> "ok",
+        base |-> 2,
+        wt |-> "here",
+        reg |-> TRUE,
+        locked |-> FALSE,
+        ref |-> [main |-> 3, side |-> 0],
+        bad |-> {},
+        rlog |-> {3},
+        detached |-> 0,
+        hlog |-> {3},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] @@
+  h2 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] )
+/\ budget = 2
+
+State 4: <UserExpireReflogs line 445, col 3 to line 447, col 46 of module WorktreeEngine>
+/\ store = TRUE
+/\ parent = <<0, 1, 2, 0, 0>>
+/\ last = [outcome |-> "user", case |-> "", lost |-> [commits |-> {}, files |-> {}]]
+/\ next = 4
+/\ remote = {2}
+/\ hs = ( h1 :>
+      [ live |-> TRUE,
+        rec |-> "ok",
+        base |-> 2,
+        wt |-> "here",
+        reg |-> TRUE,
+        locked |-> FALSE,
+        ref |-> [main |-> 3, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] @@
+  h2 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] )
+/\ budget = 1
+
+State 5: <UserCorruptRef line 452, col 3 to line 454, col 46 of module WorktreeEngine>
+/\ store = TRUE
+/\ parent = <<0, 1, 2, 0, 0>>
+/\ last = [outcome |-> "user", case |-> "", lost |-> [commits |-> {}, files |-> {}]]
+/\ next = 4
+/\ remote = {2}
+/\ hs = ( h1 :>
+      [ live |-> TRUE,
+        rec |-> "ok",
+        base |-> 2,
+        wt |-> "here",
+        reg |-> TRUE,
+        locked |-> FALSE,
+        ref |-> [main |-> 3, side |-> 0],
+        bad |-> {"main"},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] @@
+  h2 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] )
+/\ budget = 0
+
+State 6: <WtaRelease line 355, col 3 to line 359, col 66 of module WorktreeEngine>
+/\ store = FALSE
+/\ parent = <<0, 1, 2, 0, 0>>
+/\ last = [outcome |-> "ok", case |-> "", lost |-> [commits |-> {3}, files |-> {}]]
+/\ next = 4
+/\ remote = {2}
+/\ hs = ( h1 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] @@
+  h2 :>
+      [ live |-> TRUE,
+        rec |-> "none",
+        base |-> 0,
+        wt |-> "none",
+        reg |-> FALSE,
+        locked |-> FALSE,
+        ref |-> [main |-> 0, side |-> 0],
+        bad |-> {},
+        rlog |-> {},
+        detached |-> 0,
+        hlog |-> {},
+        stash |-> {},
+        tfiles |-> {},
+        hfiles |-> {} ] )
+/\ budget = 0
+
+15304 states generated, 6337 distinct states found, 5527 states left on queue.
+The depth of the complete state graph search is 6.
+The average outdegree of the complete state graph is 8 (minimum is 0, the maximum 31 and the 95th percentile is 22).
+Finished in 00s at (2026-12-11 19:53:05)

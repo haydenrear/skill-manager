@@ -1,0 +1,62 @@
+# Deferred findings of MRC-12 (#475). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-12
+findings:
+  - id: DEF-MRC12-001
+    severity: medium
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: Nothing outside this repository calls `repo release` before a child home's directory is deleted.
+    detail: >
+      MRC-12 gives a home the command that lets go of its mono-repo checkout (`repo release <repo> --home <home>`,
+      `--all`): for a git worktree it runs `git worktree remove` then `git worktree prune` in the primary clone, and it
+      is refused while the checkout holds edits or commits its parent lacks. `home close-out` reports the same custody.
+      The worktree sweep and ticket teardown that actually delete a home's directory live in the skt skill of the
+      tla-spec-dev plugin, which is not in this repository. Until they call `repo release --all --home <home>` after a
+      green close-out, deleting the directory leaves the primary clone listing a worktree that is gone (git prunes it
+      lazily; `ThePrimaryCloneOutlivesItsWorktrees` then refuses nothing, because the directory no longer exists, so
+      no work is lost, but the branch `home/<dir>-<hash>` stays in the primary).
+    reproduction: Read from the code; MonoRepoCustody.release is called by MonoRepoRemover only.
+    action: skt's worktree sweep and `skt ticket finish` run `skill-manager repo release --all --home <home>` after close-out is accepted and before removing the directory.
+  - id: DEF-MRC12-002
+    severity: medium
+    kind: defect
+    owner: epic agent
+    disposition: recorded
+    summary: The primary clone's "a home links to it" refusal sees only linking homes the child-home registry can reach.
+    detail: >
+      RemovePrimaryClone is refused while any home links to the clone. A home that holds a mono-repo as `link` leaves
+      no trace in the primary (a git worktree does, in `git worktree list`). MonoRepoCustody.primaryRemovalRefusal
+      finds linking homes by walking ChildHomeRegistry downward from the home that holds the primary. A home made by
+      `home clone --cache repos=link` that is not in that registry is not seen, and the primary can be removed under
+      it; the linking home then reads a checkout that is gone.
+    reproduction: Read from the code (MonoRepoCustody.descendants); not run.
+    action: Record each linking home in the primary's home when ProvisionHomeCheckout links, and read that list in primaryRemovalRefusal.
+  - id: DEF-MRC12-003
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: Bare `sync` does not move a mono-repo that is the project's own checkout; it only re-reads its members.
+    detail: >
+      `sync` with no name moves every mono-repo once. For holding PROJECT the checkout is the developer's working tree
+      of the project itself, and a bare sync that fetched and merged it would move the branch the developer is on.
+      MRC-12 restates its member records and leaves the tree alone; `sync <repo>` by name moves it. MonoRepoSyncInternal
+      does not distinguish the two.
+    reproduction: SyncCommand.resolveTargets; unit case "sync <repo>" covers the named form only.
+    action: Decide whether the model should state it, or whether bare sync should move a PROJECT checkout too.
+  - id: DEF-MRC12-004
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: Only the marketplace fingerprint uses a member's git tree as its cheap identity.
+    detail: >
+      GitOps.cleanSubtree gives a clean member its git tree id. MarketplaceInputs.fingerprintOf uses it. The
+      ChildHomeMaterializer freshness checks still ask `isGitRepo` of a unit directory; they are not reached for a
+      member (a checkout is provisioned, never copied) so they were left. Any later caller that digests a member
+      directory should ask cleanSubtree first.
+    reproduction: grep -n "cleanCommit\|cleanSubtree" src/main/java
+    action: None now. MRC-14 decides for the derived data it regenerates.

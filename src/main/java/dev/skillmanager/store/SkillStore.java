@@ -199,7 +199,17 @@ public final class SkillStore {
      * {@link #skillDir(String)}.
      */
     public Path unitDir(String name, UnitKind kind) {
+        // A mono-repo member (MRC-10) has no directory of its own in the
+        // home: `<repo>/<unit>` is its path inside the repository's ONE
+        // checkout, and UnitLocator is who knows where that is. Asked here so
+        // every caller of unitDir reaches a member without knowing it is one.
+        if (UnitLocator.isMemberName(name)) {
+            return new UnitLocator(this).memberDir(name)
+                    .orElseGet(() -> MonoRepos.homeCheckout(this, UnitLocator.repoOf(name))
+                            .resolve(".not-a-member").resolve(UnitLocator.leaf(name)));
+        }
         return switch (kind) {
+            case REPO -> MonoRepos.checkout(this, name).orElseGet(() -> MonoRepos.homeCheckout(this, name));
             case PLUGIN -> pluginsDir.resolve(name);
             case SKILL -> skillsDir.resolve(name);
             case DOC -> docsDir.resolve(name);
@@ -288,24 +298,10 @@ public final class SkillStore {
      * already in, in every home it is installed into.
      */
     public List<Path> containedSkillDirs(String name) {
-        if (name == null || name.isBlank() || name.contains("/")) return List.of();
-        if (!Files.isDirectory(pluginsDir)) return List.of();
-        List<Path> found = new ArrayList<>();
-        try (Stream<Path> plugins = Files.list(pluginsDir)) {
-            plugins.filter(Files::isDirectory)
-                    .sorted(Comparator.comparing(p -> p.getFileName().toString()))
-                    .forEach(plugin -> {
-                        Path candidate = plugin.resolve("skills").resolve(name);
-                        if (Files.isDirectory(candidate)
-                                && Files.isRegularFile(
-                                        candidate.resolve(SkillParser.SKILL_FILENAME))) {
-                            found.add(candidate);
-                        }
-                    });
-        } catch (IOException ignored) {
-            return List.of();
-        }
-        return List.copyOf(found);
+        // MRC-10: one locator. A plugin that is a mono-repo member contains
+        // skills too, and this list is where a caller learns of them.
+        return new UnitLocator(this).containedSkills(name).stream()
+                .map(UnitLocator.Found::dir).toList();
     }
 
     /** True iff some installed plugin contains a skill named {@code name}. */
@@ -332,6 +328,12 @@ public final class SkillStore {
      * so it is rejected rather than interpreted.
      */
     public Optional<Path> qualifiedSkillDir(String qualifiedName) {
+        // `<repo>/<plugin>:<skill>` (MRC-10): a skill inside a member plugin.
+        if (UnitLocator.isMemberName(qualifiedName)) {
+            return qualifiedName.contains(":")
+                    ? new UnitLocator(this).locate(qualifiedName).found().map(UnitLocator.Found::dir)
+                    : Optional.empty();
+        }
         String[] parts = splitQualified(qualifiedName);
         if (parts == null) return Optional.empty();
         Path candidate = pluginsDir.resolve(parts[0]).resolve("skills").resolve(parts[1]);
@@ -378,6 +380,11 @@ public final class SkillStore {
      * {@code plugins/}, {@code docs/}, or {@code harnesses/}.
      */
     public boolean containsUnit(String name) {
+        // A member name is `<repo>/<unit>` (MRC-10); it is installed when its
+        // record and its directory in the checkout are both there.
+        if (UnitLocator.isMemberName(name)) {
+            return !name.contains(":") && new UnitLocator(this).locate(name).found().isPresent();
+        }
         return contains(name) || containsPlugin(name)
                 || containsDocRepo(name) || containsHarness(name);
     }
@@ -466,6 +473,18 @@ public final class SkillStore {
                 }
             }
         }
+        // Mono-repo members (MRC-10): installed units like any other, found
+        // inside their repository's checkout and named `<repo>/<unit>`.
+        for (UnitLocator.Found member : new UnitLocator(this).members()) {
+            try {
+                out.add(UnitLocator.load(member));
+            } catch (Exception e) {
+                String msg = e.getMessage();
+                problems.add(new UnitReadProblem(member.name(), member.kind(),
+                        member.dir().toAbsolutePath(),
+                        msg == null || msg.isBlank() ? e.getClass().getSimpleName() : msg));
+            }
+        }
         out.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
         problems.sort(SkillStore::compareProblem);
         return new InstalledUnitsResult(out, problems);
@@ -473,6 +492,11 @@ public final class SkillStore {
 
     /** Load one installed unit by name from whichever kind-specific store dir owns it. */
     public Optional<AgentUnit> loadUnit(String name) throws IOException {
+        if (UnitLocator.isMemberName(name)) {
+            if (name.contains(":")) return Optional.empty();
+            Optional<UnitLocator.Found> member = new UnitLocator(this).locate(name).found();
+            return member.isEmpty() ? Optional.empty() : Optional.of(UnitLocator.load(member.get()));
+        }
         if (containsPlugin(name)) {
             return Optional.of(PluginParser.load(unitDir(name, UnitKind.PLUGIN)));
         }

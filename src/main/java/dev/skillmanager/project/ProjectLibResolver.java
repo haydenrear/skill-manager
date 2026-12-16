@@ -149,7 +149,15 @@ public final class ProjectLibResolver {
                     + origin + " but manifest source resolves to " + url);
         }
         if (ref != null && !ref.isBlank()) {
-            if (GitOps.hasWorktreeChanges(checkout)) {
+            boolean changed;
+            try {
+                changed = GitOps.hasWorktreeChanges(checkout);
+            } catch (GitOps.Unreadable unreadable) {
+                // MRC-22 review R1: a reset --hard follows.
+                throw new IOException(unreadable.getMessage() + "; refusing to switch the ref of project "
+                        + "lib checkout " + checkout + " over edits it cannot see");
+            }
+            if (changed) {
                 throw new IOException("project lib checkout has local changes; refusing to switch ref: "
                         + checkout);
             }

@@ -1,0 +1,16 @@
+== test graph sweep 20261207-232641 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=1  graphs_executed=1  graphs_passed=1  graphs_failed=0  graphs_errored=0  graphs_not_run=0
+  PASSED   agentic-cache  368.8s  build/validation-reports/20261207-232700
+sweep record: <worktree>/test_graph/build/validation-sweeps/20261207-232641/sweep.json
+<worktree>/test_graph/build/validation-sweeps/20261207-232641/outcome.json
+
+== verdicts (from this invocation's sweep ledger, not from exit codes) ==
+  ledger: <worktree>/test_graph/build/validation-sweeps/20261207-232641/sweep.json
+  selected=1 executed=1 passed=1 failed=0 not_run=0
+  PASSED    agentic-cache                368.806s 
+  NOT RUN   hyper-experiments            opt-in: skill-manager#143 — reaches github, npm and the live RunPod API; none of the thr
+  NOT RUN   cheap-checks                 opt-in: skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin
+  NOT RUN   session-hooks                opt-in: skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it 
+
+This command always exits 0. A red or undecided graph is a report, not a refusal.

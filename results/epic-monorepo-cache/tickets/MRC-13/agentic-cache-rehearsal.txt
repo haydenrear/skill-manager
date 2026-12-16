@@ -1,0 +1,13 @@
+install=0
+gwdown=0
+prov=0
+first
+rc=0 dfdelta=40204 real=1 shared [('miss', 240)] 532 out=33554432 own=blobs CACHEDIR.TAG hashes locks manifests outputs runReport.json schemas states 
+clone=0
+prov=0 provdelta=57592
+shared
+rc=0 dfdelta=3688 real=0 shared [('hit', 39)] 338 out=33554432 own=CACHEDIR.TAG hashes locks outputs runReport.json states 
+clone=0
+prov=0 provdelta=53040
+private
+rc=0 dfdelta=27040 real=1 private [('miss', 263)] 550 out=33554432 own=blobs CACHEDIR.TAG hashes locks manifests outputs runReport.json schemas states 

@@ -1,0 +1,6 @@
+R2D-C1 exit=0 ::  
+R2D-C2 exit=0 :: error/21 WTA-CACHE-NOT-JUDGED(warning) -> worktrees information: no worktree announced (nothing a close-out would delete) worktrees wta could not answer: 1 case(s) — not a clean bill WTA-CACHE-NOT-JUDGED (SKM-WTA-UNKNOWN-CASE: wta reported a case this client's catalog does not have) [wta close-out] remedy: wta is newer than the catalog skt read. Act on the case's own remedy (wta's, shown with it),
+R2D-C3 exit=0 ::  
+R2D-C4 exit=0 ::  
+R2D-C5 exit=0 :: RESULT outcome=refused ok=false exit=20 ELAPSED 0.2s 
+R2D-C6 exit=0 :: real engine: worktrees  information only, not a guarantee (git's own status; wta judges nothing): 1 worktree(s)   <scratch>/mrc50/repro/run/R2D-C6/wt1 list result {}: worktrees  information: no worktree announced (nothing a close-out would delete) worktrees  wta could not answer: 1 case(s) — not a clean bill 

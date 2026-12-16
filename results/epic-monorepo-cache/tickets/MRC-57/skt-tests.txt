@@ -1,0 +1,10 @@
+# plugin b0f8e3e852673fca8b261e3767be0ec0c9cb5dcf, SKT_WTA=/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-57/wta
+=========================== short test summary info ============================
+FAILED skills/skt/tests/test_hooks.py::test_two_loads_started_together_report_once
+1 failed, 990 passed, 3 skipped in 710.62s (0:11:50)
+exit=0
+# Note: test_hooks.py::test_two_loads_started_together_report_once (a timing test of two concurrent
+# session loads; this ticket changes no hook code) failed once in this run, which shared the machine with
+# the after-repro run (run-all.sh) at the same time. Re-run alone 3x: 3 passed. The full suite run
+# just before (plugin working tree differing only in the C4 wording and without_confirm) was
+# 991 passed, 3 skipped, 0 failed.

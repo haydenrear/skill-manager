@@ -242,6 +242,7 @@ public final class SyncFromLocalDirHandler {
                     ? null
                     : "--from " + src + " is not a harness directory (missing [harness] in "
                     + HarnessParser.TOML_FILENAME + ")";
+            case REPO -> "a mono-repo is not synced from a directory";
         };
     }
 }

@@ -1,0 +1,85 @@
+# Deferred findings of MRC-9 (#472). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-9
+findings:
+  - id: MRC-9-DF-01
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: decided
+    owner: epic agent
+    summary: >
+      Sharing `pm/` through the store is not worth building. `pm = "shared"` is
+      accepted and changes nothing; `cache describe` says so.
+    reproduction: >
+      Baseline, `results/epic-monorepo-cache/baseline/agentic-cache-baseline.md`,
+      per-class table: `pm` is 203,319,867 apparent bytes in a worktree home, of
+      which 200,063,276 are backed by the project home and 0 are private (the
+      rest is files under the probe's 4,096 bytes). `home clone` carries `pm/`
+      and the filesystem shares its blocks. In a home whose `home.policy.toml`
+      says `[cache] pm = "shared"`, `skill-manager cache describe --json` prints
+      the `pm` row with `"mode": "shared"` and `"shared_effect": "no effect:
+      pm/ is carried by `home clone`, ..."`; no store entry of class `pm` is
+      ever written (`SharedUvNpmStoreTest`, "pm shared: accepted, changes
+      nothing, and cache describe says why").
+    why_deferred: >
+      Not deferred work: a decision the assignment asked for. A store entry
+      would share the same blocks a second way, add a path-repair step to the
+      toolchain every other install depends on, and save no disk on a
+      copy-on-write filesystem. What it leaves open: on a filesystem that
+      cannot clone, `pm/` is a 190 MiB byte copy per home in either mode. If
+      that case matters, the cheaper answer is `pm = "link"` (MRC-8), not a
+      store class. The desired model lists pm among the classes
+      `MaterializeFromSharedStore` covers; this ticket does not implement that
+      for pm (see the PR body, differences from the model).
+  - id: MRC-9-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-11
+    summary: >
+      A uv tool built into the store gets uv's long-path entry script, where a
+      private install in the same home gets a plain `#!` line. The store's
+      staging path is long enough to push the interpreter path past the length
+      uv writes directly.
+    reproduction: >
+      Live, real uv 0.4.18 and `cowsay==6.1`, store at a 67-character path:
+      `venvs/cowsay/bin/cowsay` in the home that materialized the entry is 337
+      bytes and starts `#!/bin/sh` followed by an `exec` line naming
+      `<home>/venvs/cowsay/bin/python`; the same file after a private install
+      is 308 bytes and starts `#!<home>/venvs/cowsay/bin/python`. Both run.
+      The `RECORD` row is correct in both (the materialized one is recomputed).
+      Staging is `<store>/v1/staging/<class>-<16 hex>-<nonce>/payload/`.
+      Evidence: "`results/epic-monorepo-cache/tickets/MRC-9/live-check.txt`."
+    why_deferred: >
+      Behaviour is the same and the form is one uv itself produces. Making the
+      two byte-identical means shortening the store's staging path, which is
+      the store's layout (MRC-7), outside this ticket's `store/shared-store-keys`
+      key. Origin: store layout. Channel: live check. Effect: none on running
+      the tool; a byte comparison of a materialized script against a private
+      one differs. Cost if taken: product repair, small.
+  - id: MRC-9-DF-03
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-11
+    summary: >
+      The store does not rewrite a text file over 8 MiB when it materializes,
+      and says nothing. A skill-script entry holding such a file that spells
+      the build directory is copied with the build directory still in it.
+    reproduction: >
+      `SharedStore.ownAndReanchor` returns early on
+      `attrs.size() > REANCHOR_FILE_LIMIT` before reading the file. Publish an
+      entry whose payload holds a 9 MiB text file containing the staging path,
+      materialize it into a second home, and grep the copy for the store's
+      path. uv-tools and npm entries cannot reach this state: this ticket
+      refuses such a tree before publishing
+      (`SharedToolTree.requireRelocatable`; `SharedUvNpmStoreTest`, "refusal: a
+      compiled file naming the build directory, or a text file too big to
+      rewrite"). Skill-script entries are not checked.
+    why_deferred: >
+      The fix belongs in `SharedStore` or in `SkillScriptBackend.buildIntoStore`
+      for every class, which is MRC-7's surface. Not reproduced live; read from
+      the code. Origin: MRC-7. Channel: code reading while writing this
+      ticket's guard. Effect: a stale path in a large generated text file of a
+      skill-script environment. Cost if taken: product repair, small.

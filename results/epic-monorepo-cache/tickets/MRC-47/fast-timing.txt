@@ -1,0 +1,8 @@
+# MRC-47 close-out --check --fast on MRC-43's fixture: build_home.py <scratch>/fixture 60 30 50000 (60 units, 50,000 cache files)
+# raw engine, the project home alone; macOS, Python 3.12; the 20x40 property run was running concurrently
+# MRC-46 baseline (same fixture, MRC-45 engine): close-out --check --offline 29.4 s
+close-out --check --offline: real 7.08 refused {'WTA-HOME-OPERATOR-FILE': 1, 'WTA-WORK-UNPUSHED-BRANCH': 60}
+close-out --check --fast: real 3.40 refused {'WTA-HOME-OPERATOR-FILE': 1, 'WTA-WORK-UNPUSHED-BRANCH': 60, 'WTA-CACHE-NOT-JUDGED': 1}
+close-out --check --fast --offline: real 3.24 refused {'WTA-HOME-OPERATOR-FILE': 1, 'WTA-WORK-UNPUSHED-BRANCH': 60, 'WTA-CACHE-NOT-JUDGED': 1}
+close-out --check --fast: real 3.27 refused {'WTA-HOME-OPERATOR-FILE': 1, 'WTA-WORK-UNPUSHED-BRANCH': 60, 'WTA-CACHE-NOT-JUDGED': 1}
+close-out --check --fast --offline: real 3.27 refused {'WTA-HOME-OPERATOR-FILE': 1, 'WTA-WORK-UNPUSHED-BRANCH': 60, 'WTA-CACHE-NOT-JUDGED': 1}

@@ -1,0 +1,8 @@
+$ (cd <plugin> && SKT_WTA=<worktree>/wta uv run --project skills/skt pytest skills/skt/tests -q)
+........................................................................ [ 97%]
+........................                                                 [100%]
+957 passed, 3 skipped in 477.34s (0:07:57)
+$ python3 evals/skt/regen_closeout_briefs.py --check
+exit=0
+$ local signal: uv run --project skills/skt pytest skills/skt/tests -q -k 'wta or status'
+304 passed, 656 deselected in 69.39s (0:01:09)

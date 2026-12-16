@@ -1,0 +1,1 @@
+gen_catalog: 37 cases (0 retired), 6 client cases; 3 generated files current

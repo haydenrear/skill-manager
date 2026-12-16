@@ -1,0 +1,13 @@
+command: uv run --project wta pytest wta/tests -q && jbang RunTests.java
+run at: 59323cbd (+ this evidence file)
+7 passed in 2.99s
+ALL PASSED
+exit=0
+[PASS] lines: 2154; [FAIL] lines: 1 (RealHomeGuardTest's deliberate inner FAIL, expected)
+WtaCaseTest:
+== WtaCaseTest (4 cases)
+  [PASS] every case has a WTA- id, a class, a severity, an invariant and a remedy
+  [PASS] refusal and error exit non-zero and differently; warning and adopted exit 0
+  [PASS] byId finds every case and nothing else
+  [PASS] the enum is cases.yaml: same ids in the same order, same class and exit code
+   → 4 passed, 0 failed

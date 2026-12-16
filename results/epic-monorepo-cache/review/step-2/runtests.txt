@@ -1,0 +1,3 @@
+  [PASS] an artifact this command never attempted does not decide its exit code
+ALL PASSED
+exit 0

@@ -1,0 +1,306 @@
+{
+  "schema": "test-graph.sweep.v1",
+  "mode": "graphs",
+  "selection_known": true,
+  "graphs_selected": 29,
+  "graphs_executed": 29,
+  "graphs_passed": 28,
+  "graphs_failed": 1,
+  "graphs_errored": 0,
+  "graphs_not_run": 0,
+  "results": [
+    {
+      "graph": "smoke",
+      "status": "passed",
+      "seconds": 219.916,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261207-235810"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "onboard",
+      "status": "failed",
+      "seconds": 108.561,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-000128"
+      ],
+      "reason": "node(s) onboard.completed completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict",
+      "report_status": "errored"
+    },
+    {
+      "graph": "source-tracking",
+      "status": "passed",
+      "seconds": 73.754,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-000321"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "git-latest-source-tracking",
+      "status": "passed",
+      "seconds": 50.471,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-000432"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "plugin-smoke",
+      "status": "passed",
+      "seconds": 217.054,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-000529"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "harness-smoke",
+      "status": "passed",
+      "seconds": 115.159,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-000911"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "doc-smoke",
+      "status": "passed",
+      "seconds": 115.696,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001102"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "project-manifest",
+      "status": "passed",
+      "seconds": 28.612,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001245"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "project-resolve",
+      "status": "passed",
+      "seconds": 32.219,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001314"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "project-smoke",
+      "status": "passed",
+      "seconds": 74.317,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001349"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "spec-conformance",
+      "status": "passed",
+      "seconds": 32.561,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001500"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "project-child-home",
+      "status": "passed",
+      "seconds": 56.536,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001539"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "home-clone",
+      "status": "passed",
+      "seconds": 109.988,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001637"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "home-tripwire",
+      "status": "passed",
+      "seconds": 75.262,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001822"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "checkout-home",
+      "status": "passed",
+      "seconds": 64.956,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-001938"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "home-sync",
+      "status": "passed",
+      "seconds": 234.057,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-002050"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "ticket-lifecycle",
+      "status": "passed",
+      "seconds": 222.958,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-002440"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "project-env",
+      "status": "passed",
+      "seconds": 28.202,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-002817"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "project-libs",
+      "status": "passed",
+      "seconds": 24.991,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-002845"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "project-profiles",
+      "status": "passed",
+      "seconds": 31.222,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-002910"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "artifact-dag",
+      "status": "passed",
+      "seconds": 109.568,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-002945"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "onboarding",
+      "status": "passed",
+      "seconds": 264.451,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-003143"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "home-integrity",
+      "status": "passed",
+      "seconds": 144.282,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-003605"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "home-verdicts",
+      "status": "passed",
+      "seconds": 156.625,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-003828"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "sync-settles",
+      "status": "passed",
+      "seconds": 22.37,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-004055"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "cli-pin",
+      "status": "passed",
+      "seconds": 10.932,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-004117"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "honest-pins",
+      "status": "passed",
+      "seconds": 114.7,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-004134"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "agentic-cache",
+      "status": "passed",
+      "seconds": 348.884,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-004331"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    },
+    {
+      "graph": "mono-repo",
+      "status": "passed",
+      "seconds": 170.597,
+      "run_dirs": [
+        "<worktree>/test_graph/build/validation-reports/20261208-004922"
+      ],
+      "reason": null,
+      "report_status": "passed"
+    }
+  ],
+  "sweep_id": "20261207-235737",
+  "gradle_exit_code": 1,
+  "continue_past_failures": true
+}

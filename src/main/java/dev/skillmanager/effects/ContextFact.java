@@ -34,6 +34,42 @@ public sealed interface ContextFact {
      */
     record HaltWithExitCode(int code, String reason) implements ContextFact {}
 
+    /**
+     * MRC-32: one case of the worktree engine's catalog ({@code wta/catalog/cases.yaml}),
+     * met by a wta run. Emitted by {@link dev.skillmanager.wta.WtaEffects} for every case
+     * wta reports; the renderer prints it as case id, one-line explanation (the catalog
+     * title) and remedy, in text and in {@code --json}.
+     *
+     * <p>Class, severity, title and exit code are NOT fields: they are the catalog's, read
+     * from {@link #wtaCase()}, so a new case needs no change here. In {@code --json} the
+     * enum itself is replaced by those catalog fields ({@code id}, {@code class},
+     * {@code severity}, {@code exitCode}, {@code title}).
+     *
+     * @param wtaCase the generated catalog case
+     * @param verb    the wta verb that met it
+     * @param subject what the case is about (a path, a branch, a store)
+     * @param detail  the evidence wta gave
+     * @param remedy  the remedy, its placeholders filled in by wta for this subject
+     */
+    record WtaCaseMet(@com.fasterxml.jackson.annotation.JsonIgnore dev.skillmanager.wta.WtaCase wtaCase,
+                      String verb, String subject, String detail, String remedy)
+            implements ContextFact {
+        @com.fasterxml.jackson.annotation.JsonProperty("id")
+        public String id() { return wtaCase.id(); }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("class")
+        public String caseClass() { return wtaCase.caseClass().label(); }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("severity")
+        public String severity() { return wtaCase.severity().label(); }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("exitCode")
+        public int exitCode() { return wtaCase.exitCode(); }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("title")
+        public String title() { return wtaCase.title(); }
+    }
+
     // ---- Pre-flight ----
     record GatewayAlreadyRunning() implements ContextFact {}
     record GatewayStarted(String host, int port) implements ContextFact {}

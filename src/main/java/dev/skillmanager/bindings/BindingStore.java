@@ -83,7 +83,8 @@ public final class BindingStore {
     }
 
     public void write(ProjectionLedger ledger) throws IOException {
-        Fs.ensureDir(store.installedDir());
+        // A mono-repo member's ledger is one level down (MRC-10).
+        Fs.ensureDir(file(ledger.unitName()).getParent());
         // Empty ledger → drop the file to keep installed/ tidy.
         if (ledger.bindings().isEmpty()) {
             delete(ledger.unitName());
@@ -106,15 +107,13 @@ public final class BindingStore {
         List<Binding> out = new ArrayList<>();
         Path dir = store.installedDir();
         if (!Files.isDirectory(dir)) return out;
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.projections.json")) {
-            for (Path f : stream) {
-                try {
-                    ProjectionLedger l = mapPaths(
-                            mapper().readValue(f.toFile(), ProjectionLedger.class), false);
-                    out.addAll(l.bindings());
-                } catch (IOException ignored) {}
-            }
-        } catch (IOException ignored) {}
+        for (Path f : ledgerFiles(dir)) {
+            try {
+                ProjectionLedger l = mapPaths(
+                        mapper().readValue(f.toFile(), ProjectionLedger.class), false);
+                out.addAll(l.bindings());
+            } catch (IOException ignored) {}
+        }
         return out;
     }
 
@@ -122,20 +121,75 @@ public final class BindingStore {
     public Optional<LocatedBinding> findById(String bindingId) {
         Path dir = store.installedDir();
         if (!Files.isDirectory(dir)) return Optional.empty();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.projections.json")) {
-            for (Path f : stream) {
-                try {
-                    ProjectionLedger l = mapPaths(
-                            mapper().readValue(f.toFile(), ProjectionLedger.class), false);
-                    for (Binding b : l.bindings()) {
-                        if (b.bindingId().equals(bindingId)) {
-                            return Optional.of(new LocatedBinding(l.unitName(), b));
-                        }
+        for (Path f : ledgerFiles(dir)) {
+            try {
+                ProjectionLedger l = mapPaths(
+                        mapper().readValue(f.toFile(), ProjectionLedger.class), false);
+                for (Binding b : l.bindings()) {
+                    if (b.bindingId().equals(bindingId)) {
+                        return Optional.of(new LocatedBinding(l.unitName(), b));
                     }
-                } catch (IOException ignored) {}
-            }
-        } catch (IOException ignored) {}
+                }
+            } catch (IOException ignored) {}
+        }
         return Optional.empty();
+    }
+
+    /**
+     * Every projection ledger under {@code installedDir}, in path order: the
+     * top-level {@code <unit>.projections.json} files and, one level down, the
+     * {@code <repo>/<unit>.projections.json} of mono-repo members (MRC-10 —
+     * {@link #file} resolves a qualified name to that depth). Every walker of
+     * the ledgers goes through here, so a member's ledger is listed, found by
+     * id and re-anchored by {@code home clone} like any other.
+     */
+    public static List<Path> ledgerFiles(Path installedDir) {
+        java.util.Map<Path, String> unlistable = new java.util.LinkedHashMap<>();
+        List<Path> out = ledgerFiles(installedDir, unlistable);
+        unlistable.forEach((dir, why) -> dev.skillmanager.util.Log.warn(
+                "bindings: could not list %s (%s); the projection records under it were not "
+                        + "read. Make the directory readable and run the command again.", dir, why));
+        return out;
+    }
+
+    /**
+     * {@link #ledgerFiles(Path)}, with every directory that could not be
+     * listed put into {@code unlistable} (directory to reason) instead of
+     * warned about, for a caller that must not carry on with a partial list.
+     *
+     * <p>MRC-17 (#496): a directory that could not be listed used to be
+     * skipped without a word, so {@code home clone} rewrote fewer ledgers
+     * than the copy holds and said nothing. It is now always named: warned
+     * about by the one-argument form, handed to the caller by this one.
+     */
+    public static List<Path> ledgerFiles(Path installedDir, java.util.Map<Path, String> unlistable) {
+        List<Path> out = new ArrayList<>();
+        if (!Files.isDirectory(installedDir)) return out;
+        try (DirectoryStream<Path> top = Files.newDirectoryStream(installedDir)) {
+            for (Path p : top) {
+                if (Files.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    try (DirectoryStream<Path> members =
+                                 Files.newDirectoryStream(p, "*.projections.json")) {
+                        for (Path m : members) out.add(m);
+                    } catch (IOException | java.nio.file.DirectoryIteratorException failed) {
+                        unlistable.put(p, why(failed));
+                    }
+                } else if (p.getFileName().toString().endsWith(".projections.json")) {
+                    out.add(p);
+                }
+            }
+        } catch (IOException | java.nio.file.DirectoryIteratorException failed) {
+            unlistable.put(installedDir, why(failed));
+        }
+        out.sort(java.util.Comparator.naturalOrder());
+        return out;
+    }
+
+    private static String why(Exception failed) {
+        Throwable cause = failed instanceof java.nio.file.DirectoryIteratorException && failed.getCause() != null
+                ? failed.getCause() : failed;
+        return cause.getClass().getSimpleName()
+                + (cause.getMessage() == null ? "" : ": " + cause.getMessage());
     }
 
     // -------------------------------------------------------- helpers

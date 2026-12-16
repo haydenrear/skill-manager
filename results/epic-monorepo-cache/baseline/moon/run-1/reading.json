@@ -1,0 +1,422 @@
+{
+  "schema": "tla-spec-dev-build-cost/v1",
+  "started_at": "2026-12-12T00:59:54Z",
+  "commit": "0d527c971f5be71f787b0268293b9d6ecae46f2d",
+  "dirty": true,
+  "plugin_commit": "9d523995b3e37087ea8898be7a6c2f38dd0f721f",
+  "platform": {
+    "os": "Darwin",
+    "release": "27.2.0",
+    "arch": "arm64"
+  },
+  "volume": {
+    "kind": "dedicated",
+    "size": "12g"
+  },
+  "load_average_1m_start": 24.01904296875,
+  "moon": false,
+  "method": {
+    "disk": "sync; df -kP on the scratch volume before and after each step; free-space delta in KiB (positive = consumed); never du",
+    "wall_time": "time.monotonic around each subprocess",
+    "cold": "first fresh home cloned from the source home; every tool cache empty",
+    "warm": "second fresh home cloned the same way; tool caches (uv, pip, gradle, jbang, maven) filled by cold; nothing shared at the home level",
+    "steps": [
+      {
+        "name": "skt-pytest",
+        "cwd": "skills/skt",
+        "argv": [
+          "uv",
+          "run",
+          "--group",
+          "dev",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider"
+        ]
+      },
+      {
+        "name": "plugin-pytest",
+        "cwd": ".",
+        "argv": [
+          "uv",
+          "run",
+          "--with",
+          "pytest",
+          "--with",
+          "pyyaml",
+          "-m",
+          "pytest",
+          "tests",
+          "-q",
+          "-p",
+          "no:cacheprovider"
+        ]
+      },
+      {
+        "name": "git-epic-workflow-pytest",
+        "cwd": ".",
+        "argv": [
+          "uv",
+          "run",
+          "--with",
+          "pytest",
+          "--with",
+          "pyyaml",
+          "-m",
+          "pytest",
+          "skills/git-epic-workflow/scripts/tests",
+          "-q",
+          "-p",
+          "no:cacheprovider"
+        ]
+      },
+      {
+        "name": "test-graph-scripts-pytest",
+        "cwd": ".",
+        "argv": [
+          "uv",
+          "run",
+          "--with",
+          "pytest",
+          "--with",
+          "pyyaml",
+          "-m",
+          "pytest",
+          "skills/test-graph/scripts/tests",
+          "-q",
+          "-p",
+          "no:cacheprovider"
+        ]
+      },
+      {
+        "name": "graph-describe",
+        "cwd": ".",
+        "argv": [
+          "python3",
+          "skills/test-graph/scripts/discover.py",
+          "--test-graph-root",
+          "test_graph",
+          "sktHooks"
+        ]
+      }
+    ]
+  },
+  "homes": {
+    "cold": {
+      "label": "cold",
+      "home": "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/build/tla-spec-dev-cost/mnt/run/home-cold/.skill-manager",
+      "idle_before": {
+        "samples": 5,
+        "gap_s": 1.0,
+        "spread_kib": 0,
+        "drift_kib": 0
+      },
+      "clone": {
+        "exit": 0,
+        "wall_ms": 99719,
+        "df_delta_kib": 602112,
+        "tail": [
+          "  baseline:    recorded for 3 unit(s), so edits made here can be merged back with `skill-manager home sync`",
+          "  drift:       baselined against this copy's own content (3 unit(s)); a clone is not drifted",
+          "  log: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-manager/logs/home-clone-20261211-200012-df37.log"
+        ]
+      },
+      "plugin_present": true,
+      "idle_before_steps": {
+        "samples": 5,
+        "gap_s": 1.0,
+        "spread_kib": 0,
+        "drift_kib": 0
+      },
+      "steps": [
+        {
+          "name": "skt-pytest",
+          "cwd": "skills/skt",
+          "argv": [
+            "uv",
+            "run",
+            "--group",
+            "dev",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 1,
+          "wall_ms": 448888,
+          "df_delta_kib": 16144,
+          "tail": [
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_check_build_stamp.py::test_one_home_two_builds_two_verdicts",
+            "1 failed, 706 passed, 3 skipped in 447.47s (0:07:27)"
+          ]
+        },
+        {
+          "name": "plugin-pytest",
+          "cwd": ".",
+          "argv": [
+            "uv",
+            "run",
+            "--with",
+            "pytest",
+            "--with",
+            "pyyaml",
+            "-m",
+            "pytest",
+            "tests",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 1,
+          "wall_ms": 1211209,
+          "df_delta_kib": 20224,
+          "tail": [
+            "FAILED tests/test_source_citations.py::test_every_line_citation_resolves_to_the_line_it_cites[specs/program_model/spec_manifest.yaml]",
+            "FAILED tests/test_spec_manifest_records.py::test_the_manifest_states_the_counts_of_the_model_beside_it[program_model]",
+            "8 failed, 2044 passed, 22 skipped in 1210.02s (0:20:10)"
+          ]
+        },
+        {
+          "name": "git-epic-workflow-pytest",
+          "cwd": ".",
+          "argv": [
+            "uv",
+            "run",
+            "--with",
+            "pytest",
+            "--with",
+            "pyyaml",
+            "-m",
+            "pytest",
+            "skills/git-epic-workflow/scripts/tests",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 0,
+          "wall_ms": 19457,
+          "df_delta_kib": 408,
+          "tail": [
+            "........................................................................ [ 85%]",
+            "..................................                                       [100%]",
+            "229 passed, 21 subtests passed in 19.08s"
+          ]
+        },
+        {
+          "name": "test-graph-scripts-pytest",
+          "cwd": ".",
+          "argv": [
+            "uv",
+            "run",
+            "--with",
+            "pytest",
+            "--with",
+            "pyyaml",
+            "-m",
+            "pytest",
+            "skills/test-graph/scripts/tests",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 1,
+          "wall_ms": 188126,
+          "df_delta_kib": 723496,
+          "tail": [
+            "=========================== short test summary info ============================",
+            "FAILED skills/test-graph/scripts/tests/test_errored_vs_failed.py::GradleFixtureTest::test_red_node_and_dead_runner_are_told_apart",
+            "1 failed, 110 passed, 30 subtests passed in 187.88s (0:03:07)"
+          ]
+        },
+        {
+          "name": "graph-describe",
+          "cwd": ".",
+          "argv": [
+            "python3",
+            "skills/test-graph/scripts/discover.py",
+            "--test-graph-root",
+            "test_graph",
+            "sktHooks"
+          ],
+          "exit": 0,
+          "wall_ms": 51007,
+          "df_delta_kib": 62436,
+          "tail": [
+            "dependency graph:",
+            "  see it here: docs/sktHooks.png",
+            "  (DOT source: docs/sktHooks.dot)"
+          ]
+        }
+      ],
+      "build_test": {
+        "wall_ms": 1918687,
+        "df_delta_kib": 822708,
+        "every_step_exited_zero": false
+      },
+      "load_average_1m_after": 25.4970703125
+    },
+    "warm": {
+      "label": "warm",
+      "home": "/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/build/tla-spec-dev-cost/mnt/run/home-warm/.skill-manager",
+      "idle_before": {
+        "samples": 5,
+        "gap_s": 1.0,
+        "spread_kib": 12,
+        "drift_kib": 12
+      },
+      "clone": {
+        "exit": 0,
+        "wall_ms": 65712,
+        "df_delta_kib": 578188,
+        "tail": [
+          "  baseline:    recorded for 3 unit(s), so edits made here can be merged back with `skill-manager home sync`",
+          "  drift:       baselined against this copy's own content (3 unit(s)); a clone is not drifted",
+          "  log: /var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/skill-manager/logs/home-clone-20261211-203354-9342.log"
+        ]
+      },
+      "plugin_present": true,
+      "idle_before_steps": {
+        "samples": 5,
+        "gap_s": 1.0,
+        "spread_kib": 12,
+        "drift_kib": 0
+      },
+      "steps": [
+        {
+          "name": "skt-pytest",
+          "cwd": "skills/skt",
+          "argv": [
+            "uv",
+            "run",
+            "--group",
+            "dev",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 1,
+          "wall_ms": 476766,
+          "df_delta_kib": 5696,
+          "tail": [
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_check_build_stamp.py::test_one_home_two_builds_two_verdicts",
+            "1 failed, 706 passed, 3 skipped in 475.86s (0:07:55)"
+          ]
+        },
+        {
+          "name": "plugin-pytest",
+          "cwd": ".",
+          "argv": [
+            "uv",
+            "run",
+            "--with",
+            "pytest",
+            "--with",
+            "pyyaml",
+            "-m",
+            "pytest",
+            "tests",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 1,
+          "wall_ms": 1194325,
+          "df_delta_kib": 6200,
+          "tail": [
+            "FAILED tests/test_source_citations.py::test_every_line_citation_resolves_to_the_line_it_cites[specs/program_model/spec_manifest.yaml]",
+            "FAILED tests/test_spec_manifest_records.py::test_the_manifest_states_the_counts_of_the_model_beside_it[program_model]",
+            "8 failed, 2044 passed, 22 skipped in 1193.73s (0:19:53)"
+          ]
+        },
+        {
+          "name": "git-epic-workflow-pytest",
+          "cwd": ".",
+          "argv": [
+            "uv",
+            "run",
+            "--with",
+            "pytest",
+            "--with",
+            "pyyaml",
+            "-m",
+            "pytest",
+            "skills/git-epic-workflow/scripts/tests",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 0,
+          "wall_ms": 18886,
+          "df_delta_kib": 412,
+          "tail": [
+            "........................................................................ [ 85%]",
+            "..................................                                       [100%]",
+            "229 passed, 21 subtests passed in 18.53s"
+          ]
+        },
+        {
+          "name": "test-graph-scripts-pytest",
+          "cwd": ".",
+          "argv": [
+            "uv",
+            "run",
+            "--with",
+            "pytest",
+            "--with",
+            "pyyaml",
+            "-m",
+            "pytest",
+            "skills/test-graph/scripts/tests",
+            "-q",
+            "-p",
+            "no:cacheprovider"
+          ],
+          "exit": 1,
+          "wall_ms": 126727,
+          "df_delta_kib": 26412,
+          "tail": [
+            "=========================== short test summary info ============================",
+            "FAILED skills/test-graph/scripts/tests/test_errored_vs_failed.py::GradleFixtureTest::test_red_node_and_dead_runner_are_told_apart",
+            "1 failed, 110 passed, 30 subtests passed in 126.51s (0:02:06)"
+          ]
+        },
+        {
+          "name": "graph-describe",
+          "cwd": ".",
+          "argv": [
+            "python3",
+            "skills/test-graph/scripts/discover.py",
+            "--test-graph-root",
+            "test_graph",
+            "sktHooks"
+          ],
+          "exit": 0,
+          "wall_ms": 41331,
+          "df_delta_kib": 67068,
+          "tail": [
+            "dependency graph:",
+            "  see it here: docs/sktHooks.png",
+            "  (DOT source: docs/sktHooks.dot)"
+          ]
+        }
+      ],
+      "build_test": {
+        "wall_ms": 1858035,
+        "df_delta_kib": 105788,
+        "every_step_exited_zero": false
+      },
+      "load_average_1m_after": 17.33056640625
+    }
+  },
+  "finished_at": "2026-12-12T02:05:59Z",
+  "summary": {
+    "cold_wall_ms": 1918687,
+    "cold_df_delta_kib": 822708,
+    "warm_wall_ms": 1858035,
+    "warm_df_delta_kib": 105788
+  }
+}

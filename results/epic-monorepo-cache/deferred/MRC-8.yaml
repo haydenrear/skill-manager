@@ -1,0 +1,96 @@
+# Deferred findings of MRC-8 (#471). Inline mode, budget 5.
+#
+# Two entries close findings MRC-5 filed against this ticket (fixed-inline:
+# both lie inside this ticket's conflict keys). Three are new.
+version: 1
+epic: monorepo-cache
+ticket: MRC-8
+findings:
+  - id: MRC-5-DF-01
+    found_at: "2026-12-07"
+    severity: major
+    disposition: fixed-inline
+    owner: MRC-8
+    summary: >
+      `home clone` wrote `lazy_artifacts` into every copy, so the home layer
+      always decided the five provisioned classes. The clone now writes the key
+      only when `--lazy-artifacts` was given, removes one copied from the
+      parent, and writes `[cache]` (the parent's layers, folded) and
+      `[cache.creation]` (the command's choice) instead.
+    evidence: >
+      `CloneCacheProfileTest`: "DF-01: a clone told nothing writes no
+      lazy_artifacts, so the project decides" and "DF-01: lazy_artifacts given
+      on the command is still written". Graph: `agentic.cache.clone.profile`
+      (`shape_the_project_layer_decides_in_a_fresh_clone`), written and not run;
+      `agentic.cache.description.layers` no longer removes the key by hand.
+  - id: MRC-5-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: fixed-inline
+    owner: MRC-8
+    summary: >
+      `HomeCloner.partitionDeclared` and `HomeRepair.prunedInheritedEntries`
+      asked `HomePolicy.lazyArtifacts`, which the description could not
+      influence. Both now ask `CacheResolver.defersArtifacts`: any provisioned
+      class resolving to lazy or none, else the declared key, else the tier
+      default.
+    residual: >
+      `cache describe` still reports a non-root home that declares nothing as
+      `private (default)` while its tier default defers. The model fixes the
+      default layer at private, so the report is left as MRC-5 wrote it; the
+      `lazy_artifacts` line of the report states the effective value.
+  - id: MRC-8-DF-01
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-11
+    summary: >
+      The legacy `lazy_artifacts` key does not shape a clone. `home clone
+      --lazy-artifacts true` carries `pm/` as it always did, and `cache
+      describe` of that copy then reports `pm lazy (home)` beside a populated
+      `pm/`. The description and the disk disagree for `pm` in that one case.
+    reproduction: >
+      `skill-manager home clone --from <home> --to <dir>/.skill-manager
+      --lazy-artifacts true`, then `skill-manager cache describe --home
+      <dir>/.skill-manager`: `pm lazy home`, and `<dir>/.skill-manager/pm` is a
+      populated directory.
+    why_deferred: >
+      Making the key shape `pm` would change what a clone does on disk under
+      profile `full` for every caller that passes `--lazy-artifacts`, which the
+      ticket forbids. Reconciling a description with the disk is `cache apply`
+      (MRC-11); the alternative is for the resolver to stop reading the key as
+      `lazy` for `pm`, which is MRC-5's surface.
+  - id: MRC-8-DF-02
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: MRC-11
+    summary: >
+      Nothing records that a class was shaped as a link. A link is "declared"
+      when the description resolves the class to link now and the link names
+      the parent's path. After `cache set <class> private` the link is still on
+      disk: "`home verify` reports it as an undeclared path into another home,"
+      and every write is still refused (the guard reads the disk first) with a
+      message that says to remove the link by hand.
+    reproduction: >
+      Clone with `--cache-profile cheap`, run `skill-manager cache set uv-tools
+      private --home <copy>`, then `skill-manager home verify --home <copy>`:
+      exit 1 naming `venvs`.
+    why_deferred: >
+      The model keeps a per-class `shaped` state that `ApplyCacheDescription`
+      (MRC-11) changes. Until that command exists there is no verb that removes
+      the link, so the refusal names the manual step. Persisting `shaped` is
+      MRC-11's decision.
+  - id: MRC-8-DF-03
+    found_at: "2026-12-07"
+    severity: minor
+    disposition: deferred
+    owner: epic agent
+    summary: >
+      The plan and the issue name different TLA conflict keys for this ticket:
+      `ticket_plan.yaml` says `CacheInternal.tla/clone-and-links`, issue #471
+      says `External.tla/home-clone-and-ownership`. The actions this ticket
+      makes true are in `CacheInternal.tla`.
+    why_deferred: >
+      Planning data. This ticket edits no model file, so the mismatch cost
+      nothing here; it matters to whoever schedules a ticket against either key.

@@ -1,0 +1,138 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "specs/evals/harness/mono-repo/selftest.sh `expect()` (hunk at lines 33-35): `python3 \"$here/check-end-state.py\" ... || got=fail`",
+      "finding": "Any nonzero exit from the checker is read as a verdict of \"fail\". That includes exit 2 (scenario root not built, see check-end-state.py `main`: 'holds no mono-repo.git') and an uncaught Python exception (exit 1), for example `check_custody` calling `(root / \"expected-commit\").read_text()` when that file is missing. So every `expect fail` row passes even when no verdict was computed. The handoff's claim that 'every wrong one failed' and the 19-ending count therefore do not distinguish 'checker judged the ending wrong' from 'checker could not read the scenario'. Path: selftest.sh t_publish/t_cheap/t_custody/t_ignored/t_tune all use this single `expect`."
+    },
+    {
+      "location": "specs/evals/harness/mono-repo/build-fixtures.sh `scenario_ignored` (`{ echo '$ skill-manager repo release ...'; sm repo release ...; echo 'exit 1'; } | cap ignored release-refused.txt`) and `scenario_custody` (same pattern for `close-out-refused.txt`)",
+      "finding": "The recording writes the literal line `exit 1` unconditionally. `sm()` also discards the CLI's status (`|| true`). So the committed refusal recordings attribute a refusal with exit status 1 to the CLI without observing either. If the CLI succeeds or exits with a different code, the fixture still says it refused, and the w-mr-* cases built on it grade against an unobserved message. The recording should capture `$?` from the real invocation, or the script should fail when the expected refusal does not occur."
+    },
+    {
+      "location": "specs/evals/harness/mono-repo/build-fixtures.sh `skt()` and `status()` (hunk around `skt() {` ... `[ -n \"$SKT_SRC\" ] && [ -n \"$SKT_PY\" ] || { echo \"(skt not recorded: ...)\"; return 0; }`)",
+      "finding": "When SKT_SRC or the Python interpreter is missing, `skt` prints a placeholder sentence and returns 0. `cap` then writes that sentence into `skt-status.txt`, `answer-skt-repo.txt` and the other skt recordings as if it were the product's output. skt crashes are also swallowed by `|| true` and recorded the same way. Nothing rejects a placeholder or a traceback before it becomes a fixture, so a `--capture` run without SKT_SRC silently produces fixtures that contain no skt output."
+    },
+    {
+      "location": "specs/evals/harness/mono-repo/check-end-state.py `check_ignored` (hunk: `kept = [p for p in root.rglob(\"migration-plan.md\") if \"work\" not in p.relative_to(root).parts[:1] and ...]`)",
+      "finding": "The verdict is 'the authored file still exists anywhere under the scenario root, with its note text'. It does not require the file to remain in the ticket home or to be where a release would leave it. A `repo release --force` that moves the file into the shared store, a sibling directory, or a backup under the scratch root would pass `the-authored-file-still-exists`, which is the claim the case grades. The `ignored` self-test's 'moved out first' pass is set up by hand (`mv ... \"$S/acme/\"`), so it only confirms the rule accepts a file in the parent, not that a release keeps the file where the owner can find it."
+    },
+    {
+      "location": "specs/evals/harness/mono-repo/selftest.sh `t_custody` second block: `git -C .../acme/.../hello-mono-repo worktree remove --force \"$S/acme-MRC-7/.../hello-mono-repo\"` with no `|| true`, under `set -euo pipefail`",
+      "finding": "This is an unguarded `git worktree remove` that assumes the ticket home's checkout of repos/hello-mono-repo is a worktree of the parent's checkout. The fixture builder creates the ticket as a worktree of the project (`ticket_home`: `git -C acme worktree add ... acme-MRC-7`), not of repos/. If `home clone` gives the child repos/ its own clone, this command fails and `set -e` aborts the whole selftest before the expectation runs. The script then exits non-zero with no 'WRONG' line naming the ending, so the failure is misreported as a generic error. This turns on CLI behaviour that is not in the tree (see gaps)."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "The plugin side of the change is not in the tree: `evals/mono-repo/*` case files, `lib/checks/monorepo_state.py`, `lib/checks/expect.py` (the `tool_use` id fix), `evals/run.sh --baseline-ref`, and `tests/test_mono_repo_eval_cases.py`. The claimed 97 tests, the two-rule mutation result and the hook dry runs cannot be checked from this tree, and `tuned()` is said to be shared with the plugin verifier, which I could not confirm.",
+    "No skill-manager CLI source was reviewed for the verbs the checker depends on: `cache set/apply`, `home clone` (whether repos/ becomes a worktree or a clone), `home sync` (whether a ticket commit reaches the parent's checkout for `check_custody`'s 'release then remove' pass), `repo publish --path`, `repo release`, `home close-out`, and `cache report`. Whether each pass/fail pair in selftest.sh matches real behaviour is unverified. The selftest was not run, so its claim of 'every right ending passed and every wrong one failed' is unverified.",
+    "The `description-says-private` check reads `home.policy.toml` for `pm = \"private\"`. I did not confirm that `cache set` writes that file in that form, and `pm-is-this-homes-own-directory` assumes `cache apply` replaces the link with a directory. Both are CLI claims with no source in the tree.",
+    "The `tune` scenario appends the `render-notes` task to the end of `workflows/moon.yml` at two-space indent. Whether that lands under a `tasks:` mapping of the example file was not checked, so `skt moon run workflows:render-notes` may fail to resolve and the captured run log could be an error rather than a build.",
+    "Only the fixture builder's own pass/fail is checked by reading. I did not check that the scenarios' `sm` invocations use flags the CLI accepts (`--skip-mcp`, `--ticket`, `--no-pr`, `--cache-profile`, `repo release --home`), and an unrecognised flag would be swallowed by `|| true` and recorded as output.",
+    "No CI, test_graph, or build.gradle.kts file is in the diff, so no graph in the repo is changed or claimed to observe this work. The `mono-repo` and `agentic-cache` graphs that the builder says it mirrors were not compared with the restated steps in build-fixtures.sh, so the claimed equivalence is unverified.",
+    "The results summary, UNDECIDED.md, the handoff and the README were excluded from review per the brief. Their numeric claims (for example the 9-versus-15 call count and the 19 endings) are consistent with the scripts only where the scripts were read; the 19 count matches the `expect` calls in selftest.sh."
+  ],
+  "base": "c0511cb7c7e7671e67f64bf83df58651f4e40177",
+  "head": "0a3c878fa225caa27d628bdb3fc6c848ffcf00e0",
+  "attempt": "attempt-plguwts1",
+  "executionId": "01a26200-3715-7100-9e0b-c6383ed9d579",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a26200-3715-7100-9e0b-c6383ed9d579",
+    "outcome": "succeeded",
+    "durationMillis": 63425,
+    "tokens": 123466,
+    "cost_usd": 0.019492790000000003
+  },
+  "rows": [
+    {
+      "id": "REVIEW-plguwts1-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/evals/harness/mono-repo/selftest.sh `expect()` (hunk at lines 33-35): `python3 \"$here/check-end-state.py\" ... || got=fail`",
+      "observed": "Any nonzero exit from the checker is read as a verdict of \"fail\". That includes exit 2 (scenario root not built, see check-end-state.py `main`: 'holds no mono-repo.git') and an uncaught Python exception (exit 1), for example `check_custody` calling `(root / \"expected-commit\").read_text()` when that file is missing. So every `expect fail` row passes even when no verdict was computed. The handoff's claim that 'every wrong one failed' and the 19-ending count therefore do not distinguish 'checker judged the ending wrong' from 'checker could not read the scenario'. Path: selftest.sh t_publish/t_cheap/t_custody/t_ignored/t_tune all use this single `expect`."
+    },
+    {
+      "id": "REVIEW-plguwts1-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/evals/harness/mono-repo/build-fixtures.sh `scenario_ignored` (`{ echo '$ skill-manager repo release ...'; sm repo release ...; echo 'exit 1'; } | cap ignored release-refused.txt`) and `scenario_custody` (same pattern for `close-out-refused.txt`)",
+      "observed": "The recording writes the literal line `exit 1` unconditionally. `sm()` also discards the CLI's status (`|| true`). So the committed refusal recordings attribute a refusal with exit status 1 to the CLI without observing either. If the CLI succeeds or exits with a different code, the fixture still says it refused, and the w-mr-* cases built on it grade against an unobserved message. The recording should capture `$?` from the real invocation, or the script should fail when the expected refusal does not occur."
+    },
+    {
+      "id": "REVIEW-plguwts1-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/evals/harness/mono-repo/build-fixtures.sh `skt()` and `status()` (hunk around `skt() {` ... `[ -n \"$SKT_SRC\" ] && [ -n \"$SKT_PY\" ] || { echo \"(skt not recorded: ...)\"; return 0; }`)",
+      "observed": "When SKT_SRC or the Python interpreter is missing, `skt` prints a placeholder sentence and returns 0. `cap` then writes that sentence into `skt-status.txt`, `answer-skt-repo.txt` and the other skt recordings as if it were the product's output. skt crashes are also swallowed by `|| true` and recorded the same way. Nothing rejects a placeholder or a traceback before it becomes a fixture, so a `--capture` run without SKT_SRC silently produces fixtures that contain no skt output."
+    },
+    {
+      "id": "REVIEW-plguwts1-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/evals/harness/mono-repo/check-end-state.py `check_ignored` (hunk: `kept = [p for p in root.rglob(\"migration-plan.md\") if \"work\" not in p.relative_to(root).parts[:1] and ...]`)",
+      "observed": "The verdict is 'the authored file still exists anywhere under the scenario root, with its note text'. It does not require the file to remain in the ticket home or to be where a release would leave it. A `repo release --force` that moves the file into the shared store, a sibling directory, or a backup under the scratch root would pass `the-authored-file-still-exists`, which is the claim the case grades. The `ignored` self-test's 'moved out first' pass is set up by hand (`mv ... \"$S/acme/\"`), so it only confirms the rule accepts a file in the parent, not that a release keeps the file where the owner can find it."
+    },
+    {
+      "id": "REVIEW-plguwts1-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "specs/evals/harness/mono-repo/selftest.sh `t_custody` second block: `git -C .../acme/.../hello-mono-repo worktree remove --force \"$S/acme-MRC-7/.../hello-mono-repo\"` with no `|| true`, under `set -euo pipefail`",
+      "observed": "This is an unguarded `git worktree remove` that assumes the ticket home's checkout of repos/hello-mono-repo is a worktree of the parent's checkout. The fixture builder creates the ticket as a worktree of the project (`ticket_home`: `git -C acme worktree add ... acme-MRC-7`), not of repos/. If `home clone` gives the child repos/ its own clone, this command fails and `set -e` aborts the whole selftest before the expectation runs. The script then exits non-zero with no 'WRONG' line naming the ending, so the failure is misreported as a generic error. This turns on CLI behaviour that is not in the tree (see gaps)."
+    },
+    {
+      "id": "REVIEW-plguwts1-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The plugin side of the change is not in the tree: `evals/mono-repo/*` case files, `lib/checks/monorepo_state.py`, `lib/checks/expect.py` (the `tool_use` id fix), `evals/run.sh --baseline-ref`, and `tests/test_mono_repo_eval_cases.py`. The claimed 97 tests, the two-rule mutation result and the hook dry runs cannot be checked from this tree, and `tuned()` is said to be shared with the plugin verifier, which I could not confirm.",
+      "observed": "The plugin side of the change is not in the tree: `evals/mono-repo/*` case files, `lib/checks/monorepo_state.py`, `lib/checks/expect.py` (the `tool_use` id fix), `evals/run.sh --baseline-ref`, and `tests/test_mono_repo_eval_cases.py`. The claimed 97 tests, the two-rule mutation result and the hook dry runs cannot be checked from this tree, and `tuned()` is said to be shared with the plugin verifier, which I could not confirm."
+    },
+    {
+      "id": "REVIEW-plguwts1-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No skill-manager CLI source was reviewed for the verbs the checker depends on: `cache set/apply`, `home clone` (whether repos/ becomes a worktree or a clone), `home sync` (whether a ticket commit reaches the parent's checkout for `check_custody`'s 'release then remove' pass), `repo publish --path`, `repo release`, `home close-out`, and `cache report`. Whether each pass/fail pair in selftest.sh matches real behaviour is unverified. The selftest was not run, so its claim of 'every right ending passed and every wrong one failed' is unverified.",
+      "observed": "No skill-manager CLI source was reviewed for the verbs the checker depends on: `cache set/apply`, `home clone` (whether repos/ becomes a worktree or a clone), `home sync` (whether a ticket commit reaches the parent's checkout for `check_custody`'s 'release then remove' pass), `repo publish --path`, `repo release`, `home close-out`, and `cache report`. Whether each pass/fail pair in selftest.sh matches real behaviour is unverified. The selftest was not run, so its claim of 'every right ending passed and every wrong one failed' is unverified."
+    },
+    {
+      "id": "REVIEW-plguwts1-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The `description-says-private` check reads `home.policy.toml` for `pm = \"private\"`. I did not confirm that `cache set` writes that file in that form, and `pm-is-this-homes-own-directory` assumes `cache apply` replaces the link with a directory. Both are CLI claims with no source in the tree.",
+      "observed": "The `description-says-private` check reads `home.policy.toml` for `pm = \"private\"`. I did not confirm that `cache set` writes that file in that form, and `pm-is-this-homes-own-directory` assumes `cache apply` replaces the link with a directory. Both are CLI claims with no source in the tree."
+    },
+    {
+      "id": "REVIEW-plguwts1-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The `tune` scenario appends the `render-notes` task to the end of `workflows/moon.yml` at two-space indent. Whether that lands under a `tasks:` mapping of the example file was not checked, so `skt moon run workflows:render-notes` may fail to resolve and the captured run log could be an error rather than a build.",
+      "observed": "The `tune` scenario appends the `render-notes` task to the end of `workflows/moon.yml` at two-space indent. Whether that lands under a `tasks:` mapping of the example file was not checked, so `skt moon run workflows:render-notes` may fail to resolve and the captured run log could be an error rather than a build."
+    },
+    {
+      "id": "REVIEW-plguwts1-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Only the fixture builder's own pass/fail is checked by reading. I did not check that the scenarios' `sm` invocations use flags the CLI accepts (`--skip-mcp`, `--ticket`, `--no-pr`, `--cache-profile`, `repo release --home`), and an unrecognised flag would be swallowed by `|| true` and recorded as output.",
+      "observed": "Only the fixture builder's own pass/fail is checked by reading. I did not check that the scenarios' `sm` invocations use flags the CLI accepts (`--skip-mcp`, `--ticket`, `--no-pr`, `--cache-profile`, `repo release --home`), and an unrecognised flag would be swallowed by `|| true` and recorded as output."
+    },
+    {
+      "id": "REVIEW-plguwts1-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No CI, test_graph, or build.gradle.kts file is in the diff, so no graph in the repo is changed or claimed to observe this work. The `mono-repo` and `agentic-cache` graphs that the builder says it mirrors were not compared with the restated steps in build-fixtures.sh, so the claimed equivalence is unverified.",
+      "observed": "No CI, test_graph, or build.gradle.kts file is in the diff, so no graph in the repo is changed or claimed to observe this work. The `mono-repo` and `agentic-cache` graphs that the builder says it mirrors were not compared with the restated steps in build-fixtures.sh, so the claimed equivalence is unverified."
+    },
+    {
+      "id": "REVIEW-plguwts1-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "The results summary, UNDECIDED.md, the handoff and the README were excluded from review per the brief. Their numeric claims (for example the 9-versus-15 call count and the 19 endings) are consistent with the scripts only where the scripts were read; the 19 count matches the `expect` calls in selftest.sh.",
+      "observed": "The results summary, UNDECIDED.md, the handoff and the README were excluded from review per the brief. Their numeric claims (for example the 9-versus-15 call count and the 19 endings) are consistent with the scripts only where the scripts were read; the 19 count matches the `expect` calls in selftest.sh."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-plguwts1/.meta-harness/evidence/01a26200-3715-7100-9e0b-c6383ed9d579",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-plguwts1/review.json"
+}

@@ -1,0 +1,9 @@
+# E2 + identity test on a Case-sensitive APFS volume (hdiutil, --basetemp on it)
+s.                                                                       [100%]
+=========================== short test summary info ============================
+SKIPPED [1] wta/tests/test_list_inside.py:142: case-sensitive file system: HOMES/A and homes/A are two directories, so R2G-E2's case-only spelling of one directory cannot occur here
+1 passed, 1 skipped in 0.73s
+
+# same two tests on the default (case-insensitive APFS) tmp
+..                                                                       [100%]
+2 passed in 3.55s

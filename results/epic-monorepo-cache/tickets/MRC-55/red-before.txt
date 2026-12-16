@@ -1,0 +1,21 @@
+E       AssertionError: assert [] == ['home-close-...ee-close-out']
+E         
+E         Right contains 2 more items, first extra item: 'home-close-out'
+E         Use -v to get more diff
+E       AttributeError: module 'skt.closeout' has no attribute '_wta_answer'
+E       assert (0 == 4)
+E       assert ('WTA-PLAN-CHANGED' in "closeout: refused, nothing ran; the plan's assumptions moved:\n  the checkout changed since the plan (HEAD or a changed/untracked file)\nre-plan: skt ticket closeout plan ticket-x-1
+E       KeyError: 'worktree-close-out'
+E       KeyError: 'home-close-out'
+E       assert 0 == 4
+E       assert (4 == 4 and False)
+E        +  where False = any(<generator object test_teardown_and_the_worktree_close_out_are_not_both_planned.<locals>.<genexpr> at 0x1072f1f20>)
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_clean_worktree_plans_then_the_epic_agent_applies
+FAILED skills/skt/tests/test_closeout_worktree.py::test_rehearsal_deletes_nothing_and_never_passes_yes
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_nested_home_makes_the_plan_blocked_and_apply_refuses
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_commit_between_plan_and_apply_stops_with_plan_changed
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_commit_landing_just_before_the_confirm_is_wtas_plan_changed
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_home_close_out_refusal_is_a_blocker_recorded_verbatim
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_plan_that_commits_cannot_also_close_the_worktree
+FAILED skills/skt/tests/test_closeout_worktree.py::test_teardown_and_the_worktree_close_out_are_not_both_planned
+8 failed, 1 passed in 13.98s

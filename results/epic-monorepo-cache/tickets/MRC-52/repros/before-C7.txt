@@ -1,0 +1,5 @@
+skt wta list (announced): exit 0
+  skill-manager wta list --store /x --yes --plan abc123
+EXIT=0 outcome=announced
+BUG: skt accepted announced for list
+BUG: java accepted announced for list

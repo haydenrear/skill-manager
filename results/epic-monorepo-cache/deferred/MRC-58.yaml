@@ -1,0 +1,52 @@
+# Deferred findings of MRC-58 (#572): a listed repository's state is git's view plus every commit
+# that exists only here (owner Q1 at step 2h); the small step-2h engine findings.
+version: 1
+epic: monorepo-cache
+ticket: MRC-58
+findings:
+  - id: DEF-MRC58-001
+    found_at: "2026-12-16"
+    severity: minor
+    disposition: deferred
+    owner: "engine (wta/src/wta/plan.py) or the plan owner: a rule decision"
+    summary: >
+      R2H-E4's fix writes the `.wta-home.json` marker when `wta add --home H` creates H, so every
+      home made from now on is found by its own directory. A home made BEFORE MRC-56 (no layout,
+      no descriptor, no marker) whose only record sits in a store the walk does not reach is still
+      deleted as plain directory content, not named as a home. The step-2h repro simulates that
+      by removing the marker (`rm -f $B/.wta-home.json`), so R2H-E4.sh still exits 1. Nothing
+      unannounced is deleted: the directory is announced; only the label "home" is missing.
+    reproduction: >
+      results/epic-monorepo-cache/review/step-2h/repros/engine/R2H-E4.sh (the `rm -f` line
+      removes the marker the fix writes); `tickets/MRC-58/repros-engine.txt`.
+
+  - id: DEF-MRC58-002
+    found_at: "2026-12-16"
+    severity: minor
+    disposition: deferred
+    owner: "plan owner (epic agent): documented by the owner's rule"
+    summary: >
+      Under the owner's step-2h rule a change git does not report is not looked at. Besides
+      ignored files this includes a new edit to the CONTENT of an untracked file (status shows
+      the same `? path` line; `git diff HEAD` covers tracked files only), and changes in a
+      worktree after this act deleted its store (`release` of the last home deletes the store
+      step before the worktree step; the worktree is then an orphan git cannot describe). The
+      store step compares each such worktree's state right before it deletes the store.
+    reproduction: >
+      Nested clone N with untracked notes.md; announce close-out --worktree; append to
+      N/notes.md; confirm: ok, N deleted (by rule, like R2H-E2 MODE=ignored).
+
+  - id: DEF-MRC58-003
+    found_at: "2026-12-16"
+    severity: minor
+    disposition: deferred
+    owner: "engine (wta/src/wta/ops.py store_lock)"
+    summary: >
+      Locking a store or repository found inside a deleted directory (R2H-E6) opens
+      `<git dir>/wta.lock`, as every store lock does. In a nested non-bare repository that the
+      act then does not delete (PLAN-CHANGED, a refusal) the empty lock file stays in its `.git`.
+      It is harmless to git, and `git status` of an enclosing work tree is read with that path
+      excluded, but it is a file wta leaves in someone else's repository.
+    reproduction: >
+      Nested clone N inside worktree A/repo; announce close-out --worktree A/repo; edit N; confirm:
+      WTA-PLAN-CHANGED, and N/.git/wta.lock exists.

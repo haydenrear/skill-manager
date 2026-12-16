@@ -1,0 +1,2 @@
+client.announces()=false
+receipt status=FAILED exit=21

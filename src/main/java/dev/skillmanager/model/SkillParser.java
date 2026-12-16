@@ -60,6 +60,17 @@ public final class SkillParser {
         return new Skill(name, description, version, cli, refs, mcp, parsed.frontmatter, parsed.body, skillDir.toAbsolutePath());
     }
 
+    /**
+     * The {@code [cache]} table of {@code skillDir}'s {@code skill-manager.toml}
+     * (MRC-5, #468); empty when the file or the table is absent. Read apart
+     * from {@link #load}, so a manifest without the table loads exactly as it
+     * did and one with a refused table still installs.
+     */
+    public static dev.skillmanager.policy.CacheDescription cacheDescription(Path skillDir)
+            throws IOException {
+        return dev.skillmanager.policy.CacheDescription.read(skillDir.resolve(TOML_FILENAME));
+    }
+
     // ---------------------------------------------------------------- SKILL.md
 
     private record Parsed(Map<String, Object> frontmatter, String body) {}

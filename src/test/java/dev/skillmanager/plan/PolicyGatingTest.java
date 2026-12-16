@@ -38,6 +38,12 @@ public final class PolicyGatingTest {
         // ---------------------------------------- per-flag, per-dep, per-kind sweep
 
         for (UnitKind kind : UnitKind.values()) {
+
+            // A mono-repo (MRC-10) is a container of units, not a unit an effect
+
+            // installs: its members pass through these effects as the kinds they are.
+
+            if (kind == UnitKind.REPO) continue;
             // Policy gating is a SKILL × PLUGIN parity contract. DOC
             // and HARNESS units have no CLI or MCP deps of their own
             // (harness templates *select* tools by name but don't

@@ -2,6 +2,7 @@
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../../../src/main/java/dev/skillmanager/pm/PackageCaches.java
 //SOURCES ../../../src/main/java/dev/skillmanager/agent/AgentHomes.java
+//SOURCES ../../../src/main/java/dev/skillmanager/agent/RealHomeGuard.java
 //SOURCES ../../../src/main/java/dev/skillmanager/util/Platform.java
 // AgentHomes resolves a pair of paths through Fs#realOrNormalized rather than
 // carrying its own copy — the launch PATH sanitizer needs the same resolution,

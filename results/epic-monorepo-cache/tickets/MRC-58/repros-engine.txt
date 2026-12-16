@@ -1,0 +1,116 @@
+=== X=1 bash R2H-E1.sh 
+  worktree   /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e1-wt/homes/A/repo; home/A/main at 99d6bb6c25de; 0 uncommitted, 0 untracked; 2 commits only here: 99d6bb6c25de 79d0fc2c5231
+  branch     refs/heads/home/A/main at 99d6bb6c25def04026b1cb2f77dce7f0db4b235c  [/private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e1-wt/stores/s.git]
+  inside     /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e1-wt/homes/A/repo (deleted with it):
+      (clean)
+      no upstream
+('ok', [])
+ok
+exit=0
+=== X=1 bash R2H-E3.sh 
+('refused', ['WTA-PLAN-CHANGED'])
+ok
+exit=0
+=== X=1 bash R2H-E4.sh 
+/private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e4/homes/A/sub/B
+  directory  /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e4/homes/A
+    status --short:
+      (clean)
+    log --oneline @{u}..:
+      no upstream
+('ok', [])
+BUG: home B (/private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e4/homes/A/sub/B, recorded in /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e4/stores/s2.git) deleted, never named as a home
+exit=1
+=== X=1 bash R2H-E5.sh 
+('refused', ['WTA-DIR-UNREADABLE'])
+ok
+exit=0
+=== X=1 bash R2H-E6.sh 
+    store /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e6/homes/A/repo/vendor/t.git: 1 refs; homes B; no commit only here; home B's worktree at /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e6/homes/B/repo (present) uses it and loses its store (home/B/main at 403e01388ee6)
+    status --short:
+      ?? vendor/
+    log --oneline @{u}..:
+      no upstream
+[hook after rewalk(/private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e6/homes/A/repo) exit=21] hpad/review2h-engine/w-e6/homes/A/repo/vendor/t.git/wta.lock", "detail": "another wta process holds the store lock", "remedy": "Wait and re-run. If no git or wta process is running (`ps -ax | grep -E 'git|wta'`), the lock is stale: delete the named lock file yourself, then re-run."}], "result": {}}
+
+('ok', [])
+ok
+exit=0
+=== X=1 bash R2H-E8.sh 
+('refused', [('WTA-DIR-UNREADABLE', 'cannot be read (OSError: File name too long): what /private/tmp/claude-501/s/781985507452/scratchpad')])
+ok
+exit=0
+=== X=1 bash R2H-E9.sh 
+fx listed as: [('repository', 1)]
+('ok', [])
+ok
+exit=0
+=== X=1 bash R2H-E10.sh 
+    store /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e10/homes/A/cache/t.git: 1 refs; homes B; 1 commit only here: a650ef615882; home B's worktree at /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e10/homes/B/repo (present) uses it and loses its store (home/B/main at a650ef615882)
+    status --short:
+      (clean)
+    log --oneline @{u}..:
+      no upstream
+('ok', [])
+BUG: X borrowed T's objects; T was deleted and X is broken, never named:
+error: unable to normalize alternate object path: /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e10/homes/A/cache/t.git/objects
+error: Could not read a650ef615882e0459a8bc6d38d2aaae347721a6c
+exit=1
+=== X=1 bash R2H-E11.sh 
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'plan'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'text'
+('refused', ['WTA-USAGE-INVALID'])
+ok
+exit=0
+=== VARIANT=nested bash R2H-E1.sh 
+  worktree   /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e1-nested/homes/A/repo; home/A/main at eb4799c5a22d; 0 uncommitted, 1 untracked; no commit only here
+  branch     refs/heads/home/A/main at eb4799c5a22d1c18ccc248491bc22825cdde3da6  [/private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e1-nested/stores/s.git]
+  inside     /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e1-nested/homes/A/repo (deleted with it):
+      ?? vendor/
+      no upstream
+('ok', [])
+ok
+exit=0
+=== MODE=untrackeddir bash R2H-E2.sh 
+    repository /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e2-untrackeddir/homes/A/repo/vendor/lib: 1 refs; main at 4720ea194fb2; 1 uncommitted, 1 untracked; 0 unpushed to origin/main; diff ba25aedbcaeedf1b; no commit only here
+    status --short:
+      ?? vendor/
+    log --oneline @{u}..:
+      no upstream
+('refused', ['WTA-PLAN-CHANGED'])
+ok
+exit=0
+=== MODE=reedit bash R2H-E2.sh 
+    repository /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e2-reedit/homes/A/repo/vendor/lib: 1 refs; main at fcc3200d5e50; 1 uncommitted, 1 untracked; 0 unpushed to origin/main; diff ba25aedbcaeedf1b; no commit only here
+    status --short:
+      ?? vendor/
+    log --oneline @{u}..:
+      no upstream
+('refused', ['WTA-PLAN-CHANGED'])
+ok
+exit=0
+=== MODE=ignored bash R2H-E2.sh 
+    repository /private/tmp/claude-501/s/781985507452/scratchpad/review2h-engine/w-e2-ignored/homes/A/repo/vendor/lib: 1 refs; main at 6e2794cb00b8; 1 uncommitted, 1 untracked; 0 unpushed to origin/main; diff ba25aedbcaeedf1b; no commit only here
+    status --short:
+      ?? vendor/
+    log --oneline @{u}..:
+      no upstream
+('ok', [])
+BUG: work written after the announcement was deleted; the confirmed digest 241bbcb8384480ec still matched
+exit=1
+=== MODE=stash bash R2H-E7.sh 
+('ok', [])
+commit 37e46b4d7d80847a8cafb1fa959f42f88cdf12ce: reachable from 0 refs after the act; named 1 times in the announcement
+ok
+exit=0
+=== MODE=wtref bash R2H-E7.sh 
+('ok', [])
+commit ed46b3cc4ffcc753054c5c65f4849e9bc78aa0d4: reachable from 0 refs after the act; named 1 times in the announcement
+ok
+exit=0

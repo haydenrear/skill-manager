@@ -1,0 +1,41 @@
+# Deferred findings of MRC-18 (#500): what the CI fixes and the final sweep left open.
+version: 1
+epic: monorepo-cache
+ticket: MRC-18
+findings:
+  - id: DEF-MRC18-001
+    severity: medium
+    kind: product
+    owner: epic agent
+    disposition: deferred
+    summary: "A toolchain download has no timeout, so a stalled connection holds the command until something outside kills it."
+    detail: >
+      PackageManagerRuntime.download builds its HttpClient with no connect timeout and its request with no
+      timeout, and copies the body with no stall limit. In the final sweep agentic.cache.mono.repo.build hung in
+      `repo provision` at "pm: downloading node@22.9.0 from https://nodejs.org/dist/v22.9.0/..." and was killed
+      by the node's 900 s limit, twice in three runs (reports 20261208-171415 and 20261208-173952). The same
+      download succeeded earlier in each of those runs and in every other graph. No stack of the stalled process
+      was captured, so which phase stalled (connect, headers or body) is not known.
+    reproduction: >
+      Not reproducible on demand. Run `python3 test_graph/run-graphs.py --only agentic-cache` and, if
+      agentic.cache.mono.repo.build passes 60 s, take `jstack` of the java process whose command line holds
+      `repo provision ac-mono`.
+    action: >
+      Give the client a connect timeout and the request a timeout, bound a body that stops arriving, and fail
+      with the URL and how long it waited. Retrying once is a separate choice.
+  - id: DEF-MRC18-002
+    severity: low
+    kind: instrument
+    owner: epic agent
+    disposition: deferred
+    summary: "The opentelemetry bound the graph jobs need is added by the workflow, not carried by the test-graph commit it pins."
+    detail: >
+      .github/workflows/ci.yml pins haydenrear/test-graph at b0e35fdf, whose Python SDK has no upper bound on
+      opentelemetry; 1.46 removed the LoggingHandler its tracing dependency imports, so every Python node failed
+      at describe (DEF-EPIC-001). The tla-spec-dev plugin's copy has the bound; no branch of the public
+      repository does. MRC-18 made the provisioning step add the same three bounds to the pinned checkout. On
+      run 48105488369 doc-smoke passed with it; no other graph job has been read on a runner since.
+    action: >
+      Push the bound to haydenrear/test-graph, move TG_SHA to that commit and delete the patching lines (the
+      step prints that it can be removed once the pin carries the bound). Then dispatch `graph_set=core` and read
+      graphs-executed.

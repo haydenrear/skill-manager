@@ -80,9 +80,17 @@ public class OnboardingBootstrapped {
             boolean theProjectHomeIsItsOwnCopy =
                     Files.isDirectory(projectHome)
                             && !projectHome.toRealPath().equals(srcHome.toRealPath());
-            int storeUnits = OnboardingSupport.storeUnits(projectHome).size();
-            int sourceUnits = OnboardingSupport.storeUnits(srcHome).size();
-            boolean theCloneCarriedTheSourcesUnits = storeUnits == sourceUnits && storeUnits >= 3;
+            // bootstrap-home.sh runs `project resolve`, which also installs the fixture's
+            // manifest-declared unit (OnboardingSupport.LINT): every source unit must be
+            // present, and the only extra unit allowed is that declared one.
+            List<String> cloneUnits = OnboardingSupport.storeUnits(projectHome);
+            List<String> sourceUnitNames = OnboardingSupport.storeUnits(srcHome);
+            int storeUnits = cloneUnits.size();
+            int sourceUnits = sourceUnitNames.size();
+            boolean theCloneCarriedTheSourcesUnits = cloneUnits.containsAll(sourceUnitNames)
+                    && sourceUnits >= 3
+                    && cloneUnits.stream().filter(u -> !sourceUnitNames.contains(u))
+                            .allMatch(OnboardingSupport.LINT::equals);
             // The home is gitignored, so bootstrapping must leave the checkout
             // clean. If it did not, the work-tree-cleanliness node downstream
             // would be measuring the bootstrap rather than the sync.

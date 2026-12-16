@@ -1,0 +1,96 @@
+# MRC-9 live check: real uv 0.4.18, real node 22.9.0, PyPI and the npm registry
+# driver: scratch jbang program calling InstallerRegistry.installOne + CliInstallRecorder.record
+# homes: home-a and home-b say [cache] uv-tools = shared, npm = shared; home-private says nothing
+# specs: pip:cowsay==6.1 (exact), pip:pyfiglet>=1.0 (range), npm:semver@7.6.3 (exact), npm:nanoid@^5.0.0 (range)
+
+→ cli: building shared store entry for cowsay==6.1 (cpython-3.13.14)
+→ exec: <scratch>/live/home-a/.skill-manager/pm/uv/0.4.18/bin/uv tool install --force --python $HOME/.local/share/uv/python/cpython-3.13.14-macos-aarch64-none/bin/python3 cowsay==6.1
+✓ cli: cowsay: built shared store entry uv-tools/cfae8a3b62b6 (cowsay 6.1) and materialized it into this home
+LIVE home-a pip:cowsay==6.1 -> INSTALLED in 1816 ms
+→ cli: building shared store entry for pyfiglet>=1.0 (cpython-3.13.14)
+→ exec: <scratch>/live/home-a/.skill-manager/pm/uv/0.4.18/bin/uv tool install --force --python $HOME/.local/share/uv/python/cpython-3.13.14-macos-aarch64-none/bin/python3 pyfiglet>=1.0
+✓ cli: pyfiglet>: built shared store entry uv-tools/d321aea8f3f9 (pyfiglet 1.0.4) and materialized it into this home
+LIVE home-a pip:pyfiglet>=1.0 -> INSTALLED in 1844 ms
+→ cli: building shared store entry for npm semver@7.6.3
+→ exec: <scratch>/live/home-a/.skill-manager/pm/node/22.9.0/bin/npm install -g --prefix <scratch>/live-store/v1/staging/npm-38654f208d99aa27-74511-1343f43651ce-7/payload/npm/live semver@7.6.3
+✓ cli: semver: built shared store entry npm/38654f208d99 (semver 7.6.3) and materialized it into this home
+LIVE home-a npm:semver@7.6.3 -> INSTALLED in 17677 ms
+→ cli: building shared store entry for npm nanoid@^5.0.0
+→ exec: <scratch>/live/home-a/.skill-manager/pm/node/22.9.0/bin/npm install -g --prefix <scratch>/live-store/v1/staging/npm-b531855d2b9929b8-74511-1344aed01607-10/payload/npm/live nanoid@^5.0.0
+✓ cli: nanoid: built shared store entry npm/b531855d2b99 (nanoid 5.1.16) and materialized it into this home
+LIVE home-a npm:nanoid@^5.0.0 -> INSTALLED in 871 ms
+✓ cli: cowsay: materialized from shared store entry uv-tools/cfae8a3b62b6 (cowsay 6.1); no install run
+LIVE home-b pip:cowsay==6.1 -> INSTALLED in 1199 ms
+✓ cli: pyfiglet>: materialized from shared store entry uv-tools/d321aea8f3f9 (pyfiglet 1.0.4); no install run
+LIVE home-b pip:pyfiglet>=1.0 -> INSTALLED in 402 ms
+✓ cli: semver: materialized from shared store entry npm/38654f208d99 (semver 7.6.3); no install run
+LIVE home-b npm:semver@7.6.3 -> INSTALLED in 7177 ms
+✓ cli: nanoid: materialized from shared store entry npm/b531855d2b99 (nanoid 5.1.16); no install run
+LIVE home-b npm:nanoid@^5.0.0 -> INSTALLED in 644 ms
+→ exec: <scratch>/live/home-private/.skill-manager/pm/uv/0.4.18/bin/uv tool install --force cowsay==6.1
+LIVE home-private pip:cowsay==6.1 -> INSTALLED in 697 ms
+→ exec: <scratch>/live/home-private/.skill-manager/pm/uv/0.4.18/bin/uv tool install --force pyfiglet>=1.0
+LIVE home-private pip:pyfiglet>=1.0 -> INSTALLED in 36 ms
+→ exec: <scratch>/live/home-private/.skill-manager/pm/node/22.9.0/bin/npm install -g --prefix <scratch>/live/home-private/.skill-manager/npm/live semver@7.6.3
+LIVE home-private npm:semver@7.6.3 -> INSTALLED in 5269 ms
+→ exec: <scratch>/live/home-private/.skill-manager/pm/node/22.9.0/bin/npm install -g --prefix <scratch>/live/home-private/.skill-manager/npm/live nanoid@^5.0.0
+LIVE home-private npm:nanoid@^5.0.0 -> INSTALLED in 492 ms
+ENTRY npm/38654f208d99aa270ad7753f3f5b7dfd80a764df89be2c98725d5532f7733fb1 outputs=[npm/live/lib/node_modules/semver] facts={unit=live, package=semver@7.6.3, package_name=semver, resolved_version=7.6.3, platform=darwin-arm64, node=22.9.0, install_fingerprint=94eedf0c6786bd6c2dd26ff943f6cfda906e293af6a5b8e9db006d6d0f555671} live_refs=2
+ENTRY npm/b531855d2b9929b8dfc6f46b2ff02b40e0c4493f075121f37cebdc73478240bf outputs=[npm/live/lib/node_modules/nanoid] facts={unit=live, package=nanoid@^5.0.0, package_name=nanoid, resolved_version=5.1.16, platform=darwin-arm64, node=22.9.0, install_fingerprint=83825b5fde8efae7a13fe86d84fdc0cd8f1d3d0b202af6ea981aaaa57050019b} live_refs=2
+ENTRY uv-tools/cfae8a3b62b6a3c159778d8acce8b886c3cd93bedfa5ee7a375332ff67de47c4 outputs=[venvs/cowsay] facts={package=cowsay==6.1, distribution=cowsay, resolved_version=6.1, python=cpython-3.13.14, platform=darwin-arm64, install_fingerprint=6df07fdd73813d505c04b5ce38394f3cfa473a945aa3a3eac72e93ae5c942dbe} live_refs=2
+ENTRY uv-tools/d321aea8f3f97192de77d969169e805e6f97b88ca505b7c586de63727eb46c7d outputs=[venvs/pyfiglet] facts={package=pyfiglet>=1.0, distribution=pyfiglet, resolved_version=1.0.4, python=cpython-3.13.14, platform=darwin-arm64, install_fingerprint=6123298e232c2b182cc33037d294c91d81095d8578951a42589a7c621ea94b94} live_refs=2
+LOCK home-a npm:nanoid version=^5.0.0 fp=83825b5fde8efae7a13fe86d84fdc0cd8f1d3d0b202af6ea981aaaa57050019b kind=RESOLVED basis=declared spec + version 5.1.16 installed into npm/live binary=nanoid provided=home
+LOCK home-a npm:semver version=7.6.3 fp=94eedf0c6786bd6c2dd26ff943f6cfda906e293af6a5b8e9db006d6d0f555671 kind=RESOLVED basis=declared spec + version 7.6.3 installed into npm/live binary=semver provided=home
+LOCK home-a pip:cowsay version=6.1 fp=6df07fdd73813d505c04b5ce38394f3cfa473a945aa3a3eac72e93ae5c942dbe kind=RESOLVED basis=declared spec + version 6.1 resolved into venvs/cowsay binary=cowsay provided=home
+LOCK home-a pip:pyfiglet version=null fp=6123298e232c2b182cc33037d294c91d81095d8578951a42589a7c621ea94b94 kind=RESOLVED basis=declared spec + version 1.0.4 resolved into venvs/pyfiglet binary=pyfiglet provided=home
+LOCK home-b npm:nanoid version=^5.0.0 fp=83825b5fde8efae7a13fe86d84fdc0cd8f1d3d0b202af6ea981aaaa57050019b kind=RESOLVED basis=declared spec + version 5.1.16 installed into npm/live binary=nanoid provided=home
+LOCK home-b npm:semver version=7.6.3 fp=94eedf0c6786bd6c2dd26ff943f6cfda906e293af6a5b8e9db006d6d0f555671 kind=RESOLVED basis=declared spec + version 7.6.3 installed into npm/live binary=semver provided=home
+LOCK home-b pip:cowsay version=6.1 fp=6df07fdd73813d505c04b5ce38394f3cfa473a945aa3a3eac72e93ae5c942dbe kind=RESOLVED basis=declared spec + version 6.1 resolved into venvs/cowsay binary=cowsay provided=home
+LOCK home-b pip:pyfiglet version=null fp=6123298e232c2b182cc33037d294c91d81095d8578951a42589a7c621ea94b94 kind=RESOLVED basis=declared spec + version 1.0.4 resolved into venvs/pyfiglet binary=pyfiglet provided=home
+LOCK home-private npm:nanoid version=^5.0.0 fp=83825b5fde8efae7a13fe86d84fdc0cd8f1d3d0b202af6ea981aaaa57050019b kind=RESOLVED basis=declared spec + version 5.1.16 installed into npm/live binary=nanoid provided=home
+LOCK home-private npm:semver version=7.6.3 fp=94eedf0c6786bd6c2dd26ff943f6cfda906e293af6a5b8e9db006d6d0f555671 kind=RESOLVED basis=declared spec + version 7.6.3 installed into npm/live binary=semver provided=home
+LOCK home-private pip:cowsay version=6.1 fp=6df07fdd73813d505c04b5ce38394f3cfa473a945aa3a3eac72e93ae5c942dbe kind=RESOLVED basis=declared spec + version 6.1 resolved into venvs/cowsay binary=cowsay provided=home
+LOCK home-private pip:pyfiglet version=null fp=6123298e232c2b182cc33037d294c91d81095d8578951a42589a7c621ea94b94 kind=RESOLVED basis=declared spec + version 1.0.4 resolved into venvs/pyfiglet binary=pyfiglet provided=home
+
+## tools run from home-b (materialized, no install run there)
+$ cowsay -t moo
+  ___
+| moo |
+  ===
+   \
+    \
+      ^__^
+      (oo)\_______
+      (__)\       )\/\
+          ||----w |
+          ||     ||
+$ pyfiglet hi | head -2
+ _     _ 
+| |__ (_)
+$ semver 1.2.3
+1.2.3
+$ nanoid | wc -c
+      22
+
+## home-b bin/cli and npm prefix links
+bin/cli/cowsay -> ../../venvs/cowsay/bin/cowsay
+bin/cli/nanoid -> ../../npm/live/bin/nanoid
+bin/cli/pyfiglet -> ../../venvs/pyfiglet/bin/pyfiglet
+bin/cli/semver -> ../../npm/live/bin/semver
+npm/live/bin/nanoid -> ../lib/node_modules/nanoid/bin/nanoid.js
+npm/live/bin/semver -> ../lib/node_modules/semver/bin/semver.js
+
+## text files of home-b venvs/ npm/ bin/cli naming home-a or the store: 0
+## non-.pyc files of home-b naming home-a or the store: 0
+
+## RECORD row of bin/cowsay against the file's own hash and size (materialized, then private)
+../../../bin/cowsay,sha256=MRE_i3BmZCopNjJ6m9aNBkxAiAUUvv90zI46GFwakd0,337
+  file: sha256=MRE_i3BmZCopNjJ6m9aNBkxAiAUUvv90zI46GFwakd0,337
+  first line: #!/bin/sh
+../../../bin/cowsay,sha256=yknGjS8ACpZNN8PPCHMoayC1sRMYPG6d_mcToeGt__c,308
+  file: sha256=yknGjS8ACpZNN8PPCHMoayC1sRMYPG6d_mcToeGt__c,308
+  first line: #!<scratch>/live/home-private/.skill-manager/venvs/cowsay/bin/python
+
+## file sets against the private install (pyc excluded: home-private's tools were not run)
+venvs/cowsay: same files
+npm/live: same tree

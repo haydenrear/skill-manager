@@ -1,0 +1,65 @@
+# Deferred findings of MRC-14 (#477). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-14
+findings:
+  - id: DEF-MRC14-001
+    severity: medium
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: The git-issue-workflow close script does not call `repo release`; skt does it around that script.
+    detail: >
+      DEF-MRC12-001 asked that the worktree sweep and `skt ticket finish` run `skill-manager repo release --all --home
+      <home>` after an accepted close-out and before the directory is removed. skt has no `ticket finish` verb; the
+      verb that tears a ticket down is `skt ticket close`. MRC-14 wires the release into `skt ticket sweep` (after the
+      gate accepts, before `git worktree remove`) and into `skt ticket close`, which runs the close script's dry-run
+      as the gate, then the release, then the real close. The close script itself
+      (skills/git-issue-workflow/scripts/close-change.sh) belongs to a constituent repository of the plugin and was
+      not edited, so a caller that runs that script directly, without skt, still removes a worktree home without
+      releasing its mono-repo checkouts.
+    reproduction: Read from the code; skt's own paths are covered by skills/skt/tests/test_monorepo.py.
+    action: Move the release into close-change.sh in git-issue-workflow's own repository, then drop the pre-check from skt ticket close.
+  - id: DEF-MRC14-002
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: Derived data is reported stale, not rewritten, after a move skill-manager did not make.
+    detail: >
+      The file is rewritten by every step that restates a mono-repo's records (install, sync, pin, publish, the home
+      sync merge, provisioning a child home, project resolve) and by `repo provision`. It is NOT rewritten by a commit
+      made in the checkout with git, a manifest edited in place, a link home's parent moving, or the runner being
+      provisioned by `cache apply` (policy/CacheReshaper, MRC-11's file, not touched here). Each of those is detected
+      by `repo show --json` (`derived.current: false`, a `problem` naming `repo derive`). `skt status` detects the
+      first three itself (it reads HEAD from .git and hashes the manifest, with no subprocess) and does not detect
+      the provisioning case. MonoRepoInternal's DerivedDataIsNeverStale holds for skill-manager's own moves only.
+    reproduction: Unit cases "a move skill-manager did not make is reported stale" and "provisioning the runner is a change the file is compared on".
+    action: Decide whether CacheReshaper's provisioning step should call MonoRepoDerivedData, and whether the model should state the hand-edit case.
+  - id: DEF-MRC14-003
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: A target's last-run state in the derived file is as of generation; a run does not rewrite the file.
+    detail: >
+      build.targets[].state and last_run are what the runner said when the file was written. `skt moon run` and
+      `skill-manager build` do not move the checkout and do not regenerate it. `skt status` therefore prints target
+      counts and never a target's state; `skt repo` lays the run log over the file; `repo show` reads the runner live.
+    reproduction: Read from the code; docs/mono-repo.md states it.
+    action: None unless a status line should carry the last result of a workflow.
+  - id: DEF-MRC14-004
+    severity: low
+    kind: defect
+    owner: epic agent
+    disposition: fixed-in-ticket
+    summary: "`home verify` walks cache/ although `home clone` never copies it, so a child's derived file naming its parent's clone failed the clone."
+    detail: >
+      Found by the live walk, not by a unit case: `home clone` of a home holding a mono-repo ended "clone verification
+      FAILED ... FILE_CONTENT cache/mono-repos/<repo>.json (state)", because the child's file names the primary clone
+      (checkout.object_store, build.cache.primary_checkout). Fixed here: MonoRepoDataGenerator.declaredParentReference
+      declares that one file, for a worktree or link holding, only when it describes the home it is in; HomeCloner
+      lists it with the declared links. A unit case covers both the pass and a file copied from another home, which
+      is still a leak. Recorded because the general asymmetry (verify walks directories clone skips) remains.
+    reproduction: "Unit case \"home clone: the copy's file names the parent's clone on purpose and the copy verifies\"."
+    action: None for this file. Consider whether verify should skip HomeCloner.TRANSIENT_DIRS.

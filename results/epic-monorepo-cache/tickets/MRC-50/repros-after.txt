@@ -1,0 +1,6 @@
+R2D-C1 exit=0 ::  
+R2D-C2 exit=0 :: error/21 WTA-CACHE-NOT-JUDGED(warning) -> worktrees wta could not answer: 1 case(s) — not a clean bill SKM-WTA-DISAGREES wta close-out --check — wta close-out: wta says outcome 'error' but its cases make it 'ok' [wta close-out --check] remedy: wta and the catalog skt read are from different builds. 
+R2D-C3 exit=0 ::  
+R2D-C4 exit=0 ::  
+R2D-C6 exit=0 :: real engine: worktrees  1 at risk (wta) — explain any with: skt wta explain <case>   WTA-WORK-DETACHED-COMMITS HEAD of /private/tmp/claude-501/s/781985507452/scratchpad/mrc50/repro/run/R2D-C6/wt1 — 1 commit(s) held nowhere else, first 064fbbf7c9b2; not confirmed: --offline: no remote was asked list 
+R2D-C5 exit=0 :: RESULT outcome=refused ok=false exit=20 ELAPSED 0.2s 

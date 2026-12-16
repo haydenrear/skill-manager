@@ -11,7 +11,10 @@ package dev.skillmanager.model;
  *       optionally {@code @version}; pins the resolver to one kind.</li>
  *   <li>{@link DirectGit} — {@code github:user/repo[#ref]} or
  *       {@code git+url[#ref]}; the resolver clones and inspects the
- *       on-disk shape to determine kind.</li>
+ *       on-disk shape to determine kind. The fragment may also name a
+ *       directory inside the repository, in git's own {@code <rev>:<path>}
+ *       spelling: {@code #ref:path/to/unit}, or {@code #:path/to/unit} with
+ *       no ref (MRC-6, #469).</li>
  *   <li>{@link Local} — {@code file:///abs}, {@code ./rel},
  *       {@code ../rel}, or {@code /abs}; same on-disk-shape detection.</li>
  * </ul>
@@ -40,7 +43,53 @@ public sealed interface Coord permits Coord.Bare, Coord.Kinded, Coord.DirectGit,
 
     record Kinded(String raw, UnitKind kind, String name, String version) implements Coord {}
 
-    record DirectGit(String raw, String url, String ref) implements Coord {}
+    /**
+     * A git repository, optionally a ref, optionally a directory inside it.
+     *
+     * <h2>The subpath spelling (MRC-6, #469)</h2>
+     *
+     * <p>One spelling for {@code github:} and {@code git+} alike, an extension
+     * of the {@code #ref} fragment both already had:
+     *
+     * <pre>
+     *   github:owner/repo#main:skills/hello      ref and path
+     *   github:owner/repo#:skills/hello          path, default branch
+     *   git+https://host/x.git#v1.2:plugins/p    ref and path
+     *   github:owner/repo#main                   ref only, as before
+     * </pre>
+     *
+     * <p>It is git's own {@code <rev>:<path>}. A ref cannot contain a colon
+     * ({@code git check-ref-format}), so the first colon of the fragment always
+     * separates the two and a fragment with no colon still means a ref.
+     *
+     * <p>{@link #subpath} is {@code '/'}-separated and relative to the
+     * repository root, with no leading, trailing or doubled slash; null when
+     * the coordinate names the repository itself. It is not checked here for
+     * {@code ..} segments (the parser is permissive, the resolver is strict):
+     * {@link #validSubpath} is the check the fetcher makes.
+     */
+    record DirectGit(String raw, String url, String ref, String subpath) implements Coord {
+
+        /** A coordinate naming the repository itself, as before MRC-6. */
+        public DirectGit(String raw, String url, String ref) {
+            this(raw, url, ref, null);
+        }
+
+        public DirectGit {
+            ref = ref == null || ref.isBlank() ? null : ref.trim();
+            subpath = normalizeSubpath(subpath);
+        }
+
+        /**
+         * This coordinate as a fetchable source string that carries the
+         * subpath and NOT the ref: {@code git+<url>} or
+         * {@code git+<url>#:<subpath>}. The ref travels beside it, as the
+         * version, everywhere a source and a version are passed as a pair.
+         */
+        public String source() {
+            return "git+" + url + (subpath == null ? "" : "#:" + subpath);
+        }
+    }
 
     record Local(String raw, String path) implements Coord {}
 
@@ -123,18 +172,71 @@ public sealed interface Coord permits Coord.Bare, Coord.Kinded, Coord.DirectGit,
     }
 
     private static DirectGit parseGithub(String raw) {
-        String rest = raw.substring("github:".length());
-        int hash = rest.indexOf('#');
-        String repo = hash < 0 ? rest : rest.substring(0, hash);
-        String ref = hash < 0 ? null : rest.substring(hash + 1);
-        return new DirectGit(raw, "https://github.com/" + repo, ref);
+        return directGit(raw, raw.substring("github:".length()), "https://github.com/");
     }
 
     private static DirectGit parseGitPlus(String raw) {
-        String rest = raw.substring("git+".length());
+        return directGit(raw, raw.substring("git+".length()), "");
+    }
+
+    /** {@code <repo>[#[<ref>][:<subpath>]]}: the one fragment grammar both prefixes share. */
+    private static DirectGit directGit(String raw, String rest, String urlPrefix) {
         int hash = rest.indexOf('#');
-        String url = hash < 0 ? rest : rest.substring(0, hash);
-        String ref = hash < 0 ? null : rest.substring(hash + 1);
-        return new DirectGit(raw, url, ref);
+        String repo = hash < 0 ? rest : rest.substring(0, hash);
+        String fragment = hash < 0 ? null : rest.substring(hash + 1);
+        String ref = fragment;
+        String subpath = null;
+        if (fragment != null) {
+            int colon = fragment.indexOf(':');
+            if (colon >= 0) {
+                ref = fragment.substring(0, colon);
+                subpath = fragment.substring(colon + 1);
+            }
+        }
+        return new DirectGit(raw, urlPrefix + repo, ref, subpath);
+    }
+
+    /**
+     * The git source a string names, when it names one: {@code github:},
+     * {@code git+}, and the bare forms the fetcher has always cloned
+     * ({@code ssh://}, {@code git@host:}, anything ending {@code .git}), each
+     * with the optional {@code #[ref][:subpath]} fragment. Empty for a local
+     * path or a bare name.
+     *
+     * <p>{@link #parse} reads the bare forms as {@link Bare}; this is the
+     * question "would the fetcher clone this", asked in one place so the
+     * fetcher, the resolver's de-duplication key and the provenance record
+     * cannot disagree about where the fragment starts.
+     */
+    static java.util.Optional<DirectGit> gitSource(String source) {
+        if (source == null) return java.util.Optional.empty();
+        String s = source.trim();
+        if (s.startsWith("github:")) return java.util.Optional.of(parseGithub(s));
+        if (s.startsWith("git+")) return java.util.Optional.of(parseGitPlus(s));
+        int hash = s.indexOf('#');
+        String repo = hash < 0 ? s : s.substring(0, hash);
+        if (repo.endsWith(".git") || repo.startsWith("ssh://") || repo.startsWith("git@")) {
+            return java.util.Optional.of(directGit(s, s, ""));
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** Trimmed, slash-normalized subpath; null when it names the repository root. */
+    static String normalizeSubpath(String subpath) {
+        if (subpath == null) return null;
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        for (String part : subpath.trim().replace('\\', '/').split("/")) {
+            if (!part.isBlank() && !part.equals(".")) parts.add(part.trim());
+        }
+        return parts.isEmpty() ? null : String.join("/", parts);
+    }
+
+    /** Whether a normalized subpath stays inside the repository: no {@code ..} segment. */
+    static boolean validSubpath(String subpath) {
+        if (subpath == null) return true;
+        for (String part : subpath.split("/")) {
+            if (part.equals("..")) return false;
+        }
+        return true;
     }
 }

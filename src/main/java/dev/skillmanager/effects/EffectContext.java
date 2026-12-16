@@ -117,6 +117,22 @@ public final class EffectContext {
         return Optional.ofNullable(resolvedGraph);
     }
 
+    /**
+     * What each {@code sync <repo>} of this program reconciled (MRC-12): the
+     * members it added, removed and found changed. Stage 2 reads it to run
+     * installers and projection only for the members that have work.
+     */
+    private final Map<String, dev.skillmanager.store.MonoRepos.Reconciled> monoRepoSyncs =
+            new LinkedHashMap<>();
+
+    public void recordMonoRepoSync(dev.skillmanager.store.MonoRepos.Reconciled reconciled) {
+        if (reconciled != null) monoRepoSyncs.put(reconciled.repo(), reconciled);
+    }
+
+    public Map<String, dev.skillmanager.store.MonoRepos.Reconciled> monoRepoSyncs() {
+        return java.util.Collections.unmodifiableMap(monoRepoSyncs);
+    }
+
     public void setPreMcpDeps(Map<String, Set<String>> snapshot) { this.preMcpDeps = snapshot; }
     public Map<String, Set<String>> preMcpDeps() {
         return preMcpDeps == null ? Map.of() : preMcpDeps;

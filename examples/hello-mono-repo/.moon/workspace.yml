@@ -1,0 +1,18 @@
+# The moon workspace of this mono-repo. moon's own files are the source of
+# truth for projects, tasks, inputs and outputs; skill-manager-repo.toml only
+# names the runner and pins its version.
+projects:
+  cli: 'cli'
+  workflows: 'workflows'
+
+# Both settings below are what lets every git worktree of this repository use
+# ONE content-addressed output store, kept with the primary checkout: a second
+# worktree restores a target's outputs instead of rebuilding them. Upstream
+# marks both experimental, which is why [build] pins the moon version.
+# `skill-manager repo show hello-mono-repo` reports a problem when either is
+# missing.
+experiments:
+  casOutputsCache: true
+
+cache:
+  unstable_sharedWorktreeCache: true

@@ -1,0 +1,14 @@
+# Summary of WorktreeEngine_probe_reach.out (the full -continue output is 4 MB and is not kept)
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 66 and seed 6705408232413252986 with 1 worker on 10 cores with 16384MB heap and 64MB offheap memory [pid: 64252] (Mac OS X 27.2.1 aarch64, Oracle Corporation 21 x86_64, MSBDiskFPSet, DiskStateQueue).
+  90 Invariant ProbeNeverRefusesCorrupt is violated
+ 116 Invariant ProbeNeverRefusesFile is violated
+  56 Invariant ProbeNeverRefusesMoved is violated
+   8 Invariant ProbeNeverRefusesReflogOnly is violated
+  86 Invariant ProbeNeverRefusesSyncAhead is violated
+ 418 Invariant ProbeNeverRefusesUnique is violated
+  88 Invariant ProbeNeverRefusesUnreadable is violated
+  38 Invariant ProbeTheStoreIsNeverRemoved is violated
+11273 states generated, 2354 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 14.
+Finished in 01s at (2026-12-11 19:52:59)

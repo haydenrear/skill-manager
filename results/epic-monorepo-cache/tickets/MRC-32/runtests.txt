@@ -1,0 +1,18 @@
+jbang RunTests.java at 7fe3cffb (epic tip c8802ff7, nothing newer on origin/epic/monorepo-cache)
+result: ALL PASSED, exit 0, 7:39 wall; 2180 [PASS] lines; 1 [FAIL] line = RealHomeGuardTest's deliberate inner case ("this inner FAIL is the expected result")
+MRC-32 suites (30 cases, all pass):
+== WtaCaseTest (4 cases)
+   → 4 passed, 0 failed
+== WtaClientTest (12 cases)
+   → 12 passed, 0 failed
+== WtaEffectsTest (9 cases)
+   → 9 passed, 0 failed
+== WtaRealEngineTest (1 cases)
+   → 1 passed, 0 failed
+== WtaRefusalLintTest (4 cases)
+   → 4 passed, 0 failed
+
+After merging origin/epic/monorepo-cache af2a0d13 (MRC-31, catalog 52 -> 54) at merge commit 0e1dbe68:
+gen_catalog.py --check: 54 cases; 3 generated files current
+jbang RunMrc32.java: 30/30 (WtaRealEngineTest green against the merged wta)
+jbang RunTests.java: ALL PASSED, exit 0, 7:26 wall; 2180 [PASS]; the only [FAIL] is RealHomeGuardTest's deliberate inner case

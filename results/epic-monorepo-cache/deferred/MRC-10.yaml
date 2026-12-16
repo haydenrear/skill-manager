@@ -1,0 +1,80 @@
+# Deferred findings of MRC-10 (#473). Inline mode, budget 5.
+version: 1
+epic: monorepo-cache
+ticket: MRC-10
+findings:
+  - id: DEF-MRC10-001
+    severity: medium
+    kind: defect
+    owner: MRC-10
+    disposition: fixed-inline
+    summary: Two members with one bare name projected to one agent directory, and the later install replaced the earlier one's link without a word.
+    detail: >
+      Names are unique within a mono-repo and not across a home, so two installed mono-repos may each hold a member
+      named X. Both are addressable as <repo>/X. An agent's skills directory and the plugin marketplace are flat, and
+      a member goes there by its bare name; the second install's projection replaced the first's symlink at
+      .claude/skills/X. Inside conflict key store/unit-locator: UnitLocator.flatNameHolder gives the flat name to the
+      unit installed first (ties by name), the three projectors and the marketplace skip the others, `install` warns
+      naming both, and `repo show --json` reports holds_flat_name per member. The plan's definitions.collisions does
+      not say what a flat namespace does with two such members; this is a choice the model does not state.
+    reproduction: >
+      Run in a scratch home before the fix: install hello-mono-repo, then a second mono-repo whose member is also
+      named hello-mono-skill; .claude/skills/hello-mono-skill pointed into the second repository's checkout.
+    action: None for the code. The epic agent decides whether MonoRepoInternal should state the flat-name rule.
+  - id: DEF-MRC10-002
+    severity: medium
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: A skill project cannot declare a mono-repo; `project resolve` installs none.
+    detail: >
+      A mono-repo enters a home through `skill-manager install <coordinate>` only. skill-project.toml has no place
+      to name one, and the resolver refuses a mono-repo root named as a unit coordinate (transitively or from a
+      project manifest) with a message to use `install`. A project home created by `project resolve` therefore gets
+      its checkout only when its parent home holds the repository and `home clone` provisions it. No ticket in the
+      plan names a project-manifest declaration; MRC-10's delta did not either.
+    reproduction: Read from the code (Resolver.resolveAll, ProjectDependencyResolver); not run.
+    action: Decide whether skill-project.toml gains a [repos] declaration, and which ticket owns it.
+  - id: DEF-MRC10-003
+    severity: low
+    kind: scope-boundary
+    owner: MRC-12
+    disposition: recorded
+    summary: Four lookups still walk the unit directories themselves instead of asking UnitLocator.
+    detail: >
+      Moved onto the locator by MRC-10: SkillStore.unitDir / containsUnit / loadUnit / listInstalledUnits /
+      containedSkillDirs / qualifiedSkillDir, MarkdownImportValidator.installedRoot, ProjectVendored.sourceDirsIn
+      (third rung added), ShowCommand, and the member paths of UnitRepo. Left as they were, each correct for units
+      installed alone and blind to members: LiveInterpreter.existingClaimant (the contained-name notice),
+      UnitSupersession (retirement table lookups), ArtifactBackfill.unitStorePath (a member's ledger row falls back
+      to skills/<name>), ChildHomeMaterializer.unitDirectories (deliberately skips repos/: a checkout is not a unit
+      directory and nothing copies it). None is on a member's install, load, list or projection path.
+    reproduction: Read from the code; `grep -n "containedSkillDirs\|pluginsDir().resolve" src/main/java` lists them.
+    action: MRC-12 moves the first three when it makes a mono-repo syncable and removable; the fourth stays.
+  - id: DEF-MRC10-004
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: Every git install clones twice when it is not a mono-repo, once blobless to look for the manifest.
+    detail: >
+      InstallCommand asks MonoRepoInstaller.names before the ordinary install path, and for a git coordinate that is
+      Fetcher.remoteHolds: a --filter=blob:none --no-checkout clone into cache/, one `git cat-file -e
+      <ref>:skill-manager-repo.toml`, then deletion. The ordinary path then clones again. Correct, and a cost on
+      every git install of a unit that is not a mono-repo. The resolver could instead recognise the manifest in the
+      clone it already makes and hand the staged directory to the installer.
+    reproduction: Read from the code; not timed.
+    action: Fold recognition into the fetch the resolver already does, if the install-time cost shows up in a reading.
+  - id: DEF-MRC10-005
+    severity: low
+    kind: scope-boundary
+    owner: epic agent
+    disposition: recorded
+    summary: Install exclusions a member declares are not applied; the checkout is the whole repository (answers DEF-MRC6-004).
+    detail: >
+      MRC-6 left open whether exclusions are per member or per repository. For a mono-repo the checkout is ONE git
+      repository that every member, the built source and a later build step read, and a child home's checkout is a
+      git worktree of it, so MRC-10 clones it whole and applies no member's exclusions. A per-repository declaration
+      in skill-manager-repo.toml would be the place for one; none is read today.
+    reproduction: Read from the code (MonoRepoInstaller.install moves the fetched clone into repos/<name> as it is).
+    action: None unless a mono-repo needs a sparse checkout; then declare it in the root manifest.

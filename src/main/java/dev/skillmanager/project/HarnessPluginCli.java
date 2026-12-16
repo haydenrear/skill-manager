@@ -153,6 +153,16 @@ public final class HarnessPluginCli {
          * driver no-ops as above.
          */
         Result uninstallPlugin(String pluginName, String marketplaceName) throws IOException;
+
+        /**
+         * MRC-4 (#467, #460): drop a plugin the marketplace NO LONGER LISTS from
+         * the harness — its install record and cache, where the CLI can. The
+         * enablement entry itself is removed by {@link PluginEnablements#reconcile}
+         * whatever this returns, so a failure here is not a failed prune.
+         */
+        default Result pruneStale(String pluginName, String marketplaceName) throws IOException {
+            return uninstallPlugin(pluginName, marketplaceName);
+        }
     }
 
     /** Drivers shipped with skill-manager (Claude + Codex). */
@@ -487,7 +497,53 @@ public final class HarnessPluginCli {
             // mismatched path → remove + re-add (the name is per-home —
             // see PluginMarketplace#name() — so a mismatch is THIS home's
             // stale record, never another home's live one), absent → add.
-            return ensureRegisteredAt(marketplaceRoot, marketplaceName);
+            Result registered = ensureRegisteredAt(marketplaceRoot, marketplaceName);
+            if (!registered.ok()) return registered;
+            // MRC-59 (#573): Codex's copy of each plugin is only as new as the last `plugin add`.
+            // Every agent sync comes through here, so a copy whose HEAD or symlinks no longer
+            // match its source (a checkout moved outside a sync) is re-added and repaired.
+            List<String> notes = new ArrayList<>();
+            if (!registered.stdout().isBlank()) notes.add(registered.stdout().strip());
+            Path plugins = marketplaceRoot.resolve("plugins");
+            if (Files.isDirectory(plugins)) {
+                try (var entries = Files.list(plugins)) {
+                    for (Path source : entries.sorted().toList()) {
+                        String plugin = source.getFileName().toString();
+                        var copy = dev.skillmanager.agent.CodexPluginCopy.copyOf(codexHome(), marketplaceName, plugin);
+                        if (copy.isEmpty()) continue;
+                        var why = dev.skillmanager.agent.CodexPluginCopy.stale(source, copy.get());
+                        if (why.isEmpty()) continue;
+                        Result again = reinstallPlugin(plugin, marketplaceName);
+                        notes.add("refreshed " + plugin + "@" + marketplaceName + " (" + why.get() + ")"
+                                + (again.ok() ? "" : ": FAILED " + again.stderr().strip()));
+                    }
+                }
+            }
+            return new Result(0, String.join("; ", notes), registered.stderr());
+        }
+
+        private Path codexHome() {
+            return (configPathOverride != null ? configPathOverride : codexConfigPath()).getParent();
+        }
+
+        /**
+         * MRC-59 (#573): Codex copies the plugin's directory into its cache without its symlinks,
+         * so {@code git status} in the copy (it holds the source's {@code .git}) lists each one
+         * deleted. Recreate them so the copy matches its source; see
+         * {@link dev.skillmanager.agent.CodexPluginCopy}.
+         */
+        private String keepCopyCurrent(String pluginName, String marketplaceName) {
+            Optional<String> root = readMarketplaceSource(
+                    configPathOverride != null ? configPathOverride : codexConfigPath(), marketplaceName);
+            var copy = dev.skillmanager.agent.CodexPluginCopy.copyOf(codexHome(), marketplaceName, pluginName);
+            if (root.isEmpty() || copy.isEmpty()) return "";
+            try {
+                var restored = dev.skillmanager.agent.CodexPluginCopy.keepSymlinks(
+                        Path.of(root.get()).resolve("plugins").resolve(pluginName), copy.get());
+                return restored.isEmpty() ? "" : "restored " + restored.size() + " symlink(s) in " + copy.get();
+            } catch (IOException e) {
+                return "could not restore the symlinks of " + copy.get() + ": " + e.getMessage();
+            }
         }
 
         /**
@@ -585,13 +641,30 @@ public final class HarnessPluginCli {
                     List.of(binary(), "plugin", "add",
                             pluginName + "@" + marketplaceName),
                     codexEnv());
-            if (added.ok() || alreadyAdded(added)) return new Result(0, added.stdout(), added.stderr());
+            if (added.ok() || alreadyAdded(added)) {
+                String kept = keepCopyCurrent(pluginName, marketplaceName);
+                return new Result(0, kept.isEmpty() ? added.stdout() : (added.stdout().strip() + "\n" + kept).strip(),
+                        added.stderr());
+            }
             return added;
         }
 
         @Override
         public Result uninstallPlugin(String pluginName, String marketplaceName) {
             return new Result(0, "[codex: uninstall via /plugins UI]", "");
+        }
+
+        /**
+         * {@code codex plugin remove <plugin>@<marketplace>} removes the
+         * {@code [plugins."..."]} table and the cached copy, and works for a plugin
+         * the marketplace has stopped listing (measured on codex-cli 0.169.0) —
+         * the cached copy is what Codex kept running in #460.
+         */
+        @Override
+        public Result pruneStale(String pluginName, String marketplaceName) throws IOException {
+            return runner.run(
+                    List.of(binary(), "plugin", "remove", pluginName + "@" + marketplaceName),
+                    codexEnv());
         }
 
         /**

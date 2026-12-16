@@ -48,7 +48,10 @@ public interface PullRequestOpener {
     static PullRequestOpener gh() { return new GhPullRequestOpener(); }
 
     /** An opener that never opens anything — {@code --no-pr} / dry runs. */
-    static PullRequestOpener none() { return request -> Optional.empty(); }
+    static PullRequestOpener none() { return NONE; }
+
+    /** The one {@link #none()}, so a caller can tell that no pull request will be opened. */
+    PullRequestOpener NONE = request -> Optional.empty();
 
     final class GhPullRequestOpener implements PullRequestOpener {
 

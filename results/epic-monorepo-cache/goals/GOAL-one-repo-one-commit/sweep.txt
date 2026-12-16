@@ -1,0 +1,134 @@
+== skill-manager test graphs ==
+registered in test_graph/build.gradle.kts: 32
+
+RUN by this command (29):
+  smoke
+  onboard
+  source-tracking
+  git-latest-source-tracking
+  plugin-smoke
+  harness-smoke
+  doc-smoke
+  project-manifest
+  project-resolve
+  project-smoke
+  spec-conformance
+  project-child-home
+  home-clone
+  home-tripwire
+  checkout-home
+  home-sync
+  ticket-lifecycle
+  project-env
+  project-libs
+  project-profiles
+  artifact-dag
+  onboarding
+  home-integrity
+  home-verdicts
+  sync-settles
+  cli-pin
+  honest-pins
+  agentic-cache
+  mono-repo
+
+OPT-IN, not run here (3) — 'did not run' is not 'is not run here':
+  hyper-experiments
+      skill-manager#143 — reaches github, npm and the live RunPod API; none of the three answer a question about skill-manager. Already opt-in at the build level (HYPER_EXPERIMENTS=1 / HYPER_LOCAL_DIR), so it is not in validationRunAll either. Run it deliberately, not on a push.
+      opt in: HYPER_EXPERIMENTS=1 ./gradlew hyper-experiments
+  cheap-checks
+      skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin/time -l` and a checkout project home (<repo>/.skill-manager), and every CI job runs on ubuntu-latest without one. Run it on a developer machine: `python3 test_graph/run-graphs.py --only cheap-checks`.
+      opt in: python3 <worktree>/.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/run.py cheap-checks
+  session-hooks
+      skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it runs the tla-spec-dev plugin's real hook scripts and skt source from the checkout project home (<repo>/.skill-manager), which no CI runner has, and it is red by design until the plugin's hook change and MRC-4 are both in that home. Run it on a developer machine: `python3 test_graph/run-graphs.py --only session-hooks`.
+      opt in: python3 <worktree>/.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/run.py session-hooks
+
+DEAD (0):
+  (none — every registered graph either runs here or is opt-in above)
+
+== running 1 graph(s) ==
+sweep 20261207-235327: mono-repo (continuing past red graphs)
+notice: legacy Test Graph provider symlinks remain supported; migrate when ready with:
+  <worktree>/.skill-manager/plugins/tla-spec-dev/skills/test-graph/scripts/migrate-bindings.py --test-graph-root <worktree>/test_graph
+  Migration is explicit: it adds a portable provider manifest, untracks only the three generated links, and leaves copied SDK paths alone.
+Picked up JAVA_TOOL_OPTIONS: -Djava.net.preferIPv6Addresses=true
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :build-logic:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :build-logic:compileKotlin UP-TO-DATE
+> Task :build-logic:compileJava NO-SOURCE
+> Task :build-logic:pluginDescriptors UP-TO-DATE
+> Task :build-logic:processResources UP-TO-DATE
+> Task :build-logic:classes UP-TO-DATE
+> Task :build-logic:jar UP-TO-DATE
+
+> Task :mono-repo
+[toolchain] jbang=0.137.0 (path: /opt/homebrew/bin/jbang)
+[toolchain] uv=0.13.7 (path: /opt/homebrew/bin/uv)
+testGraph 'mono-repo' run=20261207-235343 steps=18 fullPlanSteps=18 traceId=98234658b65e6e0bd76f4975f4c1fb10
+  plan[1/18] env.prepared  [fixture, jbang]  sources/common/EnvPrepared.java
+  plan[2/18] mono.repo.fixture.published  [fixture, jbang]  sources/mono-repo/MonoRepoFixturePublished.java
+  plan[3/18] mono.repo.installed  [action, jbang]  sources/mono-repo/MonoRepoInstalled.java
+  plan[4/18] mono.repo.members.loaded  [assertion, jbang]  sources/mono-repo/MonoRepoMembersLoaded.java
+  plan[5/18] mono.repo.show.json  [assertion, jbang]  sources/mono-repo/MonoRepoShowJson.java
+  plan[6/18] mono.repo.worktree.home  [assertion, jbang]  sources/mono-repo/MonoRepoWorktreeHome.java
+  plan[7/18] mono.repo.project.is.the.repo  [assertion, jbang]  sources/mono-repo/MonoRepoProjectIsTheRepo.java
+  plan[8/18] mono.repo.bare.name.ambiguous  [assertion, jbang]  sources/mono-repo/MonoRepoBareNameAmbiguous.java
+  plan[9/18] mono.repo.publish.one.commit  [assertion, jbang]  sources/mono-repo/MonoRepoPublishOneCommit.java
+  plan[10/18] mono.repo.sync.restates.members  [assertion, jbang]  sources/mono-repo/MonoRepoSyncRestatesMembers.java
+  plan[11/18] mono.repo.close.out.custody  [assertion, jbang]  sources/mono-repo/MonoRepoCloseOutCustody.java
+  plan[12/18] mono.repo.derived.data  [assertion, jbang]  sources/mono-repo/MonoRepoDerivedDataWritten.java
+  plan[13/18] mono.repo.skt.status  [assertion, jbang]  sources/mono-repo/MonoRepoSktStatus.java
+  plan[14/18] mono.repo.build.provisioned  [assertion, jbang]  sources/mono-repo/MonoRepoBuildProvisioned.java
+  plan[15/18] mono.repo.build.first.home  [assertion, jbang]  sources/mono-repo/MonoRepoBuildFirstHome.java
+  plan[16/18] mono.repo.build.second.home.hit  [assertion, jbang]  sources/mono-repo/MonoRepoBuildSecondHomeHit.java
+  plan[17/18] mono.repo.build.link.read.only  [assertion, jbang]  sources/mono-repo/MonoRepoBuildLinkReadOnly.java
+  plan[18/18] mono.repo.build.none.no.cache  [assertion, jbang]  sources/mono-repo/MonoRepoBuildNoneNoCache.java
+  [1/18] env.prepared (jbang)
+  [2/18] mono.repo.fixture.published (jbang)
+  [3/18] mono.repo.installed (jbang)
+  [4/18] mono.repo.members.loaded (jbang)
+  [5/18] mono.repo.show.json (jbang)
+  [6/18] mono.repo.worktree.home (jbang)
+  [7/18] mono.repo.project.is.the.repo (jbang)
+  [8/18] mono.repo.bare.name.ambiguous (jbang)
+  [9/18] mono.repo.publish.one.commit (jbang)
+  [10/18] mono.repo.sync.restates.members (jbang)
+  [11/18] mono.repo.close.out.custody (jbang)
+  [12/18] mono.repo.derived.data (jbang)
+  [13/18] mono.repo.skt.status (jbang)
+  [14/18] mono.repo.build.provisioned (jbang)
+  [15/18] mono.repo.build.first.home (jbang)
+  [16/18] mono.repo.build.second.home.hit (jbang)
+  [17/18] mono.repo.build.link.read.only (jbang)
+  [18/18] mono.repo.build.none.no.cache (jbang)
+wrote <worktree>/test_graph/build/validation-reports/20261207-235343/summary.json + <worktree>/test_graph/build/validation-reports/20261207-235343/report.md
+testGraph 'mono-repo' done. traceId=98234658b65e6e0bd76f4975f4c1fb10 reports: <worktree>/test_graph/build/validation-reports/20261207-235343
+
+[Incubating] Problems report is available at: file://<worktree>/test_graph/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 56s
+5 actionable tasks: 1 executed, 4 up-to-date
+
+== test graph sweep 20261207-235327 ==
+Counted from this invocation's own task outcomes, not from build/validation-reports/.
+graphs_selected=1  graphs_executed=1  graphs_passed=1  graphs_failed=0  graphs_errored=0  graphs_not_run=0
+  PASSED   mono-repo  171.7s  build/validation-reports/20261207-235343
+sweep record: <worktree>/test_graph/build/validation-sweeps/20261207-235327/sweep.json
+<worktree>/test_graph/build/validation-sweeps/20261207-235327/outcome.json
+
+== verdicts (from this invocation's sweep ledger, not from exit codes) ==
+  ledger: <worktree>/test_graph/build/validation-sweeps/20261207-235327/sweep.json
+  selected=1 executed=1 passed=1 failed=0 not_run=0
+  PASSED    mono-repo                    171.696s 
+  NOT RUN   hyper-experiments            opt-in: skill-manager#143 — reaches github, npm and the live RunPod API; none of the thr
+  NOT RUN   cheap-checks                 opt-in: skill-manager#414 — a local verdict graph: its timing nodes need macOS `/usr/bin
+  NOT RUN   session-hooks                opt-in: skill-manager#467 — the instrument of GOAL-one-hook-per-session (epic #463): it 
+
+This command always exits 0. A red or undecided graph is a report, not a refusal.

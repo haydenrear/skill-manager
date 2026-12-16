@@ -1,0 +1,23 @@
+            # Named explicitly, so it is not silently passed over for the pin.
+            # Named explicitly, so it is not silently passed over for the pin.
+FAILED skills/skt/tests/test_wta.py::test_c1_reviewer_repro_a_list_document_without_result_does_not_crash_status
+FAILED skills/skt/tests/test_wta.py::test_c1_status_never_crashes_on_a_partial_list_document[None]
+FAILED skills/skt/tests/test_wta.py::test_c1_status_never_crashes_on_a_partial_list_document[not a mapping]
+FAILED skills/skt/tests/test_wta.py::test_c1_status_never_crashes_on_a_partial_list_document[result2]
+FAILED skills/skt/tests/test_wta.py::test_c1_status_never_crashes_on_a_partial_list_document[result3]
+FAILED skills/skt/tests/test_wta.py::test_c1_status_never_crashes_on_a_partial_list_document[result5]
+FAILED skills/skt/tests/test_wta.py::test_c1_status_never_crashes_on_a_partial_list_document[result6]
+FAILED skills/skt/tests/test_wta.py::test_c1_status_never_crashes_on_a_partial_list_document[result8]
+FAILED skills/skt/tests/test_wta.py::test_c1_status_survives_a_wta_block_that_raises
+FAILED skills/skt/tests/test_wta.py::test_c2_reviewer_repro_an_internal_error_is_not_none_at_risk
+FAILED skills/skt/tests/test_wta.py::test_c2_a_non_risky_error_or_unknown_case_is_shown_as_an_error[WTA-GIT-TOO-OLD-error]
+FAILED skills/skt/tests/test_wta.py::test_c2_a_non_risky_error_or_unknown_case_is_shown_as_an_error[WTA-FROM-A-NEWER-WTA-refusal]
+FAILED skills/skt/tests/test_wta.py::test_c2_a_non_ok_outcome_with_no_case_is_an_error
+FAILED skills/skt/tests/test_wta.py::test_c2_a_refused_list_is_an_error_with_its_case
+FAILED skills/skt/tests/test_wta.py::test_c4_status_never_runs_move_detect - ...
+FAILED skills/skt/tests/test_wta.py::test_c3_one_total_budget_across_every_wta_call
+FAILED skills/skt/tests/test_wta.py::test_c3_a_timed_out_wta_leaves_no_process_behind
+FAILED skills/skt/tests/test_wta.py::test_c5_locate_finds_the_release_layout_share_wta
+FAILED skills/skt/tests/test_wta.py::test_c5_locate_finds_share_wta_through_a_brew_symlink
+FAILED skills/skt/tests/test_wta.py::test_real_status_shows_locked_missing_moved_and_detached_with_work_and_writes_nothing
+20 failed, 22 passed in 49.34s

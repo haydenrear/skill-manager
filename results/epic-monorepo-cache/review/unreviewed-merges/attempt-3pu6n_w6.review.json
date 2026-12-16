@@ -1,0 +1,146 @@
+{
+  "status": "findings",
+  "findings": [
+    {
+      "location": "src/main/java/dev/skillmanager/lifecycle/UnitSupersession.java:580-582 (blockedFrom), consumed by the retirement path that ends in LiveInterpreter RemoveUnitFromStore (~line 2405, Fs.deleteRecursive(dir))",
+      "finding": "blockedFrom returns null (not blocked) whenever the unit directory is not a git repository. A unit installed from a repository subdirectory (MRC-6) is exactly that: its directory is a plain copy with no .git, so the uncommitted-changes check (GitOps.hasWorktreeChanges) and the unpublished-commits check are never run for it. A migration or sync that retires such a unit (its name is in the supersession table and a carrier serves it) therefore deletes skills/<name> with its uncommitted local edits and no block, and then discards the checkout. The ordinary-unit path blocks on exactly these conditions (the test 'uncommitted changes block it too' covers only ordinary units). Path: a home with git+<repo>#:<path> installed, a local edit in skills/<name>, then a sync that retires <name>. The edit is lost."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/source/UnitStore.java findInstalledNameByOrigin(origin, subpath), fallback `if (match == null && wanted == null && below.size() == 1) return below`; consumed at src/main/java/dev/skillmanager/effects/ResolveGraphHandlers.java:184-188 and :272-275",
+      "finding": "For a root coordinate (subpath null), when no unit is recorded at the repository root but exactly one unit from that repository is recorded below it, the lookup returns the below-root unit's name. ResolveGraphHandlers then sees store.containsUnit(name) and skips the reference. Path: a repository with a root unit R and a subpath unit S; S is installed, R is not; a parent declares the root coordinate git+<repo>. The reference is treated as satisfied by S and R is never installed, with no error. The fallback is meant for a coordinate that names only the repository, but it does not check that the root unit is absent from the repository. The same fallback applies in UnitEdgeGraph.java:288 and ProjectDependencyResolver."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/effects/SubpathSync.java run(), the mirrorOut branch after `conflictedFiles(receipt) == null`; src/main/java/dev/skillmanager/effects/SyncGitPin.java:140-146 (moveTo)",
+      "finding": "SubpathSync treats any non-conflict receipt as safe to mirror out. SyncGitPin.moveTo, when the stash pop fails and the reapply after reset also fails, returns a failure string and leaves the local edits only at stash@{0} in the internal checkout. That failure is not reported as a SyncGitConflicted fact, so conflictedFiles is null, and mirrorOut then copies the checkout (which no longer holds the edits) over the unit directory. The mirror deletes the unit directory's files that are absent from the source. Path: pin-sync of a subpath unit with uncommitted edits where the pop after reset fails. The unit directory's edits are deleted, and the unit directory is not preserved. The ordinary-unit path keeps the edits in the store."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/project/ProjectChildHomeScaffolder.java ~line 460-464 (childUnits.write with `null` gitHash); src/main/java/dev/skillmanager/bindings/ChildHomeHarnessInstaller.java:178-181; src/main/java/dev/skillmanager/source/UnitRepo.java ensure()",
+      "finding": "Child-home records for subpath units are written with gitHash = null while repository and subpath are copied. UnitRepo.ensure skips the reset to the recorded commit when gitHash is blank, so a child home whose checkout is missing (cache/ is not copied by home clone) clones the origin's ref tip. The child home then runs a commit different from the parent's installed commit, and its record does not say so. Path: project resolve creates a child home for a subpath unit; the child's cache/unit-repos is absent; a child-home sync runs ensure, then mirrorIn and sync. The child's content moves to the ref tip without the record recording a commit."
+    },
+    {
+      "location": "src/main/java/dev/skillmanager/project/UnitPublisher.java repositoryOf() (~lines 246-272) with GitOps.switchToBranch at line 179",
+      "finding": "Publish for a subpath unit commits into the kept checkout and switches that checkout onto the ticket branch. The record's gitHash is not advanced and nothing switches the checkout back to the trunk. A later SubpathSync runs its before-HEAD capture, merge, and putBack against whatever branch the checkout is on. Whether the sync re-targets the recorded ref was not verified in the tree. If it does not, the next sync or the ticket commit can be measured against the wrong branch."
+    }
+  ],
+  "gaps": [
+    "8 tracked symlink(s) were not given to the reviewer: specs/evals/harness/.evalhome/.cache, specs/evals/harness/.evalhome/.claude.json, specs/evals/harness/.evalhome/.config, specs/evals/harness/.evalhome/.local, specs/evals/harness/.evalhome/Library/Keychains",
+    "No test or graph node covers retiring or removing a subpath unit that has uncommitted edits or unpublished commits. SubpathInstallTest 'removing the unit removes its checkout' uses a clean unit, and SourceSubpathInstallSyncs has no edit, conflict, or retirement case. This is why the blockedFrom gap is unobserved.",
+    "source.subpath.install_syncs is registered in build.gradle.kts and in RunTests, but its execution is not evidenced. The evidence file says it was only compiled with jbang build. Its assertions cover install and clean sync only; they do not check preservation of a local edit or the checkout's survival.",
+    "No test exercises the pin path with a stash-pop failure for a subpath unit (SyncGitPin.moveTo's !recovered branch), so the mirrorOut loss in the SubpathSync finding is unobserved.",
+    "No test covers the child-home copy of a subpath record (gitHash null) followed by a child-home sync with a missing checkout, or the child-home CHECKOUT materialization. Results DEF-MRC6-002 records these as not run.",
+    "LiveInterpreter's NEEDS_GIT_MIGRATION probe now calls UnitRepo.ensure, which can clone from the network during self-heal. Whether that probe runs on read-only commands was not traced.",
+    "Fetcher.locateSkillRoot(dir, subpath) checks the stated subpath lexically (normalize + startsWith). A symlink inside the repository at that path that points outside it is not rejected by this code. Whether the subsequent copy follows the link was not traced.",
+    "Caller paths not present in the tree: the close-out/teardown of a worktree home that holds a subpath checkout with unpublished commits in cache/unit-repos was not traced, because the close-out code consults the unit directory in the same way blockedFrom does.",
+    "ArtifactBackfill, UpgradeCommand's non-sync branch, and GitOps.headHash calls on a directory inside an enclosing checkout were not fully traced. The GitOps boundary guard covers setOrigin/initLocalSnapshot, not headHash."
+  ],
+  "base": "fe24956273d5716b3862ac8599d25e7837e5c6e5",
+  "head": "c33018e8da03f06894c10a0a02c59f10c02749a6",
+  "attempt": "attempt-3pu6n_w6",
+  "executionId": "01a261f6-7f3c-7c81-a683-06048e2b5194",
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp",
+    "executionId": "01a261f6-7f3c-7c81-a683-06048e2b5194",
+    "outcome": "succeeded",
+    "durationMillis": 122642,
+    "tokens": 2321938,
+    "cost_usd": 0.4818088
+  },
+  "rows": [
+    {
+      "id": "REVIEW-3pu6n_w6-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/lifecycle/UnitSupersession.java:580-582 (blockedFrom), consumed by the retirement path that ends in LiveInterpreter RemoveUnitFromStore (~line 2405, Fs.deleteRecursive(dir))",
+      "observed": "blockedFrom returns null (not blocked) whenever the unit directory is not a git repository. A unit installed from a repository subdirectory (MRC-6) is exactly that: its directory is a plain copy with no .git, so the uncommitted-changes check (GitOps.hasWorktreeChanges) and the unpublished-commits check are never run for it. A migration or sync that retires such a unit (its name is in the supersession table and a carrier serves it) therefore deletes skills/<name> with its uncommitted local edits and no block, and then discards the checkout. The ordinary-unit path blocks on exactly these conditions (the test 'uncommitted changes block it too' covers only ordinary units). Path: a home with git+<repo>#:<path> installed, a local edit in skills/<name>, then a sync that retires <name>. The edit is lost."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/source/UnitStore.java findInstalledNameByOrigin(origin, subpath), fallback `if (match == null && wanted == null && below.size() == 1) return below`; consumed at src/main/java/dev/skillmanager/effects/ResolveGraphHandlers.java:184-188 and :272-275",
+      "observed": "For a root coordinate (subpath null), when no unit is recorded at the repository root but exactly one unit from that repository is recorded below it, the lookup returns the below-root unit's name. ResolveGraphHandlers then sees store.containsUnit(name) and skips the reference. Path: a repository with a root unit R and a subpath unit S; S is installed, R is not; a parent declares the root coordinate git+<repo>. The reference is treated as satisfied by S and R is never installed, with no error. The fallback is meant for a coordinate that names only the repository, but it does not check that the root unit is absent from the repository. The same fallback applies in UnitEdgeGraph.java:288 and ProjectDependencyResolver."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-3",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/effects/SubpathSync.java run(), the mirrorOut branch after `conflictedFiles(receipt) == null`; src/main/java/dev/skillmanager/effects/SyncGitPin.java:140-146 (moveTo)",
+      "observed": "SubpathSync treats any non-conflict receipt as safe to mirror out. SyncGitPin.moveTo, when the stash pop fails and the reapply after reset also fails, returns a failure string and leaves the local edits only at stash@{0} in the internal checkout. That failure is not reported as a SyncGitConflicted fact, so conflictedFiles is null, and mirrorOut then copies the checkout (which no longer holds the edits) over the unit directory. The mirror deletes the unit directory's files that are absent from the source. Path: pin-sync of a subpath unit with uncommitted edits where the pop after reset fails. The unit directory's edits are deleted, and the unit directory is not preserved. The ordinary-unit path keeps the edits in the store."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-4",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/ProjectChildHomeScaffolder.java ~line 460-464 (childUnits.write with `null` gitHash); src/main/java/dev/skillmanager/bindings/ChildHomeHarnessInstaller.java:178-181; src/main/java/dev/skillmanager/source/UnitRepo.java ensure()",
+      "observed": "Child-home records for subpath units are written with gitHash = null while repository and subpath are copied. UnitRepo.ensure skips the reset to the recorded commit when gitHash is blank, so a child home whose checkout is missing (cache/ is not copied by home clone) clones the origin's ref tip. The child home then runs a commit different from the parent's installed commit, and its record does not say so. Path: project resolve creates a child home for a subpath unit; the child's cache/unit-repos is absent; a child-home sync runs ensure, then mirrorIn and sync. The child's content moves to the ref tip without the record recording a commit."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-5",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "src/main/java/dev/skillmanager/project/UnitPublisher.java repositoryOf() (~lines 246-272) with GitOps.switchToBranch at line 179",
+      "observed": "Publish for a subpath unit commits into the kept checkout and switches that checkout onto the ticket branch. The record's gitHash is not advanced and nothing switches the checkout back to the trunk. A later SubpathSync runs its before-HEAD capture, merge, and putBack against whatever branch the checkout is on. Whether the sync re-targets the recorded ref was not verified in the tree. If it does not, the next sync or the ticket commit can be measured against the wrong branch."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G1",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test or graph node covers retiring or removing a subpath unit that has uncommitted edits or unpublished commits. SubpathInstallTest 'removing the unit removes its checkout' uses a clean unit, and SourceSubpathInstallSyncs has no edit, conflict, or retirement case. This is why the blockedFrom gap is unobserved.",
+      "observed": "No test or graph node covers retiring or removing a subpath unit that has uncommitted edits or unpublished commits. SubpathInstallTest 'removing the unit removes its checkout' uses a clean unit, and SourceSubpathInstallSyncs has no edit, conflict, or retirement case. This is why the blockedFrom gap is unobserved."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G2",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "source.subpath.install_syncs is registered in build.gradle.kts and in RunTests, but its execution is not evidenced. The evidence file says it was only compiled with jbang build. Its assertions cover install and clean sync only; they do not check preservation of a local edit or the checkout's survival.",
+      "observed": "source.subpath.install_syncs is registered in build.gradle.kts and in RunTests, but its execution is not evidenced. The evidence file says it was only compiled with jbang build. Its assertions cover install and clean sync only; they do not check preservation of a local edit or the checkout's survival."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G3",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test exercises the pin path with a stash-pop failure for a subpath unit (SyncGitPin.moveTo's !recovered branch), so the mirrorOut loss in the SubpathSync finding is unobserved.",
+      "observed": "No test exercises the pin path with a stash-pop failure for a subpath unit (SyncGitPin.moveTo's !recovered branch), so the mirrorOut loss in the SubpathSync finding is unobserved."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G4",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "No test covers the child-home copy of a subpath record (gitHash null) followed by a child-home sync with a missing checkout, or the child-home CHECKOUT materialization. Results DEF-MRC6-002 records these as not run.",
+      "observed": "No test covers the child-home copy of a subpath record (gitHash null) followed by a child-home sync with a missing checkout, or the child-home CHECKOUT materialization. Results DEF-MRC6-002 records these as not run."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G5",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "LiveInterpreter's NEEDS_GIT_MIGRATION probe now calls UnitRepo.ensure, which can clone from the network during self-heal. Whether that probe runs on read-only commands was not traced.",
+      "observed": "LiveInterpreter's NEEDS_GIT_MIGRATION probe now calls UnitRepo.ensure, which can clone from the network during self-heal. Whether that probe runs on read-only commands was not traced."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G6",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Fetcher.locateSkillRoot(dir, subpath) checks the stated subpath lexically (normalize + startsWith). A symlink inside the repository at that path that points outside it is not rejected by this code. Whether the subsequent copy follows the link was not traced.",
+      "observed": "Fetcher.locateSkillRoot(dir, subpath) checks the stated subpath lexically (normalize + startsWith). A symlink inside the repository at that path that points outside it is not rejected by this code. Whether the subsequent copy follows the link was not traced."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G7",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "Caller paths not present in the tree: the close-out/teardown of a worktree home that holds a subpath checkout with unpublished commits in cache/unit-repos was not traced, because the close-out code consults the unit directory in the same way blockedFrom does.",
+      "observed": "Caller paths not present in the tree: the close-out/teardown of a worktree home that holds a subpath checkout with unpublished commits in cache/unit-repos was not traced, because the close-out code consults the unit directory in the same way blockedFrom does."
+    },
+    {
+      "id": "REVIEW-3pu6n_w6-G8",
+      "kind": "BLIND",
+      "channel": "independent-review",
+      "area": "ArtifactBackfill, UpgradeCommand's non-sync branch, and GitOps.headHash calls on a directory inside an enclosing checkout were not fully traced. The GitOps boundary guard covers setOrigin/initLocalSnapshot, not headHash.",
+      "observed": "ArtifactBackfill, UpgradeCommand's non-sync branch, and GitOps.headHash calls on a directory inside an enclosing checkout were not fully traced. The GitOps boundary guard covers setOrigin/initLocalSnapshot, not headHash."
+    }
+  ],
+  "agent_errors": [],
+  "evidence": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-3pu6n_w6/.meta-harness/evidence/01a261f6-7f3c-7c81-a683-06048e2b5194",
+  "artifact": "~/IdeaProjects/skill-manager/.git/skt-agent/review/attempt-3pu6n_w6/review.json"
+}

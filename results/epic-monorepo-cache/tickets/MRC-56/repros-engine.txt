@@ -1,0 +1,70 @@
+# step-2g engine repro scripts (results/epic-monorepo-cache/review/step-2g/repros/engine) run against this branch's wta
+# The scripts encode the step-2f expectation (B's thing must survive, else 'BUG'). Under owner Q1 (list and delete)
+# B's thing is deleted on confirm AS A NAMED ITEM: see the 'inside' lines of each announcement below. Exit 1 here
+# is the script's old expectation; the new expectation is wta/tests/test_list_inside.py.
+=== R2G-E1
+('announced', [])
+  worktree   $S/w-e1/homes/A/repo
+  branch     refs/heads/home/A/main at 0ffb33a9abe13842f65747dab540a3337dbb74f8  [$S/w-e1/stores/s.git]
+  record     home A  [$S/w-e1/stores/s.git]
+('ok', [])
+BUG: home B's worktree inside A/repo/.skill-manager was deleted without refusal
+exit=1
+=== R2G-E2
+('announced', [])
+  worktree   $S/w-e2/homes/A/repo
+  branch     refs/heads/home/A/main at f6137b3cea704f7a680cc5f53bb1d101601219cb  (with its store)  [$S/w-e2/stores/s.git]
+  store      $S/w-e2/stores/s.git
+  directory  $S/w-e2/homes/A
+('ok', [])
+BUG: home B's worktree (registered with different letter case) deleted inside A
+exit=1
+=== R2G-E3
+('announced', [])
+  worktree   $S/w-e3/homes/A/repo
+  branch     refs/heads/home/A/main at a09a0aff0d1066b30632d98d57a71d22d3c1341b  [$S/w-e3/stores/s.git]
+  record     home A  [$S/w-e3/stores/s.git]
+('ok', [])
+BUG: store $S/w-e3/homes/A/repo/vendor/t.git, holding home B's worktree and commit 7f67cfe3b8091fcf59707fde14275043f543bc80, was deleted by A's verb
+fatal: not a git repository: (null)
+exit=1
+=== R2G-E4
+act killed (rc=137)
+.repo.wta-deleting-7147-e509ca
+re-run:
+('announced', [])
+  worktree   $S/w-e4/homes/A/repo (missing: only its registration goes)
+  directory  $S/w-e4/homes/A/.repo.wta-deleting-7147-e509ca
+('ok', [])
+ok
+exit=0
+=== R2G-E5
+('announced', [])
+  worktree   $S/w-e5/homes/A/repo (missing: only its registration goes)
+  directory  $S/w-e5/homes/A/.repo.wta-deleting-8020-0da5ad
+('error', [('WTA-STEP-FAILED', '$S/w-e5/homes/A/.repo.wta-deleting-8020-0da5ad', 'step 0 (leftover): OSError: $S/w-e5/homes/A/.repo.wta-deleting-8020-0da5ad could not be removed (')])
+mode of A: before 555, after 555
+ok
+exit=0
+=== R2G-E6
+('announced', [])
+  worktree   $S/w-e6/homes/A/repo
+  branch     refs/heads/home/A/main at 82aaefc80d1cd81e4906506d476bdbf4dc29272d  (with its store)  [$S/w-e6/stores/s.git]
+  store      $S/w-e6/stores/s.git
+  directory  $S/w-e6/homes/A
+('ok', [])
+BUG: home B's moved worktree (with uncommitted work) was deleted as 'a copy'
+exit=1
+=== R2G-E7
+A's announcement claims worktrees of B's store: []
+ok
+exit=0
+=== R2G-E8
+('announced', [])
+  worktree   $S/w-e8/homes/A/repo
+  branch     refs/heads/home/A/main at 6093b56b1980c5a6b6e5b54c585df8a4f7931ae6  (with its store)  [$S/w-e8/stores/s.git]
+  store      $S/w-e8/stores/s.git
+  directory  $S/w-e8/homes/A
+('ok', [])
+BUG: home B ($S/w-e8/homes/A/sub/B), named by B's record, deleted with A
+exit=1

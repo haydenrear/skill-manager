@@ -381,10 +381,15 @@ public final class SyncUseCase {
                         .filter(java.util.Objects::nonNull).toList()));
         effects.add(new SkillEffect.BuildResolveGraphFromUnmetReferences(liveSkills));
         effects.add(new SkillEffect.CommitUnitsToStore());
+        // MRC-12: a mono-repo named as a target stands, in everything per-unit
+        // below, for the members its reconcile added or changed in stage 1.
+        // The members it left alone get no installer run and no re-projection.
+        List<String> named = dev.skillmanager.effects.MonoRepoSync.expandTargets(
+                ctx, projectSyncUnitNames(targets));
         effects.add(new SkillEffect.ValidateMarkdownImports(
-                markdownValidationScope(targets, liveUnits)));
+                markdownValidationScope(named, liveUnits)));
         effects.add(SkillEffect.ValidateMarkdownImports.resolvedGraph());
-        List<String> forceScriptUnits = forceScriptUnitNames(targets);
+        List<String> forceScriptUnits = named;
         effects.add(new SkillEffect.BuildInstallPlan(
                 null, options.forceScripts(), forceScriptUnits, options.withMcp()));
         // Sync had no audit trail at all until issue #45 — measured, the log's
@@ -410,7 +415,7 @@ public final class SyncUseCase {
         effects.add(new SkillEffect.InstallTools(liveUnits));
         // #402, #442: one scope for both per-unit passes, so the installers and
         // the agents' CLIs cannot disagree about which units this sync is about.
-        SyncScope scope = syncScope(targets, liveUnits);
+        SyncScope scope = syncScope(targets, named, liveUnits);
         effects.add(new SkillEffect.InstallCli(scope.reconciled(), options.forceScripts(),
                 forceScriptUnits, scope.left()));
         if (options.withMcp()) effects.add(new SkillEffect.RegisterMcp(liveUnits, gw));
@@ -521,20 +526,16 @@ public final class SyncUseCase {
      * names a template rather than the units its instance holds, so a harness
      * reconcile cannot be scoped from its name and stays whole-home.
      */
-    private static SyncScope syncScope(List<Target> targets,
+    private static SyncScope syncScope(List<Target> targets, List<String> names,
                                        List<dev.skillmanager.model.AgentUnit> liveUnits) {
         if (targets.stream().anyMatch(t -> t instanceof Target.Harness)) {
             return new SyncScope(liveUnits, List.of());
         }
-        java.util.Set<String> named = new LinkedHashSet<>(projectSyncUnitNames(targets));
+        java.util.Set<String> named = new LinkedHashSet<>(names);
         List<dev.skillmanager.model.AgentUnit> reconciled = new ArrayList<>();
         List<dev.skillmanager.model.AgentUnit> left = new ArrayList<>();
         for (var u : liveUnits) (named.contains(u.name()) ? reconciled : left).add(u);
         return new SyncScope(reconciled, left);
-    }
-
-    private static List<String> forceScriptUnitNames(List<Target> targets) {
-        return projectSyncUnitNames(targets);
     }
 
     /**
@@ -611,11 +612,11 @@ public final class SyncUseCase {
      * mid-run) does not reach the validator.
      */
     private static List<String> markdownValidationScope(
-            List<Target> targets, List<dev.skillmanager.model.AgentUnit> liveUnits) {
+            List<String> names, List<dev.skillmanager.model.AgentUnit> liveUnits) {
         java.util.Set<String> live = new java.util.LinkedHashSet<>(unitNames(liveUnits));
         java.util.LinkedHashSet<String> scope = new java.util.LinkedHashSet<>();
-        for (Target t : targets) {
-            if (t.skillName() != null && live.contains(t.skillName())) scope.add(t.skillName());
+        for (String name : names) {
+            if (name != null && live.contains(name)) scope.add(name);
         }
         return new ArrayList<>(scope);
     }

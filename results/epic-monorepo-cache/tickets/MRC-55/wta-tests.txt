@@ -1,0 +1,2 @@
+$ uv run --project wta pytest wta/tests -q   # worktree 59b8da28, unchanged
+161 passed, 8 skipped in 136.36s (0:02:16)

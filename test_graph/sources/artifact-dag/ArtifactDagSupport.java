@@ -414,10 +414,22 @@ final class ArtifactDagSupport {
 
     // ---------------------------------------------------------- filesystem
 
-    /** Whether {@code cache/} holds any provisioned tree at all. */
+    /**
+     * The provisioned trees {@code cache/} holds.
+     *
+     * <p>{@code cache/applied-shape.json} is not one: it is the record of the
+     * shape the home was given (docs/cache-description.md,
+     * {@code policy/CacheShapeRecord}), which every clone holds since MRC-11,
+     * and it is a file, not a built tree. Nothing else is excluded, so any
+     * other entry still counts.
+     */
     static List<String> cacheTrees(Path store) {
-        return names(store.resolve("cache"));
+        List<String> out = new ArrayList<>(names(store.resolve("cache")));
+        out.remove(SHAPE_RECORD);
+        return out;
     }
+
+    static final String SHAPE_RECORD = "applied-shape.json";
 
     /** Immediate child names of {@code dir}, sorted; empty when absent. */
     static List<String> names(Path dir) {

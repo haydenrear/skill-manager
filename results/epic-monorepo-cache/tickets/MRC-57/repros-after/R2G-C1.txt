@@ -1,0 +1,4 @@
+close-out ticket-x-1 (ticket x): BLOCKED
+           | For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does not judge them.
+           |     git status --short: (clean)
+plan blocked (exit 4): fixed

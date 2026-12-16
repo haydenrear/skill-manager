@@ -1,0 +1,7 @@
+model currency: specs/desired_program_model at 3559ec97065b
+(a) modules declared by the manifest: 16 of 16
+(b) removed behaviour still modelled: 0 actions, 0 variables
+(c) command families with no catalog entry: 0 of 30 (0 of 89 command paths)
+(d) configurations declared: 154 of 154
+    TLC and tests: not run (--counts)
+rc=0

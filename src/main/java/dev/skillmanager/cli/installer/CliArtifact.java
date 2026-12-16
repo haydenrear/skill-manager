@@ -167,6 +167,9 @@ public final class CliArtifact {
             return null;   // dangling or unreadable; the branches above own it
         }
         if (resolved.startsWith(here)) return null;
+        // MRC-8 (#471): through a declared cache-class link is not foreign.
+        // Same exemption, same reader, as HomeCloner.foreignHomeReachedBy.
+        if (dev.skillmanager.policy.CacheShape.reachedThroughDeclaredLink(here, resolved)) return null;
         for (Path parent = resolved; parent != null; parent = parent.getParent()) {
             if (parent.startsWith(here)) return null;
             if (LaunchEnv.looksLikeStoreRoot(parent)) return parent;
@@ -204,8 +207,8 @@ public final class CliArtifact {
         // scan, because it holds no reference into a provisionable root either.
         if (dev.skillmanager.artifacts.ColdArtifactShim.isCold(artifact)) {
             return new Verdict(artifact,
-                    "declared and not built — this home builds its artifacts on demand,"
-                            + " and the entry point names the command that builds this one");
+                    "declared and not built — this home defers its artifacts; nothing builds"
+                            + " one when its tool is run, and the entry point names the command that builds this one");
         }
         if (homeRoot != null) {
             // HIS-7. The shape a clone leaves for every PARENT-STORE shim, and

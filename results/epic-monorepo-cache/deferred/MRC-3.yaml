@@ -1,0 +1,52 @@
+findings:
+  - id: DEF-MRC3-001
+    severity: low
+    kind: stale-count
+    disposition: fixed-inline
+    owner: MRC-3
+    summary: test_graph/build.gradle.kts opened with "TWENTY-EIGHT integration test graphs" while 29 were registered.
+    detail: >
+      The header comment and its "twenty-eight testGraph(...) registrations below" line were not updated when
+      cheap-checks was registered; CLAUDE.md and run-graphs.py already said twenty-nine. Registering agentic-cache
+      makes it thirty, and the header now says so. Inside conflict key build.gradle.kts/agentic-cache-registration
+      only in the sense that the count is the line this ticket had to touch anyway.
+    reproduction: >
+      git show 9fdbec97:test_graph/build.gradle.kts | head -12; git show 9fdbec97:test_graph/build.gradle.kts |
+      grep -c 'testGraph("'
+    action: None. Fixed in this PR.
+  - id: DEF-MRC3-002
+    severity: medium
+    kind: leaked-process
+    disposition: fixed-inline for agentic-cache; recorded and left for any other graph
+    owner: epic agent
+    summary: "`skill-manager install` into a scratch home starts a virtual MCP gateway that nothing stops, and it outlives the graph run."
+    detail: >
+      After the first agentic-cache run a `python -m gateway.server --config <sm-testgraph-...>/agentic-cache/project/...`
+      process was still alive, started by the fixture's first `install`. The graph never asked for a gateway and
+      registered no teardown. agentic-cache now runs `gateway down` at the end of its fixture node and again in
+      agentic.cache.torn.down. artifact-dag drives the same `install` over homes of its own and registers no teardown
+      node either (test_graph/build.gradle.kts); whether it leaks the same way was NOT verified, because this ticket
+      may run only its own graph. CLAUDE.md already records the other half of this: gateway.up's stale cleanup kills
+      every gateway.server whose command line holds `sm-testgraph-`, which is what reaps these leftovers and also what
+      kills a concurrent worktree's gateway.
+    reproduction: >
+      Remove the gatewayDown call from AgenticCacheFixtureBuilt and AgenticCacheTornDown, run
+      python3 test_graph/run-graphs.py --only agentic-cache, then ps aux | grep gateway.server.
+    action: Owner decides whether `install` into a non-root home should start a gateway at all, or whether every graph that installs should carry a teardown node. Outside this ticket's conflict keys.
+  - id: DEF-MRC3-003
+    severity: medium
+    kind: goal-metric-instrument
+    disposition: recorded; mitigated inside this ticket's graph
+    owner: MRC-15
+    summary: "The goal's stated metric, a `df -k` free-space delta, cannot be read on the host volume while other graphs run."
+    detail: >
+      On the shared host volume, with sibling worktrees running their graphs (1-minute load average 56 to 86), free
+      space moved 48,424 KiB in an idle 11 s window, and creating two identical worktree homes read 256,312 KiB and
+      660,332 KiB where the extent probe attributes 64.1 MiB of private bytes to each. agentic-cache therefore takes
+      an optional dedicated volume (AGENTIC_CACHE_VOLUME, mounted by sources/agentic-cache/volume.sh, macOS only) and
+      records volume.kind; the committed baseline is the dedicated-volume reading. A CI runner has no hdiutil, so a
+      reading taken there is `shared` and is not comparable with the baseline.
+    reproduction: >
+      python3 test_graph/run-graphs.py --only agentic-cache with AGENTIC_CACHE_VOLUME unset, on a busy host; compare
+      summary.worktree_a_create_df_delta_kib with summary.worktree_a_private_bytes in reading.json.
+    action: MRC-15 decides the goal on dedicated-volume readings only, or the owner restates clause (a) in terms of the extent probe's private bytes.

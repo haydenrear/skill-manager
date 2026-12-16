@@ -27,7 +27,14 @@ public final class CliRefusedException extends IOException {
 
     public enum Kind {
         SHARED_PIN_CONFLICT("shared-pin-conflict"),
-        PIN_MOVED_NOT_REINSTALLED("pin-moved-not-reinstalled");
+        PIN_MOVED_NOT_REINSTALLED("pin-moved-not-reinstalled"),
+        /**
+         * MRC-8 (#471): the cache class the install would write is a link to
+         * the parent home. Nothing is written, here or there.
+         */
+        CACHE_CLASS_LINKED("cache-class-linked"),
+        /** MRC-8 (#471): the home's cache description leaves the class out. */
+        CACHE_CLASS_NONE("cache-class-none");
 
         private final String token;
 

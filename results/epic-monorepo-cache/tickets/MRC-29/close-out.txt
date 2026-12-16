@@ -1,0 +1,3 @@
+✗   would-update       plugin:tla-spec-dev — the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to the source copy
+✗   fix plugin:tla-spec-dev: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/.skill-manager/bin/cli/skill-manager home sync --from /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/.skill-manager --to /Users/hayde/IdeaProjects/skill-manager/.skill-manager
+✗ 1 unit(s) in /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-29/.skill-manager would be lost if it were removed now

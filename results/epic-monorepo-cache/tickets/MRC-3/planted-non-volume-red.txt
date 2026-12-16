@@ -1,0 +1,6 @@
+graphs_selected=1  graphs_executed=1  graphs_passed=0  graphs_failed=1  graphs_errored=0  graphs_not_run=0
+  FAILED   agentic-cache  31.0s  build/validation-reports/20261207-174345  (node(s) agentic.cache.instrument.checked completed with a red assertion; the graph's summary.json says 'errored' because other nodes did not report a verdict)
+sweep record: <worktree>/test_graph/build/validation-sweeps/20261207-174332/sweep.json
+<worktree>/test_graph/build/validation-sweeps/20261207-174332/outcome.json
+--
+  selected=1 executed=1 passed=0 failed=1 not_run=0

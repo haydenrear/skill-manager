@@ -1,0 +1,31 @@
+=== R2C-C1
+ok  not-json: 21
+ok  partial-json: 21
+ok  refused-exit0: 21
+ok  crash: 21
+exit=0
+=== R2C-C2
+{"wta":1,"verb":"close-out","outcome":"ok","exit_code":0} -> worktrees  wta could not answer: 1 case(s) — not a clean bill
+{"wta":1,"verb":"close-out","outcome":"ok","exit_code":0,"cases":null} -> worktrees  wta could not answer: 1 case(s) — not a clean bill
+exit=0
+=== R2C-C3
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+  SKM-WTA-DISAGREES wta close-out --check — wta close-out: result is missing [wta close-out --check]
+    remedy: wta and the catalog skt read are from different builds. Re-pin the home's CLI (`skill-manager home shims --home <home>`) so its own wta runs, then re-run.
+plugins    none
+BUG: the engine's WTA-WORK-STASH was dropped
+exit=0
+=== R2C-C4
+worktrees  not checked: usage error: SKT_STATUS_WTA_BUDGET='inf' is not a finite number of seconds greater than 0 (unset it for the default 8s)
+plugins    none
+BUG: budget=inf hid the engine's WTA-WORK-STASH
+exit=0
+=== R2C-C5
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+exit=0
+=== R2C-C6
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+  SKM-WTA-UNAVAILABLE wta close-out --check — wta close-out could not start: [Errno 2] No such file or directory: 'uv' [wta close-out --check]
+    remedy: Point SKT_WTA at a skill-manager checkout's wta/ directory (export SKT_WTA=<skill-manager>/wta), or re-pin the home's CLI to a build that ships wta (`skill-manager home shims --home <home>`). Then re-run.
+plugins    none
+exit=0

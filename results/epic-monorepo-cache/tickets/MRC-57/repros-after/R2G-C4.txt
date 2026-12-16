@@ -1,0 +1,4 @@
+STOPPED at worktree-close-out: wta error (WTA-STEP-FAILED); wta had already deleted 1 item(s), as its result.deleted says.
+    WTA-STEP-FAILED: a git or filesystem step failed -- worktree
+  then the close-out: a NEW plan (skt ticket closeout new --ticket x, then plan), applied by the epic agent; never wta's confirm by hand
+apply exit 1; branch ticket/x deleted: yes

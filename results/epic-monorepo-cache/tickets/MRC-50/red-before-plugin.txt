@@ -1,0 +1,41 @@
+# plugin 610a5058 (tests only, base 968a1406): pytest skills/skt/tests/test_wta_meaning.py, SKT_WTA=<worktree>/wta
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[error-close-out]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[error-remove]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[error-release]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[error-add]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[error-prune]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[unknown-close-out]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[unknown-remove]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[unknown-release]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[unknown-add]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[unknown-prune]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[refusal-close-out]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[refusal-remove]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[refusal-release]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[refusal-add]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0[refusal-prune]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_a_case_whose_class_contradicts_the_catalog_is_disagrees
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_a_refusal_with_an_unknown_case_keeps_20_and_names_it
+FAILED skills/skt/tests/test_wta_meaning.py::test_c1_decode_answer_applies_the_meaning_checks
+FAILED skills/skt/tests/test_wta_meaning.py::test_c2_a_non_ok_close_out_whose_only_case_is_the_advisory_is_not_none_at_risk[error]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c2_a_non_ok_close_out_whose_only_case_is_the_advisory_is_not_none_at_risk[refused]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c2_an_ok_answer_whose_class_contradicts_the_catalog_is_not_dropped
+FAILED skills/skt/tests/test_wta_meaning.py::test_c3_a_passthrough_deadline_that_is_not_finite_and_positive_is_a_usage_error[inf]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c3_a_passthrough_deadline_that_is_not_finite_and_positive_is_a_usage_error[nan]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c3_a_passthrough_deadline_that_is_not_finite_and_positive_is_a_usage_error[0]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c3_a_passthrough_deadline_that_is_not_finite_and_positive_is_a_usage_error[-1]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c3_a_passthrough_deadline_that_is_not_finite_and_positive_is_a_usage_error[soon]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c6_a_list_answer_without_its_worktrees_is_not_a_clean_bill[result0]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c6_a_list_answer_without_its_worktrees_is_not_a_clean_bill[result1]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c6_a_list_answer_without_its_worktrees_is_not_a_clean_bill[result2]
+FAILED skills/skt/tests/test_wta_meaning.py::test_c6_status_with_a_list_result_of_the_wrong_shape_is_not_none_at_risk
+FAILED skills/skt/tests/test_wta_meaning.py::test_unknown_case_in_status_prints_the_re_pin_remedy_and_wtas_as_wtas
+FAILED skills/skt/tests/test_wta_meaning.py::test_status_wta_off_says_not_checked
+FAILED skills/skt/tests/test_wta_meaning.py::test_read_list_reports_a_pending_journal_on_a_non_ok_outcome
+FAILED skills/skt/tests/test_wta_meaning.py::test_announce_passthrough_renders_and_returns_exit_0
+FAILED skills/skt/tests/test_wta_meaning.py::test_announce_the_confirm_command_replaces_a_stale_yes_and_plan
+FAILED skills/skt/tests/test_wta_meaning.py::test_announce_skt_never_offers_wta_a_stdin_to_wait_on
+FAILED skills/skt/tests/test_wta_meaning.py::test_announce_confirm_command_is_quoted
+37 failed, 4 passed, 5 skipped, 2 deselected in 4.53s
+c3_a_child: exit=124 (124 = still waiting at 30 s)
+c3_a_wta_that: exit=124 (124 = still waiting at 30 s)

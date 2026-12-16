@@ -3,6 +3,8 @@ package dev.skillmanager.cli;
 import dev.skillmanager.commands.ArtifactsCommand;
 import dev.skillmanager.commands.BindCommand;
 import dev.skillmanager.commands.BuildCommand;
+import dev.skillmanager.commands.CacheCommand;
+import dev.skillmanager.commands.RepoCommand;
 import dev.skillmanager.commands.BindingsCommand;
 import dev.skillmanager.commands.CliCommand;
 import dev.skillmanager.commands.HarnessCommand;
@@ -28,6 +30,7 @@ import dev.skillmanager.commands.UnbindCommand;
 import dev.skillmanager.commands.UninstallCommand;
 import dev.skillmanager.commands.UnitCommand;
 import dev.skillmanager.commands.UpgradeCommand;
+import dev.skillmanager.commands.WtaCommand;
 import dev.skillmanager.observability.CliObservability;
 import dev.skillmanager.store.GitCloneAuthException;
 import dev.skillmanager.store.GitFetcherException;
@@ -53,6 +56,8 @@ import picocli.CommandLine.Option;
                 ListCommand.class,
                 ArtifactsCommand.class,
                 BuildCommand.class,
+                CacheCommand.class,
+                RepoCommand.class,
                 LockCommand.class,
                 InstallCommand.class,
                 UninstallCommand.class,
@@ -78,7 +83,8 @@ import picocli.CommandLine.Option;
                 ProjectCommand.class,
                 SandboxCommand.class,
                 UnitCommand.class,
-                UnitCommand.RemovedPublishCmd.class
+                UnitCommand.RemovedPublishCmd.class,
+                WtaCommand.class
         })
 public final class SkillManagerCli implements Runnable {
 
@@ -417,6 +423,24 @@ public final class SkillManagerCli implements Runnable {
             return completeExecution(rootCommand(pr), pr,
                     dev.skillmanager.sandbox.ConfinementEscapeException.EXIT_CODE);
         }
+        // A worktree-engine outcome raised outside a program (MRC-32): the
+        // cases are printed as the program renderer prints them -- id,
+        // one-line explanation, remedy -- and the exit code is the catalog's.
+        dev.skillmanager.wta.WtaCaseException wta =
+                unwrapCause(ex, dev.skillmanager.wta.WtaCaseException.class);
+        if (wta != null) {
+            // MRC-52 (R2E-C8): the confirm line names the command that was run, so it can be run.
+            java.util.List<String> self = new java.util.ArrayList<>(java.util.List.of("skill-manager"));
+            if (pr != null) self.addAll(pr.originalArgs());
+            return completeExecution(rootCommand(pr), pr, printWtaCaseFailure(wta, self));
+        }
+        // MRC-43 (C6): wta gave no outcome (not found, timeout, crash, no JSON, a
+        // contradicting document): the named client case, its remedy, exit 21.
+        Throwable wtaFault = unwrapCause(ex, dev.skillmanager.wta.WtaProtocolException.class);
+        if (wtaFault == null) wtaFault = unwrapCause(ex, dev.skillmanager.wta.WtaUnavailableException.class);
+        if (wtaFault != null) {
+            return completeExecution(rootCommand(pr), pr, printWtaClientFailure(wtaFault));
+        }
         // Everything else, which is where the REFUSALS live. This used to
         // `throw ex` into picocli's default handler.
         return completeExecution(rootCommand(pr), pr, printFailure(ex, c, pr));
@@ -518,7 +542,135 @@ public final class SkillManagerCli implements Runnable {
         if (unwrapCause(ex, dev.skillmanager.sandbox.ConfinementEscapeException.class) != null) {
             return dev.skillmanager.sandbox.ConfinementEscapeException.ERROR_CODE;
         }
+        dev.skillmanager.wta.WtaCaseException wta =
+                unwrapCause(ex, dev.skillmanager.wta.WtaCaseException.class);
+        if (wta != null) return "wta_" + wta.result().outcome().label();
+        if (unwrapCause(ex, dev.skillmanager.wta.WtaProtocolException.class) != null
+                || unwrapCause(ex, dev.skillmanager.wta.WtaUnavailableException.class) != null) {
+            return "wta_client_failure";
+        }
         return null;
+    }
+
+    /**
+     * MRC-32: a {@link dev.skillmanager.wta.WtaCaseException} reaching the CLI.
+     *
+     * <p>Text: one block per case, the same lines {@code ConsoleProgramRenderer} prints
+     * (case id, one-line explanation, subject, remedy). {@code --json}: one document,
+     * {@code {"error":"wta_refused","message":...,"exitCode":20,"wta":{...wta's own document...}}},
+     * so the agent reads every case's id, class, title and remedy, not a sentence. The exit
+     * code is the catalog's for the case that stopped the operation.
+     */
+    public static int printWtaCaseFailure(dev.skillmanager.wta.WtaCaseException wta) {
+        return printWtaCaseFailure(wta, null);
+    }
+
+    /**
+     * {@link #printWtaCaseFailure(dev.skillmanager.wta.WtaCaseException)} naming {@code command}
+     * (the command line that was run, e.g. {@code skill-manager uninstall x}) in the confirm line
+     * of an announcement it carries, so that line is a command that runs (MRC-52, R2E-C8). An
+     * {@code announced} result is not a failure: its lines are printed as information, the
+     * {@code --json} document carries {@code outcome} and {@code confirm} and no {@code error}
+     * key, and the exit is 0.
+     */
+    public static int printWtaCaseFailure(dev.skillmanager.wta.WtaCaseException wta, java.util.List<String> command) {
+        dev.skillmanager.wta.WtaResult r = wta.result();
+        if (r.announced()) return printWtaAnnouncement(r, command);
+        for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
+            java.util.List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(f);
+            for (int i = 0; i < lines.size(); i++) {
+                String line = i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i);
+                if (f.stops()) Log.error("%s", line);
+                else Log.warn("%s", line);
+            }
+        }
+        // MRC-43 (C6): a case this build's catalog lacks is named with wta's own remedy.
+        for (dev.skillmanager.wta.WtaResult.UnknownCase u : r.unknownCases()) {
+            java.util.List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(u);
+            for (int i = 0; i < lines.size(); i++) {
+                Log.error("%s", i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i));
+            }
+        }
+        // MRC-50: a refusal that carries a new announcement (WTA-PLAN-CHANGED) shows the new set and key.
+        for (String line : dev.skillmanager.wta.WtaCaseRendering.announcement(r, command)) Log.warn("%s", line);
+        if (Log.isJsonMode()) {
+            java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
+            doc.put("error", "wta_" + r.outcome().label());
+            doc.put("message", dev.skillmanager.wta.WtaCaseRendering.headline(r));
+            doc.put("exitCode", r.exitCode());
+            doc.put("wta", r.toJson());
+            try {
+                System.out.println(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(doc));
+                System.out.flush();
+            } catch (java.io.IOException io) {
+                Log.warn("failed to emit wta JSON: %s", io.getMessage());
+            }
+        }
+        return r.exitCode();
+    }
+
+    /**
+     * MRC-52 (R2E-C8): an {@code announced} result reaching the CLI. Nothing was deleted and
+     * nothing failed: the announcement is printed with a runnable confirm line ({@code command}
+     * with {@code --yes --plan <digest>}; the key alone when the command is unknown), any warning
+     * case with it, and under {@code --json} one document
+     * {@code {"outcome":"announced","plan","confirm","exitCode":0,"wta":{...}}} -- no
+     * {@code error} key. Exit 0.
+     */
+    public static int printWtaAnnouncement(dev.skillmanager.wta.WtaResult r, java.util.List<String> command) {
+        for (dev.skillmanager.wta.WtaFinding f : r.cases()) {
+            java.util.List<String> lines = dev.skillmanager.wta.WtaCaseRendering.lines(f);
+            for (int i = 0; i < lines.size(); i++) {
+                Log.warn("%s", i == 0 ? "wta " + r.verb() + ": " + lines.get(i) : lines.get(i));
+            }
+        }
+        // stderr, as `skill-manager wta` prints it: stdout stays one JSON document under --json.
+        for (String line : dev.skillmanager.wta.WtaCaseRendering.announcement(r, command)) System.err.println(line);
+        if (Log.isJsonMode()) {
+            java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
+            doc.put("outcome", r.outcome().label());
+            String plan = r.announcement().map(dev.skillmanager.wta.WtaAnnouncement::plan).orElse(null);
+            doc.put("plan", plan);
+            doc.put("confirm", plan == null ? null : command == null ? "--yes --plan " + plan
+                    : dev.skillmanager.wta.WtaCaseRendering.confirmCommand(command, plan));
+            doc.put("exitCode", r.exitCode());
+            doc.put("wta", r.toJson());
+            try {
+                System.out.println(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(doc));
+                System.out.flush();
+            } catch (java.io.IOException io) {
+                Log.warn("failed to emit wta JSON: %s", io.getMessage());
+            }
+        }
+        return r.exitCode();
+    }
+
+    /**
+     * MRC-43 (C6) / MRC-46 (R2B-C10): wta gave no outcome. Text: the client case's id and
+     * title, the detail, the remedy (a specific one, e.g. "install uv", when the failure has
+     * it). {@code --json}: one document that keeps the id --
+     * {@code {"error":"wta_client_failure","case":"SKM-WTA-...","message","detail","remedy","exitCode":21}}.
+     */
+    public static int printWtaClientFailure(Throwable fault) {
+        dev.skillmanager.wta.WtaClientFailure f = dev.skillmanager.wta.WtaClientFailure.of(fault);
+        String remedy = fault instanceof dev.skillmanager.wta.WtaUnavailableException u ? u.remedy() : f.remedy();
+        for (String line : f.lines(fault.getMessage(), remedy)) Log.error("%s", line);
+        if (Log.isJsonMode()) {
+            java.util.Map<String, Object> doc = new java.util.LinkedHashMap<>();
+            doc.put("error", "wta_client_failure");
+            doc.put("case", f.id());
+            doc.put("message", f.id() + ": " + f.title());
+            doc.put("detail", fault.getMessage());
+            doc.put("remedy", remedy);
+            doc.put("exitCode", f.exitCode());
+            try {
+                System.out.println(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(doc));
+                System.out.flush();
+            } catch (java.io.IOException io) {
+                Log.warn("failed to emit wta JSON: %s", io.getMessage());
+            }
+        }
+        return f.exitCode();
     }
 
     static int printFailure(Exception ex, CommandLine c, CommandLine.ParseResult pr) {

@@ -1,0 +1,28 @@
+findings:
+  - id: DEF-MRC52-001
+    severity: low
+    kind: scope
+    disposition: recorded
+    owner: wta engine (MRC-51's file set; wta/src/wta/cli.py)
+    summary: "`wta <verb> --help` prints argparse's usage text on stdout before its JSON document, so `skt wta close-out --help` and `skill-manager wta close-out --help` answer SKM-WTA-NOT-JSON (21)."
+    detail: >
+      Both clients' help text says "`skt wta <verb> --help` prints wta's own usage as JSON". The engine prints the
+      argparse text (to stdout) and then a JSON document whose result.help is the top-level usage, so stdout is not
+      exactly one JSON document. Found while writing MRC-52's R2E-C3 test (an `ok` from a destructive verb is accepted
+      only with --yes or --help). The clients are right to refuse two documents on stdout; the engine is out of this
+      ticket's conflict keys, so it is recorded and left. The R2E-C3 help test uses a fake that answers as wta's help
+      document is shaped.
+    reproduction: "cd wta && PYTHONPATH=src python3 -m wta close-out --help   # usage text, then {\"wta\": 1, ...}"
+    action: "Engine: print the usage only inside result.help (or on stderr). No client change needed."
+  - id: DEF-MRC52-002
+    severity: low
+    kind: scope
+    disposition: recorded
+    owner: plugin git-issue-workflow skill; plugin evals (outside plugin:skills/skt)
+    summary: "Owner Q4 renamed `skt closeout` to `skt ticket closeout`; skills/git-issue-workflow/SKILL.md:148 and two evals (evals/skt/w-skt-closeout-*) still spell the old name."
+    detail: >
+      MRC-52's scope is plugin:skills/skt/{src,tests,references,SKILL.md}. The old spelling still works (a deprecated
+      alias that says so on stderr), so nothing breaks; the other skill's text and the eval cases should follow at the
+      next edit of their owners. specs/results/skt-closeout/* are historical records and stay as written.
+    reproduction: "grep -rn 'skt closeout' skills/git-issue-workflow evals/skt   # in tla-spec-dev-plugin"
+    action: "Replace `skt closeout apply` with `skt ticket closeout apply` in git-issue-workflow/SKILL.md; update the two eval cases when they are next run."

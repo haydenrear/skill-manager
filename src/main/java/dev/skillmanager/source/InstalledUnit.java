@@ -52,11 +52,63 @@ public record InstalledUnit(
          * records that predate this field. Set to {@link UnitKind#PLUGIN}
          * by plugin installs (ticket 08+).
          */
-        UnitKind unitKind
+        UnitKind unitKind,
+        /**
+         * The identity of the git repository this unit was installed from a
+         * SUBDIRECTORY of (MRC-6, #469): its origin with the spelling noise
+         * removed, see {@link UnitRepo#identity}. Written only together with
+         * {@link #subpath}; absent for a unit that is its repository's root,
+         * so a record of such a unit is byte-for-byte what it was before this
+         * field existed. Ask {@link #repositoryIdentity()} for the identity of
+         * either kind of unit.
+         */
+        String repository,
+        /**
+         * Where in {@link #repository} the unit lives: {@code '/'}-separated,
+         * relative to the repository root. Absent for a unit that is its
+         * repository's root, and for every record written before MRC-6.
+         */
+        String subpath,
+        /**
+         * Where the checkout of a MONO-REPO is, on the repository's own record
+         * ({@link #unitKind} {@link UnitKind#REPO}; MRC-10, #473). Absent on
+         * every other record. A PLACE, never an absolute path, so the record
+         * means the same thing in a home that was cloned from this one:
+         * <ul>
+         *   <li>absent or {@code "home"}: {@code <home>/repos/<name>}, which
+         *       is the primary clone, a git worktree of it, or a private
+         *       clone;</li>
+         *   <li>{@code "project"}: the directory that holds this home. The
+         *       project IS the mono-repo and no home holds a copy;</li>
+         *   <li>{@code "link"}: no checkout here; the nearest ancestor home's
+         *       is read, and never written.</li>
+         * </ul>
+         * Ask {@code MonoRepos.checkout} for the directory.
+         */
+        String checkout
 ) {
     public InstalledUnit {
         errors = errors == null ? new ArrayList<>() : new ArrayList<>(errors);
         if (unitKind == null) unitKind = UnitKind.SKILL;
+        subpath = dev.skillmanager.model.Coord.normalizeSubpath(subpath);
+        if (repository != null && repository.isBlank()) repository = null;
+        if (checkout != null && (checkout.isBlank() || checkout.equals("home"))) checkout = null;
+    }
+
+    /** Every record that is not a mono-repo's own: no checkout placement. */
+    public InstalledUnit(String name, String version, Kind kind, InstallSource installSource,
+                         String origin, String gitHash, String gitRef, String installedAt,
+                         List<UnitError> errors, UnitKind unitKind, String repository, String subpath) {
+        this(name, version, kind, installSource, origin, gitHash, gitRef, installedAt, errors,
+                unitKind, repository, subpath, null);
+    }
+
+    /** A unit that is its repository's root, or is not git-tracked: the shape before MRC-6. */
+    public InstalledUnit(String name, String version, Kind kind, InstallSource installSource,
+                         String origin, String gitHash, String gitRef, String installedAt,
+                         List<UnitError> errors, UnitKind unitKind) {
+        this(name, version, kind, installSource, origin, gitHash, gitRef, installedAt, errors,
+                unitKind, null, null, null);
     }
 
     /** Storage transport — how the unit's bytes landed on disk. */
@@ -143,6 +195,29 @@ public record InstalledUnit(
         return kind == Kind.GIT && gitHash != null && !gitHash.isBlank();
     }
 
+    /**
+     * True when the unit lives BELOW the root of the git repository it came
+     * from. Its unit directory is then a plain copy of that subdirectory with
+     * no {@code .git} of its own, and every git question about it is asked of
+     * {@link UnitRepo#of} instead.
+     */
+    @JsonIgnore
+    public boolean isSubpathInstall() {
+        return kind == Kind.GIT && subpath != null;
+    }
+
+    /**
+     * The identity of the repository this unit came from, for a unit at its
+     * repository's root as well as one below it; null when the record names no
+     * git origin. For a record written before MRC-6 this is derived from
+     * {@link #origin}, which is what "reads unchanged" means here.
+     */
+    @JsonIgnore
+    public String repositoryIdentity() {
+        if (repository != null) return repository;
+        return kind == Kind.GIT ? UnitRepo.identity(origin) : null;
+    }
+
     @JsonIgnore
     public boolean hasErrors() {
         return errors != null && !errors.isEmpty();
@@ -159,21 +234,21 @@ public record InstalledUnit(
         List<UnitError> next = new ArrayList<>(errors == null ? List.of() : errors);
         next.removeIf(existing -> existing.kind() == e.kind());
         next.add(e);
-        return new InstalledUnit(name, version, kind, installSource, origin, gitHash, gitRef, installedAt, next, unitKind);
+        return new InstalledUnit(name, version, kind, installSource, origin, gitHash, gitRef, installedAt, next, unitKind, repository, subpath, checkout);
     }
 
     public InstalledUnit withErrorRemoved(ErrorKind k) {
         List<UnitError> next = new ArrayList<>(errors == null ? List.of() : errors);
         next.removeIf(existing -> existing.kind() == k);
-        return new InstalledUnit(name, version, kind, installSource, origin, gitHash, gitRef, installedAt, next, unitKind);
+        return new InstalledUnit(name, version, kind, installSource, origin, gitHash, gitRef, installedAt, next, unitKind, repository, subpath, checkout);
     }
 
     public InstalledUnit withGitMoved(String newHash, String at) {
-        return new InstalledUnit(name, version, kind, installSource, origin, newHash, gitRef, at, errors, unitKind);
+        return new InstalledUnit(name, version, kind, installSource, origin, newHash, gitRef, at, errors, unitKind, repository, subpath, checkout);
     }
 
     /** The same record describing a checkout whose manifest says {@code newVersion}. */
     public InstalledUnit withVersion(String newVersion) {
-        return new InstalledUnit(name, newVersion, kind, installSource, origin, gitHash, gitRef, installedAt, errors, unitKind);
+        return new InstalledUnit(name, newVersion, kind, installSource, origin, gitHash, gitRef, installedAt, errors, unitKind, repository, subpath, checkout);
     }
 }
