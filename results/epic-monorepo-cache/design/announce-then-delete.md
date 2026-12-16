@@ -187,3 +187,19 @@ These protect other homes and the store's integrity. None needs tracing.
 - **Close-out is part of the ticket close-out plan.** `skt ticket closeout` plans the home close-out and the worktree close-out:
   - the close-out agent rehearses them as a dry run of the announcement;
   - only the epic agent applies them, confirming with the announced digest.
+
+**Step-2g amendment (owner, 2026-12-15; `review/step-2g/review.md` §5):**
+- **List and delete. wta does not judge whose anything is.** This supersedes the step-2f "refuse" rule and the step-2e "kept" rule.
+  - **Why:** each engine loss in steps 2f and 2g was something inside an announced directory that the announcement never named, because the engine tried to decide whose it was and missed it, exempted it, or guessed it was "a copy". The confirm then deleted the whole directory. Nothing in the announce-and-apply design needed that judgement.
+  - **What gets listed:** every directory the announcement deletes is itemised. That means every git entry inside it (a `.git` file or directory, a bare repository or store, a worktree) and every home (by layout, by marker, or by a record that names it), each with its state:
+    - present, with uncommitted or untracked changes;
+    - unpushed commits, at the tip it holds;
+    - registered in which store, under which home;
+    - "home B's worktree at X uses this store" when deleting a store breaks a worktree outside.
+  - **No exemptions and no inference:** a worktree's own `.skill-manager` is walked like anything else. There is no "copy" rule. Paths compare by file identity (device and inode), not by text.
+  - **The digest covers the itemised list,** so a change to anything inside changes it (PLAN-CHANGED).
+  - **The act re-walks each directory under the lock** right before removing it, and stops with nothing removed unless what is inside is exactly what was announced.
+  - **The only refusal left:** a directory wta cannot read refuses, because it cannot be listed.
+  - **WTA-HOME-NESTED is no longer a refusal.** A nested home is listed and deleted on confirm. The case either goes or becomes information.
+- **Who confirms:** the ticket agent rehearses and puts the listing in its hand-back. The epic agent reads it and applies. Rehearsal from the agent's own worktree against the real project repo is allowed (plan only, never apply).
+- **Model:** `ListNested` and `ActRewalks` replace `RefuseNested`. `_regression_nestedsilent` (listing off) and `_regression_norewalk` (no re-walk) each fail G1 (`DeletedWasAnnounced`). G2 now lets another home's things go only as named items, which G1 requires to be announced.

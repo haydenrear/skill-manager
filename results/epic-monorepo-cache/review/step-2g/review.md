@@ -221,3 +221,20 @@ Closeout repros stand in for `skill-manager home close-out` with a fake (as MRC-
 - DEF-MRC54-002;
 - DEF-MRC55-004;
 - DEF-EPIC-2B-001.
+
+## Owner's answers (2026-12-15)
+
+- **Q1: list and delete, not refuse.**
+  - **The owner's question, in their words:** "Isn't that the whole point of skt close-out? Why can't we just include that in the report of things that will be removed? And then when we confirm, we say, ok those are also going to be deleted. When we said, simplify with an apply, I thought this would take care of all these weird edge cases."
+  - **My answer:** the losses happened because the announcement named a directory without naming what was inside it. The engine tried to decide whose each thing was, and every miss (an exemption, the "copy" guess, a record it never found) was deleted unnamed. Most of the layouts are contrived. Two are real:
+    - the plugin checkout inside every ticket worktree's `.skill-manager`;
+    - R2G-C1.
+  - **The rule:**
+    - every directory to be deleted is itemised: each git entry and each home inside it, with its state;
+    - the digest covers the list, and apply deletes exactly that;
+    - there is no ownership judgement, no exemption, no "copy" rule and no nested refusal;
+    - an unreadable directory still refuses.
+  - **Supersedes:** the step-2f "refuse" answer. Design amended; model `ListNested` / `ActRewalks` replaces `RefuseNested`.
+- **Q2:** yes. MRC-56 (engine, list and delete) runs alongside MRC-57 (close-out plan and docs).
+- **Q3: allow rehearsal only.** A ticket agent may run its own worktree's close-out plan against the real project repo. It never applies.
+- **Defaults kept:** a full review after step 2h (Q4), and steps of two tickets (Q5).

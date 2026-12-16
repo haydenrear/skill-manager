@@ -108,7 +108,7 @@ worktrees at any moment, and an act can be killed between steps.
 | `DeletedWasAnnounced` | G1: everything deleted, at the tip it was deleted at, was announced | `PlanDigest`, `BranchCAS` (`update-ref -d <ref> <sha>`) | `_regression_baredyes`, `_regression_nocas` |
 | `OtherHomesUntouched` | G2: no other home's worktree or branch, and no branch another home has checked out | `BranchInUseRecheck` | `_regression_inuse` |
 | `StoreDeletedOnlyEmpty` | G3: a store goes only when no other home holds anything in it | `AddTakesLock` and `StoreRechecksRefs`: either alone keeps G3 | `_regression_addnolock` (both off) |
-| `OtherHomesUntouched` (nested) | G2 through nesting: a home whose directory holds another home is refused, never deleted or kept (step-2f Q1; R2F-E1, E4, E5) | `RefuseNested` | `_regression_nestedkeep` |
+| `DeletedWasAnnounced` (nested) | G1 through nesting: everything inside a deleted directory (a nested home, its worktrees at their tips) is itemised in the announcement, and the act re-walks the directory and stops unless its contents are what was announced (step-2g Q1, which supersedes step-2f's refusal; R2F-E1/E4/E5, R2G-E1/E8) | `ListNested`, `ActRewalks` | `_regression_nestedsilent`, `_regression_norewalk` |
 | `OtherHomesUntouched` (identity) | G2 through a reused path: a worktree step removes the directory only if it is still that worktree; the announcement names each worktree's state (present, missing, foreign) (R2E-E1) | `ActVerifiesIdentity` | `_regression_pathreuse` |
 | `DeletedWasAnnounced` (store step) | G1 through a store: every ref deleted with the store is logged at its tip, and the step keeps the store unless each ref left was announced at that tip (DEF-MRC49-001) | `StoreRechecksRefs` | `_regression_storeskipscas` |
 | `OneActAtATime` | G4: the store lock | | |
@@ -124,9 +124,15 @@ Worktree identity (R2E-E1, step 2e): `dir[h][s]` is what sits at a
 registration's path (present, missing, or a foreign directory another home
 added there); the announcement names it, and `ActVerifiesIdentity` keeps a
 foreign directory.
-Nested homes (step 2f): `nest[h]` is the other homes inside h's directory, `hd`
-is the home's own directory (removed last), and `RefuseNested` makes `Plan(h)`
-a refusal while `nest[h]` is non-empty, re-checked by the `hd` step.
+Nested homes (step 2g): `nest[h]` is the other homes inside h's directory, `hd`
+is the home's own directory (removed last). With `ListNested` the plan names
+each nested home (`nh`) and each of its worktrees at its tip (`nw`); the digest
+covers them, and the `hd` step (with `ActRewalks`) removes the directory only if
+what is inside is still exactly what was announced. The re-walk is what keeps G1;
+listing is what lets the deletion proceed (with the re-walk alone, a nested home
+stops the act: the step-2f refusal). wta judges no ownership: a nested home is
+deleted on confirm, named. `_probe_deletesnested` and `_probe_rewalkstops`
+reach both outcomes.
 **A known weakness of this signal:** it has no liveness. When the `hd` item
 first shared the store step's ordering guard, an act holding a store could
 never finish, and nothing failed, because `Kill` always ends a stuck act;

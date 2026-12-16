@@ -37,21 +37,22 @@ CONSTANTS Homes, Stores, MaxCommits, MaxUser,
           BranchInUseRecheck,  \* YES: a branch step re-checks no other home's worktree has it out; NO: trusts the plan
           AddTakesLock,        \* YES: wta add takes the store lock; NO: it does not
           StoreRechecksRefs,   \* YES: the store step deletes only if every ref left in it was announced at its tip; NO: it trusts the plan
-          RefuseNested,        \* YES: a home whose directory holds another home is refused, never deleted; NO: deleted with it
+          ListNested,          \* YES: everything inside a deleted directory (another home, its worktrees at their tips) is announced; NO: deleted unnamed
+          ActRewalks,          \* YES: right before removing a directory the act walks it again and stops unless what is inside is what was announced; NO: trusts the plan
           ActVerifiesIdentity  \* YES: a worktree step removes the directory only if it is still that worktree; NO: whatever is at the path
 
 ASSUME PlanDigest \in {"YES", "NO"} /\ BranchCAS \in {"YES", "NO"}
 ASSUME BranchInUseRecheck \in {"YES", "NO"} /\ AddTakesLock \in {"YES", "NO"}
 ASSUME StoreRechecksRefs \in {"YES", "NO"} /\ ActVerifiesIdentity \in {"YES", "NO"}
-ASSUME RefuseNested \in {"YES", "NO"}
+ASSUME ListNested \in {"YES", "NO"} /\ ActRewalks \in {"YES", "NO"}
 
 NoHome == "none"
 Branches == Homes \X Stores           \* refs/heads/home/<h>/main in store s
 Commits == 1..MaxCommits              \* 0 = the branch does not exist
-Kinds == {"wt", "br", "st", "hd"}   \* hd: the home's own directory
+Kinds == {"wt", "br", "st", "hd", "nh", "nw"}   \* hd: the home's own directory; nh/nw: a home nested in it, and that home's worktree at its tip
 AnyStore == CHOOSE s \in Stores : TRUE
 Items == [k : Kinds, h : Homes, s : Stores, sha : 0..MaxCommits]
-Events == {"planchanged", "kill", "kept-moved", "kept-inuse", "store", "kept-store", "kept-foreign", "refused-nested", "finish"}
+Events == {"planchanged", "kill", "kept-moved", "kept-inuse", "store", "kept-store", "kept-foreign", "deleted-nested", "rewalk-stopped", "finish"}
 \* What is at a registered worktree's path (R2E-E1): the worktree itself, nothing
 \* (a stale registration), or a directory that is not this worktree (another
 \* home's worktree added at the freed path). The announcement names the state.
@@ -88,15 +89,21 @@ OthersEmpty(h, s)  == \A g \in Homes \ {h} : ~wt[g][s] /\ tip[<<g, s>>] = 0
 \* What `close-out --home h` announces: h's worktrees, h's namespace branches
 \* at their tips unless another home has one checked out ("kept: in use"),
 \* and each store no other home holds anything in.
-\* With RefuseNested, a home holding another home announces nothing: the
-\* answer is a refusal naming the child ("close it out first").
-Refused(h) == RefuseNested = "YES" /\ nest[h] # {}
-Plan(h) == IF Refused(h) THEN {} ELSE
+\* Step 2g, owner Q1: wta does not judge whose anything is. What lies inside
+\* the home's directory is deleted with it, so it is named: each nested home,
+\* and each of its worktrees at the tip it holds (its work). With ListNested
+\* the announcement carries them; the digest covers them.
+Inside(h) == {Item("nh", g, AnyStore, 0) : g \in nest[h]}
+        \cup {Item("nw", g, s, tip[<<g, s>>]) : g \in nest[h], s \in Stores}
+NestedItems(h) == {j \in Inside(h) : j.k = "nh" \/ wt[j.h][j.s]}
+Plan(h) ==
      {Item("wt", h, s, DirCode[dir[h][s]]) : s \in {s \in Stores : wt[h][s]}}
   \cup {Item("br", h, s, tip[<<h, s>>]) :
           s \in {s \in Stores : tip[<<h, s>>] # 0 /\ ~InUseByOther(h, <<h, s>>)}}
   \cup {Item("st", h, s, 0) : s \in {s \in Stores : store[s] /\ OthersEmpty(h, s)}}
   \cup (IF gone[h] THEN {} ELSE {Item("hd", h, AnyStore, 0)})
+  \cup (IF gone[h] \/ ListNested = "NO" THEN {} ELSE NestedItems(h))
+Listed(S) == {j \in S : j.k \in {"nh", "nw"}}
 
 TypeOK ==
   /\ wt \in [Homes -> [Stores -> BOOLEAN]]
@@ -109,7 +116,7 @@ TypeOK ==
   /\ ann \in [Homes -> SUBSET Items] /\ hasAnn \in [Homes -> BOOLEAN]
   /\ run \in [Homes -> SUBSET Items] /\ acting \in [Homes -> BOOLEAN]
   /\ next \in 1..(MaxCommits + 1) /\ budget \in 0..MaxUser
-  /\ bad \subseteq {"inuse", "store", "foreign", "nested"} /\ seen \subseteq Events
+  /\ bad \subseteq {"inuse", "store", "foreign"} /\ seen \subseteq Events
 
 Init ==
   \* every home has a worktree on its own branch in every store
@@ -136,15 +143,14 @@ Announce(h) ==
   /\ ~acting[h]
   /\ ann' = [ann EXCEPT ![h] = Plan(h)] /\ hasAnn' = [hasAnn EXCEPT ![h] = TRUE]
   /\ annLog' = annLog \cup {<<h, i>> : i \in Plan(h)}
-  /\ seen' = seen \cup (IF Refused(h) THEN {"refused-nested"} ELSE {})
-  /\ UNCHANGED <<nest, gone, dir, wt, head, tip, store, lock, run, acting, next, budget, delLog, bad>>
+  /\ UNCHANGED <<nest, gone, dir, wt, head, tip, store, lock, run, acting, next, budget, delLog, bad, seen>>
 
 \* @command wta close-out --home h --yes --plan <digest>
 Act(h) ==
   /\ ~acting[h] /\ hasAnn[h] /\ lock = NoHome
   /\ IF PlanDigest = "NO" \/ Plan(h) = ann[h]
      THEN /\ lock' = h /\ acting' = [acting EXCEPT ![h] = TRUE]
-          /\ run' = [run EXCEPT ![h] = Plan(h)]
+          /\ run' = [run EXCEPT ![h] = Plan(h) \ Listed(Plan(h))]
           /\ UNCHANGED <<nest, gone, dir, ann, hasAnn, annLog, seen>>
      ELSE \* WTA-PLAN-CHANGED: delete nothing, announce the new plan
           /\ ann' = [ann EXCEPT ![h] = Plan(h)]
@@ -205,19 +211,21 @@ Step(h, i) ==
                ELSE /\ seen' = seen \cup {"kept-store"}
                     /\ UNCHANGED <<nest, gone, dir, wt, tip, store, delLog, bad>>
        [] i.k = "hd" ->
-            \* Removing the home's directory removes every home nested in it.
-            \* With RefuseNested the engine walks the directory again, under
-            \* the lock, right before removing it, and stops on a nested home.
-            IF Refused(h)
-            THEN /\ seen' = seen \cup {"refused-nested"}
+            \* Removing the home's directory removes everything inside it: each
+            \* nested home and its worktrees, logged at the state found. With
+            \* ActRewalks the engine walks the directory again, under the lock,
+            \* and stops (WTA-STEP-FAILED, nothing removed) unless what is inside
+            \* is exactly what was announced. Users keep committing meanwhile.
+            IF ActRewalks = "YES" /\ NestedItems(h) # Listed(ann[h])
+            THEN /\ seen' = seen \cup {"rewalk-stopped"}
                  /\ UNCHANGED <<nest, gone, dir, wt, tip, store, delLog, bad>>
             ELSE /\ gone' = [g \in Homes |-> gone[g] \/ g = h \/ g \in nest[h]]
                  /\ dir' = [g \in Homes |-> [s \in Stores |->
                               IF g \in nest[h] /\ wt[g][s] THEN "missing" ELSE dir[g][s]]]
                  /\ nest' = [nest EXCEPT ![h] = {}]
-                 /\ delLog' = delLog \cup {<<h, i>>}
-                 /\ bad' = bad \cup (IF nest[h] # {} THEN {"nested"} ELSE {})
-                 /\ UNCHANGED <<wt, tip, store, seen>>
+                 /\ delLog' = delLog \cup {<<h, i>>} \cup {<<h, j>> : j \in NestedItems(h)}
+                 /\ seen' = seen \cup (IF nest[h] # {} THEN {"deleted-nested"} ELSE {})
+                 /\ UNCHANGED <<wt, tip, store, bad>>
   /\ UNCHANGED <<head, lock, ann, hasAnn, acting, next, budget, annLog>>
 
 Finish(h) ==
@@ -303,8 +311,8 @@ Spec == Init /\ [][Next]_vars
 DeletedWasAnnounced   == \A d \in delLog : d \in annLog                       \* G1
 OtherHomesUntouched   == /\ "inuse" \notin bad                                \* G2
                          /\ "foreign" \notin bad
-                         /\ "nested" \notin bad
-                         /\ \A d \in delLog : d[2].k # "st" => d[2].h = d[1]
+                         \* another home's things go only as named items (G1 says announced)
+                         /\ \A d \in delLog : d[2].k \notin {"st", "nh", "nw"} => d[2].h = d[1]
 StoreDeletedOnlyEmpty == "store" \notin bad                                   \* G3
 OneActAtATime         == \A h, g \in Homes : acting[h] /\ acting[g] => h = g  \* G4
 
@@ -316,6 +324,7 @@ ProbeNeverKeptInUse   == "kept-inuse" \notin seen
 ProbeNeverStoreGone   == "store" \notin seen
 ProbeNeverKeepsStore  == "kept-store" \notin seen
 ProbeNeverKeptForeign == "kept-foreign" \notin seen
-ProbeNeverRefusedNested == "refused-nested" \notin seen
+ProbeNeverDeletesNested == "deleted-nested" \notin seen
+ProbeNeverRewalkStops   == "rewalk-stopped" \notin seen
 ProbeNeverFinishes    == "finish" \notin seen
 =============================================================================
