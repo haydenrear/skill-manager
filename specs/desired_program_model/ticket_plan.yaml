@@ -3191,7 +3191,8 @@ tickets:
   - id: MRC-59
     github_issue: https://github.com/haydenrear/skill-manager/issues/573
     title: "Clients and close-out: show commits only here and never hide an alarm; apply refuses from inside the worktree it closes; Codex's plugin copy is clean"
-    status: planned
+    status: merged
+    merged: "a294e92b (PR #574; plugin #330 -> 7aaeea31)"
     role: implementation
     schedule_revision: 17
     wave: 26
