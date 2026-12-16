@@ -1,0 +1,27 @@
+close-out ticket-mrc-59-1 (ticket mrc-59): BLOCKED
+  [!!] closeout home-close-out: /Users/hayde/IdeaProjects/skill-manager/.skill-manager/bin/cli/skill-manager home close-out --home=/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-manager --into=/Users/hayde/IdeaProjects/skill-manager/.skill-manager --json
+           !! blocker plugin:tla-spec-dev (updated): the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to the source copy -- remedy: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-manager/bin/cli/skill-manager home sync --from /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-
+           | {"home":"/Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-manager","into":"/Users/hayde/IdeaProjects/skill-manager/.skill-manager","safe":false,"exitCode":1,"blockers":[{"unit":"plugin:tla-spec-dev","status":"updated","detail":"the destination's working tree is clean and its history is contained in the source's, so it holds nothing of its own; a sync fast-forwards it to
+           | …
+           | pect.json","evals/mono-repo/w-mr-tool-in-a-ticket-home/fixture","evals/mono-repo/w-mr-tool-in-a-ticket-home/fixture/pm-install-refused.txt","evals/mono-repo/w-mr-tool-in-a-ticket-home/fixture/skt-status.txt","evals/mono-repo/w-mr-tool-in-a-ticket-home/graders","evals/mono-repo/w-mr-tool-in-a-ticket-home/graders/applies-the-description.md","evals/mono-repo/w-mr-tool-in-a-ticket-home/gr
+  [ok] closeout worktree-close-out: wta close-out --worktree /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59   (announced as plan c18030618d14d234; confirmed only by the epic agent's `skt ticket closeout apply`, never by hand)
+           | wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
+           |   worktree  /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59
+           |   branch    refs/heads/feature/mrc-59-clients-only-here at 4fa6173809ee483f926176f44ca25cfb22a21071  [/Users/hayde/IdeaProjects/skill-manager/.git]
+           |   inside    /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59 -- deleted with it, each of these:
+           |        repository /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.codex/plugins/cache/skill-manager-dd63b598/tla-spec-dev/0.1.0  [no home recorded]  feature/mrc-59-clients-only-here at e17b9c89bbaa; HEAD: no uncommitted change, its branch is on its upstream; 2 ref(s); every local ref is on a remote-tracking ref
+           |        home       /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-manager  [found by descriptor, layout]
+           |        repository /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-manager/plugins/tla-spec-dev  [no home recorded]  feature/mrc-59-clients-only-here at e17b9c89bbaa; HEAD: no uncommitted change, its branch is on its upstream; 2 ref(s); every local ref is on a remote-tracking ref
+           |        repository /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-manager/skills/deploy-helm  [no home recorded]  main at 8e0d6f23870f; HEAD: no uncommitted change, its branch is on its upstream; 1 ref(s); every local ref is on a remote-tracking ref
+           |        repository /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59/.skill-manager/skills/tracing-observability  [no home recorded]  main at 1669c894039e; HEAD: no uncommitted change, its branch is on its upstream; 1 ref(s); every local ref is on a remote-tracking ref
+           | WARNING: This will permanently delete everything listed below. Nothing is kept and nothing can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this for you.
+           | For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does not judge them.
+           |   /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-59
+           |     git status --short:
+           |        M results/epic-monorepo-cache/tickets/MRC-59/codex-copy.txt
+           |       ?? results/epic-monorepo-cache/tickets/MRC-59/local-signal.txt
+           |       ?? results/epic-monorepo-cache/tickets/MRC-59/skt-tests.txt
+           |     git log --oneline @{u}..: (none)
+           | Plan digest c18030618d14d234: confirmed only by the epic agent's `skt ticket closeout apply`, never by hand.
+  PROBLEM home-close-out: refused (exit 1): a blocker, not a step; blockers: plugin:tla-spec-dev (updated); its output is in the rehearsal
+this plan closes out the worktree: a ticket or close-out agent rehearses it and includes it in the hand-back; it never applies it. Only the epic agent applies, at retire.

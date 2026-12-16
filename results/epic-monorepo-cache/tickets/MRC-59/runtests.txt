@@ -1,0 +1,25 @@
+# jbang RunTests.java on the MRC-59 tree (2026-12-16T09:38:07Z); PASS lines: 2272
+  [FAIL] swallows a refusal on purpose (this inner FAIL is the expected result): [HOME-GUARD] RealHomeGuardTest/inner / swallows a refusal on purpose (this inner FAIL is the expected result): 1 resolu
+== CodexPluginCopyTest (3 cases)
+  [PASS] the copy Codex makes keeps the source's symlinks, so git status there is clean
+  [PASS] a copy left at an old commit is re-added by the next agent sync (refreshMarketplace)
+  [PASS] control: a current copy is not re-added
+   → 3 passed, 0 failed
+== WtaCaseTest (4 cases)
+  [PASS] every case has a WTA- id, a class, a severity, an invariant and a remedy
+--
+== WtaInsideTest (4 cases)
+  [PASS] MRC-57: a nested home and its uncommitted work are listed by WtaCommand and the RunWta receipt; the printed confirm deletes them
+  [PASS] MRC-57: a unit checkout in a worktree's own home shows UNPUSHED and UNCOMMITTED; a change after the announcement is PLAN-CHANGED
+  [PASS] MRC-57: a store inside with a worktree outside lists that outside user
+  [PASS] MRC-57: result.inside is read strictly; absent is 'not listed', never 'nothing inside'
+   → 4 passed, 0 failed
+== WtaR2hTest (4 cases)
+  [PASS] R2H-C2: a local-only branch and a stash inside are alarmed, never 'clean, nothing unpushed'
+  [PASS] R2H-C2 control: nothing only here is said as such, without an alarm
+  [PASS] R2H-C2: a store git cannot read is an alarm, never 'nothing only here'
+  [PASS] R2H-C6: a state kind without status, or a value of the wrong type, is DISAGREES (as in skt)
+   → 4 passed, 0 failed
+== PluginParserTest (5 cases)
+ALL PASSED
+exit=0

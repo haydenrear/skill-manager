@@ -130,6 +130,22 @@ public final class WtaCaseRendering {
         }
         for (String d : a.directories()) out.add(row("directory", d));
         if (a.empty()) out.add("  (nothing: the set is empty)");
+        // MRC-58: each deleted worktree's own state, and each deleted store's users and commits only here.
+        for (WtaAnnouncement.Worktree w : a.worktrees()) {
+            String words = w.words();
+            List<String> alarms = w.alarms();
+            if (words.isEmpty() && alarms.isEmpty()) continue;
+            out.add("  " + (alarms.isEmpty() ? "  " : "!!") + " " + String.format("%-10s", "worktree") + " " + w.path()
+                    + (words.isEmpty() ? "" : "  " + words));
+            for (String al : alarms) out.add("         !! " + al);
+        }
+        if (a.storeStates() != null) for (WtaAnnouncement.StoreState st : a.storeStates()) {
+            List<String> alarms = st.alarms();
+            out.add("  " + (alarms.isEmpty() ? "  " : "!!") + " " + String.format("%-10s", "store") + " " + st.store()
+                    + "  [homes " + (st.homes().isEmpty() ? "none recorded" : String.join(", ", st.homes())) + "]"
+                    + (st.onlyHere().count() == 0 ? "  no commit only here" : ""));
+            for (String al : alarms) out.add("         !! " + al);
+        }
         for (WtaAnnouncement.Kept k : a.kept()) {
             out.add(row("kept", (k.kind() == null ? "" : k.kind() + " ") + k.ref() + (k.sha() == null ? "" : " at " + k.sha())
                     + (k.why().isBlank() ? "" : " — " + k.why())));

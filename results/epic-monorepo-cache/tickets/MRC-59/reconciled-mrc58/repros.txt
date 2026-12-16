@@ -1,0 +1,49 @@
+# step-2h R2H-C repros against this branch on the merged MRC-58 engine
+R2H-C1   repro exit=0 (fixed?)  control exit=0
+R2H-C2   repro exit=0 (fixed?)  control exit=0
+R2H-C3   repro exit=0 (fixed?)  control exit=0
+R2H-C4   repro exit=0 (fixed?)  control exit=0
+R2H-C5   repro exit=0 (fixed?)  control exit=0
+R2H-C6   repro exit=0 (fixed?)  control exit=0
+R2H-C7   repro exit=0 (fixed?)  control exit=0
+R2H-C8   repro exit=0 (fixed?)  control exit=0
+== R2H-C1
+close-out ticket-x-1 (ticket x): READY
+           |     !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  main at 2d25fa8517ea; HEAD: no uncommitted change, its branch is on its upstream; 3 ref(s)
+           |          !! 3 commit(s) exist only here (wta's listing): e013790a7cbc, e0ccbbf0ff97, 56a4393a4cc0; read from $R/wt/.skill-manager/skills/unit/.git
+unit marked !!: fixed
+== R2H-C2
+    !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  main at f2ff88d1e3c8; HEAD: no uncommitted change, its branch is on its upstream; 3 ref(s)
+         !! 3 commit(s) exist only here (wta's listing): 3affdd791994, e76961288d55, cb313759e79c; read from $R/wt/.skill-manager/skills/unit/.git
+ALARMS=1
+== R2H-C3
+  !! inside:repository $R/wt/.skill-manager/skills/unit-e (main at 085609a7aa31; 1 ref(s); no commit only here (wta's listing)); !! 1 UNCOMMITTED change(s)
+  … +2 more, none with an alarm (skt status --json for every one)
+  !! 1 of them hold work git reports (uncommitted, unpushed, or commits on no remote-tracking ref) or are used from outside: confirming deletes it
+worktrees  information only, not a guarantee (git's own status; wta judges nothing): 1 worktree(s)
+  their own git status lines are empty, but 1 item(s) in the set above carry !!: that work is deleted on confirm
+plugins    none
+== R2H-C4
+close-out ticket-x-1 (ticket x): READY
+           |     !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  main at f19b9678807f; 1 ref(s); no commit only here (wta's listing)
+           |          !! 1 UNCOMMITTED change(s)
+           |          !! 1 untracked file(s)
+apply exit 4; PLAN-CHANGED
+== R2H-C5
+close-out ticket-x-1 (ticket x): BLOCKED
+  PROBLEM home-close-out: refused (exit 1): a blocker, not a step; blockers: plugin:first (diverged), skill:second-unit (modified); its output is in the rehears
+plan exit 4; 'second-unit' in printed plan: 2, in plan.json: 3
+== R2H-C6
+                                                                                  ~~~~~~~~~^^^^^^^^
+  File "$S/plugin/skills/skt/src/skt/wta.py", line 1043, in inside_of
+    raise _Unreadable(f"has {what} with no status: its git state cannot be shown, so the set "
+                      "cannot be confirmed")
+skt.wta._Unreadable: has a repository inside $R/wt ($R/wt/.skill-manager/skills/unit) with no status: its git state cannot be shown, so the set cannot be confirmed
+FAILURE SKM-WTA-DISAGREES : wta's announced answer's announcement has a repository inside $R/wt ($R/wt/.skill-manager/skills/unit) with no status: its git state cannot be shown, so the set cannot be confirmed
+== R2H-C7
+plan exit 0
+the rehearsal prints no apply line: fixed
+== R2H-C8
+close-out ticket-x-1 (ticket x): BLOCKED
+  PROBLEM worktree-close-out: the plan runs local step(s) commit in this worktree and then deletes it: what they write (a close record, a commit) would go with the worktree before anything pushed it. 
+plan exit 4; SKILL.md ordinary-close line present: 0
