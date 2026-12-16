@@ -1,0 +1,5 @@
+STOPPED at worktree-close-out: wta error (WTA-STEP-FAILED); nothing was deleted
+wta refused the worktree close-out: nothing was deleted.
+    WTA-STEP-FAILED: a git or filesystem step failed -- worktree
+apply exit 1; branch ticket/x deleted: yes
+BUG: skt says nothing was deleted, but wta deleted refs/heads/ticket/x (and renamed the worktree aside)

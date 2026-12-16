@@ -7,3 +7,4 @@ P=/private/tmp/claude-501/s/781985507452/scratchpad/step2/plugin
 grep -rn 'skt closeout' $P/skills/git-issue-workflow/SKILL.md $P/evals/skt/*/case.yaml | sed "s#$P/##"
 PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 $P/evals/skt/regen_closeout_briefs.py --check; rc=$?
 [ $rc -ne 0 ] && { echo "BUG: (DEF-MRC52-002 still open) old spelling in SKILL.md/evals; eval briefs stale (regen --check exit $rc)"; exit 1; }
+exit 0

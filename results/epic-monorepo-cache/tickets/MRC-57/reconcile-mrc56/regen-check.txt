@@ -1,0 +1,2 @@
+# regen_closeout_briefs.py --check
+exit=0

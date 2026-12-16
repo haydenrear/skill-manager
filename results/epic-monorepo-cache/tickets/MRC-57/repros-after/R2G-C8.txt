@@ -1,0 +1,1 @@
+closeout: draft: close_worktree must be null or a JSON boolean (true/false), not "false"

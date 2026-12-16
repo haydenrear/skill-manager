@@ -1,0 +1,3 @@
+# uv run --project wta pytest wta/tests -q (wta/ untouched by MRC-57)
+185 passed, 9 skipped in 178.18s (0:02:58)
+exit=0

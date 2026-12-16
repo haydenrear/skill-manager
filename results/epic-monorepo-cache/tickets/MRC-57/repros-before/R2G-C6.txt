@@ -1,0 +1,5 @@
+143:  `skill-manager home close-out --home <worktree>/.skill-manager --into <main-working-tree>/.skill-manager`
+339:- [ ] `home close-out` run and clean (or every blocker cleared by `home sync --merge` / `unit publish`) **before** any removal — epic ticket: gate run read-only, verdict in the PR body, no `home sync` into the project home, no removal (`references/epic-ticket.md`)
+284:- [ ] Epic tickets instead: `home close-out` run as a read-only gate and its
+124:  set, saves what it wants kept (commit and push, or copy it out), and runs the
+BUG: references still tell a ticket agent to run home close-out / run the --yes confirm

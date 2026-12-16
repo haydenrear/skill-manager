@@ -1,0 +1,6 @@
+home-close-out: exit 0
+worktree-close-out: exit 0
+close-out ticket-x-1 applied
+/private/tmp/claude-501/s/781985507452/scratchpad/mrc57-base/run/R2G-C2/other                       603c6ee [main]
+/private/tmp/claude-501/s/781985507452/scratchpad/mrc57-base/run/R2G-C2/wt/.skill-manager/plugins/p 603c6ee [side] prunable
+BUG: apply (exit 0) deleted another repository's worktree (uncommitted work.txt) and another home under /private/tmp/claude-501/s/781985507452/scratchpad/mrc57-base/run/R2G-C2/wt/.skill-manager/plugins: never refused

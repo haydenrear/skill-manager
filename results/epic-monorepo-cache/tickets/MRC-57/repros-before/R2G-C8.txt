@@ -1,0 +1,3 @@
+close-out ticket-x-1 (ticket x): READY
+  [ok] closeout worktree-close-out: wta close-out --worktree /private/tmp/claude-501/s/781985507452/scratchpad/mrc57-base/run/R2G-C8/wt --yes --plan 2ea36dc8014
+BUG: draft close_worktree "false" (plan exit 0) still plans wta close-out --worktree; validate_draft accepted it

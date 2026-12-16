@@ -1,0 +1,2 @@
+# local signal -k 'closeout or wta'
+337 passed, 672 deselected in 165.90s (0:02:45)
