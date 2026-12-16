@@ -87,8 +87,8 @@ public final class WtaCaseRendering {
     /**
      * MRC-54: the human block for a refused or error answer -- the headline, then every case
      * (id, title, subject, detail, remedy) and every case this build could not read. On a
-     * refusal nothing was deleted, and the headline says so. WTA-HOME-NESTED (MRC-53) comes as
-     * one case per nested home, unplanned worktree or unreadable directory: each is printed.
+     * refusal nothing was deleted, and the headline says so. WTA-DIR-UNREADABLE (MRC-56) comes as
+     * one case per path that cannot be read: each is printed.
      */
     public static List<String> refusal(WtaResult r) {
         List<String> out = new ArrayList<>();
@@ -134,7 +134,9 @@ public final class WtaCaseRendering {
             out.add(row("kept", (k.kind() == null ? "" : k.kind() + " ") + k.ref() + (k.sha() == null ? "" : " at " + k.sha())
                     + (k.why().isBlank() ? "" : " — " + k.why())));
         }
-        for (String n : a.notes()) out.add(row("note", n));
+        out.addAll(inside(a));
+        // wta also writes each listed item as a note (for clients before MRC-56): said once, above.
+        for (String n : a.notes()) if (a.inside() == null || !n.startsWith("deleted with ")) out.add(row("note", n));
         out.add("WARNING: " + a.warning());
         if (!a.information().isEmpty()) {
             out.add(a.informationNote() != null ? a.informationNote()
@@ -154,6 +156,37 @@ public final class WtaCaseRendering {
         } else {
             out.add("To delete exactly this set, run:");
             out.add("  " + confirmCommand(command, a.plan()));
+        }
+        return out;
+    }
+
+    /**
+     * MRC-56: everything inside each deleted directory, each item with its kind, owner and state;
+     * an item carrying an alarm (uncommitted, unpushed, outside users) is marked {@code !!}. The
+     * same text as skt's {@code inside_lines}. Empty when the engine sent no listing.
+     */
+    public static List<String> inside(WtaAnnouncement a) {
+        List<String> out = new ArrayList<>();
+        if (a.inside() == null) return out;
+        for (WtaAnnouncement.Inside d : a.inside()) {
+            if (d.items().isEmpty()) {
+                out.add(row("inside", d.directory() + ": no git entry or home inside"));
+                continue;
+            }
+            out.add(row("inside", d.directory() + " -- deleted with it, each of these:"));
+            for (WtaAnnouncement.Item i : d.items()) {
+                List<String> alarms = i.alarms();
+                String state = i.state();
+                out.add("    " + (alarms.isEmpty() ? "  " : "!!") + " " + String.format("%-10s", i.kind()) + " " + i.path()
+                        + "  [" + i.owner() + "]" + (state.isEmpty() ? "" : "  " + state));
+                for (String al : alarms) out.add("         !! " + al);
+                for (WtaAnnouncement.User u : i.users()) {
+                    out.add("         outside user: " + u.path() + " (home " + (u.homeId() == null ? "?" : u.homeId())
+                            + (u.branch() == null ? "" : ", " + u.branch().replaceFirst("^refs/heads/", "") + " at "
+                                    + (u.tip() == null ? "?" : u.tip().substring(0, Math.min(12, u.tip().length()))))
+                            + ", " + (u.state() == null ? "?" : u.state()) + ")");
+                }
+            }
         }
         return out;
     }

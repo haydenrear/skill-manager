@@ -14,3 +14,26 @@ Plugin PR: haydenrear/tla-spec-dev-plugin#329, head b0f8e3e8 (base d0d42e91).
 | `closeout-rehearsal.txt` | this worktree's close-out plan, rehearsed (plan only) |
 
 No Java change in items 1-8 (`jbang RunTests.java` not run: nothing under `src/` changed).
+
+## Reconciled with MRC-56 (item 9)
+
+Rebased onto epic 9a735ed0 (MRC-56 merge b2f6f84a + plan record): no conflicts.
+MRC-56's `result.inside` is rendered in both clients, read strictly (unknown
+kind, missing path or kind, null or wrongly typed field = DISAGREES; only an
+absent key means "not listed"). WTA-HOME-NESTED tests became listing tests;
+WTA-DIR-UNREADABLE is mapped as a refusal.
+
+- skt (plugin): `wta.inside_of` / `inside_lines` / `inside_alarms`, `skt status`
+  rows `inside:<kind>`, close-out plan records `inside` verbatim and counts alarms.
+  New `tests/test_closeout_inside.py` (real engine).
+- Java: `WtaAnnouncement.inside()` (+ `Inside`, `Item`, `User`),
+  `WtaCaseRendering.inside(..)` used by `WtaCommand.render` and the RunWta
+  receipt. New `WtaInsideTest` (real engine, 4 tests) in `RunTests.java`.
+
+| file (`reconcile-mrc56/`) | reading |
+| --- | --- |
+| `runtests.txt` | `jbang RunTests.java`: ALL PASSED, exit 0; only [FAIL] is the planted HOME-GUARD inner case |
+| `skt-tests.txt` | full skt suite, `SKT_WTA`: 1006 passed, 3 skipped (no flake this run) |
+| `local-signal.txt` | `-k 'closeout or wta'`: 337 passed |
+| `regen-check.txt` | `regen_closeout_briefs.py --check`: exit 0 |
+| `wta-tests.txt` | `wta/tests`: 185 passed, 9 skipped; `wta/` and `specs/` untouched (empty diff vs epic) |
