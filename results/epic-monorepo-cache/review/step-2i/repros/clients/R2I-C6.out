@@ -1,0 +1,3 @@
+RESTORED=[d/l]
+lrwxr-xr-x@ 1 hayde  wheel    7 Dec 16 06:24 l -> ../real
+BUG: keepSymlinks wrote /private/tmp/claude-501/s/781985507452/scratchpad/review2i-clients/run/R2I-C6/outside/l, outside the copy /private/tmp/claude-501/s/781985507452/scratchpad/review2i-clients/run/R2I-C6/copy

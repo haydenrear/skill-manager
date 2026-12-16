@@ -1,0 +1,5 @@
+sync 1:
+  copyOf=0.1.0 Codex's copy $X/codexhome/plugins/cache/mp/p/0.1.0 is at e384f226d7aca11683b6440b67b13eb39d3dabe6, its source $X/src at 5d26a
+sync 2:
+  copyOf=0.2.0 none
+git status in 0.2.0 (the newest copy): 

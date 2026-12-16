@@ -1,0 +1,7 @@
+    !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  local-work at 7a01fb6a11a4; HEAD: no uncommitted change, its branch is on its upstream; 2 ref(s)
+         !! 4294967296 commit(s) exist only here (wta's listing): , +4294967296 more (--json); read from $R/wt/.skill-manager/skills/unit/.git
+SKT_ALARMS=1
+java:   !! worktree   $R/wt  HEAD at cfe0858b3bed; no commit only here
+java:        repository $R/wt/.skill-manager/skills/unit  [no home recorded]  local-work at 7a01fb6a11a4; 2 ref(s); no commit only here (wta's listing)
+java: ALARMS=0
+BUG: skt alarms '4294967296 commit(s) exist only here'; Java reads the same count as 0 and shows no alarm

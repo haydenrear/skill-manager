@@ -1,0 +1,6 @@
+    !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  local-work at 172ae8863c70; HEAD: no uncommitted change, its branch is on its upstream; 2 ref(s)
+         !! 1 commit(s) exist only here (wta's listing): 172ae8863c70; read from $R/wt/.skill-manager/skills/unit/.git
+git: HEAD's upstream = NONE
+java:     !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  local-work at 172ae8863c70; 2 ref(s)
+java:          !! 1 commit(s) exist only here (wta's listing): 172ae8863c70; read from $R/wt/.skill-manager/skills/unit/.git
+BUG: skt says 'its branch is on its upstream' for a branch with no upstream (Java does not)
