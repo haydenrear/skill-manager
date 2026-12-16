@@ -13,3 +13,5 @@ copy HEAD e5755a8d; its source (.skill-manager/plugins/tla-spec-dev) at origin/e
  D skills/test-graph/test_graph/sdk
  D skills/test-graph/test_graph/standard-nodes
 # .claude's copy has no .git, so it is not a repository and wta lists no state for it
+# after: ./skill-manager home refresh-plugins --home <mrc-59>/.skill-manager with CODEX_HOME=<mrc-59>/.codex, CLAUDE_CONFIG_DIR=<mrc-59>/.claude (this ticket's build, scratch-free worktree agent root, never ~/.codex)
+copy HEAD e17b9c89 (source e17b9c89); git status --short: []; symlinks: 3
