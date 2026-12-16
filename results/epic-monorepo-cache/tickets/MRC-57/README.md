@@ -37,3 +37,4 @@ WTA-DIR-UNREADABLE is mapped as a refusal.
 | `local-signal.txt` | `-k 'closeout or wta'`: 337 passed |
 | `regen-check.txt` | `regen_closeout_briefs.py --check`: exit 0 |
 | `wta-tests.txt` | `wta/tests`: 185 passed, 9 skipped; `wta/` and `specs/` untouched (empty diff vs epic) |
+| `closeout-rehearsal.txt` | re-rehearsal (plan only): BLOCKED by the home-close-out sync blocker; worktree step announced with its inside listing |
