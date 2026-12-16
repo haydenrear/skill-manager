@@ -219,11 +219,16 @@ def test_remove_of_a_main_worktree_is_the_repository(w: W) -> None:
     assert not clone.exists()
 
 
-def test_remove_of_a_main_worktree_with_linked_worktrees_refuses_store_has_dependents(w: W) -> None:
+def test_remove_of_a_main_worktree_with_linked_worktrees_lists_them(w: W) -> None:
+    """MRC-58 (DEF-MRC56-002, owner step-2h Q1): no longer WTA-STORE-HAS-DEPENDENTS (retired). The
+    linked worktree is listed as a user that loses its store, as one level down."""
     clone = w.tmp / "clone"
     g(w.tmp, "clone", "-q", str(w.remote), str(clone))
     g(clone, "worktree", "add", "-q", str(w.tmp / "linked"), "-b", "side")
-    assert_refused(checked(["remove", "--checkout", str(clone)]), "WTA-STORE-HAS-DEPENDENTS")
+    ann, done = both(["remove", "--checkout", str(clone)])
+    users = ann["result"]["store_states"][0]["users"]
+    assert [u["path"] for u in users] == [str((w.tmp / "linked").resolve())], users
+    assert not clone.exists() and (w.tmp / "linked").is_dir()
 
 
 # ---------------------------------------------------------------------- release

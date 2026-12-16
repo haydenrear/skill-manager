@@ -82,6 +82,29 @@ refusal; model ListNested, ActRewalks):
               what was announced.
   unreadable  the only refusal left: a directory that cannot be listed (WTA-DIR-UNREADABLE).
               WTA-HOME-NESTED is retired.
+
+MRC-58 (step-2h review R2H-E1..E11 but E10; owner Q1: a listed repository's state is git's own view
+plus every commit that exists only here, with no fingerprint of every file):
+
+  only here   every git item (and each deleted worktree, and each deleted store) names the commits
+              reachable from what the deletion removes -- any branch, tag, stash entry, reflog
+              entry, HEAD or per-worktree ref (refs/worktree/*), in the repository and in each
+              submodule's git dir (``modules/**``, also ``worktrees/<id>/modules/**``) -- and from no
+              remote-tracking ref (nor, for a worktree of a store that stays, from any ref the act
+              keeps): ``only_here_count``, ``only_here`` (at most ONLY_HERE_MAX shas, newest first)
+              and ``only_here_from`` (the git dirs asked).
+  changes     an item's state is ``git status --porcelain=v2 --untracked-files=all`` plus a hash of
+              ``git diff HEAD``, for the deleted worktrees themselves too (R2H-E3); the digest covers
+              it and each act step compares it again. Files git ignores, and anything git does not
+              report, are not looked at (the warning says so).
+  refusals    a failed ``git status``, ref or reflog read refuses like an unreadable directory
+              (R2H-E11); the walk reads every directory inside ``.git`` and bare repositories
+              (R2H-E5); a path too long refuses (R2H-E8); ``.git`` is tested before "bare" (R2H-E9).
+  locks       a store or repository found inside a directory a worktree verb removes is locked
+              through the act, as close-out --home locks its inside stores (R2H-E6).
+  one level   a repository's own deletion (remove/release of its main worktree) lists the worktrees
+              that use it in ``store_states`` and goes on confirm (DEF-MRC56-002;
+              WTA-STORE-HAS-DEPENDENTS is retired).
 """
 
 from __future__ import annotations
@@ -111,13 +134,25 @@ from wta.store import _resolve_gitdir_file as _resolve_gitdir
 #: the owner's warning, verbatim (design §2.1)
 WARNING = ("This will permanently delete everything listed below. Nothing is kept and nothing can be restored. "
            "Any work you have not committed and pushed, or saved elsewhere, will be lost. "
-           "wta does not check this for you.")
+           "wta does not check this for you. "
+           # MRC-58 (owner step-2h Q1): what a listed repository's state covers, and what it does not
+           "Each repository is described by git's own view (`git status`, `git diff HEAD`) and the commits "
+           "that exist only in it; files git ignores, and anything git does not report, are not listed "
+           "and are not checked for changes.")
 NOTE = ("For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each "
         "worktree, printed for you to read. wta does not judge them.")
 KINDS = ("worktrees", "branches", "stores", "records", "directories")
 INFO_LINES = 200
 #: skill-manager's own home descriptor (Java ``HomeDescriptor.FILENAME``): a home by its own file
 DESCRIPTOR = "home.runtime.json"
+#: MRC-58: at most this many shas of an item's commits only here are listed (``only_here_count`` is
+#: exact; the digest covers the whole set)
+ONLY_HERE_MAX = 100
+#: refs git keeps per worktree, in its admin dir: they go with the worktree's registration
+PER_WORKTREE = ("refs/worktree/", "refs/bisect/", "refs/rewritten/")
+#: wta's own lock file: a bare store inside a work tree gains one when an act locks it, which must
+#: not read as a change git reports
+_NOT_THE_LOCK = ":(exclude,glob)**/wta.lock"
 
 
 def _before_step(index: int, step: dict[str, Any]) -> None:
@@ -170,6 +205,11 @@ class Plan:
     own: set[str] = field(default_factory=set)
     #: MRC-56: everything inside each directory this plan removes, by directory (``list_inside``)
     inside: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    #: MRC-58: each store this plan deletes, with its commits only here and the worktrees that use it
+    store_states: list[dict[str, Any]] = field(default_factory=list)
+    #: MRC-58, not printed: per deleted worktree / store, the whole set of commits only here and the
+    #: signature of git's view of its changes, which each act step compares again
+    secret: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def delete(self) -> dict[str, list]:
         return {"worktrees": self.worktrees, "branches": self.branches, "stores": self.stores,
@@ -179,8 +219,10 @@ class Plan:
         canon = {
             "verb": self.verb,
             # the state too (R2E-E1): a registration announced missing whose path another
-            # worktree took since is a different plan
-            "worktrees": sorted([w["path"], w["store"], w["id"], w["main"], w["state"]] for w in self.worktrees),
+            # worktree took since is a different plan; MRC-58: every field, its git state included
+            "worktrees": sorted(json.dumps(w, sort_keys=True) for w in self.worktrees),
+            "store_states": sorted(json.dumps(s, sort_keys=True) for s in self.store_states),
+            "secret": {k: v for k, v in sorted(self.secret.items())},
             "branches": sorted([b["store"], b["ref"], b["sha"]] for b in self.branches),
             "stores": sorted(self.stores),
             "records": sorted([r["store"], r["home_id"]] for r in self.records),
@@ -442,16 +484,15 @@ def _remnant(verb: str, args: Any, stop: Stop, checkout: str | None = None) -> P
 
 
 def _repository(plan: Plan, st: Store, reg: Registration) -> None:
-    """The main worktree of a non-bare repository is the repository: it goes whole, with its store."""
-    deps = [r for r in st.registrations if not r.main]
-    if deps or st.records:
-        raise refuse(WtaCase.STORE_HAS_DEPENDENTS, str(st.common), "worktrees or homes of it: "
-                     + ", ".join([r.label for r in deps] + [f"home {h}" for h in st.records]),
-                     store=str(st.common), checkout=str(reg.path))
+    """The main worktree of a non-bare repository is the repository: it goes whole, with its store.
+
+    MRC-58 (DEF-MRC56-002, owner step-2h Q1): the worktrees and homes that use it are LISTED
+    (``store_states[].users``, "loses its store"), as one level down, never a refusal. The store step
+    keeps the repository if anyone else holds something in it by then."""
     plan.lock(st.common)
     plan.worktree(st, reg)
     _plan_store(plan, st)
-    _store_step(plan, st, {reg.ident}, set(), reg.path)
+    _store_step(plan, st, {r.ident for r in st.registrations}, set(st.records) | set(st.namespaces()), reg.path)
 
 
 # ---------------------------------------------------------------------- each verb's plan
@@ -610,16 +651,21 @@ def _walk(root: Path) -> Holdings:
 
     for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
         d = Path(dirpath)
-        if _is_bare(dirnames, filenames):  # a bare repository
-            if d != root:
-                h.bares.append(d)
+        try:
+            # MRC-58 (R2H-E9): `.git` first -- a work tree may hold HEAD, objects/ and refs/
+            if ".git" in filenames:
+                _gitfile(d, h)
+            elif ".git" in dirnames:
+                h.repos.append(d)
+            elif _is_bare(dirnames, filenames):  # a bare repository
+                if d != root:
+                    h.bares.append(d)
+                dirnames[:] = []
+                continue
+            dirnames[:] = sorted(x for x in dirnames if x != ".git" and not (d / x).is_symlink())
+        except OSError as exc:  # MRC-58 (R2H-E8): a path too long, a race: cannot be listed
+            h.unreadable.append((Path(exc.filename or d), _why(exc)))
             dirnames[:] = []
-            continue
-        if ".git" in filenames:
-            _gitfile(d, h)
-        elif ".git" in dirnames:
-            h.repos.append(d)
-        dirnames[:] = sorted(x for x in dirnames if x != ".git" and not (d / x).is_symlink())
     return h
 
 
@@ -693,18 +739,68 @@ def _within(path: str | Path, root: str | Path) -> str | None:
 # ---------------------------------------------------------------------- MRC-56: the listing
 
 
-def _git_state(work: Path, gitdir: Path) -> dict[str, Any]:
+class _Unread(Exception):
+    """MRC-58 (R2H-E11): git cannot report the state of a repository: it refuses like a directory
+    that cannot be read (WTA-DIR-UNREADABLE), never a constant state."""
+
+    def __init__(self, path: Path | str, why: str) -> None:
+        super().__init__(f"{path}: {why}")
+        self.path = Path(path)
+        self.why = why
+
+
+#: stderr lines that mean git skipped something it should have read
+_SKIPPED = ("ignoring broken", "could not open", "permission denied", "unable to read", "unable to access")
+
+
+def _g(gitdir: Path, args: list[str], *, work: Path | None = None, stdin: str | None = None,
+       ok: tuple[int, ...] = (0,)) -> str:
+    """One read-only git query against ``gitdir`` (and ``work``), named by the engine. A non-zero
+    exit, or a warning that git skipped something, is ``_Unread``. GIT_OPTIONAL_LOCKS=0: nothing
+    is written."""
+    env = {"GIT_DIR": str(gitdir)}
+    if work is not None:
+        env["GIT_WORK_TREE"] = str(work)
+    r = git.run(args, cwd=work if work is not None else gitdir, stdin=stdin, timeout=120, env=env)
+    skipped = [x for x in r.err.splitlines() if any(k in x.lower() for k in _SKIPPED)]
+    if r.code not in ok or skipped:
+        raise _Unread(work if work is not None else gitdir,
+                      f"git cannot report its state: `git {' '.join(args[:2])}` exited {r.code}: "
+                      f"{(skipped[0] if skipped else r.err.strip())[:200]}")
+    return r.out
+
+
+def _diff(work: Path, gitdir: Path, tip: str | None) -> str:
+    """``git diff HEAD`` (against ``tip``, the HEAD announced): the content of every tracked change,
+    staged or not. With no commit yet: the index against nothing, then the work tree."""
+    opts = ["--binary", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none"]
+    if tip:
+        return _g(gitdir, ["diff", *opts, tip, "--", ".", _NOT_THE_LOCK], work=work)
+    return (_g(gitdir, ["diff", "--cached", *opts, "--", ".", _NOT_THE_LOCK], work=work) + "\0"
+            + _g(gitdir, ["diff", *opts, "--", ".", _NOT_THE_LOCK], work=work))
+
+
+def _work_sig(work: Path, gitdir: Path, tip: str | None) -> str:
+    """git's view of the changes, independent of the branch ref (an act may delete the branch
+    before it removes the worktree): the untracked files git reports and ``git diff <tip>``."""
+    st = _g(gitdir, ["status", "--porcelain=v2", "--untracked-files=all", "--ignore-submodules=none", "--", ".",
+                     _NOT_THE_LOCK], work=work)
+    untracked = "\n".join(x for x in st.splitlines() if x.startswith("? "))
+    return hashlib.sha256((untracked + "\0" + _diff(work, gitdir, tip)).encode()).hexdigest()[:16]
+
+
+def _git_state(work: Path, gitdir: Path) -> tuple[dict[str, Any], str]:
     """git's own state of a checkout, for the listing: branch, tip, upstream, unpushed (ahead)
-    count, uncommitted and untracked counts, and a digest of the whole status (so any change git
-    shows changes the plan). Read with GIT_OPTIONAL_LOCKS=0: nothing is written."""
-    r = git.run(["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], cwd=work, timeout=120,
-                env={"GIT_DIR": str(gitdir), "GIT_WORK_TREE": str(work)})
-    if r.code != 0:
-        return {"branch": None, "tip": None, "upstream": None, "unpushed": None, "changes": None, "untracked": None,
-                "status": f"git exited {r.code}: {r.err.strip()[:200]}"}
+    count, uncommitted and untracked counts, a hash of the whole status, and (MRC-58, R2H-E2) with
+    every untracked file reported on its own (-uall, never --ignored) and a hash of ``git diff
+    HEAD``, so a second edit to a modified file, or a new file in an untracked directory, changes
+    the plan. Also returns the signature ``_work_sig`` computes. Raises ``_Unread`` when git
+    cannot say (R2H-E11). Read with GIT_OPTIONAL_LOCKS=0: nothing is written."""
+    text = _g(gitdir, ["status", "--porcelain=v2", "--branch", "--untracked-files=all", "--ignore-submodules=none",
+                       "--", ".", _NOT_THE_LOCK], work=work)
     out: dict[str, Any] = {"branch": None, "tip": None, "upstream": None, "unpushed": None, "changes": 0,
                            "untracked": 0}
-    for line in r.out.splitlines():
+    for line in text.splitlines():
         if line.startswith("# branch.oid "):
             v = line.split(" ", 2)[2]
             out["tip"] = None if v == "(initial)" else v
@@ -719,8 +815,153 @@ def _git_state(work: Path, gitdir: Path) -> dict[str, Any]:
             out["changes"] += 1
         elif line.startswith("? "):
             out["untracked"] += 1
-    out["status"] = hashlib.sha256(r.out.encode()).hexdigest()[:16]
-    return out
+    out["status"] = hashlib.sha256(text.encode()).hexdigest()[:16]
+    diff = _diff(work, gitdir, out["tip"])
+    out["diff"] = hashlib.sha256(diff.encode()).hexdigest()[:16]
+    untracked = "\n".join(x for x in text.splitlines() if x.startswith("? "))
+    return out, hashlib.sha256((untracked + "\0" + diff).encode()).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------------- MRC-58: commits only here
+
+
+def _refs_in(ctx: Path) -> list[tuple[str, str]]:
+    """(sha, name) of every ref git shows in the git dir ``ctx`` (a worktree's admin dir shows the
+    shared refs and its own per-worktree refs)."""
+    out = _g(ctx, ["for-each-ref", "--format=%(objectname) %(refname)"])
+    return [(a, b) for a, _, b in (x.partition(" ") for x in out.splitlines()) if b]
+
+
+def _head_of(ctx: Path) -> str | None:
+    return _g(ctx, ["rev-parse", "-q", "--verify", "HEAD"], ok=(0, 1)).strip() or None
+
+
+def _reflogs_in(ctx: Path) -> list[tuple[str, str]]:
+    """(ref, sha) of every reflog entry in ``ctx``: HEAD's, each per-worktree ref's, and the
+    shared refs' (stash@{n} included)."""
+    out = _g(ctx, ["reflog", "show", "--all", "--format=%H %gD"])
+    res = []
+    for line in out.splitlines():
+        sha, _, sel = line.partition(" ")
+        if sel:
+            res.append((sel.rsplit("@{", 1)[0], sha))
+    return res
+
+
+def _git_dirs_under(d: Path) -> list[Path]:
+    """The submodules' git dirs under ``d`` (``<git dir>/modules``): every directory there that is a
+    git dir. Its own submodules are found from it in turn."""
+    found: list[Path] = []
+    if not os.path.isdir(d):
+        return found
+
+    def onerror(exc: OSError) -> None:
+        raise _Unread(Path(exc.filename or d), _why(exc))
+
+    for dirpath, dirnames, filenames in os.walk(d, onerror=onerror):
+        if "HEAD" in filenames and "objects" in dirnames and "refs" in dirnames:
+            found.append(Path(dirpath))
+            dirnames[:] = []
+    return sorted(found)
+
+
+def _contexts(repo: Path) -> list[Path]:
+    """A git dir and the admin dir of each of its worktrees."""
+    wroot = repo / "worktrees"
+    try:
+        return [repo] + (sorted(p for p in wroot.iterdir() if p.is_dir()) if wroot.is_dir() else [])
+    except OSError as exc:
+        raise _Unread(wroot, _why(exc)) from exc
+
+
+def _rev_list(repo: Path, pos: set[str], neg: set[str]) -> list[str]:
+    """Commits reachable from ``pos`` and from none of ``neg`` (objects that no longer exist are
+    dropped first: a reflog may name a pruned commit). Newest first."""
+    def commits(shas: set[str]) -> list[str]:
+        if not shas:
+            return []
+        out = _g(repo, ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+                 stdin="".join(f"{s}^{{commit}}\n" for s in sorted(shas)))
+        return [x.split()[0] for x in out.splitlines() if x.endswith(" commit")]
+
+    keep = commits(pos)
+    if not keep:
+        return []
+    out = _g(repo, ["rev-list", "--stdin"], stdin="".join(f"{s}\n" for s in keep)
+             + "".join(f"^{s}\n" for s in commits(neg)))
+    return out.split()
+
+
+def _merge(into: list[str], more: list[str]) -> None:
+    seen = set(into)
+    into += [s for s in more if s not in seen and not seen.add(s)]
+
+
+def only_here_repo(repo: Path) -> tuple[list[str], list[str]]:
+    """Every commit a git dir ``repo`` deleted whole takes with it (owner step-2h Q1): reachable
+    from any of its refs, HEADs, reflog entries and per-worktree refs (in each worktree's admin
+    dir), and from no remote-tracking ref -- and the same for each submodule's git dir below it,
+    against that submodule's own remotes. Returns (shas newest first, the git dirs asked)."""
+    shas: list[str] = []
+    froms: list[str] = []
+    todo = [norm(repo)]
+    while todo:
+        r = todo.pop(0)
+        if str(r) in froms:
+            continue
+        froms.append(str(r))
+        pos: set[str] = set()
+        neg: set[str] = set()
+        for ctx in _contexts(r):
+            for sha, name in _refs_in(ctx):
+                (neg if name.startswith("refs/remotes/") else pos).add(sha)
+            h = _head_of(ctx)
+            if h:
+                pos.add(h)
+            pos |= {sha for name, sha in _reflogs_in(ctx) if not name.startswith("refs/remotes/")}
+            todo += _git_dirs_under(ctx / "modules")
+        _merge(shas, _rev_list(r, pos, neg))
+    return shas, froms
+
+
+def only_here_worktree(st: Store, admin: Path, deleted: dict[str, str], planned: set[str]) -> tuple[list[str], list[str]]:
+    """Every commit a linked worktree's deletion takes with it: reachable from its HEAD, its
+    per-worktree refs (refs/worktree/*, refs/bisect/*), their reflogs and HEAD's, and each branch
+    the plan deletes in its store (with that branch's reflog) -- and from nothing that stays: no
+    remote-tracking ref, no ref of the store the plan keeps, no other worktree's detached HEAD.
+    Plus each submodule's git dir in its admin dir (``modules/**``), which goes whole."""
+    pos: set[str] = set(deleted.values())
+    for sha, name in _refs_in(admin):
+        if name.startswith(PER_WORKTREE):
+            pos.add(sha)
+    h = _head_of(admin)
+    if h:
+        pos.add(h)
+    pos |= {sha for name, sha in _reflogs_in(admin) if name == "HEAD" or name.startswith(PER_WORKTREE)
+            or name in deleted}
+    neg = {sha for sha, name in _refs_in(st.common) if name not in deleted}
+    neg |= {r.detached for r in st.registrations if r.detached and str(norm(r.admin)) not in planned}
+    shas = _rev_list(st.common, pos, neg)
+    froms = [str(norm(admin))]
+    for sub in _git_dirs_under(admin / "modules"):
+        more, f2 = only_here_repo(sub)
+        _merge(shas, more)
+        froms += [f for f in f2 if f not in froms]
+    return shas, froms
+
+
+def _oh_fields(shas: list[str], froms: list[str]) -> dict[str, Any]:
+    return {"only_here_count": len(shas), "only_here": shas[:ONLY_HERE_MAX], "only_here_from": froms}
+
+
+def _readable(top: Path, bad: list[tuple[Path, str]]) -> None:
+    """MRC-58 (R2H-E5): every directory inside a git dir the walk does not list (a ``.git``, a bare
+    repository) is read too, so one that cannot be read refuses before anything is deleted."""
+    def onerror(exc: OSError) -> None:
+        bad.append((Path(exc.filename or top), _why(exc)))
+
+    for _dirpath, dirnames, _filenames in os.walk(top, onerror=onerror):
+        dirnames.sort()
 
 
 def _get(cache: dict[str, Store], common: Path) -> Store:
@@ -763,33 +1004,52 @@ def inventory(plan: Plan, root: Path, cache: dict[str, Store]) -> tuple[list[dic
     root_id = ident(root)
     for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
         d = Path(dirpath)
-        key = ident(d)
-        if key is not None:
-            seen[key] = d
-        if d == root:
+        try:
+            key = ident(d)
+            if key is not None:
+                seen[key] = d
+            if d == root:
+                if ".git" in dirnames:  # the root's own git dir (a repository's main worktree): R2H-E5
+                    _readable(d / ".git", bad)
+                dirnames[:] = sorted(x for x in dirnames if x != ".git" and not (d / x).is_symlink())
+                continue
+            # MRC-58 (R2H-E9): `.git` before "bare" -- a work tree may hold HEAD, objects/ and refs/
+            if ".git" not in filenames and ".git" not in dirnames and _is_bare(dirnames, filenames):
+                repos.append(("store", d, norm(d)))
+                _readable(d, bad)  # R2H-E5: the walk lists nothing inside a store, but reads it all
+                dirnames[:] = []
+                continue
+            if "installed" in dirnames and "skills" in dirnames:
+                home(d, "layout")
+            if DESCRIPTOR in filenames:
+                home(d, "descriptor")
+            if HOME_MARKER in filenames:
+                home(d, "marker")
+                for hid, stores in sorted((read_home_marker(d) or {}).items()):
+                    home(d, "marker", hid)
+                    reach.update(stores)
+            if ".git" in filenames:
+                _gitfile_item(plan, root, d, cache, items, bad, reach)
+            elif ".git" in dirnames:
+                repos.append(("repository", d, norm(d / ".git")))
+                _readable(d / ".git", bad)
             dirnames[:] = sorted(x for x in dirnames if x != ".git" and not (d / x).is_symlink())
-            continue
-        if _is_bare(dirnames, filenames):
-            repos.append(("store", d, norm(d)))
+        except OSError as exc:  # MRC-58 (R2H-E8): a path too long cannot be listed: refuse, never `internal`
+            bad.append((Path(exc.filename or d), _why(exc)))
             dirnames[:] = []
-            continue
-        if "installed" in dirnames and "skills" in dirnames:
-            home(d, "layout")
-        if DESCRIPTOR in filenames:
-            home(d, "descriptor")
-        if HOME_MARKER in filenames:
-            home(d, "marker")
-            for hid, stores in sorted((read_home_marker(d) or {}).items()):
-                home(d, "marker", hid)
-                reach.update(stores)
-        if ".git" in filenames:
-            _gitfile_item(plan, d, cache, items, bad, reach)
-        elif ".git" in dirnames:
-            repos.append(("repository", d, norm(d / ".git")))
-        dirnames[:] = sorted(x for x in dirnames if x != ".git" and not (d / x).is_symlink())
     for kind, d, common in repos:
-        st = _get(cache, common)
+        try:
+            st = _get(cache, common)
+        except OSError as exc:
+            bad.append((Path(exc.filename or d), _why(exc)))
+            continue
         reach.add(str(st.common))
+        # R2H-E11: a ref git cannot read refuses like an unreadable directory (it cannot be listed)
+        bad += [(st.common if n.startswith("HEAD of") else st.common / n, f"a ref git cannot read: {why}")
+                for n, why in sorted(st.bad_refs.items())]
+        # E6 (DEF-MRC56-001): a store found inside is locked through the act, as close-out --home does
+        if str(st.common) not in plan.locks:
+            plan.locks.append(str(st.common))
         item: dict[str, Any] = {"kind": kind, "path": str(d), "store": str(st.common),
                                 "refs": {n: st.refs[n] for n in _deletable_refs(st)},
                                 "unreadable_refs": dict(sorted(st.bad_refs.items())),
@@ -803,8 +1063,13 @@ def inventory(plan: Plan, root: Path, cache: dict[str, Store]) -> tuple[list[dic
                           "home_id": hid, "home_by": by, "branch": r.branch,
                           "tip": st.refs.get(r.branch) if r.branch else r.detached})
         item["users"] = users
-        if kind == "repository":
-            item.update(_git_state(d, d / ".git"))
+        try:
+            if kind == "repository":
+                item.update(_git_state(d, d / ".git")[0])
+            item.update(_oh_fields(*only_here_repo(st.common)))
+        except _Unread as u:
+            bad.append((u.path, u.why))
+            continue
         items.append(item)
     for common in sorted(reach):  # a home a record names (R2G-E8), in any store the walk reached
         if not os.path.isdir(common):
@@ -823,10 +1088,15 @@ def inventory(plan: Plan, root: Path, cache: dict[str, Store]) -> tuple[list[dic
     return items, bad
 
 
-def _gitfile_item(plan: Plan, d: Path, cache: dict[str, Store], items: list[dict[str, Any]],
+def _gitfile_item(plan: Plan, root: Path, d: Path, cache: dict[str, Store], items: list[dict[str, Any]],
                   bad: list[tuple[Path, str]], reach: set[str]) -> None:
     """A ``.git`` file inside a deleted directory: a worktree of some store (registered here, at
-    another path, or not at all), an orphan whose registration or store is gone, or a gitlink."""
+    another path, or not at all), an orphan whose registration or store is gone, or a gitlink.
+
+    MRC-58: a gitlink whose git dir lies inside ``root`` (it goes with it) names that git dir's
+    commits only here; a worktree's git data (its admin dir, its store) lies outside and stays, so
+    it names none here -- its store, if deleted too, is an item (or a ``store_states`` entry) of its
+    own."""
     text, err = _read_text(d / ".git")
     if text is None:
         bad.append((d / ".git", err))
@@ -835,7 +1105,13 @@ def _gitfile_item(plan: Plan, d: Path, cache: dict[str, Store], items: list[dict
     item: dict[str, Any] = {"kind": "worktree", "path": str(d), "gitdir": str(target)}
     if target.parent.name != "worktrees":
         item["kind"] = "gitlink"  # a submodule's checkout, or another layout
-        item.update(_git_state(d, target))
+        try:
+            item.update(_git_state(d, target)[0])
+            inner = os.path.isdir(target) and _within(target, root) is not None
+            item.update(_oh_fields(*only_here_repo(target)) if inner else _oh_fields([], []))
+        except _Unread as u:
+            bad.append((u.path, u.why))
+            return
         items.append(item)
         return
     try:
@@ -843,6 +1119,7 @@ def _gitfile_item(plan: Plan, d: Path, cache: dict[str, Store], items: list[dict
     except (FileNotFoundError, NotADirectoryError):
         item.update({"store": str(target.parent.parent), "id": target.name, "registration": "gone",
                      "registered_at": None, "home_id": None, "home_by": None})
+        item.update(_oh_fields([], []))
         items.append(item)
         return
     except OSError as exc:
@@ -858,7 +1135,12 @@ def _gitfile_item(plan: Plan, d: Path, cache: dict[str, Store], items: list[dict
     item.update({"store": str(st.common), "id": target.name,
                  "registration": "here" if here else ("elsewhere" if reg is not None else "none"),
                  "registered_at": None if here or reg is None else reg.label, "home_id": hid, "home_by": by})
-    item.update(_git_state(d, target))
+    try:
+        item.update(_git_state(d, target)[0])
+    except _Unread as u:
+        bad.append((u.path, u.why))
+        return
+    item.update(_oh_fields([], []))
     items.append(item)
 
 
@@ -878,15 +1160,119 @@ def list_inside(plan: Plan) -> None:
     ``plan.inside`` (the digest covers it). The only refusal left: a directory that cannot be
     read cannot be listed (WTA-DIR-UNREADABLE). Runs at announce and again under the locks."""
     cache: dict[str, Store] = {}
-    found: list[Finding] = []
+    found: list[tuple[Path, str, str]] = []
     plan.inside = {}
     for r in _roots(plan):
         items, bad = inventory(plan, r, cache)
         plan.inside[str(r)] = items
-        found += [Finding(WtaCase.DIR_UNREADABLE, str(p), f"cannot be read ({why}): what {r} holds cannot be "
-                          "listed, so it cannot be announced or deleted", {"repo": str(p)}) for p, why in bad]
+        found += [(p, why, f"what {r} holds cannot be listed") for p, why in bad]
+    found += [(p, why, "what this verb deletes cannot be described") for p, why in describe_targets(plan, cache)]
+    # a repository whose git status failed because of an unreadable directory inside it is explained
+    # by that directory's own finding: name the directory once, not the repository too
+    paths = [p for p, _, _ in found]
+    found = [(p, why, what) for p, why, what in found
+             if not (why.startswith("git cannot report") and any(q != p and _under_path(q, p) for q in paths))]
     if found:
-        raise Stop(found)
+        raise Stop([Finding(WtaCase.DIR_UNREADABLE, str(p), f"cannot be read ({why}): {what}, so it cannot be "
+                            "announced or deleted", {"repo": str(p)}) for p, why, what in found])
+
+
+def _under_path(q: Path, p: Path) -> bool:
+    try:
+        return Path(os.path.abspath(q)).is_relative_to(os.path.abspath(p))
+    except (OSError, ValueError):
+        return False
+
+
+def _admin_of(w: dict[str, Any]) -> Path:
+    return Path(w["store"]) if w["main"] else Path(w["store"]) / "worktrees" / w["id"]
+
+
+def _deleted_refs(plan: Plan, store: str) -> dict[str, str]:
+    return {b["ref"]: b["sha"] for b in plan.branches if b["store"] == store}
+
+
+#: the state fields a deleted worktree carries (MRC-58), None when its directory is not this worktree
+TARGET_STATE = ("tip", "upstream", "unpushed", "changes", "untracked", "status", "diff")
+
+
+def target_state(plan: Plan, w: dict[str, Any], st: Store) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A deleted worktree's own state (MRC-58, R2H-E3, E1, E7): git's view of its changes when its
+    directory is this worktree, and the commits only its deletion takes. Returns (the fields the
+    announcement prints, the secret the act compares). Raises ``_Unread``."""
+    admin = _admin_of(w)
+    planned = {str(norm(_admin_of(x))) for x in plan.worktrees}
+    if w["main"]:
+        shas, froms = only_here_repo(Path(w["store"]))
+    elif os.path.isdir(admin):
+        shas, froms = only_here_worktree(st, admin, _deleted_refs(plan, w["store"]), planned)
+    else:
+        shas, froms = [], []
+    fields: dict[str, Any] = dict.fromkeys(TARGET_STATE)
+    sig = None
+    if w["state"] == "present" and os.path.isdir(admin):
+        state, sig = _git_state(Path(w["path"]), admin)
+        fields.update({k: state[k] for k in TARGET_STATE})
+    fields.update(_oh_fields(shas, froms))
+    return fields, {"work": sig, "only_here": shas}
+
+
+def store_state(plan: Plan, st: Store) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A store this plan deletes whole (MRC-58): its commits only here, its homes, and every
+    worktree that uses it and that the plan does not delete -- it loses its store
+    (DEF-MRC56-002: listed one level up as one level down)."""
+    planned = {str(norm(_admin_of(x))) for x in plan.worktrees}
+    shas, froms = only_here_repo(st.common)
+    users = []
+    for r in st.registrations:
+        if r.main or str(norm(r.admin)) in planned:
+            continue
+        hid, by = _owner(st, r)
+        users.append({"path": r.label, "id": r.id, "state": "present" if r.exists else "missing",
+                      "home_id": hid, "home_by": by, "branch": r.branch,
+                      "tip": st.refs.get(r.branch) if r.branch else r.detached})
+    entry = {"store": str(st.common), "homes": sorted(set(st.records) | set(st.namespaces())), "users": users,
+             **_oh_fields(shas, froms)}
+    return entry, {"only_here": shas}
+
+
+def describe_targets(plan: Plan, cache: dict[str, Store]) -> list[tuple[Path, str]]:
+    """Fill each deleted worktree's state and ``plan.store_states``; what cannot be read."""
+    bad: list[tuple[Path, str]] = []
+    plan.secret = {}
+    plan.store_states = []
+    for w in plan.worktrees:
+        admin = _admin_of(w)
+        try:
+            st = _get(cache, Path(w["store"]))
+            if not w["main"] and os.path.isdir(admin):
+                _readable(admin, bad)  # R2H-E5: the admin dir goes with the registration
+            fields, secret = target_state(plan, w, st)
+        except _Unread as u:
+            bad.append((u.path, u.why))
+            continue
+        except OSError as exc:
+            bad.append((Path(exc.filename or w["path"]), _why(exc)))
+            continue
+        w.update(fields)
+        plan.secret[f"worktree {w['path']}"] = secret
+    listed = {i.get("store") for items in plan.inside.values() for i in items if i["kind"] in ("store", "repository")}
+    for s in plan.stores:
+        if s in listed:
+            continue  # inside a deleted directory: an item of the listing, with the same fields
+        try:
+            st = _get(cache, Path(s))
+            _readable(Path(s), bad)
+            entry, secret = store_state(plan, st)
+        except _Unread as u:
+            bad.append((u.path, u.why))
+            continue
+        except OSError as exc:
+            bad.append((Path(exc.filename or s), _why(exc)))
+            continue
+        plan.store_states.append(entry)
+        plan.secret[f"store {s}"] = secret
+    return bad
 
 
 def describe(item: dict[str, Any]) -> str:
@@ -906,22 +1292,40 @@ def describe(item: dict[str, Any]) -> str:
             state = (f"; {(item['branch'] or 'detached HEAD').removeprefix('refs/heads/')} at "
                      f"{(item['tip'] or 'no commit')[:12]}; {item['changes']} uncommitted, "
                      f"{item['untracked']} untracked; {up}")
+    if "diff" in item and item.get("changes") is not None:
+        state += f"; diff {item['diff']}"
     if k == "worktree":
         reg = {"here": f"registered in {item['store']}",
                "elsewhere": f"registered in {item['store']} at {item.get('registered_at')} (moved or copied here)",
                "none": f"its admin dir in {item['store']} is no registration",
                "gone": f"its registration in {item['store']} is gone (orphan)"}[item["registration"]]
         who = f", home {item['home_id']} (by {item['home_by']})" if item.get("home_id") else ", no home recorded"
-        return f"worktree {item['path']}: {reg}{who}{state}"
+        return f"worktree {item['path']}: {reg}{who}{state}{only_here_text(item)}"
     if k == "gitlink":
-        return f"git checkout {item['path']} (.git -> {item['gitdir']}){state}"
-    users = "; ".join(f"home {u['home_id'] or '(none recorded)'}'s worktree at {u['path']} ({u['state']}) uses it "
-                      f"and loses its store ({(u['branch'] or 'detached').removeprefix('refs/heads/')} at "
-                      f"{(u['tip'] or '?')[:12]})" for u in item["users"])
+        return f"git checkout {item['path']} (.git -> {item['gitdir']}){state}{only_here_text(item)}"
+    users = _users(item["users"])
     return (f"{k} {item['path']}: {len(item['refs'])} refs"
             + (f", {len(item['unreadable_refs'])} unreadable" if item["unreadable_refs"] else "")
-            + (f"; homes {', '.join(item['homes'])}" if item["homes"] else "") + state
+            + (f"; homes {', '.join(item['homes'])}" if item["homes"] else "") + state + only_here_text(item)
             + (f"; {users}" if users else ""))
+
+
+def _users(users: list[dict[str, Any]]) -> str:
+    return "; ".join(f"home {u['home_id'] or '(none recorded)'}'s worktree at {u['path']} ({u['state']}) uses it "
+                     f"and loses its store ({(u['branch'] or 'detached').removeprefix('refs/heads/')} at "
+                     f"{(u['tip'] or '?')[:12]})" for u in users)
+
+
+def only_here_text(item: dict[str, Any]) -> str:
+    """MRC-58: "; N commits only here: <sha12> ..." (every listed sha, then "and M more")."""
+    n = item.get("only_here_count")
+    if n is None:
+        return ""
+    if not n:
+        return "; no commit only here"
+    shown = item["only_here"]
+    more = f" and {n - len(shown)} more" if n > len(shown) else ""
+    return f"; {n} commit{'' if n == 1 else 's'} only here: {' '.join(x[:12] for x in shown)}{more}"
 
 
 def plan_close_out_home(args: Any) -> Plan:
@@ -1070,8 +1474,9 @@ def announcement(plan: Plan) -> dict[str, Any]:
     inside = [{"directory": root, "items": items} for root, items in sorted(plan.inside.items())]
     notes = plan.notes + [f"deleted with {root}: {describe(i)}" for root, items in sorted(plan.inside.items())
                           for i in items]
-    return {"plan": digest, "delete": plan.delete(), "inside": inside, "kept": plan.kept, "notes": notes,
-            "warning": WARNING, "information": info, "confirm": confirm, "text": _text(plan, digest, info, confirm)}
+    return {"plan": digest, "delete": plan.delete(), "inside": inside, "store_states": plan.store_states,
+            "kept": plan.kept, "notes": notes, "warning": WARNING, "information": info, "confirm": confirm,
+            "text": _text(plan, digest, info, confirm)}
 
 
 def _text(plan: Plan, digest: str, info: dict[str, Any], confirm: str) -> str:
@@ -1080,11 +1485,19 @@ def _text(plan: Plan, digest: str, info: dict[str, Any], confirm: str) -> str:
         extra = ({"missing": " (missing: only its registration goes)",
                   "foreign": " (no longer this worktree: the directory is kept, only its registration goes)"}
                  .get(w["state"], "") + (f" (locked: {w['locked']})" if w["locked"] else ""))
-        out.append(f"  worktree   {w['path']}{extra}")
+        state = ""
+        if w.get("changes") is not None:
+            state = (f"; {(w.get('branch') or 'detached HEAD').removeprefix('refs/heads/')} at "
+                     f"{(w['tip'] or 'no commit')[:12]}; {w['changes']} uncommitted, {w['untracked']} untracked")
+        out.append(f"  worktree   {w['path']}{extra}{state}{only_here_text(w)}")
     for b in plan.branches:
         out.append(f"  branch     {b['ref']} at {b['sha']}" + ("  (with its store)" if b["with_store"] else "")
                    + f"  [{b['store']}]")
-    out += [f"  store      {s}" for s in plan.stores]
+    states = {x["store"]: x for x in plan.store_states}
+    for s in plan.stores:
+        x = states.get(s)
+        users = _users(x["users"]) if x else ""
+        out.append(f"  store      {s}" + (only_here_text(x) if x else "") + (f"; {users}" if users else ""))
     out += [f"  record     home {r['home_id']}  [{r['store']}]" for r in plan.records]
     out += [f"  directory  {d}" for d in plan.directories]
     if not any(plan.delete().values()):
@@ -1203,10 +1616,42 @@ class _Act:
         diff = [f"new since the announcement: {k}" for k in sorted(set(got) - set(want))]
         diff += [f"gone since the announcement: {k}" for k in sorted(set(want) - set(got))]
         diff += [f"changed since the announcement: {k}" for k in sorted(set(got) & set(want)) if got[k] != want[k]]
+        # MRC-58 (R2H-E3): the directory itself, when it is a worktree this plan deletes
+        diff += [x for w in self.plan.worktrees if w["state"] == "present" and _within(w["path"], p) == "."
+                 for x in self.target_changed(w, p)]
         if diff:
             raise refuse(WtaCase.STEP_FAILED, str(p), "what it holds is not what was announced: "
                          + "; ".join(diff[:5]) + (f" (and {len(diff) - 5} more)" if len(diff) > 5 else "")
                          + f"; {p} was not removed. Announce again: the new announcement lists what is there now.")
+
+    def target_changed(self, w: dict[str, Any], where: Path | str) -> list[str]:
+        """MRC-58: what differs, right now, from a deleted worktree's announced state -- git's view
+        of its changes (the untracked files git reports and ``git diff <announced tip>``; not the
+        branch ref, which this act may have deleted already) and any commit only here that was
+        not announced. Nothing when its git dir is gone: an earlier step of this act deleted the
+        store, and that step compared it first (``_store``)."""
+        admin = _admin_of(w)
+        if not admin.is_dir():
+            return []
+        secret = self.plan.secret.get(f"worktree {w['path']}") or {}
+        out: list[str] = []
+        try:
+            if secret.get("work") is not None and _work_sig(Path(w["path"]), admin, w["tip"]) != secret["work"]:
+                out.append(f"changed since the announcement: the worktree {w['path']} itself (git reports "
+                           "other changes)")
+            if not w["main"]:
+                st = load(Path(w["store"]))
+                planned = {str(norm(_admin_of(x))) for x in self.plan.worktrees}
+                now, _ = only_here_worktree(st, admin, _deleted_refs(self.plan, w["store"]), planned)
+            else:
+                now, _ = only_here_repo(Path(w["store"]))
+        except _Unread as u:
+            raise refuse(WtaCase.STEP_FAILED, str(where), f"what it holds cannot be listed now: {u}; {where} was "
+                         "not removed. Make it readable, then announce again.")
+        new = [x for x in now if x not in set(secret.get("only_here") or [])]
+        if new:
+            out.append(f"new since the announcement: {len(new)} commit(s) only in {w['path']} ({new[0][:12]})")
+        return out
 
     def gone(self, p: Path | str) -> None:
         self.removed.append(str(p))
@@ -1337,6 +1782,25 @@ class _Act:
             return
         st = load(common)
         why = _store_changed(st, set(s["planned"]), set(s["homes"]), s["refs"])
+        # MRC-58: the store takes every commit only in it, and the admin dirs of its worktrees: what
+        # is only here now, and each of its worktrees this plan deletes, must be as announced
+        try:
+            now, _ = only_here_repo(common)
+        except _Unread as u:
+            why.append(f"what it holds cannot be listed now ({u})")
+            now = []
+        known = set((self.plan.secret.get(f"store {common}") or {}).get("only_here") or []) | {
+            x for k, v in self.plan.secret.items() if k.startswith("worktree ") for x in v.get("only_here") or []}
+        for items in self.plan.inside.values():
+            for i in items:
+                if i.get("store") == str(common):
+                    known |= set(i.get("only_here") or [])
+        new = [x for x in now if x not in known]
+        if new:
+            why.append(f"{len(new)} commit(s) only in it are new since the announcement ({new[0][:12]})")
+        for w in self.plan.worktrees:
+            if w["store"] == str(common) and w["state"] == "present" and not w["main"]:
+                why += self.target_changed(w, common)
         if why:
             # G1/G3: the store is kept, and with it every branch announced to go with it
             reason = "; ".join(why)
@@ -1394,6 +1858,18 @@ def _close_out_locks(args: Any) -> list[Path]:
         return []  # the planner refuses again, under no lock, before anything acts
 
 
+def _inside_locks(planner: Any, args: Any) -> set[str]:
+    """MRC-58 (R2H-E6, DEF-MRC56-001): every store and repository found inside a directory the verb
+    removes (``list_inside`` adds them to ``plan.locks``), read before the act takes its locks.
+    One found only under the locks is not locked, and the act answers WTA-PLAN-CHANGED."""
+    try:
+        plan = planner(args)
+        list_inside(plan)
+    except Stop:
+        return set()
+    return set(plan.locks)
+
+
 def run_verb(verb: str, args: Any, report: Report) -> None:
     """``remove`` / ``release`` / ``close-out``: announce without --yes, act with --yes --plan."""
     if verb == "close-out":
@@ -1415,6 +1891,7 @@ def run_verb(verb: str, args: Any, report: Report) -> None:
         report.result = {"verb": verb, **announcement(plan)}
         return
     want = {str(c) for c in (_close_out_locks(args) if verb == "close-out" else _locks_for_store_target(args))}
+    want |= _inside_locks(planner, args)
     with ExitStack() as locks:
         for common in sorted(want):
             locks.enter_context(store_lock(Path(common)))  # G4: held through the whole act

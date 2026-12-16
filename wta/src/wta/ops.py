@@ -378,9 +378,12 @@ def read_home_marker(home: Path) -> dict[str, list[str]] | None:
 
 
 def write_home_marker(home: Path, hid: str, common: Path) -> None:
-    """Record in ``home`` (only if that directory exists: an add never creates a home) that home
-    ``hid`` holds a worktree of ``common``. Additive, written atomically."""
-    if not home.is_dir():
+    """Record in ``home`` that home ``hid`` holds a worktree of ``common``. Additive, written
+    atomically. MRC-58 (R2H-E4): when ``home`` does not exist yet, the add creates it, marker first,
+    so a home made after its first ``wta add --home`` is still found by its own directory."""
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+    except OSError:
         return
     homes = read_home_marker(home) or {}
     stores = homes.setdefault(hid, [])

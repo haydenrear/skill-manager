@@ -762,7 +762,7 @@ def render_doc(cat: Catalog) -> str:
         out += [
             f"### {c.id}",
             "",
-            ("**Retired (MRC-49): the engine no longer meets this case.** " if c.retired else "")
+            ("**Retired: the engine no longer meets this case (its trigger says since when).** " if c.retired else "")
             + f"**{c.title}** — `{c.case_class}` (exit {cat.classes[c.case_class]['exit_code']}), severity `{c.severity}`, invariant `{c.invariant}`.",
             "",
             f"- **Trigger:** {c.trigger}",
