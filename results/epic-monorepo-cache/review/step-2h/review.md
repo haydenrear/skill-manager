@@ -242,3 +242,22 @@
 - DEF-MRC56-001 and 002 (to MRC-58);
 - DEF-MRC57-001 (fixed inline);
 - DEF-EPIC-2B-001.
+
+## Owner's answers (2026-12-16)
+
+- **Q1: commits only here, plus git's own view of changes; no fingerprint of every file.**
+  - **The owner's words:** "it doesn't need a fingerprint of every file - only git tracked stuff. And if a branch doesn't exist. There's literally no reason to look at every file, maybe dirty files in git history, and if a branch doesn't exist in remote, stuff like that."
+  - **The rule:**
+    - **Commits that exist only here:** for every repository inside a deleted directory, submodules included, ask git for every commit reachable from any branch, stash entry, reflog or per-worktree ref and from no remote-tracking ref. List them (count and shas). This covers a branch that does not exist on the remote.
+    - **What git reports as changed:** the digest covers `git status` (tracked changes, and untracked files git reports, including inside untracked directories) plus a hash of the tracked changes' content (`git diff HEAD`), so a second edit to a modified file is a change. This applies to the target worktree too (R2H-E3).
+    - **Not looked at:** files git ignores, and files git does not report. They are not named, and a change to them is not PLAN-CHANGED. This is written into the threat model.
+- **Q2: `--shared` clones are out of scope.**
+  - **The owner asked:** "Why are we cloning shared? I thought we were using worktrees? Is this a realistic issue?"
+  - **My answer:** no.
+    - wta only makes worktrees.
+    - The only `--shared` clone in the code is skt's throwaway rehearsal clone in a scratch directory, discarded after the dry run.
+    - The alternates check is in the old pre-wta Java custody code that MRC-34 replaces.
+    - The reviewer made the clone by hand.
+  - **Consequence:** R2H-E10 is recorded as out of scope, and the catalog text that mentions alternates borrowers is corrected in MRC-58.
+- **Q3: yes.** MRC-58 (engine) runs alongside MRC-59 (clients, close-out, Codex's plugin copy).
+- **Defaults kept:** a full review after step 2i (Q4), and steps of two tickets (Q5).

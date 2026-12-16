@@ -133,6 +133,13 @@ listing is what lets the deletion proceed (with the re-walk alone, a nested home
 stops the act: the step-2f refusal). wta judges no ownership: a nested home is
 deleted on confirm, named. `_probe_deletesnested` and `_probe_rewalkstops`
 reach both outcomes.
+What one item's state is (step 2h, owner): the model's work is a branch tip per
+home and store, and `ActRewalks` means "unchanged since the announcement". The
+code refines both through git alone: an item names every commit that exists only
+in it (any branch, stash, reflog, per-worktree ref or submodule, not reachable
+from a remote-tracking ref), and its state is `git status` with untracked files
+plus a hash of `git diff HEAD`. Ignored files are outside the model and the
+code. These refinements are checked by the property harness (MRC-58), not TLC.
 **A known weakness of this signal:** it has no liveness. When the `hd` item
 first shared the store step's ordering guard, an act holding a store could
 never finish, and nothing failed, because `Kill` always ends a stuck act;
