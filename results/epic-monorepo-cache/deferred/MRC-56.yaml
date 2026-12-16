@@ -7,7 +7,8 @@ findings:
   - id: DEF-MRC56-001
     found_at: "2026-12-15"
     severity: minor
-    disposition: deferred
+    disposition: fixed
+    resolved_by: "MRC-58 (#572): worktree verbs lock every store and repository found inside (test_only_here_e6_...)"
     owner: "engine (wta/src/wta/plan.py), next engine ticket or the step-2h review"
     summary: >
       The worktree verbs (remove, release, close-out --worktree) lock only the target's own store.
@@ -27,7 +28,8 @@ findings:
   - id: DEF-MRC56-002
     found_at: "2026-12-15"
     severity: minor
-    disposition: deferred
+    disposition: fixed
+    resolved_by: "MRC-58 (#572): owner step-2h Q1; the repository is announced with its users in result.store_states, WTA-STORE-HAS-DEPENDENTS retired (test_only_here_def_mrc56_002_...)"
     owner: "plan owner (epic agent): a rule decision"
     summary: >
       `remove`/`release --checkout <repository>` of a non-bare repository's MAIN worktree still

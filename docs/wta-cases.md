@@ -54,7 +54,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `ReRunCompletes` | G5 (MRC-49): every act step is idempotent, so an act that stopped part way is finished by announcing again and confirming. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (38 cases; 1 retired, listed after them)
+## Index (37 cases; 2 retired, listed after them)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -71,7 +71,6 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-WT-BRANCH-CHECKED-OUT`](#wta-wt-branch-checked-out) | refusal | data-loss | the branch is already checked out in another worktree |
 | [`WTA-WT-PER-WORKTREE-CONFIG`](#wta-wt-per-worktree-config) | warning | confusing | the worktree has its own config.worktree |
 | [`WTA-WT-SPARSE`](#wta-wt-sparse) | adopted | confusing | the worktree uses sparse-checkout |
-| [`WTA-STORE-HAS-DEPENDENTS`](#wta-store-has-dependents) | refusal | data-loss | the repo store still has worktrees or homes that depend on it |
 | [`WTA-STORE-BUSY`](#wta-store-busy) | error | data-loss | another writer holds the store or the checkout |
 | [`WTA-REC-UNREADABLE`](#wta-rec-unreadable) | refusal | data-loss | a record the engine needs cannot be parsed |
 | [`WTA-GIT-OP-IN-PROGRESS`](#wta-git-op-in-progress) | refusal | data-loss | a git merge, rebase, cherry-pick, revert or bisect is in progress |
@@ -96,6 +95,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-WT-KEPT`](#wta-wt-kept) | warning | data-loss | an announced worktree's directory was kept: it is no longer that worktree |
 | [`WTA-DIR-UNREADABLE`](#wta-dir-unreadable) | refusal | data-loss | a directory the verb would delete cannot be read, so what it holds cannot be listed |
 | [`WTA-STEP-FAILED`](#wta-step-failed) | error | untrue-record | a git or filesystem step failed |
+| [`WTA-STORE-HAS-DEPENDENTS`](#wta-store-has-dependents) | refusal | data-loss | the repo store still has worktrees or homes that depend on it **(retired)** |
 | [`WTA-HOME-NESTED`](#wta-home-nested) | refusal | data-loss | a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read **(retired)** |
 
 ## Cases
@@ -229,16 +229,6 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Remedy:** Nothing.
 - **Operations:** `add`, `remove`, `move`, `adopt`, `sync`, `publish`, `show`
 - **Seeded by:** `git:sparse-checkout`
-
-### WTA-STORE-HAS-DEPENDENTS
-
-**the repo store still has worktrees or homes that depend on it** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
-
-- **Trigger:** Removing the store (primary clone) while `git worktree list` shows any worktree besides the main one -- present, moved or missing -- or while any home links to the store or borrows its objects (`objects/info/alternates`), whether or not a registry can reach that home.
-- **Effect:** Refuse; the dependents are named. Dependents are read from the store itself (registrations, records written into the store), not from a registry of homes.
-- **Remedy:** Release each named dependent from its own home (`skill-manager repo release <repo> --home <home>`), or repair a moved one (WTA-WT-MOVED); then re-run.
-- **Operations:** `remove`, `release`, `close-out`, `adopt`
-- **Seeded by:** `MAN2-3`, `MAN3-2`, `DEF-MRC12-002`, `REVIEW-be7kuo4r-5`
 
 ### WTA-STORE-BUSY
 
@@ -424,7 +414,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 
 **the deletion set is not the one announced with this plan digest** — `refusal` (exit 20), severity `data-loss`, invariant `DeletedWasAnnounced`.
 
-- **Trigger:** `--yes --plan <digest>` where the deletion set recomputed under the store locks differs from the announced one in any way: a new worktree, a branch whose tip moved, another home joining a store, a digest that was never announced.
+- **Trigger:** `--yes --plan <digest>` where the deletion set recomputed under the store locks differs from the announced one in any way: a new worktree, a branch whose tip moved, another home joining a store, a digest that was never announced. MRC-58 (step-2h owner Q1): also any change in git's own view of a listed repository or a deleted worktree -- `git status --porcelain=v2 --untracked-files=all` (a new untracked file, also inside an untracked directory) or the content of `git diff HEAD` (a second edit to a modified file) -- and any new commit that exists only there (a branch, tag, stash entry, reflog entry or per-worktree ref, in it or a submodule, reachable from no remote-tracking ref). NOT a change: files git ignores, and anything git does not report (an edit to an untracked file's content); they are not listed either.
 - **Effect:** Delete nothing. The result carries the NEW announcement: the deletion set, the warning, git's status lines and the new plan digest.
 - **Remedy:** Read the new announcement in this result. If you still want exactly that deleted, re-run with `--yes --plan <the new plan>`.
 - **Operations:** `remove`, `release`, `close-out`
@@ -464,7 +454,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 
 **a directory the verb would delete cannot be read, so what it holds cannot be listed** — `refusal` (exit 20), severity `data-loss`, invariant `DeletedWasAnnounced`.
 
-- **Trigger:** A destructive verb (close-out, remove, release) would remove a directory -- a home, a worktree, a repository, an orphan or a leftover `.<name>.wta-deleting-*` -- and the walk that lists everything inside it (every git entry and every home, descending into checkouts and homes, following no symlink) meets a directory it cannot list or a `.git` file it cannot read: `chmod 000 <dir>` (MRC-56, step-2g owner Q1).
+- **Trigger:** A destructive verb (close-out, remove, release) would remove a directory -- a home, a worktree, a repository, an orphan or a leftover `.<name>.wta-deleting-*` -- and the walk that lists everything inside it (every git entry and every home, descending into checkouts and homes, following no symlink) meets a directory it cannot list or a `.git` file it cannot read: `chmod 000 <dir>` (MRC-56, step-2g owner Q1). MRC-58 (step-2h): also a directory inside a `.git`, a bare repository or a deleted worktree's admin dir that cannot be read (R2H-E5); a path too long to read (R2H-E8); and a repository or deleted worktree whose state git cannot report -- `git status`, `git diff`, a ref or a reflog read that fails or skips something, e.g. `chmod 000 .git/index` (R2H-E11).
 - **Effect:** Refuse; nothing is deleted. The announcement cannot name what the directory holds, so it cannot be confirmed. Each finding names one path that cannot be read and the directory it lies in. An act that meets one while it re-walks a directory stops with WTA-STEP-FAILED, that directory not removed.
 - **Remedy:** Nothing was deleted. Make the directory readable (`chmod u+rwx <repo>`), look at what it holds, and announce again: the new announcement lists it.
 - **Operations:** `remove`, `release`, `close-out`
@@ -486,9 +476,19 @@ The engine no longer meets these (MRC-49, announce then delete: wta names what i
 deletes and does not judge work). They stay in the catalog until the clients stop
 naming them.
 
+### WTA-STORE-HAS-DEPENDENTS
+
+**Retired: the engine no longer meets this case (its trigger says since when).** **the repo store still has worktrees or homes that depend on it** — `refusal` (exit 20), severity `data-loss`, invariant `NoSilentLoss`.
+
+- **Trigger:** Retired by MRC-58 (DEF-MRC56-002, step-2h owner Q1). `remove`/`release --checkout` of a repository's main worktree refused while `git worktree list` showed any other worktree, or a home's record sat in the repository. wta no longer refuses for that: like a store inside a deleted directory (MRC-56), the repository is announced with every worktree and home that uses it (`result.store_states[].users` and `.homes`, 'loses its store'), and goes on confirm. Users are read from the store itself (its registrations and records). A clone that borrows a store's objects (`git clone --shared` / `--reference`) is out of scope (owner step-2h Q2): wta makes only worktrees, and never names such a clone.
+- **Effect:** None: the engine no longer meets this case. The entry stays so both clients still compile.
+- **Remedy:** Nothing to do: announce again; the announcement lists each worktree and home that uses the repository (`result.store_states`).
+- **Operations:** `remove`, `release`, `close-out`, `adopt`
+- **Seeded by:** `MAN2-3`, `MAN3-2`, `DEF-MRC12-002`, `REVIEW-be7kuo4r-5`
+
 ### WTA-HOME-NESTED
 
-**Retired (MRC-49): the engine no longer meets this case.** **a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read** — `refusal` (exit 20), severity `data-loss`, invariant `OtherHomesUntouched`.
+**Retired: the engine no longer meets this case (its trigger says since when).** **a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read** — `refusal` (exit 20), severity `data-loss`, invariant `OtherHomesUntouched`.
 
 - **Trigger:** Retired by MRC-56 (step-2g owner Q1: list and delete). MRC-53 refused a destructive verb whose directory held another home or a worktree not in its plan. wta no longer judges whose anything is: every git entry and home inside a deleted directory is listed in the announcement (`result.inside`), with its state, the digest covers that list, and the act deletes it on confirm. An unreadable directory is now WTA-DIR-UNREADABLE.
 - **Effect:** None: the engine no longer meets this case. The entry stays so both clients still compile.

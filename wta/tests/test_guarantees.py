@@ -43,7 +43,11 @@ from .gitworld import (W, act, announce, assert_refused, deleted_within_announce
 
 WARNING = ("This will permanently delete everything listed below. Nothing is kept and nothing can be restored. "
            "Any work you have not committed and pushed, or saved elsewhere, will be lost. "
-           "wta does not check this for you.")
+           "wta does not check this for you. "
+           # MRC-58 (owner step-2h Q1): what a repository's state covers, and that ignored files are not looked at
+           "Each repository is described by git's own view (`git status`, `git diff HEAD`) and the commits "
+           "that exist only in it; files git ignores, and anything git does not report, are not listed "
+           "and are not checked for changes.")
 
 
 @pytest.fixture()

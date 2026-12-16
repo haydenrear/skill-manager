@@ -1,0 +1,121 @@
+{
+  "examples": 80,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "examples_per_seed": 8,
+  "steps_per_example": 12,
+  "seconds": 220.0,
+  "violations": [
+    {
+      "seed": 9,
+      "example": 1,
+      "violations": [
+        "G1 a commit only here (submodule 4d051ca791e4 in /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-511/test_announce_sensitivity_only0/s9-e1/stores/a.git/worktrees/a1/modules/sub1) was lost; the confirmed announcement never names it [close-out-worktree h1]"
+      ],
+      "steps": [
+        "act: nothing announced",
+        "precious submodule p1 in h1/a",
+        "act: nothing announced",
+        "late untracked-dir in homes/h1/repos/b",
+        "act: nothing announced",
+        "announce close-out close-out-worktree h1 -> announced []",
+        "act close-out-worktree h1 -> ok []\n      [step 0 branch] add h0/b (second process) -> ok []\n      [step 0] second run release x5 (add) in a (locked: True) -> error ['WTA-STORE-BUSY']",
+        "stale digest close-out-worktree h0 -> refused ['WTA-PLAN-CHANGED']",
+        "precious submodule p6 in h1/b",
+        "act: nothing announced",
+        "act: nothing announced",
+        "announce release release-checkout h0 -> announced []"
+      ]
+    }
+  ],
+  "coverage": {
+    "G1": {
+      "G1.acts-ok": 52,
+      "G1.items-deleted-checked": 114,
+      "G1.mechanism.act-refused-unreadable": 1,
+      "G1.mechanism.announce-refused-unreadable": 2,
+      "G1.mechanism.branch-kept": 1,
+      "G1.mechanism.kept-moved": 1,
+      "G1.mechanism.late-work-deleted-as-announced": 14,
+      "G1.mechanism.listed-inside-gitlink": 1,
+      "G1.mechanism.listed-inside-home": 5,
+      "G1.mechanism.listed-inside-repository": 1,
+      "G1.mechanism.listed-inside-worktree": 1,
+      "G1.mechanism.nested-deleted-as-named-item-layout": 1,
+      "G1.mechanism.nested-deleted-as-named-item-moved-reused": 1,
+      "G1.mechanism.nested-deleted-as-named-item-store-only": 1,
+      "G1.mechanism.only-here-listed-inside": 0,
+      "G1.mechanism.only-here-listed-store": 0,
+      "G1.mechanism.only-here-listed-target": 0,
+      "G1.mechanism.only-here-named-local-branch": 1,
+      "G1.mechanism.only-here-named-nested-clone": 1,
+      "G1.mechanism.plan-changed": 53,
+      "G1.mechanism.plan-required": 17,
+      "G1.mechanism.rewalk-stopped-act": 4,
+      "G1.mechanism.rewalk-stopped-act-on-own-state": 3,
+      "G1.not-covered.ignored-deleted-unannounced": 1,
+      "G1.threat.agent-between-announce-and-act": 29,
+      "G1.threat.case-only-spelling": 4,
+      "G1.threat.late-ignored-not-reported": 10,
+      "G1.threat.late-new-top-level-file": 24,
+      "G1.threat.late-reedit": 19,
+      "G1.threat.late-untracked-dir": 17,
+      "G1.threat.only-here-local-branch": 9,
+      "G1.threat.only-here-nested-clone": 7,
+      "G1.threat.only-here-stash": 10,
+      "G1.threat.only-here-submodule": 6,
+      "G1.threat.only-here-wtref": 4
+    },
+    "G2": {
+      "G2.mechanism.announced-kept-in-use": 0,
+      "G2.threat.nested-home-checkout": 3,
+      "G2.threat.nested-home-home": 14,
+      "G2.threat.nested-home-inside": 5,
+      "G2.threat.nested-home-layout": 8,
+      "G2.threat.nested-home-locked": 5,
+      "G2.threat.nested-home-markerless": 9,
+      "G2.threat.nested-home-moved-reused": 12,
+      "G2.threat.nested-home-outside": 5,
+      "G2.threat.nested-home-own-home": 10,
+      "G2.threat.nested-home-store-only": 5,
+      "G2.threat.switch-onto-another-homes-branch": 6,
+      "G2.threat.unreadable-dir": 13
+    },
+    "G3": {
+      "G3.mechanism.store-deleted": 6,
+      "G3.mechanism.store-planned": 22,
+      "G3.threat.add-during-act": 3
+    },
+    "G4": {
+      "G4.mechanism.second-run-refused-store-busy": 6,
+      "G4.threat.second-run": 13
+    },
+    "G5": {
+      "G5.mechanism.finished-after-kill": 6,
+      "G5.threat.kill": 2,
+      "G5.threat.kill-close-out-home": 2,
+      "G5.threat.kill-rename": 1,
+      "G5.threat.kill-step": 1
+    },
+    "G6": {
+      "G6.adds-ok": 13,
+      "G6.threat.create-race": 13
+    }
+  },
+  "other": {
+    "act-step-failed": 4,
+    "announced": 114,
+    "threat.agent-between-act-steps": 34,
+    "threat.moved-worktree": 15
+  }
+}

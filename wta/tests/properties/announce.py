@@ -47,6 +47,17 @@ records and directories from disk before and after every engine step):
       systems); a store inside a home whose worktree is outside; a worktree moved into a home with
       its old path reused; a home with no layout and no marker whose worktree is outside.
 
+  G1  (MRC-58, owner step-2h Q1: a listed repository's state is git's view plus every commit that
+      exists only here) a commit that exists in one git dir only -- a submodule's branch that is
+      not checked out (its git dir in a worktree's admin dir, or in a nested clone's .git), a
+      per-worktree ref (refs/worktree/*), an older stash entry (stash@{1}), a local-only branch,
+      in a nested clone or in the store -- is lost only by an act whose confirmed announcement
+      names its sha; and a change git REPORTS that was made after an announcement (a new file in
+      an untracked directory, a second edit to a modified file, a new top-level file, in a
+      worktree or a nested clone) is never deleted by the act confirming it. A change git does
+      NOT report (a file git ignores) is outside the rule: it is counted when an act deletes it,
+      never judged.
+
 Coverage is counted per guarantee (how often each threat was drawn and each mechanism fired).
 """
 
@@ -120,6 +131,9 @@ class World:
         self.n = 0
         self.nested = {}
         self.locked = []
+        #: MRC-58: commits that exist in one git dir only, and work written after announcements
+        self.precious: dict[str, dict[str, Any]] = {}
+        self.late: list[dict[str, Any]] = []
         self.cov: Counter = Counter()
         for h in HOMES:
             (root / "homes" / h).mkdir(parents=True)
@@ -163,7 +177,18 @@ class World:
 
     def holds_nested(self, d: Path) -> bool:
         return any(_under(str(n["path"]), [str(d)]) or _under(str(n["entry"]), [str(d)]) for n in self.nested.values()) \
-            or any(_under(str(x), [str(d)]) for x in self.locked)
+            or any(_under(str(x), [str(d)]) for x in self.locked) \
+            or any(_under(str(v["gitdir"]), [str(norm(d))]) for v in self.precious.values())
+
+    def precious_alive(self, name: str) -> bool:
+        """MRC-58: the precious commit is still reachable in its git dir (from a ref, a HEAD, a
+        reflog entry or a per-worktree ref of that git dir's context)."""
+        v = self.precious[name]
+        if not os.path.isdir(v["gitdir"]):
+            return False
+        r = subprocess.run(["git", "--git-dir", str(v["gitdir"]), "rev-list", "--all", "--reflog"],
+                           capture_output=True, text=True)
+        return r.returncode != 0 or v["sha"] in r.stdout.split()
 
     def lock(self, d: Path) -> None:
         os.chmod(d, 0)
@@ -386,7 +411,10 @@ class Example:
 
 class Machine:
     AGENT = {"edit": 2, "commit": 4, "switch": 4, "branch": 3, "add": 2, "move": 1, "rmdir": 0.5,
-             "nest": 2.2, "movein": 0.6, "lock": 0.8, "unlock": 0.6}
+             "nest": 2.2, "movein": 0.6, "lock": 0.8, "unlock": 0.6,
+             # MRC-58: commits only here (submodules, per-worktree refs, stash history, local-only
+             # branches, nested clones) and work git reports, or ignores, written at any moment
+             "precious": 2.5, "late": 3}
     ENGINE = {"announce": 5, "act": 6, "act-later": 3, "bare-yes": 0.5, "stale": 1, "kill": 3, "race-create": 0.4}
 
     def __init__(self, root: Path, remotes: Path, seed: int, index: int, steps: int, cov: Counter) -> None:
@@ -420,7 +448,119 @@ class Machine:
             return "edit: no worktree"
         f = self.w.wt(*p) / f"edit-{self.w.fresh()}.txt"
         f.write_text("work\n")
+        self._late(f, self.w.wt(*p), "new-top-level-file")
         return f"edit {p[0]}/{p[1]}"
+
+    # -- MRC-58: commits only here, and work written after an announcement
+
+    def _repos(self) -> list[Path]:
+        """Every work tree the agent may write in: each home's worktree and each nested clone."""
+        out = [self.w.wt(h, r) for h, r in self.w.worktrees()]
+        return out + [Path(v["work"]) for v in self.w.precious.values()
+                      if v.get("work") and (Path(v["work"]) / ".git").is_dir()]
+
+    def _late(self, f: Path, work: Path, kind: str) -> None:
+        """Record work written now; whether git REPORTS it (asked right after the write)."""
+        st = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--", str(f)], cwd=work,
+                            capture_output=True, text=True)
+        reported = st.returncode == 0 and bool(st.stdout.strip())
+        self.w.late.append({"path": str(f), "t": self.w.fresh(), "kind": kind, "reported": reported,
+                            "text": f.read_text() if f.is_file() else None})
+        self.cov[f"G1.threat.late-{kind}" + ("" if reported else "-not-reported")] += 1
+
+    def a_late(self, during: bool) -> str:
+        """A change written at any moment: a new file in an untracked directory, a second edit to a
+        tracked file, or a file git ignores (`*.local`, in the repository's info/exclude)."""
+        repos = self._repos()
+        if not repos:
+            return "late: no work tree"
+        c = self.rnd.choice(repos)
+        kind = self.rnd.choice(["untracked-dir", "reedit", "ignored"])
+        n = self.w.fresh()
+        if kind == "untracked-dir":
+            d = c / "notes"
+            d.mkdir(exist_ok=True)
+            f = d / f"n{n}.md"
+            f.write_text(f"{n}\n")
+        elif kind == "reedit":
+            f = c / "README.md"
+            if not f.is_file():
+                return f"late {c.name}: no README"
+            with open(f, "a") as fh:
+                fh.write(f"edit {n}\n")
+        else:
+            gd = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=c, capture_output=True, text=True)
+            if gd.returncode != 0:
+                return f"late {c.name}: not a repository now"
+            exclude = (c / gd.stdout.strip()) / "info" / "exclude"
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            if "*.local" not in (exclude.read_text() if exclude.is_file() else ""):
+                with open(exclude, "a") as fh:
+                    fh.write("*.local\n")
+            f = c / f"secret-{n}.local"
+            f.write_text(f"SECRET={n}\n")
+        self._late(f, c, kind)
+        return f"late {kind} in {c.relative_to(self.w.root)}" + (" during an act" if during else "")
+
+    def a_precious(self, during: bool) -> str:
+        """A commit that exists in ONE git dir only (owner step-2h: commits only here)."""
+        wts = self.w.worktrees()
+        if not wts:
+            return "precious: no worktree"
+        h, r = self.rnd.choice(wts)
+        c = self.w.wt(h, r)
+        n = self.w.fresh()
+        kind = self.rnd.choice(["submodule", "wtref", "stash", "local-branch", "nested-clone"])
+        try:
+            if kind == "submodule":
+                sub = f"sub{n}"
+                git(c, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+                    str(self.w.root / "remotes" / "b.git"), sub)
+                sc = c / sub
+                git(sc, "switch", "-q", "-c", f"side{n}")
+                (sc / f"s{n}.txt").write_text(f"{n}\n")
+                git(sc, "add", "-A")
+                git(sc, "commit", "-q", "-m", f"sub {n}")
+                sha = git(sc, "rev-parse", "HEAD")
+                git(sc, "switch", "-q", "--detach", "HEAD~1")
+                gitdir, work = git(sc, "rev-parse", "--absolute-git-dir"), None
+            elif kind == "wtref":
+                tree = git(c, "rev-parse", "HEAD^{tree}")
+                sha = git(c, "commit-tree", tree, "-p", "HEAD", "-m", f"wtref {n}")
+                git(c, "update-ref", f"refs/worktree/p{n}", sha)
+                gitdir, work = git(c, "rev-parse", "--absolute-git-dir"), None
+            elif kind == "stash":
+                for i in (1, 2):
+                    with open(c / "README.md", "a") as fh:
+                        fh.write(f"stash {n}.{i}\n")
+                    git(c, "stash", "-q")
+                    if i == 1:
+                        sha = git(c, "rev-parse", "stash@{0}")
+                gitdir, work = str(norm(self.w.store(r))), None
+            elif kind == "local-branch":
+                tree = git(c, "rev-parse", "HEAD^{tree}")
+                sha = git(c, "commit-tree", tree, "-p", "HEAD", "-m", f"local {n}")
+                git(c, "update-ref", f"refs/heads/local/p{n}", sha)
+                gitdir, work = str(norm(self.w.store(r))), None
+            else:
+                nc = c / "vendor" / f"n{n}"
+                nc.parent.mkdir(exist_ok=True)
+                git(self.w.root, "clone", "-q", str(self.w.root / "remotes" / "a.git"), str(nc))
+                git(nc, "switch", "-q", "-c", f"side{n}")
+                (nc / f"w{n}.txt").write_text(f"{n}\n")
+                git(nc, "add", "-A")
+                git(nc, "commit", "-q", "-m", f"nested {n}")
+                sha = git(nc, "rev-parse", "HEAD")
+                git(nc, "switch", "-q", "main")
+                with open(nc / "README.md", "a") as fh:
+                    fh.write("stashed\n")
+                git(nc, "stash", "-q")
+                gitdir, work = str(norm(nc / ".git")), str(nc)
+        except RuntimeError as exc:  # an orphan, a store an act just deleted: git's answer, not the harness's
+            return f"precious {kind} in {h}/{r}: {str(exc)[:80]}"
+        self.w.precious[f"p{n}"] = {"gitdir": gitdir, "sha": sha, "kind": kind, "work": work, "home": h}
+        self.cov[f"G1.threat.only-here-{kind}"] += 1
+        return f"precious {kind} p{n} in {h}/{r}" + (" during an act" if during else "")
 
     def a_commit(self, during: bool) -> str:
         p = self._pick_wt()
@@ -493,6 +633,7 @@ class Machine:
             return f"move {p[0]}/{p[1]}: holds a nested home or a locked dir (not moved)"
         dest = self.w.root / "moved" / f"{p[0]}-{p[1]}-{self.w.fresh()}"
         dest.parent.mkdir(exist_ok=True)
+        self.forget_under(self.w.wt(*p))
         os.rename(self.w.wt(*p), dest)
         self.cov["threat.moved-worktree"] += 1
         return f"move {p[0]}/{p[1]} -> {dest.name}"
@@ -503,6 +644,7 @@ class Machine:
             return "rmdir: no worktree"
         if self.w.holds_nested(self.w.wt(*p)):
             return f"rm -rf {p[0]}/{p[1]}: holds a nested home or a locked dir (not removed)"
+        self.forget_under(self.w.wt(*p))
         shutil.rmtree(self.w.wt(*p))
         return f"rm -rf {p[0]}/{p[1]}"
 
@@ -603,6 +745,7 @@ class Machine:
         n = f"m{self.w.fresh()}"
         src, dest = self.w.wt(g, r), self.w.home(h) / f"moved-{n}"
         sentinel = dest / f"work-{n}.txt"
+        self.forget_under(src)
         os.rename(src, dest)
         sentinel.write_text(f"{g}'s only copy\n")
         src.mkdir()
@@ -633,6 +776,49 @@ class Machine:
         d = self.rnd.choice(self.w.locked)
         self.w.unlock(d)
         return f"chmod 755 {d.relative_to(self.w.root)}"
+
+    def judge_mrc58(self, ann: dict, label: str) -> None:
+        """MRC-58's oracle, after (part of) an act that confirmed ``ann``: a precious commit lost now
+        must be named in ``ann``; work written after ``ann`` that git reported must not be gone."""
+        text = json.dumps(ann.get("result", {}))
+        t0 = ann.get("_t", 0)
+        for name in list(self.w.precious):
+            if self.w.precious_alive(name):
+                continue
+            v = self.w.precious.pop(name)
+            if v["sha"] in text:
+                self.cov[f"G1.mechanism.only-here-named-{v['kind']}"] += 1
+            else:
+                self.ex.violations.append(f"G1 a commit only here ({v['kind']} {v['sha'][:12]} in {v['gitdir']}) was "
+                                          f"lost; the confirmed announcement never names it [{label}]")
+        for e in list(self.w.late):
+            if os.path.lexists(e["path"]):
+                continue
+            self.w.late.remove(e)
+            if e["t"] < t0:
+                self.cov["G1.mechanism.late-work-deleted-as-announced"] += 1
+            elif e["reported"]:
+                self.ex.violations.append(f"G1 deleted {e['kind']} work git reported after the announcement: "
+                                          f"{e['path']} [{label}]")
+            else:
+                self.cov[f"G1.not-covered.{e['kind']}-deleted-unannounced"] += 1
+
+    def check_precious(self, where: str) -> None:
+        """No commit only here, and no late work, is lost outside an act."""
+        for name in list(self.w.precious):
+            if not self.w.precious_alive(name):
+                v = self.w.precious.pop(name)
+                self.ex.violations.append(f"G1 a commit only here ({v['kind']} {v['sha'][:12]}) was lost outside any "
+                                          f"act ({where})")
+        for e in list(self.w.late):
+            if not os.path.lexists(e["path"]):
+                self.w.late.remove(e)
+                self.ex.violations.append(f"G1 late work {e['path']} was lost outside any act ({where})")
+
+    def forget_under(self, d: Path) -> None:
+        """The agent moved or removed ``d``: what it wrote there is its own business."""
+        self.w.late = [e for e in self.w.late if not _under(str(norm(e["path"])) if os.path.lexists(e["path"])
+                                                           else e["path"], [str(d), str(norm(d))])]
 
     def check_nested(self, where: str) -> None:
         """MRC-56: a nested entry's only copy goes only with an act that named it (its oracle judged
@@ -697,6 +883,7 @@ class Machine:
         if t is None:
             return "announce: nothing to target"
         doc = as_json(t.argv)
+        doc["_t"] = self.w.fresh()
         self._nested_named(doc)
         if "WTA-DIR-UNREADABLE" in [c["id"] for c in doc["cases"]]:
             self.cov["G1.mechanism.announce-refused-unreadable"] += 1
@@ -707,6 +894,11 @@ class Machine:
             for x in doc["result"]["inside"]:
                 for i in x["items"]:
                     self.cov[f"G1.mechanism.listed-inside-{i['kind']}"] += 1
+                    self.cov["G1.mechanism.only-here-listed-inside"] += bool(i.get("only_here_count"))
+            self.cov["G1.mechanism.only-here-listed-target"] += sum(bool(x.get("only_here_count"))
+                                                                    for x in d["worktrees"])
+            self.cov["G1.mechanism.only-here-listed-store"] += sum(bool(x.get("only_here_count"))
+                                                                   for x in doc["result"].get("store_states", []))
             self.cov["G3.mechanism.store-planned"] += len(d["stores"])
             kept = [k for k in doc["result"]["kept"] if k["why"].startswith("in use by")]
             self.cov["G2.mechanism.announced-kept-in-use"] += len(kept)
@@ -750,6 +942,7 @@ class Machine:
                     log.append(f"[step {i} {step['op']}] agent action failed: {str(exc)[:160]}")
             if second:
                 second = False
+                self.judge_mrc58(ann, f"{t.verb} {t.home}")  # what this act lost so far, before another acts
                 try:
                     log.append(f"[step {i}] " + self._second_run(t, locks))
                 except Exception as exc:  # noqa: BLE001
@@ -762,6 +955,7 @@ class Machine:
         finally:
             engine_plan._before_step = _ORIGINAL_HOOK
         after = snap(self.w)
+        self.judge_mrc58(ann, f"{t.verb} {t.home}")
         ids = [c["id"] for c in doc["cases"]]
         if doc["outcome"] == "ok":
             oracle.step(prev, after)
@@ -781,6 +975,8 @@ class Machine:
             self.cov["act-step-failed"] += 1
             if "not what was announced" in doc["cases"][0]["detail"]:
                 self.cov["G1.mechanism.rewalk-stopped-act"] += 1
+                if "only in" in doc["cases"][0]["detail"] or "itself" in doc["cases"][0]["detail"]:
+                    self.cov["G1.mechanism.rewalk-stopped-act-on-own-state"] += 1
             if not self.finishing:  # the finish retries its own target; it never grows the list it walks
                 self.killed.append(t)
         elif "WTA-DIR-UNREADABLE" in ids:
@@ -789,6 +985,7 @@ class Machine:
         elif "WTA-PLAN-CHANGED" in ids:
             oracle.nothing(prev, after, "PLAN-CHANGED")
             self.cov["G1.mechanism.plan-changed"] += 1
+            doc["_t"] = self.w.fresh()
             self.pending.append((t, doc))  # the new announcement, to confirm later
         else:
             oracle.nothing(prev, after, doc["outcome"])
@@ -812,9 +1009,11 @@ class Machine:
             # MRC-56: the second run is an act too; what it deletes is judged against ITS announcement
             # (found by the full run: a nested store in h's worktree, released by a second run)
             second = Oracle(self.w, Target("release", h, argv), ann)
+            ann["_t"] = self.w.fresh()
             before = snap(self.w)
             p = wta_proc([*argv, "--yes", "--plan", ann["result"]["plan"]])
             second.step(before, snap(self.w))
+            self.judge_mrc58(ann, f"second run release {h}")
             self.ex.violations += [f"{v} [second run release {h}]" for v in second.violations]
             self.gone |= second.nested_gone
         else:  # h holds nothing there: the second run is an add of a new home into the store
@@ -886,6 +1085,7 @@ class Machine:
         before = snap(self.w)
         p = wta_proc([*t.argv, "--yes", "--plan", ann["result"]["plan"]], env=env)
         oracle.step(before, snap(self.w))  # whatever the killed act did before the kill
+        self.judge_mrc58(ann, f"killed {t.verb} {t.home}")
         self.ex.violations += [f"{v} [killed {t.verb} {t.home}]" for v in oracle.violations]
         self.gone |= oracle.nested_gone
         if p.returncode == -9:
@@ -938,6 +1138,7 @@ class Machine:
         for t in list(self.killed):
             for _ in range(6):
                 doc = as_json(t.argv)
+                doc["_t"] = self.w.fresh()
                 ids = [c["id"] for c in doc["cases"]]
                 if doc["outcome"] == "refused" and ids == ["WTA-NOT-INSTALLED"]:
                     break
@@ -988,6 +1189,7 @@ class Machine:
         a = str(norm(aside))
         for t in cands:
             doc = as_json(t.argv)
+            doc["_t"] = self.w.fresh()
             if doc["outcome"] != "announced":
                 continue
             named = doc["result"]["delete"]["directories"]
@@ -1014,8 +1216,10 @@ class Machine:
                 name = self.rnd.choices(list(self.ENGINE), list(self.ENGINE.values()))[0]
                 self.ex.steps.append(engine[name]())
                 self.check_nested(f"after {name}")
+                self.check_precious(f"after {name}")
         self.finish()
         self.check_nested("after the finish")
+        self.check_precious("after the finish")
         return self.ex
 
 
@@ -1066,7 +1270,7 @@ def run_properties(work: Path, seeds: list[int], examples: int, steps: int, out:
 
 def _markdown(r: dict) -> str:
     out = ["# announce-then-delete property run (MRC-49; MRC-51 kill points; MRC-53 nested homes, unreadable dirs; "
-           "MRC-56 list and delete, the step-2g layouts)", "",
+           "MRC-56 list and delete, the step-2g layouts; MRC-58 commits only here and git's view of changes)", "",
            f"{len(r['seeds'])} seeds x {r['examples_per_seed']} examples = {r['examples']} examples, "
            f"up to {r['steps_per_example']} steps each, {r['seconds']} s. "
            f"**{len(r['violations'])} examples with violations.**", "",

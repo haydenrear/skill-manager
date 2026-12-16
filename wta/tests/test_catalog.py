@@ -242,7 +242,10 @@ def test_the_cases_mrc49_retired_are_deleted_from_every_generated_file(catalog):
     the client references and deleted the entries in one commit. The `retired:` flag stays in
     the schema for the next retirement: MRC-56 retired WTA-HOME-NESTED (owner step-2g Q1, list
     and delete), kept until both clients stop naming it."""
-    assert [c.id for c in catalog.retired] == ["WTA-HOME-NESTED"]
+    assert [c.id for c in catalog.retired] == ["WTA-STORE-HAS-DEPENDENTS", "WTA-HOME-NESTED"]
+    # MRC-58 retired WTA-STORE-HAS-DEPENDENTS (DEF-MRC56-002: a repository's users are listed)
+    assert "--shared" in WtaCase.by_id("WTA-STORE-HAS-DEPENDENTS").trigger
+    assert "alternates" not in WtaCase.by_id("WTA-STORE-HAS-DEPENDENTS").trigger
     assert WtaCase.by_id("WTA-HOME-NESTED").retired and not WtaCase.by_id("WTA-DIR-UNREADABLE").retired
     assert WtaCase.by_id("WTA-DIR-UNREADABLE").case_class is CaseClass.REFUSAL
     ids = {c.id for c in catalog.cases}

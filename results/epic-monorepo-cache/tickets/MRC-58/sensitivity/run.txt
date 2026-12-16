@@ -1,0 +1,8 @@
+VIOLATING EXAMPLES 4
+1 5 ['G1 deleted untracked-dir work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s1-e5/homes/h2/repos/b/notes/n5.md [close-out-worktree h2]']
+1 6 ['G1 deleted new-top-level-file work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s1-e6/homes/h0/repos/b/edit-4.txt [remove h0]']
+3 3 ['G1 deleted reedit work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s3-e3/homes/h0/repos/b/README.md [release-checkout h0]']
+5 4 ['G1 deleted new-top-level-file work git reported after the announcement: /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-510/test_announce_sensitivity_only0/s5-e4/homes/h2/repos/b/edit-7.txt [remove h2]']
+.
+1 passed, 3 deselected in 100.35s (0:01:40)
+exit=0

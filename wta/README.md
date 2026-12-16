@@ -89,12 +89,39 @@ What the act guarantees (each is a test in `tests/test_guarantees.py` and a prop
   repository, a bare repository or store (its refs, and every worktree OUTSIDE the directory
   that uses it and so loses its store), a submodule's gitlink, and every home (by
   skill-manager layout, by `home.runtime.json`, by the `.wta-home.json` marker `wta add
-  --home` writes, or by a record naming it). Paths compare by file identity, never as text;
+  --home` writes, creating the home directory when needed (MRC-58), or by a record naming it). Paths compare by file identity, never as text;
   there is no "copy" rule. The plan digest covers the listing, so any change inside is
   `WTA-PLAN-CHANGED`; each act step walks its directory again under the locks right before
   removing it and stops (`WTA-STEP-FAILED`, that directory kept) unless what is inside is
   exactly what was announced. The only refusal left is a directory that cannot be read
   (`WTA-DIR-UNREADABLE`): it cannot be listed. `WTA-HOME-NESTED` is retired.
+- **A listed repository's state is git's own view plus every commit that exists only there**
+  (MRC-58, owner Q1 at step 2h; no fingerprint of files).
+  - **Commits only here.** Every git item in `result.inside` (worktree, repository, store,
+    gitlink), every deleted worktree in `delete.worktrees`, and every deleted store in the new
+    `result.store_states` carries `only_here_count` (exact), `only_here` (at most 100 shas, newest
+    first) and `only_here_from` (the git dirs asked). They are the commits reachable from what the
+    deletion removes -- any branch, tag, stash entry (stash@{n} too), reflog entry, HEAD or
+    per-worktree ref (`refs/worktree/*`, `refs/bisect/*`), in the repository and in every
+    submodule's git dir below it (`modules/**`, also `worktrees/<id>/modules/**`) -- and from no
+    remote-tracking ref. For a worktree whose store stays, a commit still reachable from a ref the
+    act keeps (or another worktree's HEAD) is not "only here". A worktree item inside a deleted
+    directory whose store lies outside names none: its git data stays.
+  - **Changes.** A git item's state, and each deleted worktree's (`tip`, `upstream`, `unpushed`,
+    `changes`, `untracked`, `status`, `diff`), is `git status --porcelain=v2
+    --untracked-files=all` (every untracked file on its own) plus `diff`, a hash of `git diff
+    HEAD`. The digest covers all of it, and each act step compares it again: a second edit to a
+    modified file, a new file in an untracked directory, a file written in the target worktree
+    itself, or a new commit only here, is `WTA-PLAN-CHANGED` (or stops the act at that step).
+  - **Not looked at:** files git ignores, and anything git does not report (the content of an
+    untracked file). They are not named and a change to them is not PLAN-CHANGED. The warning says so.
+  - **Refusals.** A `git status`, diff, ref or reflog read that fails refuses
+    `WTA-DIR-UNREADABLE`, as does a directory inside a `.git`, a bare store or a deleted
+    worktree's admin dir that cannot be read, and a path too long to read. Stores and repositories
+    found inside a directory a worktree verb removes are locked through the act.
+  - **One level up as one level down.** Removing a repository's main worktree lists the worktrees
+    and homes that use it (`store_states[].users`, "loses its store") and goes on confirm;
+    `WTA-STORE-HAS-DEPENDENTS` is retired. A `git clone --shared` borrower is out of scope.
 - **Strict argv.** No option abbreviations (`--ye` is `WTA-USAGE-INVALID`, never `--yes`);
   `wta [<verb>] --help` answers one JSON document whose `result.help` is the text.
 - **`close-out --worktree P`** is a ticket worktree's close-out (skt): the worktree, its
