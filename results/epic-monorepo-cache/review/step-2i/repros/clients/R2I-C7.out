@@ -1,0 +1,4 @@
+before: STALE=none
+after the source moved: STALE=none  (copy f=1, source f=2)
+git status in the copy:  M f 
+BUG: the copy is a commit behind its source, and stale() says it is current

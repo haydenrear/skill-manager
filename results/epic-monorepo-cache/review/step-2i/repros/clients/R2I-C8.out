@@ -1,0 +1,6 @@
+plan exit 0
+           |          !! 1 commit(s) exist only here (wta's listing): 39dfe176bdd0; read from $R/repo/.git/worktrees/wt
+           | For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does n
+           |     git status --short: (clean)
+           |     git log --oneline @{u}..: (none)
+BUG: the same worktree is '!! 1 commit(s) exist only here' and, unqualified, 'git status --short: (clean)' / '@{u}..: (none)'

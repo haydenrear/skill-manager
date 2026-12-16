@@ -1,0 +1,7 @@
+    !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  local-work at 3694cb4d9bea; HEAD: no uncommitted change, its branch is on its upstream; 2 ref(s)
+         !! 5 commit(s) exist only here (wta's listing): , +5 more (--json); read from $R/wt/.skill-manager/skills/unit/.git
+SKT_ALARMS=1
+java:   !! worktree   $R/wt  HEAD at ee3ae5f43af1; no commit only here
+java:     !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  local-work at 3694cb4d9bea; 2 ref(s)
+java:          !! 5 commit(s) exist only here (wta's listing): , +5 more (--json); read from $R/wt/.skill-manager/skills/unit/.git
+java: ALARMS=1

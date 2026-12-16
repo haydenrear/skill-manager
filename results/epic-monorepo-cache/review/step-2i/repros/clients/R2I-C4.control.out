@@ -1,0 +1,5 @@
+plan exit 0
+close-out ticket-x-1 (ticket x): READY
+apply from the main working tree ($R/repo), never from inside $R/wt: skt ticket closeout apply ticket-x-1 --accept 96060d40f2bb1f1e
+this plan closes out the worktree. This is not an epic ticket, so the agent that owns the ticket applies it, from the main working tree, never from inside this worktree (apply refuses there).
+SKILL.md: ordinary ticket 'you apply each' lines: 1

@@ -1,0 +1,5 @@
+plan exit 0
+close-out ticket-x-1 (ticket x): READY
+READY as plan digest 76727e80ee57c7e6 of close-out ticket-x-1: only the epic agent applies it, from the main working tree. This agent does not.
+SKILL.md: ordinary ticket 'you apply each' lines: 1
+BUG: an ordinary ticket is told only an (absent) epic agent applies its close-out, because a stale epic/* branch exists

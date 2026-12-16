@@ -1,0 +1,12 @@
+2276
+  [PASS] WTA-STEP-FAILED (MRC-49): a step of a confirmed deletion failed -- error 21, FAILED, halt
+  [PASS] skill — ValidateAndClearError(AGENT_SYNC_FAILED) keeps error (no probe)
+  [PASS] plugin — ValidateAndClearError(AGENT_SYNC_FAILED) keeps error (no probe)
+  [PASS] #428 R1: moveTo itself refuses when git stash FAILS, instead of resetting over the edits
+  [PASS] #434 F1: sync --merge whose stash FAILS refuses by name and keeps the edits
+  [PASS] #352 shape 1: add that keeps the old name is a FAILURE naming expected and found
+  [PASS] AGENT_SYNC_FAILED clears when every driver actually succeeds
+  [PASS] MRC-17: a private re-run that FAILS over a materialized tree leaves no claim on the store entry
+  [PASS] an unreachable gateway leaves a SKIPPED receipt, never a FAILED one
+ALL PASSED
+exit=0

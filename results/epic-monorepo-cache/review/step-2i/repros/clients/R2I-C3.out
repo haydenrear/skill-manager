@@ -1,0 +1,3 @@
+           |          !! 130 commit(s) exist only here (wta's listing): 036de45475fa, 059dc3fdb3c4, 06f144b30f5b, 0e1cff0767a8, 10af17113032, 252cbb551ba0, 263c004b87c3, 269e870e752a, +122 more (--json); read from $R/wt/
+commits only here (git): 130; shas named in plan.json (--json): 100
+BUG: the alarm sends the reader to --json for the rest, but --json names 100 of 130; 30 commits are named nowhere

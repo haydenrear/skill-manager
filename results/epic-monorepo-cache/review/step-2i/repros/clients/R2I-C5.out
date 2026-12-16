@@ -1,0 +1,6 @@
+sync 1:
+  copyOf=0.9.0 Codex's copy $X/codexhome/plugins/cache/mp/p/0.9.0 is at f6b96e3139f2572208ca30c78016a410467cc4e6, its source $X/src at 24d5f
+sync 2:
+  copyOf=0.9.0 Codex's copy $X/codexhome/plugins/cache/mp/p/0.9.0 is at f6b96e3139f2572208ca30c78016a410467cc4e6, its source $X/src at 24d5f
+git status in 0.10.0 (the newest copy):  D skills/link 
+BUG: copyOf picks 0.9.0 over 0.10.0: the newest copy stays dirty and sync 2 re-adds again

@@ -1,0 +1,4 @@
+plan exit 0
+           | For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does n
+           |     git status --short: (clean)
+           |     git log --oneline @{u}..: (none)

@@ -1,0 +1,3 @@
+before: STALE=none
+after the source moved: STALE=Codex's copy /private/tmp/claude-501/s/781985507452/scratchpad/review2i-clients/run/R2I-C7-control/copy is at aeb0eef96b7ea642d3823777d3dc41f453c988bc, its source /private/tmp/claude-501/s/781985507452/scratchpad/review2i-clients/run/R2I-C7-control/src at a169dbd8cff42b2eba9785c4778392ad805b701d  (copy f=1, source f=2)
+git status in the copy: 
