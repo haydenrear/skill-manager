@@ -8,7 +8,7 @@ findings:
     found_at: "2026-12-15"
     severity: minor
     disposition: deferred
-    owner: engine (wta/src/wta/plan.py), next engine ticket or the step-2h review
+    owner: "engine (wta/src/wta/plan.py), next engine ticket or the step-2h review"
     summary: >
       The worktree verbs (remove, release, close-out --worktree) lock only the target's own store.
       A store found INSIDE the directory they remove (R2G-E3's layout) is listed -- refs and the
@@ -28,7 +28,7 @@ findings:
     found_at: "2026-12-15"
     severity: minor
     disposition: deferred
-    owner: plan owner (epic agent): a rule decision
+    owner: "plan owner (epic agent): a rule decision"
     summary: >
       `remove`/`release --checkout <repository>` of a non-bare repository's MAIN worktree still
       refuses WTA-STORE-HAS-DEPENDENTS when other worktrees or homes use that repository. MRC-56

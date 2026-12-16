@@ -29,7 +29,8 @@ import pytest
 
 from wta import plan
 
-from .gitworld import W, act, announce, assert_refused, deleted_within_announced, g, ids, run, wta_subprocess
+from .gitworld import (W, act, announce, assert_refused, deleted_within_announced, g, ids, run,  # noqa: F401
+                       scratch_env, wta_subprocess)
 
 
 @pytest.fixture()
