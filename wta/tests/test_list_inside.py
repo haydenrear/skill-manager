@@ -30,7 +30,7 @@ import pytest
 from wta import plan
 
 from .gitworld import (W, act, announce, assert_refused, deleted_within_announced, g, ids, run,  # noqa: F401
-                       scratch_env, wta_subprocess)
+                       case_insensitive, scratch_env, wta_subprocess)
 
 
 @pytest.fixture()
@@ -132,18 +132,15 @@ def test_inside_e1_another_homes_checkout_in_the_worktrees_own_home_is_listed(w:
 # ---------------------------------------------------------------------- E2
 
 
-def _case_insensitive(p: Path) -> bool:
-    return os.path.exists(str(p).swapcase()) or os.path.exists(str(p.parent / p.name.upper()))
-
-
 def test_inside_e2_a_case_only_difference_is_the_same_directory(w: W) -> None:
     """R2G-E2: B registered via .../HOMES/A/sub/B/repo, A closed out via .../homes/A. Text compare
     said "not here", the path existed, so it was skipped as "a copy" and deleted unnamed. By file
     identity it is registered here, home B's, and listed."""
     a = w.home("A")
     add(w, "A", a / "repo", a)
-    if not _case_insensitive(a):
-        pytest.skip("case-sensitive file system: no case-only spelling of one directory")
+    if not case_insensitive(w.tmp):
+        pytest.skip("case-sensitive file system: HOMES/A and homes/A are two directories, so R2G-E2's "
+                    "case-only spelling of one directory cannot occur here")
     upper = w.tmp / "HOMES" / "A"
     t = w.tmp / "stores" / "t.git"
     add(w, "B", upper / "sub" / "B" / "repo", w.home("B"), store=t)

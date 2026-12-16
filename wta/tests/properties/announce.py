@@ -68,6 +68,8 @@ from wta import plan as engine_plan
 from wta.cli import as_json
 from wta.store import NAMESPACE, load, norm
 
+from ..gitworld import case_insensitive
+
 HOMES = ("h0", "h1", "h2")
 REPOS = ("a", "b")
 GUARANTEES = ("G1", "G2", "G3", "G4", "G5", "G6")
@@ -393,7 +395,7 @@ class Machine:
         self.ex = Example(seed, index)
         self.cov = cov
         self.w.cov = cov
-        _CASE_INSENSITIVE[0] = os.path.exists(str(root).swapcase()) if str(root) != str(root).swapcase() else False
+        _CASE_INSENSITIVE[0] = case_insensitive(root)
         self.nsteps = steps
         self.pending: list[tuple[Target, dict]] = []
         self.killed: list[Target] = []
