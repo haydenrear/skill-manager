@@ -38,6 +38,30 @@ def norm(p: str | Path) -> Path:
     return Path(os.path.realpath(str(p)))
 
 
+def ident(p: str | Path) -> tuple[int, int] | None:
+    """A path's file identity (st_dev, st_ino), following symlinks; None when nothing is there or
+    it cannot be stat'ed. MRC-56 (R2G-E2): paths are compared by identity, never as text -- on a
+    case-insensitive or normalising file system (APFS) two spellings name one directory."""
+    try:
+        st = os.stat(p)
+    except (OSError, ValueError):
+        return None
+    return (st.st_dev, st.st_ino)
+
+
+def same(a: str | Path | None, b: str | Path | None) -> bool:
+    """``a`` and ``b`` name the same file: by identity when both exist, else (neither can be
+    stat'ed, e.g. both are gone) by their resolved text."""
+    if a is None or b is None:
+        return False
+    ia, ib = ident(a), ident(b)
+    if ia is not None and ib is not None:
+        return ia == ib
+    if ia is None and ib is None:
+        return norm(a) == norm(b)
+    return False
+
+
 @dataclass
 class Registration:
     id: str  # admin directory name; "" for the main worktree
@@ -111,9 +135,8 @@ class Store:
         return self.common / "wta"
 
     def registration_at(self, path: Path) -> Registration | None:
-        p = norm(path)
         for r in self.registrations:
-            if r.path is not None and norm(r.path) == p:
+            if r.path is not None and same(r.path, path):
                 return r
         return None
 
@@ -124,7 +147,7 @@ class Store:
         if reg.path is None:
             return None
         for rec in self.records.values():
-            if rec.data is not None and rec.checkout == norm(reg.path):
+            if rec.data is not None and rec.checkout is not None and same(rec.checkout, reg.path):
                 return rec
         return None
 
@@ -379,11 +402,12 @@ def worktree_state(common: Path, rid: str, path: Path) -> str:
         return "missing"
     present(Path(path) / ".git")  # raises when the directory cannot be searched
     admin = norm(common / "worktrees" / rid)
-    if gitfile_target(path) != admin:
+    if not same(gitfile_target(path), admin):
         return "foreign"
     if admin.is_dir():
         back, _ = _read(admin / "gitdir")
-        if back is None or not back.strip() or _resolve_gitdir_file(admin / "gitdir", back.strip())[0] != norm(path / ".git"):
+        if back is None or not back.strip() or not same(_resolve_gitdir_file(admin / "gitdir", back.strip())[0],
+                                                         Path(path) / ".git"):
             return "foreign"
     return "present"
 
@@ -393,7 +417,7 @@ def admin_points_at(admin: Path, path: Path) -> bool:
     back, _ = _read(admin / "gitdir")
     if back is None or not back.strip():
         return False
-    return _resolve_gitdir_file(admin / "gitdir", back.strip())[0] == norm(path / ".git")
+    return same(_resolve_gitdir_file(admin / "gitdir", back.strip())[0], Path(path) / ".git")
 
 
 def _read_registrations(st: Store) -> None:

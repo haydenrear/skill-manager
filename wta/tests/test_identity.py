@@ -380,25 +380,26 @@ def _nested(w: W) -> tuple[Path, Path]:
     return parent, child
 
 
-def test_nested_a_child_home_refuses_its_parents_close_out(w: W) -> None:
-    """MRC-53 supersedes MRC-51's "kept": a child home inside the parent refuses the parent's
-    close-out, naming the child; nothing is deleted. Once the child is closed out, the parent goes."""
+def test_nested_a_child_home_is_listed_in_its_parents_close_out(w: W) -> None:
+    """MRC-56 supersedes MRC-53's refusal (owner step-2g Q1): the child home inside the parent and
+    its worktree are listed (home C by marker and record; its worktree with its untracked file),
+    and on confirm they go with the parent as those named items. C's registration, record and
+    branches are C's (by its record) and are not planned: they stay in the store."""
     parent, child = _nested(w)
     g(w.store, "update-ref", "refs/heads/home/C/side", g(w.store, "rev-parse", "refs/heads/home/C/main"))
     argv = ["close-out", "--home", str(parent)]
-    before = w.refs()
-    doc = run(argv)
-    assert_refused(doc, "WTA-HOME-NESTED")
-    subjects = {c["subject"] for c in doc["cases"]}
-    assert str((child / "repos" / "repo").resolve()) in subjects and str(child.resolve()) in subjects, doc
-    assert doc["result"] == {}, doc
-    assert w.refs() == before and (child / "repos" / "repo" / "child-work.txt").read_text() == "the child's\n"
-    assert (parent / "repos" / "repo").is_dir()
-    child_ann = announce(["close-out", "--home", str(child)])
-    assert act(["close-out", "--home", str(child)], child_ann)["outcome"] == "ok"
-    last = announce(argv)
-    assert last["result"]["delete"]["directories"] == [str(parent.resolve())], last["result"]
-    assert act(argv, last)["outcome"] == "ok" and not parent.exists()
+    ann = announce(argv)
+    d = ann["result"]["delete"]
+    assert d["directories"] == [str(parent.resolve())] and [r["home_id"] for r in d["records"]] == ["P"], d
+    items = {(i["kind"], i["path"]): i for x in ann["result"]["inside"] for i in x["items"]}
+    home = items[("home", str(child.resolve()))]
+    assert home["home_ids"] == ["C"] and "marker" in home["found_by"], home
+    wt = items[("worktree", str((child / "repos" / "repo").resolve()))]
+    assert (wt["home_id"], wt["registration"], wt["untracked"]) == ("C", "here", 1), wt
+    done = act(argv, ann)
+    assert done["outcome"] == "ok" and not parent.exists(), done
+    assert {"refs/heads/home/C/main", "refs/heads/home/C/side"} <= set(w.refs())
+    assert "refs/heads/home/P/main" not in w.refs()
 
 
 # ---------------------------------------------------------------------- the _directory window

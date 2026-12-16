@@ -62,6 +62,26 @@ MRC-53 (step-2f review R2F-E1..E5, owner Q1: refuse, never keep):
               stops (WTA-STEP-FAILED, that directory not removed) on anything new.
   ownership   a record belongs to the home its ``home_id`` names (--home-id, or a record whose
               ``home`` is this directory), never to the home its checkout sits inside (R2F-E3).
+
+MRC-56 (step-2g review R2G-E1..E8, R2G-C2; owner Q1: LIST AND DELETE -- this supersedes MRC-53's
+refusal; model ListNested, ActRewalks):
+
+  list        every directory a verb removes is walked whole (into checkouts and homes, with no
+              exemption -- a worktree's own ``.skill-manager`` included -- following no symlink),
+              and everything inside it is itemised in ``result.inside``: each git entry (a
+              worktree's ``.git`` file, registered here, elsewhere or nowhere; a repository; a bare
+              repository or store, with its refs and every worktree OUTSIDE the directory that
+              uses it; a submodule's gitlink) with its state (branch, tip, uncommitted and
+              untracked counts, unpushed count), and each home (by skill-manager layout, by
+              ``home.runtime.json``, by wta's ``.wta-home.json`` marker, or by a record naming it).
+              wta judges no ownership: nothing is refused for being someone else's.
+  identity    paths compare by file identity (st_dev, st_ino), never as text; no "copy" rule.
+  digest      covers the listing: any change inside a deleted directory is WTA-PLAN-CHANGED.
+  re-walk     each act step walks its directory again under the locks right before removing it and
+              stops (WTA-STEP-FAILED, that directory not removed) unless what is inside is exactly
+              what was announced.
+  unreadable  the only refusal left: a directory that cannot be listed (WTA-DIR-UNREADABLE).
+              WTA-HOME-NESTED is retired.
 """
 
 from __future__ import annotations
@@ -81,10 +101,10 @@ from typing import Any
 
 from wta import git
 from wta.cases import WtaCase
-from wta.ops import bare_common, known, open_store, store_common, store_lock
+from wta.ops import HOME_MARKER, bare_common, known, open_store, read_home_marker, store_common, store_lock
 from wta.outcome import Finding, Report, Stop, refuse
-from wta.store import (NAMESPACE, Registration, Store, admin_points_at, gitfile_target, load, locate, norm,
-                       reread_registrations, worktree_state, write_record)
+from wta.store import (NAMESPACE, Registration, Store, admin_points_at, gitfile_target, ident, load, locate, norm,
+                       reread_registrations, same, worktree_state, write_record)
 from wta.store import _read as _read_text
 from wta.store import _resolve_gitdir_file as _resolve_gitdir
 
@@ -96,6 +116,8 @@ NOTE = ("For information only, not a guarantee: git's own `status --short` and `
         "worktree, printed for you to read. wta does not judge them.")
 KINDS = ("worktrees", "branches", "stores", "records", "directories")
 INFO_LINES = 200
+#: skill-manager's own home descriptor (Java ``HomeDescriptor.FILENAME``): a home by its own file
+DESCRIPTOR = "home.runtime.json"
 
 
 def _before_step(index: int, step: dict[str, Any]) -> None:
@@ -142,13 +164,12 @@ class Plan:
     notes: list[str] = field(default_factory=list)
     #: missing registrations of the store this verb leaves in place: (store, label)
     siblings: list[tuple[str, str]] = field(default_factory=list)
-    #: MRC-53: the admin dirs of the worktrees this plan deletes (a ``.git`` file naming one of
-    #: them inside a removed directory is this plan's), the home ids and home directories that
-    #: are this plan's own, and ``<worktree>/.skill-manager`` of each worktree it removes
+    #: the admin dirs of the worktrees this plan deletes by their own step (the listing of a
+    #: directory does not repeat them), and the home ids that are this plan's own
     allowed: set[str] = field(default_factory=set)
     own: set[str] = field(default_factory=set)
-    own_paths: set[str] = field(default_factory=set)
-    exempt: set[str] = field(default_factory=set)
+    #: MRC-56: everything inside each directory this plan removes, by directory (``list_inside``)
+    inside: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     def delete(self) -> dict[str, list]:
         return {"worktrees": self.worktrees, "branches": self.branches, "stores": self.stores,
@@ -164,6 +185,9 @@ class Plan:
             "stores": sorted(self.stores),
             "records": sorted([r["store"], r["home_id"]] for r in self.records),
             "directories": sorted(self.directories),
+            # MRC-56: the listing of every directory removed, every field of every item
+            "inside": {root: sorted(json.dumps(i, sort_keys=True) for i in items)
+                       for root, items in sorted(self.inside.items())},
         }
         return hashlib.sha256(json.dumps(canon, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -179,15 +203,13 @@ class Plan:
             try:
                 state = worktree_state(st.common, reg.id, reg.path)
             except OSError as exc:  # MRC-53: an unreadable directory refuses, never reads as missing
-                raise refuse(WtaCase.HOME_NESTED, str(reg.path), f"cannot be read ({type(exc).__name__}: "
+                raise refuse(WtaCase.DIR_UNREADABLE, str(reg.path), f"cannot be read ({type(exc).__name__}: "
                              f"{exc.strerror or exc}): what is at this worktree's path cannot be said",
                              repo=str(reg.path))
         item = {"path": str(reg.path), "store": str(st.common), "id": reg.id, "main": reg.main,
                 "state": state, "locked": reg.locked, "branch": reg.branch}
         self.worktrees.append(item)
         self.allowed.add(str(norm(reg.admin)))
-        if reg.path is not None:
-            self.exempt.add(str(norm(reg.path) / ".skill-manager"))
         if reg.path is not None:
             self.leftovers(reg.path)
         if state == "present" and reg.path is not None:
@@ -556,7 +578,8 @@ def plan_close_out_worktree(args: Any) -> Plan:
 
 @dataclass
 class Holdings:
-    """What a directory holds (MRC-53): what the walk of it found."""
+    """What a directory holds, for the close-out planner: the checkouts and repositories it finds
+    this home's own registrations through. What the ANNOUNCEMENT lists is ``inventory``'s."""
     #: (checkout, the admin dir its ``.git`` file names): a worktree of some store; the admin exists
     worktrees: list[tuple[Path, Path]] = field(default_factory=list)
     #: a ``.git`` file naming a ``worktrees/<id>`` that does not exist
@@ -564,8 +587,6 @@ class Holdings:
     #: a directory holding a ``.git`` directory: a repository
     repos: list[Path] = field(default_factory=list)
     bares: list[Path] = field(default_factory=list)
-    #: a skill-manager home layout (``installed/`` and ``skills/``)
-    homes: list[Path] = field(default_factory=list)
     #: what cannot be read, and why
     unreadable: list[tuple[Path, str]] = field(default_factory=list)
 
@@ -574,12 +595,14 @@ def _why(exc: OSError) -> str:
     return f"{type(exc).__name__}: {exc.strerror or exc}"
 
 
-def _walk(root: Path) -> Holdings:
-    """Every checkout, repository, home and unreadable directory under ``root`` (MRC-53, R2F-E1/E4).
+def _is_bare(dirnames: list[str], filenames: list[str]) -> bool:
+    return "HEAD" in filenames and "objects" in dirnames and "refs" in dirnames
 
-    The walk descends into checkouts (a home inside a checkout is the normal project-home layout),
-    never into a ``.git`` directory or a bare repository's own files, and follows no symlink (a
-    removal never follows one either). A directory it cannot list is reported, never skipped."""
+
+def _walk(root: Path) -> Holdings:
+    """Every checkout and repository under ``root``. MRC-56: the walk stops at nothing but a
+    ``.git`` directory or a bare repository's own files -- not at a checkout, not at a home -- and
+    follows no symlink (a removal never follows one either)."""
     h = Holdings()
 
     def onerror(exc: OSError) -> None:
@@ -587,13 +610,9 @@ def _walk(root: Path) -> Holdings:
 
     for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
         d = Path(dirpath)
-        if "HEAD" in filenames and "objects" in dirnames and "refs" in dirnames:  # a bare repository
+        if _is_bare(dirnames, filenames):  # a bare repository
             if d != root:
                 h.bares.append(d)
-            dirnames[:] = []
-            continue
-        if d != root and "installed" in dirnames and "skills" in dirnames:
-            h.homes.append(d)
             dirnames[:] = []
             continue
         if ".git" in filenames:
@@ -637,59 +656,210 @@ def _original(root: Path) -> Path:
     return root
 
 
-def _foreign(plan: Plan, root: Path, cache: dict[str, Store] | None = None) -> list[Finding]:
-    """What in ``root`` is not ``plan``'s to delete (MRC-53; model RefuseNested): another home, a
-    worktree this plan does not delete, a directory that cannot be read. Empty: ``root`` may go."""
-    cache = {} if cache is None else cache
-    root = norm(root)
-    own_paths = {str(root), str(norm(_original(root)))} | plan.own_paths
+def _ns_owner(ref: str | None) -> str | None:
+    """The home whose namespace ``ref`` is in (``refs/heads/home/<id>/...``), or None."""
+    if ref and ref.startswith(NAMESPACE) and "/" in ref[len(NAMESPACE):]:
+        return ref[len(NAMESPACE):].split("/", 1)[0]
+    return None
 
-    def get(common: Path) -> Store:
-        key = str(norm(common))
-        if key not in cache:
-            cache[key] = load(Path(key))
-        return cache[key]
 
-    h = _walk(root)
-    out = [Finding(WtaCase.HOME_NESTED, str(p), f"cannot be read ({why}): whether it holds another home or "
-                   f"worktree cannot be said, so {root} is not deleted", {"repo": str(p)})
-           for p, why in h.unreadable]
-    out += [Finding(WtaCase.HOME_NESTED, str(d), f"another home (a skill-manager home: installed/ and skills/) "
-                    f"inside {root}: close it out first", {"home": str(d)})
-            for d in h.homes if str(norm(d)) not in plan.exempt and str(norm(d)) not in own_paths]
-    for c, admin in h.worktrees:
-        common = admin.parent.parent
-        st = get(common)
-        reg = st.registration_id(admin.name)
-        if reg is None:
+def _owner(st: Store, reg: Registration) -> tuple[str | None, str | None]:
+    """Whose ``reg`` is, by what the store says -- never by where it sits (R2F-E3, R2G-E7): the
+    home its record names, else the home whose namespace its HEAD is on. (home id, how)."""
+    rec = st.record_for(reg)
+    if rec is not None:
+        return rec.home_id, "record"
+    o = _ns_owner(reg.branch)
+    return (o, "namespace") if o is not None else (None, None)
+
+
+def _within(path: str | Path, root: str | Path) -> str | None:
+    """``path`` relative to ``root`` when it lies inside it (or is it: ``"."``), by file identity
+    of the ancestors (R2G-E2: never as text); None otherwise. Paths that no longer exist are
+    compared by their resolved text."""
+    p = Path(path)
+    want = ident(root)
+    rel: list[str] = []
+    while True:
+        here = ident(p)
+        if (here is not None and here == want) or (want is None and here is None and norm(p) == norm(root)):
+            return "/".join(reversed(rel)) or "."
+        if p.parent == p:
+            return None
+        rel.append(p.name)
+        p = p.parent
+
+
+# ---------------------------------------------------------------------- MRC-56: the listing
+
+
+def _git_state(work: Path, gitdir: Path) -> dict[str, Any]:
+    """git's own state of a checkout, for the listing: branch, tip, upstream, unpushed (ahead)
+    count, uncommitted and untracked counts, and a digest of the whole status (so any change git
+    shows changes the plan). Read with GIT_OPTIONAL_LOCKS=0: nothing is written."""
+    r = git.run(["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], cwd=work, timeout=120,
+                env={"GIT_DIR": str(gitdir), "GIT_WORK_TREE": str(work)})
+    if r.code != 0:
+        return {"branch": None, "tip": None, "upstream": None, "unpushed": None, "changes": None, "untracked": None,
+                "status": f"git exited {r.code}: {r.err.strip()[:200]}"}
+    out: dict[str, Any] = {"branch": None, "tip": None, "upstream": None, "unpushed": None, "changes": 0,
+                           "untracked": 0}
+    for line in r.out.splitlines():
+        if line.startswith("# branch.oid "):
+            v = line.split(" ", 2)[2]
+            out["tip"] = None if v == "(initial)" else v
+        elif line.startswith("# branch.head "):
+            v = line.split(" ", 2)[2]
+            out["branch"] = None if v == "(detached)" else "refs/heads/" + v
+        elif line.startswith("# branch.upstream "):
+            out["upstream"] = line.split(" ", 2)[2]
+        elif line.startswith("# branch.ab "):
+            out["unpushed"] = int(line.split()[2].lstrip("+"))
+        elif line[:2] in ("1 ", "2 ", "u "):
+            out["changes"] += 1
+        elif line.startswith("? "):
+            out["untracked"] += 1
+    out["status"] = hashlib.sha256(r.out.encode()).hexdigest()[:16]
+    return out
+
+
+def _get(cache: dict[str, Store], common: Path) -> Store:
+    key = str(norm(common))
+    if key not in cache:
+        cache[key] = load(Path(key))
+    return cache[key]
+
+
+def inventory(plan: Plan, root: Path, cache: dict[str, Store]) -> tuple[list[dict[str, Any]], list[tuple[Path, str]]]:
+    """Everything inside ``root`` (model ListNested; owner step-2g Q1): every git entry and every
+    home, each with its state. The walk stops at nothing but a ``.git`` directory and a bare
+    repository's own files, and follows no symlink. ``root`` itself is not an item (it is the
+    announced worktree, home or directory), nor is a worktree this plan deletes by its own step.
+    Returns the items and what could not be read (which refuses: it cannot be listed)."""
+    root = Path(root)
+    items: list[dict[str, Any]] = []
+    bad: list[tuple[Path, str]] = []
+    seen: dict[tuple[int, int], Path] = {}
+    homes: dict[tuple[int, int], dict[str, Any]] = {}
+    repos: list[tuple[str, Path, Path]] = []
+    reach: set[str] = set(plan.locks)
+
+    def onerror(exc: OSError) -> None:
+        bad.append((Path(exc.filename or root), _why(exc)))
+
+    def home(d: Path, how: str, hid: str | None = None) -> None:
+        key = ident(d)
+        if key is None:
+            return
+        it = homes.get(key)
+        if it is None:
+            it = homes[key] = {"kind": "home", "path": str(d), "found_by": [], "home_ids": []}
+            items.append(it)
+        if how not in it["found_by"]:
+            it["found_by"].append(how)
+        if hid is not None and hid not in it["home_ids"]:
+            it["home_ids"].append(hid)
+
+    root_id = ident(root)
+    for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
+        d = Path(dirpath)
+        key = ident(d)
+        if key is not None:
+            seen[key] = d
+        if d == root:
+            dirnames[:] = sorted(x for x in dirnames if x != ".git" and not (d / x).is_symlink())
             continue
-        here = reg.path is not None and (norm(reg.path) == norm(c) or _aside_of(c, reg))
-        if not here and reg.path is not None and os.path.lexists(reg.path):
-            continue  # a copy of a worktree that is still at its own path: this directory's content
-        rec = st.record_for(reg)
-        inside = norm(common) == root or norm(common).is_relative_to(root)
-        if str(admin) in plan.allowed:
+        if _is_bare(dirnames, filenames):
+            repos.append(("store", d, norm(d)))
+            dirnames[:] = []
             continue
-        if inside and (rec is None or rec.home_id in plan.own
-                       or (rec.home is not None and str(rec.home) in own_paths)):
-            continue  # a worktree of a store this directory holds: it goes with the store
-        whose = (f"the worktree of home {rec.home_id}" + (f" ({rec.home})" if rec.home else "")
-                 if rec is not None else f"a worktree of {common}")
-        where = "" if here else f", registered at {reg.label}, which is gone (moved here)"
-        out.append(Finding(WtaCase.HOME_NESTED, str(c), f"{whose}{where}, inside {root} and not in this plan: "
-                           "close it out first", {"checkout": str(c)}))
-    named: set[str] = set()
-    for st in list(cache.values()):
+        if "installed" in dirnames and "skills" in dirnames:
+            home(d, "layout")
+        if DESCRIPTOR in filenames:
+            home(d, "descriptor")
+        if HOME_MARKER in filenames:
+            home(d, "marker")
+            for hid, stores in sorted((read_home_marker(d) or {}).items()):
+                home(d, "marker", hid)
+                reach.update(stores)
+        if ".git" in filenames:
+            _gitfile_item(plan, d, cache, items, bad, reach)
+        elif ".git" in dirnames:
+            repos.append(("repository", d, norm(d / ".git")))
+        dirnames[:] = sorted(x for x in dirnames if x != ".git" and not (d / x).is_symlink())
+    for kind, d, common in repos:
+        st = _get(cache, common)
+        reach.add(str(st.common))
+        item: dict[str, Any] = {"kind": kind, "path": str(d), "store": str(st.common),
+                                "refs": {n: st.refs[n] for n in _deletable_refs(st)},
+                                "unreadable_refs": dict(sorted(st.bad_refs.items())),
+                                "homes": sorted(set(st.records) | set(st.namespaces()))}
+        users = []
+        for r in st.registrations:
+            if r.main or (r.path is not None and ident(r.path) in seen):
+                continue  # deleted with the directory, and listed there
+            hid, by = _owner(st, r)
+            users.append({"path": r.label, "id": r.id, "state": "present" if r.exists else "missing",
+                          "home_id": hid, "home_by": by, "branch": r.branch,
+                          "tip": st.refs.get(r.branch) if r.branch else r.detached})
+        item["users"] = users
+        if kind == "repository":
+            item.update(_git_state(d, d / ".git"))
+        items.append(item)
+    for common in sorted(reach):  # a home a record names (R2G-E8), in any store the walk reached
+        if not os.path.isdir(common):
+            continue
+        st = _get(cache, Path(common))
         for rec in st.records.values():
             hd = rec.home
-            if rec.data is None or hd is None or str(hd) in own_paths or rec.home_id in plan.own:
-                continue
-            if hd.is_relative_to(root) and str(hd) not in plan.exempt and str(hd) not in named \
-                    and os.path.lexists(hd):
-                named.add(str(hd))
-                out.append(Finding(WtaCase.HOME_NESTED, str(hd), f"home {rec.home_id} (its record in {st.common}) "
-                                   f"lies inside {root}: close it out first", {"home": str(hd)}))
-    return out
+            k = ident(hd) if hd is not None else None
+            if rec.data is not None and k is not None and k in seen and k != root_id:
+                home(seen[k], f"record in {st.common}", rec.home_id)
+    for it in items:
+        if it["kind"] == "home":
+            it["found_by"].sort()
+            it["home_ids"].sort()
+    items.sort(key=lambda i: (i["path"], i["kind"]))
+    return items, bad
+
+
+def _gitfile_item(plan: Plan, d: Path, cache: dict[str, Store], items: list[dict[str, Any]],
+                  bad: list[tuple[Path, str]], reach: set[str]) -> None:
+    """A ``.git`` file inside a deleted directory: a worktree of some store (registered here, at
+    another path, or not at all), an orphan whose registration or store is gone, or a gitlink."""
+    text, err = _read_text(d / ".git")
+    if text is None:
+        bad.append((d / ".git", err))
+        return
+    target, _ = _resolve_gitdir(d / ".git", text.splitlines()[0] if text.strip() else "")
+    item: dict[str, Any] = {"kind": "worktree", "path": str(d), "gitdir": str(target)}
+    if target.parent.name != "worktrees":
+        item["kind"] = "gitlink"  # a submodule's checkout, or another layout
+        item.update(_git_state(d, target))
+        items.append(item)
+        return
+    try:
+        os.stat(target)
+    except (FileNotFoundError, NotADirectoryError):
+        item.update({"store": str(target.parent.parent), "id": target.name, "registration": "gone",
+                     "registered_at": None, "home_id": None, "home_by": None})
+        items.append(item)
+        return
+    except OSError as exc:
+        bad.append((target, _why(exc)))
+        return
+    here = admin_points_at(target, d)
+    if here and str(norm(target)) in plan.allowed:
+        return  # a worktree this plan deletes by its own step: announced in delete.worktrees
+    st = _get(cache, target.parent.parent)
+    reach.add(str(st.common))
+    reg = st.registration_id(target.name)
+    hid, by = _owner(st, reg) if reg is not None else (None, None)
+    item.update({"store": str(st.common), "id": target.name,
+                 "registration": "here" if here else ("elsewhere" if reg is not None else "none"),
+                 "registered_at": None if here or reg is None else reg.label, "home_id": hid, "home_by": by})
+    item.update(_git_state(d, target))
+    items.append(item)
 
 
 def _roots(plan: Plan) -> list[Path]:
@@ -703,29 +873,67 @@ def _roots(plan: Plan) -> list[Path]:
     return out
 
 
-def guard(plan: Plan) -> None:
-    """Refuse the whole answer, naming each, when a directory ``plan`` removes holds anything not
-    its own (MRC-53; owner Q1: refuse, never keep). Runs at announce and again under the locks."""
+def list_inside(plan: Plan) -> None:
+    """MRC-56 (model ListNested): list everything inside each directory ``plan`` removes into
+    ``plan.inside`` (the digest covers it). The only refusal left: a directory that cannot be
+    read cannot be listed (WTA-DIR-UNREADABLE). Runs at announce and again under the locks."""
     cache: dict[str, Store] = {}
-    for common in plan.locks:
-        if Path(common).is_dir():
-            cache[str(norm(common))] = load(Path(common))
     found: list[Finding] = []
+    plan.inside = {}
     for r in _roots(plan):
-        found += _foreign(plan, r, cache)
+        items, bad = inventory(plan, r, cache)
+        plan.inside[str(r)] = items
+        found += [Finding(WtaCase.DIR_UNREADABLE, str(p), f"cannot be read ({why}): what {r} holds cannot be "
+                          "listed, so it cannot be announced or deleted", {"repo": str(p)}) for p, why in bad]
     if found:
         raise Stop(found)
+
+
+def describe(item: dict[str, Any]) -> str:
+    """One line per listed item, for the announcement's text and notes."""
+    k = item["kind"]
+    if k == "home":
+        ids = f" ({', '.join('home ' + h for h in item['home_ids'])})" if item["home_ids"] else ""
+        return f"home {item['path']}{ids}, found by {', '.join(item['found_by'])}"
+    state = ""
+    if "changes" in item:
+        if item.get("changes") is None:
+            state = f"; git status: {item.get('status')}"
+        else:
+            up = ("no upstream" if item.get("upstream") is None else
+                  f"{item['unpushed']} unpushed to {item['upstream']}" if item.get("unpushed") is not None
+                  else f"upstream {item['upstream']} gone")
+            state = (f"; {(item['branch'] or 'detached HEAD').removeprefix('refs/heads/')} at "
+                     f"{(item['tip'] or 'no commit')[:12]}; {item['changes']} uncommitted, "
+                     f"{item['untracked']} untracked; {up}")
+    if k == "worktree":
+        reg = {"here": f"registered in {item['store']}",
+               "elsewhere": f"registered in {item['store']} at {item.get('registered_at')} (moved or copied here)",
+               "none": f"its admin dir in {item['store']} is no registration",
+               "gone": f"its registration in {item['store']} is gone (orphan)"}[item["registration"]]
+        who = f", home {item['home_id']} (by {item['home_by']})" if item.get("home_id") else ", no home recorded"
+        return f"worktree {item['path']}: {reg}{who}{state}"
+    if k == "gitlink":
+        return f"git checkout {item['path']} (.git -> {item['gitdir']}){state}"
+    users = "; ".join(f"home {u['home_id'] or '(none recorded)'}'s worktree at {u['path']} ({u['state']}) uses it "
+                      f"and loses its store ({(u['branch'] or 'detached').removeprefix('refs/heads/')} at "
+                      f"{(u['tip'] or '?')[:12]})" for u in item["users"])
+    return (f"{k} {item['path']}: {len(item['refs'])} refs"
+            + (f", {len(item['unreadable_refs'])} unreadable" if item["unreadable_refs"] else "")
+            + (f"; homes {', '.join(item['homes'])}" if item["homes"] else "") + state
+            + (f"; {users}" if users else ""))
 
 
 def plan_close_out_home(args: Any) -> Plan:
     """A whole home: the directory and everything in it; every worktree of a store outside it, the
     namespace branches and records of this home, and each such store no other home holds anything
-    in. A store inside the home goes with it, and refuses if a worktree outside uses it.
+    in. A store inside the home goes with it.
 
-    This home's own records are those its ``home_id`` names: ``--home-id``, and every record whose
-    ``home`` is this directory -- never one whose checkout merely lies inside it (R2F-E3). Anything
-    else in the directory -- another home, another home's worktree, an unreadable directory --
-    refuses the whole answer (guard; owner, step-2f Q1): nothing is kept, nothing is deleted."""
+    This home's own records are those its ``home_id`` names: ``--home-id``, every record whose
+    ``home`` is this directory, and the ids in this directory's ``.wta-home.json`` -- never one
+    whose checkout merely lies inside it (R2F-E3, R2G-E7). Everything else in the directory --
+    another home, another home's worktree, a store others use -- is listed (``list_inside``) and
+    deleted with it on confirm (owner, step-2g Q1); only an unreadable directory refuses."""
     plan = Plan("close-out")
     home = Path(args.home)
     if not home.is_dir():
@@ -736,41 +944,30 @@ def plan_close_out_home(args: Any) -> Plan:
         raise refuse(WtaCase.NOT_INSTALLED, args.home, "no home directory at this path", home=args.home)
     home = norm(home)
     plan.leftovers(home)
-    plan.own_paths.add(str(home))
     held = _walk(home)
     stores: dict[str, Store] = {}
 
     def get(common: Path) -> Store:
-        key = str(norm(common))
-        if key not in stores:
-            stores[key] = load(Path(key))
-        return stores[key]
+        return _get(stores, common)
 
     outside: dict[str, Store] = {}
     inside: dict[str, Store] = {}
-    found: list[tuple[Path, Registration, str]] = []
+    cands: list[tuple[Path, Registration, str]] = []
     for c, admin in held.worktrees:
         common = norm(admin.parent.parent)
         st = get(common)
-        if common == home or common.is_relative_to(home):
+        if _within(common, home) is not None:
             inside.setdefault(str(common), st)
             plan.show.append(str(c))
             continue
         reg = st.registration_id(admin.name)
-        if reg is not None and not reg.main and _aside_of(c, reg):
-            # this engine's own rename aside, killed before the registration went (R2E-E6): the
-            # registration is planned (announced missing) and the leftover with it
-            outside.setdefault(str(common), st)
-            found.append((c, reg, str(common)))
+        if reg is None or reg.main:
             continue
-        if reg is None or reg.main or not admin_points_at(admin, c):
-            if reg is not None and reg.path is not None and os.path.lexists(reg.path):
-                plan.notes.append(f"{c}: a copy of the worktree at {reg.label} (its registration is there); "
-                                  "deleted with the home, its store untouched")
-                plan.show.append(str(c))
-            continue  # else a worktree moved here: the guard refuses it
-        outside.setdefault(str(common), st)
-        found.append((c, reg, str(common)))
+        # this engine's own rename aside, killed before the registration went (R2E-E6), or a worktree
+        # registered at this very path; anything else (moved or copied here) is only listed
+        if admin_points_at(admin, c) or _aside_of(c, reg):
+            outside.setdefault(str(common), st)
+            cands.append((c, reg, str(common)))
     for c in held.orphans:
         target = gitfile_target(c)
         plan.notes.append(f"{c}: its .git points at {target}, which does not exist; deleted with the home")
@@ -783,19 +980,21 @@ def plan_close_out_home(args: Any) -> Plan:
         except Stop as stop:
             plan.notes.append(f"{d}: {stop.findings[0].case.id} ({stop.findings[0].detail}); deleted with the home")
             continue
-        if common == home or common.is_relative_to(home):
+        if _within(common, home) is not None:
             inside.setdefault(str(common), get(common))
             if d in held.repos:
                 plan.show.append(str(d))
     hid = getattr(args, "home_id", None)
     own = {hid} if hid else set()
-    own |= {h for st in stores.values() for h, rec in st.records.items() if rec.data is not None and rec.home == home}
+    own |= {h for st in stores.values() for h, rec in st.records.items()
+            if rec.data is not None and rec.home is not None and same(rec.home, home)}
+    own |= set(read_home_marker(home) or {})
     plan.own = own
     regs: dict[str, list[Registration]] = {}
-    for c, reg, key in found:
-        rec = outside[key].record_for(reg)
-        if rec is not None and rec.home_id not in own:
-            continue  # another home's worktree in this one: the guard refuses it (R2F-E3)
+    for c, reg, key in cands:
+        owner, _by = _owner(outside[key], reg)
+        if owner is not None and owner not in own:
+            continue  # another home's worktree in this one: listed, and deleted with the directory (R2G-E7)
         regs.setdefault(key, []).append(reg)
     for key, st in sorted(outside.items()):
         planned = {r.ident for r in regs.get(key, [])}
@@ -827,16 +1026,12 @@ def plan_close_out_home(args: Any) -> Plan:
         # store through the worktrees' .git files (G5).
         plan.steps += [{"op": "worktree", "item": it} for it in items]
     for key, st in sorted(inside.items()):
-        out = [r for r in st.registrations if r.path is None or not norm(r.path).is_relative_to(home)]
-        if out:
-            raise refuse(WtaCase.STORE_HAS_DEPENDENTS, str(st.common), "worktrees outside the home: "
-                         + ", ".join(r.label for r in out), store=str(st.common), home=str(home))
+        # MRC-56: a store inside the home goes with it; a worktree outside that uses it is listed
+        # with the store ("home B's worktree at X uses it and loses its store"), not refused
         plan.lock(st.common)
         _plan_store(plan, st)
     plan.directories.append(str(home))
-    plan.steps.append({"op": "directory", "path": str(home), "inside": sorted(inside),
-                       "refs": {b["store"] + " " + b["ref"]: b["sha"] for b in plan.branches
-                                if b["with_store"] and b["store"] in inside}})
+    plan.steps.append({"op": "directory", "path": str(home), "inside": sorted(inside)})
     return plan
 
 
@@ -870,8 +1065,13 @@ def announcement(plan: Plan) -> dict[str, Any]:
     digest = plan.digest()
     confirm = f"pass `--yes --plan {digest}` to confirm you read what will be deleted"
     info = {"note": NOTE, "worktrees": [_info(p) for p in sorted(set(plan.show)) if os.path.isdir(p)]}
-    return {"plan": digest, "delete": plan.delete(), "kept": plan.kept, "notes": plan.notes, "warning": WARNING,
-            "information": info, "confirm": confirm, "text": _text(plan, digest, info, confirm)}
+    # MRC-56: what is inside each deleted directory, also as notes (a client that does not read
+    # `inside` yet still shows every item before the agent confirms)
+    inside = [{"directory": root, "items": items} for root, items in sorted(plan.inside.items())]
+    notes = plan.notes + [f"deleted with {root}: {describe(i)}" for root, items in sorted(plan.inside.items())
+                          for i in items]
+    return {"plan": digest, "delete": plan.delete(), "inside": inside, "kept": plan.kept, "notes": notes,
+            "warning": WARNING, "information": info, "confirm": confirm, "text": _text(plan, digest, info, confirm)}
 
 
 def _text(plan: Plan, digest: str, info: dict[str, Any], confirm: str) -> str:
@@ -889,6 +1089,10 @@ def _text(plan: Plan, digest: str, info: dict[str, Any], confirm: str) -> str:
     out += [f"  directory  {d}" for d in plan.directories]
     if not any(plan.delete().values()):
         out.append("  (nothing)")
+    for root, items in sorted(plan.inside.items()):
+        if items:
+            out.append(f"  inside     {root} (deleted with it):")
+            out += [f"    {describe(i)}" for i in items]
     out += [f"  kept       {k['ref']}: {k['why']}" for k in plan.kept]
     out += [f"  note       {n}" for n in plan.notes]
     if info["worktrees"]:
@@ -911,10 +1115,14 @@ def _rmtree(p: Path) -> None:
     TypeError). What still cannot be removed raises OSError (WTA-STEP-FAILED); the directory stays
     renamed aside, and the next run of a destructive verb announces it."""
     failed: list[tuple[str, BaseException]] = []
+    top = os.path.abspath(p)
 
     def onexc(fn: Any, path: str, exc: BaseException) -> None:
         failed.append((path, exc))
         for d in {os.path.dirname(path), path}:
+            # MRC-56 (R2G-E5): only the target and what is inside it; never its parent
+            if not (os.path.abspath(d) == top or os.path.abspath(d).startswith(top.rstrip("/") + "/")):
+                continue
             try:
                 st = os.lstat(d)
                 if stat.S_ISDIR(st.st_mode) and os.access(d, os.R_OK | os.X_OK) and not st.st_mode & stat.S_IWUSR:
@@ -967,20 +1175,41 @@ class _Act:
         self.report = report
         self.deleted: dict[str, list] = {k: [] for k in KINDS}
         self.kept: list[dict[str, Any]] = list(plan.kept)
+        #: the directories this act removed so far (what was listed inside them is gone with them)
+        self.removed: list[str] = []
 
     def keep(self, store: str, ref: str, sha: str | None, why: str) -> None:
         self.kept.append({"store": store, "ref": ref, "sha": sha, "why": why})
         self.report.add(WtaCase.BRANCH_KEPT, ref, why, store=store, ref=ref)
 
     def rewalk(self, p: Path) -> None:
-        """MRC-53 (model: Step "hd" under RefuseNested): right before a directory goes, under the
-        locks, walk it again; anything not this plan's now stops the act with that directory kept."""
-        found = _foreign(self.plan, p)
-        if found:
-            raise refuse(WtaCase.STEP_FAILED, str(p), "it holds something not in the plan now: "
-                         + "; ".join(f"{f.subject}: {f.detail}" for f in found[:5])
-                         + (f" (and {len(found) - 5} more)" if len(found) > 5 else "")
-                         + f"; {p} was not removed. Close that out first, then announce again.")
+        """MRC-56 (model ActRewalks): right before a directory goes, under the locks, walk it again
+        and stop -- that directory not removed -- unless what is inside is exactly what the
+        announcement listed (less what this act's earlier steps removed)."""
+        now, bad = inventory(self.plan, p, {})
+        if bad:
+            raise refuse(WtaCase.STEP_FAILED, str(p), "what it holds cannot be listed now: "
+                         + "; ".join(f"{q}: {why}" for q, why in bad[:5]) + f"; {p} was not removed. "
+                         "Make it readable, then announce again.")
+        want: dict[str, str] = {}
+        for items in self.plan.inside.values():
+            for e in items:
+                rel = _within(e["path"], p)
+                if rel in (None, ".") or any(_within(e["path"], r) is not None for r in self.removed):
+                    continue  # outside p, p itself (announced as what this step removes), or gone already
+                want[f"{e['kind']} {rel}"] = json.dumps({k: v for k, v in e.items() if k != "path"}, sort_keys=True)
+        got = {f"{e['kind']} {_within(e['path'], p)}": json.dumps({k: v for k, v in e.items() if k != "path"},
+                                                                    sort_keys=True) for e in now}
+        diff = [f"new since the announcement: {k}" for k in sorted(set(got) - set(want))]
+        diff += [f"gone since the announcement: {k}" for k in sorted(set(want) - set(got))]
+        diff += [f"changed since the announcement: {k}" for k in sorted(set(got) & set(want)) if got[k] != want[k]]
+        if diff:
+            raise refuse(WtaCase.STEP_FAILED, str(p), "what it holds is not what was announced: "
+                         + "; ".join(diff[:5]) + (f" (and {len(diff) - 5} more)" if len(diff) > 5 else "")
+                         + f"; {p} was not removed. Announce again: the new announcement lists what is there now.")
+
+    def gone(self, p: Path | str) -> None:
+        self.removed.append(str(p))
 
     def run(self) -> None:
         for i, s in enumerate(self.plan.steps):
@@ -1009,6 +1238,7 @@ class _Act:
         if state == "present":
             self.rewalk(path)
             _remove_dir(path)
+            self.gone(path)
             removed = True
         if admin.is_dir() and admin_points_at(admin, path):  # this registration, not a reused id
             _rmtree(admin)
@@ -1037,6 +1267,7 @@ class _Act:
             return
         self.rewalk(p)
         _remove_dir(p)
+        self.gone(p)
         self.deleted["directories"].append(str(p))
 
     def _leftover(self, s: dict[str, Any]) -> None:
@@ -1049,6 +1280,7 @@ class _Act:
         else:
             self.rewalk(p)
             _rmtree(p)
+            self.gone(p)
         self.deleted["directories"].append(str(p))
 
     def _branch(self, s: dict[str, Any]) -> None:
@@ -1115,6 +1347,7 @@ class _Act:
         if norm(s["dir"]) != norm(common):  # a repository's main worktree goes with its store
             self.rewalk(Path(s["dir"]))
         _remove_dir(Path(s["dir"]))
+        self.gone(s["dir"])
         self.deleted["stores"].append(str(common))
         for b in self.plan.branches:
             if b["store"] == str(common) and b["with_store"]:
@@ -1127,24 +1360,13 @@ class _Act:
         p = Path(s["path"])
         if not os.path.lexists(p):
             return
-        home = norm(p)
-        for key in s["inside"]:  # a store in the home: still used only from inside, refs as announced
-            common = Path(key)
-            if not common.is_dir():
-                continue
-            st = load(common)
-            out = [r for r in st.registrations if r.path is None or not norm(r.path).is_relative_to(home)]
-            want = {k.split(" ", 1)[1]: v for k, v in s["refs"].items() if k.split(" ", 1)[0] == key}
-            now = {n: st.refs[n] for n in _deletable_refs(st)}
-            if out or now != want:
-                raise refuse(WtaCase.STEP_FAILED, str(p), f"the store {common} inside the home changed after the "
-                             "announcement (" + (f"worktrees outside: {', '.join(r.label for r in out)}" if out else
-                                                 "its branches moved") + "); the home was not deleted. Announce again.")
         # Every worktree of a store outside the home was removed by its own step before this one.
-        # Anything not this plan's in the home now -- a worktree added after the re-plan, another
-        # home, an unreadable directory -- stops the act here, the home kept (MRC-53).
+        # MRC-56: the re-walk compares everything inside -- a store inside the home (its refs and
+        # the worktrees outside that use it), another home, a worktree added after the re-plan --
+        # with the announcement, and stops the act here, the home kept, on any difference.
         self.rewalk(p)
         _remove_dir(p)
+        self.gone(p)
         self.deleted["directories"].append(str(p))
         for key in s["inside"]:
             self.deleted["stores"].append(key)
@@ -1188,7 +1410,7 @@ def run_verb(verb: str, args: Any, report: Report) -> None:
     if not args.yes:
         report.announced = True
         plan = planner(args)
-        guard(plan)
+        list_inside(plan)
         _warn_siblings(plan, report)
         report.result = {"verb": verb, **announcement(plan)}
         return
@@ -1197,7 +1419,7 @@ def run_verb(verb: str, args: Any, report: Report) -> None:
         for common in sorted(want):
             locks.enter_context(store_lock(Path(common)))  # G4: held through the whole act
         plan = planner(args)  # recomputed under the locks
-        guard(plan)  # MRC-53: a nested home or unplanned worktree refuses here too, before any step
+        list_inside(plan)  # MRC-56: the listing again, under the locks; the digest covers it
         digest = plan.digest()
         unlocked = [s for s in plan.locks if s not in want]
         if digest != args.plan or unlocked:

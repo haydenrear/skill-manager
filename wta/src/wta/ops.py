@@ -354,7 +354,44 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
         head = git.query(["rev-parse", "HEAD"], cwd=path).out.strip()
         write_record(st, hid, {"checkout": str(path), "branch": branch, "home": str(norm(args.home)) if args.home else None,
                                "base": head, "added": time.time()})
+        if args.home:
+            write_home_marker(Path(args.home), hid, st.common)
     return st, head, branch
+
+
+#: MRC-56 (R2G-E8): the file ``wta add --home H`` writes in H, so a home is found by what is in its
+#: own directory -- not only through a record in a store the walk happens to reach.
+HOME_MARKER = ".wta-home.json"
+
+
+def read_home_marker(home: Path) -> dict[str, list[str]] | None:
+    """``{home_id: [store, ...]}`` from ``home``'s marker; None when there is none or it cannot be
+    parsed (the walk still names the home: the file is there)."""
+    try:
+        data = json.loads((home / HOME_MARKER).read_text())
+        homes = data.get("homes") if isinstance(data, dict) else None
+        if not isinstance(homes, dict):
+            return None
+        return {str(k): [str(x) for x in v] for k, v in homes.items() if isinstance(v, list)}
+    except (OSError, ValueError):
+        return None
+
+
+def write_home_marker(home: Path, hid: str, common: Path) -> None:
+    """Record in ``home`` (only if that directory exists: an add never creates a home) that home
+    ``hid`` holds a worktree of ``common``. Additive, written atomically."""
+    if not home.is_dir():
+        return
+    homes = read_home_marker(home) or {}
+    stores = homes.setdefault(hid, [])
+    if str(common) not in stores:
+        stores.append(str(common))
+    tmp = home / f".{HOME_MARKER}.{os.getpid()}.tmp"
+    try:
+        tmp.write_text(json.dumps({"schema": 1, "homes": homes}, indent=2, sort_keys=True) + "\n")
+        os.replace(tmp, home / HOME_MARKER)
+    except OSError:
+        tmp.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------- prune

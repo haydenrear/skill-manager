@@ -54,7 +54,7 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | `ReRunCompletes` | G5 (MRC-49): every act step is idempotent, so an act that stopped part way is finished by announcing again and confirming. |
 | `OperationsAreAtomic` | An operation either completes or leaves the state it started from; an interruption leaves a journal the next run finishes or rolls back. |
 
-## Index (38 cases; 0 retired, listed after them)
+## Index (38 cases; 1 retired, listed after them)
 
 | id | class | severity | title |
 | --- | --- | --- | --- |
@@ -94,8 +94,9 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 | [`WTA-PLAN-REQUIRED`](#wta-plan-required) | refusal | data-loss | --yes without --plan <digest> |
 | [`WTA-BRANCH-KEPT`](#wta-branch-kept) | warning | data-loss | an announced branch was kept: it moved, or another worktree has it checked out |
 | [`WTA-WT-KEPT`](#wta-wt-kept) | warning | data-loss | an announced worktree's directory was kept: it is no longer that worktree |
-| [`WTA-HOME-NESTED`](#wta-home-nested) | refusal | data-loss | a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read |
+| [`WTA-DIR-UNREADABLE`](#wta-dir-unreadable) | refusal | data-loss | a directory the verb would delete cannot be read, so what it holds cannot be listed |
 | [`WTA-STEP-FAILED`](#wta-step-failed) | error | untrue-record | a git or filesystem step failed |
+| [`WTA-HOME-NESTED`](#wta-home-nested) | refusal | data-loss | a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read **(retired)** |
 
 ## Cases
 
@@ -459,13 +460,13 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Operations:** `remove`, `release`, `close-out`
 - **Seeded by:** `design:announce-then-delete`
 
-### WTA-HOME-NESTED
+### WTA-DIR-UNREADABLE
 
-**a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read** — `refusal` (exit 20), severity `data-loss`, invariant `OtherHomesUntouched`.
+**a directory the verb would delete cannot be read, so what it holds cannot be listed** — `refusal` (exit 20), severity `data-loss`, invariant `DeletedWasAnnounced`.
 
-- **Trigger:** A destructive verb would remove a directory (a home, a worktree, a repository, a leftover `.<name>.wta-deleting-*`), and the walk of that directory -- which descends into checkouts and follows no symlink -- finds another home (a skill-manager home layout, `installed/` and `skills/`, or a home a wta record of a store it reaches names, other than the home being closed out; a ticket worktree's own `<worktree>/.skill-manager` is that worktree's home, not another), the `.git` file of a worktree registered in any store that this plan does not delete (another home's worktree, by the `home_id` its record names, or a worktree moved there), or a directory it cannot list (MRC-53, step-2f owner Q1).
-- **Effect:** Refuse; nothing is deleted and nothing is kept on a guess. Each finding names one directory and says which of the three it is. An act walks each directory again under the store locks right before removing it and stops with WTA-STEP-FAILED (that directory not removed) on anything new.
-- **Remedy:** Nothing was deleted. The detail says which it is. Another home: close it out first (`wta close-out --home <home>`). A worktree not in this plan: close it out first (`wta close-out --worktree <checkout>`), or, if it is this home's, announce again naming its home id (`--home-id`). A directory that cannot be read: make it readable (`chmod u+rwx <repo>`) and look at what it holds. Then announce again.
+- **Trigger:** A destructive verb (close-out, remove, release) would remove a directory -- a home, a worktree, a repository, an orphan or a leftover `.<name>.wta-deleting-*` -- and the walk that lists everything inside it (every git entry and every home, descending into checkouts and homes, following no symlink) meets a directory it cannot list or a `.git` file it cannot read: `chmod 000 <dir>` (MRC-56, step-2g owner Q1).
+- **Effect:** Refuse; nothing is deleted. The announcement cannot name what the directory holds, so it cannot be confirmed. Each finding names one path that cannot be read and the directory it lies in. An act that meets one while it re-walks a directory stops with WTA-STEP-FAILED, that directory not removed.
+- **Remedy:** Nothing was deleted. Make the directory readable (`chmod u+rwx <repo>`), look at what it holds, and announce again: the new announcement lists it.
 - **Operations:** `remove`, `release`, `close-out`
 - **Seeded by:** `design:announce-then-delete`
 
@@ -477,6 +478,22 @@ Source: `wta/catalog/cases.yaml`. Adding a case is one entry there and
 - **Effect:** Stop at that step. An act has deleted only announced items before it; the rest are untouched. An add leaves any store it created in place (never removed).
 - **Remedy:** Fix what the detail names (space, permissions), then re-run: for a destructive verb, announce again (it names what is left) and confirm the new plan.
 - **Operations:** `add`, `remove`, `release`, `close-out`, `prune`, `move`
+- **Seeded by:** `design:announce-then-delete`
+
+## Retired cases
+
+The engine no longer meets these (MRC-49, announce then delete: wta names what it
+deletes and does not judge work). They stay in the catalog until the clients stop
+naming them.
+
+### WTA-HOME-NESTED
+
+**Retired (MRC-49): the engine no longer meets this case.** **a directory the verb would delete holds another home, a worktree not in the plan, or a directory that cannot be read** — `refusal` (exit 20), severity `data-loss`, invariant `OtherHomesUntouched`.
+
+- **Trigger:** Retired by MRC-56 (step-2g owner Q1: list and delete). MRC-53 refused a destructive verb whose directory held another home or a worktree not in its plan. wta no longer judges whose anything is: every git entry and home inside a deleted directory is listed in the announcement (`result.inside`), with its state, the digest covers that list, and the act deletes it on confirm. An unreadable directory is now WTA-DIR-UNREADABLE.
+- **Effect:** None: the engine no longer meets this case. The entry stays so both clients still compile.
+- **Remedy:** Nothing to do: announce again; the announcement lists what is inside each directory it deletes (`result.inside`).
+- **Operations:** `remove`, `release`, `close-out`
 - **Seeded by:** `design:announce-then-delete`
 
 ## Client cases
