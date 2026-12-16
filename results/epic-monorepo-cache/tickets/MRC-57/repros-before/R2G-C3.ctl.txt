@@ -1,0 +1,1 @@
+plan under a pty: exit 4

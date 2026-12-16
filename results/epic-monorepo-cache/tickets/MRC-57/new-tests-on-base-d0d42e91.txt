@@ -1,0 +1,34 @@
+# The MRC-57 tests run against plugin d0d42e91 (the base, SKT_WTA=epic wta at 6be0b1a6). Expected: every C1, C3..C8 and DEF-MRC55-003 test fails; the two controls (c1_control, PATH fallback) pass.
+E               WTA-STEP-FAILED: a git or filesystem step failed
+E               WTA-STEP-FAILED: a git or filesystem step failed
+        failed = _applied(closeout_id)["failed"]
+>       assert failed["charge"] == "error" and "WTA-STEP-FAILED" in failed["cases"]
+_________ test_c5_a_failed_home_close_out_at_apply_asks_for_a_new_plan _________
+ticket = {'repo': PosixPath('/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-459/test_c5_a_fail...'/private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/pytest-of-hayde/pytest-459/test_c5_a_failed_home_close_ou0')}
+    def test_c5_a_failed_home_close_out_at_apply_asks_for_a_new_plan(ticket, capsys, monkeypatch):
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c1_a_local_step_without_a_commit_blocks_the_worktree_close_out
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c1_apply_refuses_a_ready_plan_from_an_older_skt
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c3_run_kills_a_command_past_its_deadline_with_its_group
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c3_run_has_a_default_deadline
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c3_run_never_lets_git_prompt_and_starts_a_new_session
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c3_plan_against_an_origin_that_wants_credentials_does_not_hang
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c4_an_error_is_not_charged_as_a_refusal_and_quotes_result_deleted
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c4_an_error_with_an_empty_result_deleted_says_nothing_was_deleted
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c4_an_error_without_result_deleted_never_claims_nothing
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c4_the_real_engine_failing_part_way
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c7_the_rehearsal_prints_the_listing_and_digest_but_no_confirm
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c5_a_failed_home_close_out_at_apply_asks_for_a_new_plan
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c5_a_nested_home_appearing_before_the_confirm_prints_no_confirm
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c8_close_worktree_must_be_null_or_a_boolean[false]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c8_close_worktree_must_be_null_or_a_boolean[0]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c8_close_worktree_must_be_null_or_a_boolean[no]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c8_close_worktree_must_be_null_or_a_boolean[1]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c8_close_worktree_must_be_null_or_a_boolean[true]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_the_home_close_out_runs_the_project_homes_pinned_cli
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c6_references_say_rehearse_never_apply[skills/git-issue-workflow/references/complete.md]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c6_references_say_rehearse_never_apply[skills/git-issue/references/epic-assignment.md]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c6_references_say_rehearse_never_apply[skills/git-issue/references/regression-close.md]
+FAILED skills/skt/tests/test_closeout_hardening.py::test_c6_references_say_rehearse_never_apply[skills/skt/references/worktree-engine.md]
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_clean_worktree_plans_then_the_epic_agent_applies
+FAILED skills/skt/tests/test_closeout_worktree.py::test_a_commit_landing_just_before_the_confirm_is_wtas_plan_changed
+25 failed, 9 passed in 161.05s (0:02:41)

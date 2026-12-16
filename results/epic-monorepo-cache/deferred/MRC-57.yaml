@@ -1,0 +1,15 @@
+findings:
+  - id: DEF-MRC57-001
+    severity: low
+    kind: protocol
+    disposition: fixed-inline
+    owner: plugin/skt-closeout (closeout.py apply, without_confirm)
+    summary: "After WTA-PLAN-CHANGED at the confirm, `skt ticket closeout apply` printed wta's catalog remedy verbatim: \"re-run with `--yes --plan <the new plan>`\"."
+    detail: >
+      R2G-C5 covered the `remaining` list; the refusal lines apply prints come from wta's catalog (wta/src/wta/cases.py,
+      WTA-PLAN-CHANGED's remedy), which tells the reader to confirm the new plan. The digest is a placeholder there, so
+      it is not runnable, but it is a confirm instruction in apply's failure output, which the protocol reserves for a
+      new plan applied by the epic agent. The catalog text is right for a direct `skt close-out`/`wta` user and is
+      wta's (outside this ticket's keys), so skt replaces any line holding `--yes` in apply's output instead.
+    reproduction: "plugin d0d42e91: test_closeout_worktree.py::test_a_commit_landing_just_before_the_confirm_is_wtas_plan_changed with `assert '--yes' not in err` added fails: the stderr holds \"re-run with `--yes --plan <the new plan>`\"."
+    action: "Fixed in skt (without_confirm); the assertion is in the test. No wta change needed."

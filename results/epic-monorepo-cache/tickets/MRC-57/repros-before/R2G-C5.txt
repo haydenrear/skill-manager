@@ -1,0 +1,6 @@
+STOPPED at worktree-close-out: wta refused (WTA-HOME-NESTED); nothing was deleted
+Left to run, in order, once the cause is dealt with:
+  (cd /private/tmp/claude-501/s/781985507452/scratchpad/mrc57-base/run/R2G-C5/repo && wta close-out --worktree /private/tmp/claude-501/s/781985507452/scratchpad/mrc57-base/run/R2G-C5/wt --yes --plan 8d50879bc5546533)
+the printed confirm, run by hand: ok
+worktree now: deleted
+BUG: after a refusal (apply exit 1) skt printed a runnable wta --yes --plan confirm

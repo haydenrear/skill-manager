@@ -1,0 +1,8 @@
+R2G-C1 exit=1 control=0
+R2G-C2 exit=1 control=0
+R2G-C3 exit=1 control=0
+R2G-C4 exit=1 control=0
+R2G-C5 exit=1 control=0
+R2G-C6 exit=1 control=0
+R2G-C7 exit=1 control=0
+R2G-C8 exit=1 control=0

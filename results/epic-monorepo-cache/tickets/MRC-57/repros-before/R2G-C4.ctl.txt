@@ -1,0 +1,2 @@
+close-out ticket-x-1 applied
+apply exit 0; branch ticket/x deleted: yes

@@ -1,0 +1,8 @@
+close-out ticket-x-1 (ticket x): READY
+           | For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does not judge them.
+           |     git status --short: (clean)
+spec-close-T-1: exit 0
+home-close-out: exit 0
+worktree-close-out: exit 0
+close-out ticket-x-1 applied
+BUG: apply ran spec-close-T-1 in the worktree, then deleted the worktree: its output specs/.history/T-1-closed.md is in no commit and gone

@@ -1,0 +1,4 @@
+close-out ticket-x-1 (ticket x): READY
+spec-close-T-1: exit 0
+close-out ticket-x-1 applied
+output kept at /private/tmp/claude-501/s/781985507452/scratchpad/mrc57-after/run/R2G-C1/wt/specs/.history/T-1-closed.md
