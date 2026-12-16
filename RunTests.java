@@ -155,6 +155,8 @@ public class RunTests {
 
         // MRC-25 (#513): the real-home guard trips, and the harness leaves it nothing to trip on.
         failures += dev.skillmanager.agent.RealHomeGuardTest.run();
+        // MRC-59 (#573): Codex's copy of a plugin keeps its symlinks and is re-added when stale.
+        failures += dev.skillmanager.agent.CodexPluginCopyTest.run();
 
         // MRC-26 (#515): the generated worktree-engine case enum is the catalog.
         failures += dev.skillmanager.wta.WtaCaseTest.run();
@@ -170,6 +172,7 @@ public class RunTests {
         failures += dev.skillmanager.wta.WtaStrictTest.run();
         failures += dev.skillmanager.wta.WtaClients2fTest.run();
         failures += dev.skillmanager.wta.WtaInsideTest.run();
+        failures += dev.skillmanager.wta.WtaR2hTest.run();
 
         failures += PluginParserTest.run();
         failures += PluginParserDriftWarnsTest.run();

@@ -1,0 +1,54 @@
+# step-2h R2H-C repros (results/epic-monorepo-cache/review/step-2h/repros/clients) re-run with P=this ticket's plugin branch, S/sm=this worktree (scratch copy, paths rewritten)
+R2H-C1   repro exit=0 (fixed?)  control exit=0
+R2H-C2   repro exit=0 (fixed?)  control exit=0
+R2H-C3   repro exit=0 (fixed?)  control exit=0
+R2H-C4   repro exit=1 (bug present)  control exit=0
+R2H-C5   repro exit=0 (fixed?)  control exit=0
+R2H-C6   repro exit=0 (fixed?)  control exit=0
+R2H-C7   repro exit=0 (fixed?)  control exit=0
+R2H-C8   repro exit=0 (fixed?)  control exit=0
+
+# R2H-C4: the repro exercises the ENGINE (wta plan.py state hash, R2H-E2) which is MRC-58's; MRC-59 fixes the doc half (test_r2h_c4_the_docs_say_what_plan_changed_covers).
+== R2H-C1 (repro)
+close-out ticket-x-1 (ticket x): READY
+           |     !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  main at 9832bf84d907; HEAD: no uncommitted change, its branch is on its upstream; 3 ref(s)
+unit marked !!: fixed
+== R2H-C2 (repro)
+    !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  main at 588b1ea349dd; HEAD: no uncommitted change, its branch is on its upstream; 3 ref(s)
+ALARMS=1
+== R2H-C3 (repro)
+     inside:repository $R/wt/.skill-manager/skills/unit-b (main at ca98a5eb8b53; HEAD: no uncommitted change, its branch is on its upstream; 1 ref(s); every local ref is on a remote-tracking ref)
+     inside:repository $R/wt/.skill-manager/skills/unit-c (main at ca98a5eb8b53; HEAD: no uncommitted change, its branch is on its upstream; 1 ref(s); every local ref is on a remote-tracking ref)
+  !! inside:repository $R/wt/.skill-manager/skills/unit-e (main at ca98a5eb8b53; 1 ref(s); every local ref is on a remote-tracking ref); !! 1 UNCOMMITTED change(s)
+  … +2 more, none with an alarm (skt status --json for every one)
+  !! 1 of them hold work git reports (uncommitted, unpushed, or commits on no remote-tracking ref) or are used from outside: confirming deletes it
+worktrees  information only, not a guarantee (git's own status; wta judges nothing): 1 worktree(s)
+  their own git status lines are empty, but 1 item(s) in the set above carry !!: that work is deleted on confirm
+plugins    none
+== R2H-C4 (repro)
+close-out ticket-x-1 (ticket x): READY
+           |     !! repository $R/wt/.skill-manager/skills/unit  [no home recorded]  main at 47e462693459; 1 ref(s); every local ref is on a remote-tracking ref
+           |          !! 1 UNCOMMITTED change(s)
+           |          !! 1 untracked file(s)
+apply exit 0; 
+BUG: the plan listed '1 untracked file(s)'; 41 files under notes/ and 199 later edits to x were deleted by apply with no WTA-PLAN-CHANGED
+== R2H-C5 (repro)
+close-out ticket-x-1 (ticket x): BLOCKED
+  PROBLEM home-close-out: refused (exit 1): a blocker, not a step; blockers: plugin:first (diverged), skill:second-unit (modified); its output is in the rehears
+plan exit 4; 'second-unit' in printed plan: 2, in plan.json: 3
+== R2H-C6 (repro)
+  File "$S/plugin/skills/skt/src/skt/wta.py", line 785, in announcement_of
+    return {"plan": plan, "worktrees": worktrees, "branches": branches, "inside": inside_of(result),
+                                                                                  ~~~~~~~~~^^^^^^^^
+  File "$S/plugin/skills/skt/src/skt/wta.py", line 919, in inside_of
+    raise _Unreadable(f"has {what} with no status: its git state cannot be shown, so the set "
+                      "cannot be confirmed")
+skt.wta._Unreadable: has a repository inside $R/wt ($R/wt/.skill-manager/skills/unit) with no status: its git state cannot be shown, so the set cannot be confirmed
+FAILURE SKM-WTA-DISAGREES : wta's announced answer's announcement has a repository inside $R/wt ($R/wt/.skill-manager/skills/unit) with no status: its git state cannot be shown, so the set cannot be confirmed
+== R2H-C7 (repro)
+plan exit 0
+the rehearsal prints no apply line: fixed
+== R2H-C8 (repro)
+close-out ticket-x-1 (ticket x): BLOCKED
+  PROBLEM worktree-close-out: the plan runs local step(s) commit in this worktree and then deletes it: what they write (a close record, a commit) would go with the worktree before anything pushed it. 
+plan exit 4; SKILL.md ordinary-close line present: 0

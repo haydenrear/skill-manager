@@ -1,0 +1,26 @@
+findings:
+  - id: DEF-MRC59-001
+    severity: low
+    kind: client
+    disposition: recorded
+    owner: plugin/skt-closeout (gitlink items), engine (MRC-58)
+    summary: "A gitlink item (a submodule checkout) carries no `refs`, so neither client can tell which of its commits exist only here; the clients print its HEAD state without the word clean, and alarm only on HEAD's state."
+    detail: >
+      R2H-C1/C2 are fixed for repository and store items, which carry `refs`. A gitlink's own git
+      directory is not listed by the engine (R2H-E1). MRC-58 adds "commits that exist only here"
+      per item, submodules included; the clients render that field once it lands (the epic agent
+      messages this ticket).
+    reproduction: "wta close-out --worktree W where W holds a submodule with a local-only branch: the gitlink row has no only-here alarm."
+    action: "Render MRC-58's field for every item kind after MRC-58 merges."
+  - id: DEF-MRC59-002
+    severity: low
+    kind: protocol
+    disposition: recorded
+    owner: plugin/skt-closeout (epic_ticket)
+    summary: "skt decides 'epic ticket' from the presence of any epic/* branch, local or remote-tracking; an ordinary ticket in a repository that also has an epic branch keeps the epic rule (only the epic agent applies)."
+    detail: >
+      Conservative by design (R2H-C8): the safe default is the epic rule. A ticket's assignment
+      block is the exact source, but reading it needs gh at plan time. Apply's location check
+      (R2H-C7) holds for both kinds.
+    reproduction: "In a repository with refs/remotes/origin/epic/x, an ordinary ticket's plan prints the epic role line."
+    action: "Owner's call whether the draft or the issue should mark an epic ticket."

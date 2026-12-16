@@ -1,0 +1,15 @@
+# Codex's plugin copy, measured on codex-cli 0.177.4 with a scratch CODEX_HOME and HOME (never ~/.codex)
+# source: a git checkout with one tracked symlink skills/a/link -> real
+$ codex plugin add p1@probe-mp  (first add, earlier)
+$ find <copy> -type l   # none:
+$ git -C <copy> status --short
+ D skills/a/link
+# second add after a new commit in the source re-copied it:
+copy HEAD 35a4ce8  source HEAD 35a4ce8
+
+# the mrc-59 worktree's copy, before this ticket (read-only):
+copy HEAD e5755a8d; its source (.skill-manager/plugins/tla-spec-dev) at origin/epic/monorepo-cache 17c16f74
+ D skills/test-graph/test_graph/build-logic
+ D skills/test-graph/test_graph/sdk
+ D skills/test-graph/test_graph/standard-nodes
+# .claude's copy has no .git, so it is not a repository and wta lists no state for it

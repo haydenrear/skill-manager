@@ -3,7 +3,10 @@ package dev.skillmanager.wta;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * MRC-50: what a destructive wta verb announces before it deletes anything (design
@@ -51,6 +54,12 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
      */
     public static final List<String> INSIDE_KINDS = List.of("home", "worktree", "repository", "store", "gitlink");
 
+    /** Kinds that carry git's state of a checkout (skt's {@code STATE_KINDS}). */
+    public static final List<String> STATE_KINDS = List.of("worktree", "repository", "gitlink");
+
+    /** Kinds that carry {@code refs}: a git directory deleted with every ref in it (skt's {@code REFS_KINDS}). */
+    public static final List<String> REFS_KINDS = List.of("repository", "store");
+
     /**
      * MRC-56: one directory the verb deletes and everything inside it, each with its state.
      * {@link WtaAnnouncement#inside()} is null only when the engine sent no {@code inside} at all (an
@@ -69,19 +78,28 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
      */
     public record Item(String kind, String path, List<String> foundBy, List<String> homeIds, String store,
                        String registration, String registeredAt, String homeId, String homeBy, List<String> homes,
-                       int refs, int unreadableRefs, List<User> users, boolean hasState, String branch, String tip,
-                       String upstream, Integer unpushed, Integer changes, Integer untracked, String status) {
+                       Map<String, String> refs, int unreadableRefs, List<User> users, boolean hasState, String branch,
+                       String tip, String upstream, Integer unpushed, Integer changes, Integer untracked, String status,
+                       Map<String, String> onlyHere, String onlyHereError) {
         public Item {
             foundBy = List.copyOf(foundBy);
             homeIds = List.copyOf(homeIds);
             homes = List.copyOf(homes);
             users = List.copyOf(users);
+            refs = Collections.unmodifiableMap(new LinkedHashMap<>(refs));
+            onlyHere = Collections.unmodifiableMap(new LinkedHashMap<>(onlyHere));
+        }
+
+        /** A kind that carries git's state of a checkout; a worktree whose registration is gone has none. */
+        public boolean stateKind() {
+            return STATE_KINDS.contains(kind) && !("worktree".equals(kind) && "gone".equals(registration));
         }
 
         /** What an agent must not miss: uncommitted, unpushed, no upstream, outside users, a registration not here. */
         public List<String> alarms() {
             List<String> out = new ArrayList<>();
-            if (hasState && List.of("worktree", "repository", "gitlink").contains(kind)) {
+            if (stateKind() && !hasState) out.add("its git state was not given");
+            if (hasState && stateKind()) {
                 if (status != null && status.startsWith("git exited")) out.add("its state cannot be read: " + status);
                 if (changes != null && changes > 0) out.add(changes + " UNCOMMITTED change(s)");
                 if (untracked != null && untracked > 0) out.add(untracked + " untracked file(s)");
@@ -93,10 +111,33 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                         ? "registered at another path (" + registeredAt + ") in " + store
                         : "registration " + registration + " (" + store + ")");
             }
-            if (List.of("repository", "store").contains(kind)) {
+            if (REFS_KINDS.contains(kind)) {
+                // R2H-C2: every local ref (branch, stash) no remote-tracking ref contains, not HEAD alone.
+                if (onlyHereError != null) out.add("cannot tell which commits exist only here: " + onlyHereError);
+                else if (!onlyHere.isEmpty()) {
+                    List<String> named = new ArrayList<>();
+                    int n = 0;
+                    for (Map.Entry<String, String> e : onlyHere.entrySet()) {
+                        if (n++ == 8) break;
+                        named.add(e.getKey().replaceFirst("^refs/heads/", "") + " at "
+                                + e.getValue().substring(0, Math.min(12, e.getValue().length())));
+                    }
+                    out.add(onlyHere.size() + " local ref(s) on no remote-tracking ref, so their commits may exist only here: "
+                            + String.join(", ", named) + (onlyHere.size() > 8 ? ", +" + (onlyHere.size() - 8) + " more (--json)" : ""));
+                }
                 if (unreadableRefs > 0) out.add(unreadableRefs + " UNREADABLE ref(s)");
                 if (!users.isEmpty()) out.add("USED BY " + users.size() + " worktree(s) OUTSIDE: deleting it breaks them");
             }
+            return out;
+        }
+
+        private List<String> headAlarms() {
+            List<String> out = new ArrayList<>();
+            if (status != null && status.startsWith("git exited")) out.add(status);
+            if (changes != null && changes > 0) out.add("changes");
+            if (untracked != null && untracked > 0) out.add("untracked");
+            if (unpushed != null && unpushed > 0) out.add("unpushed");
+            else if (tip != null && upstream == null) out.add("no upstream");
             return out;
         }
 
@@ -118,11 +159,18 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                 w.add((branch == null ? "detached" : branch.replaceFirst("^refs/heads/", "")) + " at "
                         + (tip == null ? "?" : tip.substring(0, Math.min(12, tip.length()))));
             }
-            if (hasState && List.of("worktree", "repository", "gitlink").contains(kind) && alarms().isEmpty()) {
-                w.add("clean, nothing unpushed");
+            if (hasState && stateKind() && headAlarms().isEmpty()) {
+                // R2H-C2: HEAD's state only; never "clean, nothing unpushed".
+                w.add("HEAD: no uncommitted change, its branch is on its upstream");
             }
             if ("worktree".equals(kind) && "here".equals(registration)) w.add("registered in " + store);
-            if (List.of("repository", "store").contains(kind)) w.add(refs + " ref(s)");
+            if (REFS_KINDS.contains(kind)) {
+                w.add(refs.size() + " ref(s)");
+                if (onlyHereError == null && onlyHere.isEmpty()
+                        && refs.keySet().stream().anyMatch(r -> !r.startsWith("refs/tags/"))) {
+                    w.add("every local ref is on a remote-tracking ref");
+                }
+            }
             return String.join("; ", w);
         }
     }
@@ -287,18 +335,110 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                     users.add(new User(up, optText(u, "id", what), optText(u, "state", what), optText(u, "home_id", what),
                             optText(u, "home_by", what), optText(u, "branch", what), optText(u, "tip", what)));
                 }
-                items.add(new Item(kind, path, strings(i.path("found_by"), what + " found_by"),
-                        strings(i.path("home_ids"), what + " home_ids"), optText(i, "store", what),
-                        optText(i, "registration", what), optText(i, "registered_at", what), optText(i, "home_id", what),
-                        optText(i, "home_by", what), strings(i.path("homes"), what + " homes"),
-                        size(i, "refs", what), size(i, "unreadable_refs", what), users, i.has("status"),
-                        optText(i, "branch", what), optText(i, "tip", what), optText(i, "upstream", what),
-                        optInt(i, "unpushed", what), optInt(i, "changes", what), optInt(i, "untracked", what),
-                        optText(i, "status", what)));
+                String registration = optText(i, "registration", what);
+                String store = optText(i, "store", what);
+                Map<String, String> refs = refMap(i, "refs", what);
+                refMap(i, "unreadable_refs", what);
+                boolean hasState = i.has("status");
+                List<String> foundBy = strings(i.path("found_by"), what + " found_by");
+                List<String> homeIds = strings(i.path("home_ids"), what + " home_ids");
+                List<String> homes = strings(i.path("homes"), what + " homes");
+                String branch = optText(i, "branch", what), tip = optText(i, "tip", what),
+                        upstream = optText(i, "upstream", what), status = optText(i, "status", what);
+                Integer unpushed = optInt(i, "unpushed", what), changes = optInt(i, "changes", what),
+                        untracked = optInt(i, "untracked", what);
+                if (REFS_KINDS.contains(kind) && (!i.has("refs") || i.get("refs").isNull())) {
+                    throw new Unreadable("has " + what + " with no refs: which commits exist only there cannot be told");
+                }
+                // R2H-C6: a kind that carries git's state must carry it (skt's reader agrees).
+                if (STATE_KINDS.contains(kind) && !("worktree".equals(kind) && "gone".equals(registration)) && !hasState) {
+                    throw new Unreadable("has " + what + " with no status: its git state cannot be shown, so the set "
+                            + "cannot be confirmed");
+                }
+                Map<String, String> onlyHere = new LinkedHashMap<>();
+                String onlyHereError = null;
+                if (REFS_KINDS.contains(kind)) onlyHereError = localOnly(store == null ? "" : store, refs, onlyHere);
+                items.add(new Item(kind, path, foundBy, homeIds, store, registration, optText(i, "registered_at", what),
+                        optText(i, "home_id", what), optText(i, "home_by", what), homes,
+                        refs, size(i, "unreadable_refs", what), users, hasState, branch, tip, upstream,
+                        unpushed, changes, untracked, status, onlyHere, onlyHereError));
             }
             out.add(new Inside(dir, items));
         }
         return out;
+    }
+
+    /** An object of text (ref name to sha); absent or null is empty, any other type is {@link Unreadable}. */
+    private static Map<String, String> refMap(JsonNode n, String key, String what) throws Unreadable {
+        JsonNode v = n.path(key);
+        Map<String, String> out = new LinkedHashMap<>();
+        if (v.isMissingNode() || v.isNull()) return out;
+        if (!v.isObject()) throw new Unreadable("has " + what + " whose " + key + " is not an object of text");
+        var it = v.fields();
+        while (it.hasNext()) {
+            var e = it.next();
+            if (!e.getValue().isTextual()) throw new Unreadable("has " + what + " whose " + key + " is not an object of text");
+            out.put(e.getKey(), e.getValue().asText());
+        }
+        return out;
+    }
+
+    /**
+     * R2H-C2: fills {@code out} with the local refs of {@code refs} (branches, the stash, anything
+     * but a tag) whose tip no remote-tracking ref of {@code store} contains, asked of git read-only
+     * ({@code GIT_OPTIONAL_LOCKS=0}). Returns null, or why git could not answer (an alarm too: never
+     * "nothing only here" by default). The same question as skt's {@code local_only}.
+     */
+    static String localOnly(String store, Map<String, String> refs, Map<String, String> out) {
+        java.util.TreeMap<String, String> local = new java.util.TreeMap<>();
+        refs.forEach((name, sha) -> {
+            if (!name.startsWith("refs/tags/") && !name.startsWith("refs/remotes/")) local.put(name, sha);
+        });
+        if (local.isEmpty()) return null;
+        try {
+            List<String> argv = new ArrayList<>(List.of("rev-list", "--count"));
+            argv.addAll(local.values());
+            argv.addAll(List.of("--not", "--remotes"));
+            String[] total = git(store, argv);
+            if (total[0] != null) return total[0];
+            if (total[1].strip().equals("0")) return null;
+            for (Map.Entry<String, String> e : local.entrySet()) {
+                String[] one = git(store, List.of("rev-list", "-n1", e.getValue(), "--not", "--remotes"));
+                if (one[0] != null) return one[0] + " for " + e.getKey();
+                if (!one[1].isBlank()) out.put(e.getKey(), e.getValue());
+            }
+            return null;
+        } catch (java.io.IOException ex) {
+            out.clear();
+            return "git could not run: " + ex.getMessage();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            out.clear();
+            return "interrupted";
+        }
+    }
+
+    /** {error or null, stdout}. */
+    private static String[] git(String store, List<String> args) throws java.io.IOException, InterruptedException {
+        List<String> argv = new ArrayList<>(List.of("git", "--git-dir=" + store));
+        argv.addAll(args);
+        ProcessBuilder pb = new ProcessBuilder(argv).redirectInput(ProcessBuilder.Redirect.from(new java.io.File("/dev/null")));
+        pb.environment().put("GIT_OPTIONAL_LOCKS", "0");
+        Process p = pb.start();
+        java.util.concurrent.CompletableFuture<byte[]> err =
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try { return p.getErrorStream().readAllBytes(); } catch (java.io.IOException e) { return new byte[0]; }
+                });
+        String stdout = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        if (!p.waitFor(120, java.util.concurrent.TimeUnit.SECONDS)) {
+            p.destroyForcibly();
+            return new String[] {"git rev-list timed out", ""};
+        }
+        if (p.exitValue() != 0) {
+            String e = new String(err.join(), java.nio.charset.StandardCharsets.UTF_8).strip();
+            return new String[] {"git rev-list exited " + p.exitValue() + ": " + e.substring(0, Math.min(200, e.length())), ""};
+        }
+        return new String[] {null, stdout};
     }
 
     private static String optText(JsonNode n, String key, String what) throws Unreadable {
